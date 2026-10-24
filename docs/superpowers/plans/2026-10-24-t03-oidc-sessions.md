@@ -58,14 +58,24 @@ Interfaces (shared by Task 2):
 **Consumes:** Task 1 functions exactly as above. Source catalogue and source tests remain functional.
 
 - [ ] Confirm maintained openid-client version from npm/official examples, pin it. Use Authorization Code + S256 PKCE + state + nonce, enforce ID-token issuer/audience/signature through library, require an ID token. Keep token exchange outside DB transactions. Fixed configured callback/app URLs; never derive redirects or Origin trust from untrusted Host/X-Forwarded headers.
-- [ ] GET /auth/login creates five-minute pending DB state and HttpOnly cookie, redirects to real provider. GET /auth/callback binds cookie/state, atomically consumes handshake once, verifies grant/nonce and rotates token; errors clear handshake state and show safe Vietnamese failure. No returnTo/open redirect flexibility needed.
+- [x] GET /auth/login creates five-minute pending DB state and HttpOnly cookie, redirects to real provider. GET /auth/callback binds cookie/state, atomically consumes handshake once, verifies grant/nonce and rotates token; errors clear handshake state and show safe Vietnamese failure. No returnTo/open redirect flexibility needed.
 - [ ] GET /api/me responds `{ data: { id, displayName, role, csrfToken }, requestId }` or 401 `{ error: { code, message }, requestId }`; all identity responses `Cache-Control: private, no-store`. POST /auth/logout validates configured Origin and session-bound CSRF (header or form input), deletes DB session and cookie; already expired is idempotent. JSON does not expose provider tokens or internals. Apply request/error envelopes consistently; dependency failure 503 with no secrets.
 - [ ] Use loopback-only Keycloak pinned image with S256-required registered redirect, no direct password grant, no user self-registration or wildcard redirect. Real lab IdP uses its own PostgreSQL database/user in the existing Postgres service (no application data in SQLite/H2). No new Keycloak admin UI or custom login screen.
 - [ ] Provision fake lab identities (two students/two staff for checks) and local credentials without committing secrets; realm uses environment placeholders. Bootstrap staff by exact known issuer/subject from controlled CLI and guarded lab target, not by browser claims. Generate .env only when absent; do not overwrite local env/volumes/data. Keep all ports on 127.0.0.1; document Keycloak start-dev is lab-only and app logout is local-session logout, not global SSO logout.
-- [ ] Minimal Vietnamese account page offers real login, shows verified display name/role, offers CSRF-protected logout with accessible error/loading state. Never print CSRF in logs or add fake login fallback. Public home stays static; no global uncached identity lookup on every public source request.
+- [x] Minimal Vietnamese account page offers real login, shows verified display name/role, offers CSRF-protected logout with accessible error/loading state. Never print CSRF in logs or add fake login fallback. Public home stays static; no global uncached identity lookup on every public source request.
 - [ ] Tests first: wrong/missing state, nonce, issuer/audience and callback replay denied; token rotates; role query/claim cannot elevate; wrong/missing CSRF/Origin denied; expired/unknown sessions; two accounts isolated; no auth-test application routes. Unit/integration may use signed test IdP only inside test process. Real Keycloak browser smoke must log in, inspect /api/me and DB/session role, log out, and prove old cookie invalid. Production build contains no fake IdP route.
 - [ ] Run targeted integration/auth E2E and existing public E2E, typecheck/lint/format/build. UI copy avoids internal technical jargon. No paid calls, no full corpus work or T04 implementation. Update T03 checkbox only with complete real evidence; if environment blocks runtime checks, leave partial and state precise missing evidence.
 
 ## Execution decisions
+
+24/10/2026 evidence: core report records Task 1 (PostgreSQL 9/9). Task 2 real
+Keycloak browser flow passed with two students/two staff on desktop/mobile;
+unit 8/8, full public/auth E2E 6/6 and final logout-pending regression 2/2;
+typecheck/lint/format/build passed. Detailed commands/owned files and remaining
+in-flight consumed-handshake/logout race are recorded in
+`.superpowers/sdd/2026-10-24-t03-oidc-sessions/task-2-report.md`.
+Remaining unchecked task bullets await controller review of that concern; future
+modules are not implemented. No claim of global SSO logout or cancellation of
+an already consumed callback is made.
 
 Reuse current checkout/feature branch with no code changes pending (only pre-existing untracked .agents); do not relocate the user's app. Git writes and npm/Docker/browser operations may need approved escalation; Git Bash runtime previously failed here, so controller may generate SDD artifacts in PowerShell. No merge, push or public publish requested.

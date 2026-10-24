@@ -13,7 +13,7 @@ tham khảo; chưa phải corpus nhập vào RAG hoặc quy tắc hoạt động
 | Ba phép kiểm tra lên lớp, lớp 10–11 | Kết quả học tập, rèn luyện cả năm từ Đạt; nghỉ không quá 45 buổi | Ứng viên từ hướng dẫn Bộ; chưa xác minh đủ văn bản, chưa kích hoạt |
 | Điều kiện đại học | Tín chỉ, học phần bắt buộc, chuẩn ngoại ngữ đầu ra không phù hợp THPT | Bị thay thế; không chuyển tên trường dữ liệu cũ |
 | LLM và embedding | Chưa chọn nhà cung cấp/model; không gọi trong build/test | Chờ tài khoản, giới hạn và ngân sách được phép |
-| OIDC | Là đề xuất thiết kế; chưa chọn nhà cung cấp hay đăng ký ứng dụng | Chờ xác nhận/kết nối |
+| OIDC | Người dùng chọn Keycloak cục bộ ngày 24/10/2026 vì chưa có SSO trường; realm `doan2-lab`, client `doan2-web` | Lab đã đăng nhập thật; không xác nhận tích hợp SSO trường hoặc dịch vụ trả phí |
 | Ngân sách, ngày nộp, nhân lực, triển khai | Chưa có số tiền, hạn nộp hoặc môi trường công khai được xác nhận | Kế hoạch 14 tuần là đề xuất, không là cam kết |
 
 Không chọn hoặc cho phép sử dụng dịch vụ trả phí bên ngoài trong bước này.

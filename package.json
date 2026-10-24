@@ -19,13 +19,16 @@
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.ts",
     "db:provision": "node --env-file-if-exists=.env scripts/provision-lab.ts",
     "db:prune": "node --env-file-if-exists=.env scripts/prune-sessions.ts",
+    "lab:keycloak": "node --env-file-if-exists=.env scripts/setup-keycloak.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {
     "next": "16.4.3",
+    "openid-client": "6.8.8",
     "pg": "8.23.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",

@@ -37,19 +37,21 @@ cổng này để kiểm tra đúng bản mã hiện tại.
 
 ## Dịch vụ lab tùy chọn
 
-Docker Compose cấu hình PostgreSQL và Chroma. Lõi danh tính/phiên dùng PostgreSQL;
-Chroma chưa được ứng dụng sử dụng. Chưa có mô hình AI.
+Docker Compose cấu hình PostgreSQL, Keycloak và Chroma. Danh tính/phiên dùng
+PostgreSQL; Chroma chưa được ứng dụng sử dụng. Chưa có mô hình AI.
 
 ```powershell
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 # Đổi mật khẩu admin trong POSTGRES_PASSWORD và hai URL MIGRATION cho khớp.
 # Đặt cùng một mật khẩu runtime ngẫu nhiên (ít nhất 16 ký tự) trong hai URL còn lại.
-docker compose config --quiet
-docker compose up -d
+npm run lab:keycloak -- --env-only
+docker compose up -d --wait postgres
 npm run db:provision
 npm run db:provision -- --test
+npm run lab:keycloak
+docker compose up -d keycloak
 npm run test:integration
-docker compose down
+npm run dev
 ```
 
 Các biến `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` cấu hình admin lab.
@@ -69,7 +71,7 @@ Sau lần đăng nhập OIDC hợp lệ đầu tiên, cấp cán bộ bằng adm
 issuer/subject** (không dùng email hoặc role từ nhà cung cấp danh tính):
 
 ```powershell
-npm run db:provision -- --staff "http://127.0.0.1:8080/realms/doan2" "exact-subject-from-keycloak"
+npm run db:provision -- --staff "http://127.0.0.1:8080/realms/doan2-lab" "exact-subject-from-keycloak"
 ```
 
 Chỉ dùng identity giả lập. Không đưa cookie/token vào URL, log hoặc localStorage.
@@ -92,8 +94,9 @@ này gặp lỗi khởi động CSS worker. TypeScript được giữ ở 6.0.3 
 để tương thích các plugin của Next.js; ESLint 9 đã được npm đánh dấu hết hỗ trợ,
 cần nâng cấp khi các plugin hỗ trợ ESLint 10.
 Kiểu import `@/*` trỏ tới `src/*`; TypeScript bao phủ cả ứng dụng và các test.
-Đã có lõi PostgreSQL cho người dùng và phiên opaque; adapter đăng nhập OIDC và
-giao diện đang được tích hợp trong T03. Chưa có hồ sơ học sinh, hỏi đáp, RAG,
+Đã có đăng nhập Keycloak thật, phiên opaque PostgreSQL, trang `/account`,
+`/api/me` và đăng xuất có CSRF/Origin. Xem [vận hành lab](docs/operations/t03-lab.md)
+để lấy tên tài khoản giả lập, lưu ý phiên SSO và khôi phục Docker. Chưa có hồ sơ học sinh, hỏi đáp, RAG,
 tích hợp LLM hoặc quyết định học vụ. Vai trò chỉ gồm `student` (học sinh) và
 `staff` (cán bộ). Không dùng dữ liệu cá nhân thật. Đây là bản nghiên cứu,
 không phải kênh tư vấn chính thức của nhà trường.

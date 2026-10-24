@@ -11,7 +11,12 @@ export default function Home() {
           <p className="wordmark">
             DoAn2 <span>/ Học vụ THPT</span>
           </p>
-          <span className="research-label">Bản nghiên cứu</span>
+          <nav className="flex items-center gap-4" aria-label="Điều hướng">
+            <span className="research-label">Bản nghiên cứu</span>
+            <a className="source-link" href="/account">
+              Tài khoản
+            </a>
+          </nav>
         </div>
       </header>
 

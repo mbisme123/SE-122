@@ -6,9 +6,9 @@ Chỉ đánh dấu khi có kiểm chứng; tài liệu kế hoạch không đồ
 
 ## Tuần 1–4 — Nền tảng và hỏi đáp
 
-- [ ] T01 — **Một phần:** đã chọn THPT Nguyễn Thượng Hiền và có 8 hồ sơ nguồn/3 ứng viên tham khảo; còn corpus 20–40, bản gốc/checksum/quyền sử dụng, toàn văn/sửa đổi/ngoại lệ, provider/OIDC/ngân sách/hạn nộp.
+- [ ] T01 — **Một phần:** đã chọn THPT Nguyễn Thượng Hiền, Keycloak cục bộ và có 8 hồ sơ nguồn/3 ứng viên tham khảo; còn corpus 20–40, bản gốc/checksum/quyền sử dụng, toàn văn/sửa đổi/ngoại lệ, provider AI/ngân sách/hạn nộp.
 - [x] T02 — Next.js + TypeScript strict + Tailwind; lock, script, build, unit và smoke desktop/mobile đã đạt ngày 24/10/2026.
-- [ ] T03 — OIDC, phiên PostgreSQL, quyền và logout.
+- [x] T03 — Keycloak thật, phiên PostgreSQL, CSRF/Origin, quyền và logout; unit 8/8, integration 9/9, E2E desktop/mobile 6/6, regression auth cuối 2/2 và typecheck/lint/format/build đạt 24/10/2026.
 - [ ] T04 — Nhập tài liệu nháp, metadata và kho tệp riêng.
 - [ ] T05 — Chroma, phát hành/thu hồi và xem nguồn đúng quyền.
 - [ ] T06 — Chat B0 nhiều lượt có nguồn và lịch sử riêng.
@@ -69,3 +69,4 @@ không triển khai tổng tín chỉ/học phần bắt buộc/chuẩn ngoại 
 | 23/10/2026 | Lập kế hoạch | Kế hoạch và checklist đã viết; chưa chạy phần mềm | Chờ thời lượng/nhân lực thực tế; bắt đầu T01 khi triển khai |
 | 23/10/2026 | Bổ sung sinh viên/điểm | Đặc tả v0.5, 21 use case, thêm T23–T25; chưa chạy phần mềm | Đề xuất tăng lịch 12 → 14 tuần; chốt quy tắc điểm từ quy chế |
 | 24/10/2026 | T01 một phần, T02 đạt | JSON 8 nguồn + 3 ứng viên; unit 1/1, E2E desktop/mobile 4/4, typecheck/lint/format/build đạt | Chưa nhập/đóng băng corpus, chưa LLM; T07/T08/T24 cần mô hình THPT; hiệu lực TT89 từ 01/12/2026 |
+| 24/10/2026 | T03 đạt ở lab Keycloak cục bộ | Hai học sinh/hai cán bộ đăng nhập thật; DB role, callback replay, cookie rotation/logout, CSRF/Origin; unit 8/8, PostgreSQL 9/9, full E2E 6/6, auth regression cuối 2/2, typecheck/lint/format/build đạt | Logout chỉ phiên ứng dụng; chưa triển khai T04, chưa SSO trường hoặc mô hình AI |

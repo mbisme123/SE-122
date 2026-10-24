@@ -11,7 +11,8 @@ mọi bước triển khai chúng trong kế hoạch lịch sử bên dưới. T
 
 T02 đã có khung chạy được (đối chiếu kiểm tra tại checklist); T01 chỉ có nền
 tham khảo tám hồ sơ, chưa phải corpus 20–40 tài liệu. Ba ứng viên lớp 10–11 chưa
-kích hoạt; provider/OIDC/ngân sách/hạn nộp chưa chốt. Phải thiết kế lại mô hình
+kích hoạt; provider AI/ngân sách/hạn nộp chưa chốt. OIDC lab dùng Keycloak cục bộ
+theo lựa chọn người dùng ngày 24/10/2026; chưa có SSO trường. Phải thiết kế lại mô hình
 và use case THPT trước T07/T08/T24 và các phần T23/T25 liên quan; không triển
 khai engine tín chỉ rồi đổi tên. Giữ kiến trúc, quyền, riêng tư, phiên bản và
 phương pháp thực nghiệm. Không chọn/cho phép dịch vụ trả phí trong bước này.
@@ -159,9 +160,9 @@ Các đường dẫn dưới đây là **tệp dự kiến**, chưa được t�
 **Tệp:** tạo `src/contracts/identity.ts`, `src/server/{identity-access,next-adapter}.ts`, `src/server/db/pool.ts`, `migrations/001-identity.ts`, `src/app/auth/{login,callback,logout}/route.ts`, `src/app/api/me/route.ts`, `tests/integration/identity.test.ts`, `tests/e2e/auth.spec.ts`.
 **Phụ thuộc:** T02; OIDC thật cần quyết định T01. **Giao diện:** `resolveSession(token: string, now: Date): Promise<RequestContext | null>`; Next adapter đọc cookie và gọi hàm này. IdP giả lập chỉ ở test.
 
-- [ ] Viết test callback sai state/nonce, callback replay, session ID trước/sau login khác nhau, hết idle 30 phút/tối đa 8 giờ, logout vô hiệu token; tài khoản thường không thể gửi `role=staff` để nâng quyền. Chạy xác nhận thất bại.
-- [ ] Triển khai session opaque hash PostgreSQL và handshake 5 phút theo mục 7.2/8; auth/CSRF kiểm tra trên từng handler; một staff được seed có kiểm soát.
-- [ ] Chạy `npm test -- tests/integration/identity.test.ts` và Playwright auth; test hai sinh viên/hai cán bộ, đọc DB để xác nhận không giữ handshake đã dùng. Kiểm tra production không có đường login giả.
+- [x] Viết test callback sai state/nonce, callback replay, session ID trước/sau login khác nhau, hết idle 30 phút/tối đa 8 giờ, logout vô hiệu token; tài khoản thường không thể gửi `role=staff` để nâng quyền. Chạy xác nhận thất bại.
+- [x] Triển khai session opaque hash PostgreSQL và handshake 5 phút theo mục 7.2/8; auth/CSRF kiểm tra trên từng handler; cán bộ được cấp có kiểm soát sau đăng nhập thật.
+- [x] Chạy `npm test`, `npm run test:integration` và Playwright auth; hai học sinh/hai cán bộ, DB đối chiếu subject/role và handshake; build không có đường login giả. Unit 8/8, integration 9/9, full E2E 6/6; auth regression cuối desktop/mobile 2/2. Typecheck/lint/format/build đạt ngày 24/10/2026.
 - [ ] Commit `feat: add OIDC sessions and access boundaries`.
 
 ### T04 — Nhập tài liệu nháp (tuần 2)
