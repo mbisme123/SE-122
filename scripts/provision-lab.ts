@@ -107,7 +107,7 @@ export async function provisionLab(
   }
 }
 
-async function main(): Promise<void> {
+export async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const test = args[0] === "--test";
   const adminUrl =
@@ -129,7 +129,13 @@ async function main(): Promise<void> {
       throw new Error(
         "MIGRATION_DATABASE_URL is required to create the test database",
       );
-    const source = new URL(labAdmin);
+    const labRuntime = new URL(runtimeUrl);
+    labRuntime.pathname = "/doan2_lab";
+    const { admin: source } = validateLabUrls(
+      labAdmin,
+      labRuntime.toString(),
+      "doan2_lab",
+    );
     const destination = new URL(adminUrl);
     if (
       source.pathname !== "/doan2_lab" ||

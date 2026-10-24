@@ -1,12 +1,50 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Client } from "pg";
 import {
   beginAuthentication,
   completeAuthentication,
   requireRole,
 } from "../../src/server/identity-access.ts";
 import type { RequestContext } from "../../src/contracts/identity.ts";
-import { validateLabUrls } from "../../scripts/provision-lab.ts";
+import {
+  main as provisionMain,
+  validateLabUrls,
+} from "../../scripts/provision-lab.ts";
+
+test("test database creation rejects source URL overrides before connecting", async (t) => {
+  const keys = [
+    "MIGRATION_DATABASE_URL",
+    "TEST_MIGRATION_DATABASE_URL",
+    "TEST_DATABASE_URL",
+  ] as const;
+  const savedEnv = keys.map((key) => process.env[key]);
+  const savedArgv = process.argv;
+  t.mock.method(Client.prototype, "connect", async () => {
+    throw new Error("Database connection attempted before source validation");
+  });
+  process.argv = [process.execPath, "scripts/provision-lab.ts", "--test"];
+  process.env.TEST_MIGRATION_DATABASE_URL =
+    "postgresql://lab:password@127.0.0.1:5432/doan2_identity_test";
+  process.env.TEST_DATABASE_URL =
+    "postgresql://doan2_app:long-test-password@127.0.0.1:5432/doan2_identity_test";
+  try {
+    for (const source of [
+      "postgresql://lab:password@127.0.0.1:5432/doan2_lab?host=db.example",
+      "postgresql://lab:password@127.0.0.1:5432/doan2_lab#fragment",
+      "https://lab:password@127.0.0.1:5432/doan2_lab",
+    ]) {
+      process.env.MIGRATION_DATABASE_URL = source;
+      await assert.rejects(provisionMain(), /loopback/);
+    }
+  } finally {
+    process.argv = savedArgv;
+    keys.forEach((key, index) => {
+      if (savedEnv[index] === undefined) delete process.env[key];
+      else process.env[key] = savedEnv[index];
+    });
+  }
+});
 
 test("role checks only accept the exact server-owned role", () => {
   const ctx: RequestContext = {
