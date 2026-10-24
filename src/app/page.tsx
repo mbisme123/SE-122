@@ -1,3 +1,5 @@
+import references from "../../data/academic-references.json";
+
 export default function Home() {
   return (
     <>
@@ -16,7 +18,7 @@ export default function Home() {
       <main id="noi-dung" className="workspace">
         <div className="page-heading">
           <h1>Trợ lý học vụ</h1>
-          <p>Dành cho học sinh và cán bộ · THPT Nguyễn Thượng Hiền, TP.HCM</p>
+          <p>Dành cho học sinh và cán bộ · {references.school}</p>
         </div>
 
         <section className="panel" aria-labelledby="trang-thai">
@@ -24,6 +26,11 @@ export default function Home() {
           <p>
             Tài liệu công khai đang được đối chiếu trước khi đưa vào tra cứu.
             Chưa có chức năng hỏi đáp hoặc kết luận về điều kiện học vụ.
+          </p>
+          <p>
+            Ngày tham chiếu: {references.referenceDate} (24/10/2026). Danh mục
+            khởi đầu gồm {references.sources.length} hồ sơ nguồn tham khảo, chưa
+            phải corpus đã nhập hoặc đóng băng 20–40 tài liệu.
           </p>
           <a className="source-link" href="#nguon-tai-lieu">
             Xem nguồn tài liệu <span aria-hidden="true">↓</span>
@@ -37,17 +44,84 @@ export default function Home() {
         >
           <div className="section-heading">
             <h2 id="nguon-heading">Nguồn tài liệu</h2>
-            <span className="text-sm text-neutral-600">Chưa công bố</span>
+            <span className="text-sm text-neutral-600">Chỉ tham khảo</span>
           </div>
-          <p className="empty-state">
-            Chưa có tài liệu được đưa vào danh mục. Mỗi nguồn sẽ ghi rõ đơn vị
-            ban hành, ngày công bố và phạm vi áp dụng sau khi được kiểm tra.
+          <p>
+            Mức đối chiếu và hiệu lực bên dưới được ghi nhận tại ngày tham
+            chiếu; đã đọc nội dung không đồng nghĩa đã xác nhận bản ký và mọi
+            sửa đổi.
           </p>
+          <ul className="reference-list">
+            {references.sources.map((source) => (
+              <li key={source.id} id={source.id}>
+                <span className="reference-id">{source.id}</span>
+                <h3>
+                  <a href={source.url}>{source.title}</a>
+                </h3>
+                <p>{source.publisher}</p>
+                <p>
+                  <strong>Phạm vi:</strong> {source.scope}
+                </p>
+                <p>
+                  <strong>Điều/trang:</strong> {source.article}
+                </p>
+                <p>
+                  <strong>Đối chiếu:</strong> {source.verificationNote}
+                </p>
+                <p>
+                  <strong>Ngày ban hành:</strong>{" "}
+                  {source.issuedDate ?? "Chưa xác nhận"}
+                  {" · "}
+                  <strong>Hiệu lực theo hồ sơ:</strong>{" "}
+                  {source.effectiveDate ?? "Chưa xác nhận"}
+                </p>
+                <details>
+                  <summary>Xuất xứ và giới hạn</summary>
+                  <p>{source.provenance}</p>
+                  <p>{source.limitations}</p>
+                  <p>Ngày đăng: {source.publishedDate ?? "Chưa xác nhận"}.</p>
+                  {source.documentUrl ? (
+                    <a className="source-link" href={source.documentUrl}>
+                      Tệp PDF · {source.id}
+                    </a>
+                  ) : null}
+                </details>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="panel" aria-labelledby="quy-tac-heading">
+          <h2 id="quy-tac-heading">Ba kiểm tra đang đề xuất</h2>
+          <p>
+            Chỉ dành cho nghiên cứu hồ sơ giả lập lớp 10–11. Chưa được nhà
+            trường xác nhận; chưa dùng để quyết định lên lớp hoặc tốt nghiệp.
+          </p>
+          <ul className="reference-list">
+            {references.rules.map((rule) => (
+              <li key={rule.id}>
+                <span className="reference-id">
+                  Chỉ tham khảo · Chưa kích hoạt
+                </span>
+                <h3>{rule.title}</h3>
+                <p>{rule.criterion}</p>
+                <p>
+                  <strong>Phạm vi:</strong> {rule.scope}
+                </p>
+                <p>
+                  <strong>Căn cứ:</strong>{" "}
+                  <a href={`#${rule.sourceId}`}>{rule.sourceId}</a> ·{" "}
+                  {rule.article}
+                </p>
+                <p>{rule.blockedBy}</p>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <footer>
           Môi trường nghiên cứu DoAn2. Không sử dụng hồ sơ học sinh hoặc dữ liệu
-          cá nhân thật.
+          cá nhân thật. Đây không phải kênh tư vấn chính thức của nhà trường.
         </footer>
       </main>
     </>

@@ -1,11 +1,13 @@
 # Theo dõi thực hiện DoAn2
 
-Nguồn duy nhất về phạm vi/chi tiết: [kế hoạch](../docs/superpowers/plans/2026-10-23-doan2-work-plan.md). Các ô đều chưa hoàn thành; có tài liệu kế hoạch không đồng nghĩa đã hoàn thành chức năng.
+Nguồn phạm vi/chi tiết: [kế hoạch](../docs/superpowers/plans/2026-10-23-doan2-work-plan.md)
+và [phụ lục THPT có thẩm quyền](../docs/superpowers/specs/2026-10-24-thpt-scope-addendum.md).
+Chỉ đánh dấu khi có kiểm chứng; tài liệu kế hoạch không đồng nghĩa chức năng hoàn thành.
 
 ## Tuần 1–4 — Nền tảng và hỏi đáp
 
-- [ ] T01 — Chốt nguồn/quy chế, ba quy tắc, lịch, nhà cung cấp, phạm vi và ngân sách.
-- [ ] T02 — Next.js + TypeScript strict + Tailwind; lock, script, build và smoke test.
+- [ ] T01 — **Một phần:** đã chọn THPT Nguyễn Thượng Hiền và có 8 hồ sơ nguồn/3 ứng viên tham khảo; còn corpus 20–40, bản gốc/checksum/quyền sử dụng, toàn văn/sửa đổi/ngoại lệ, provider/OIDC/ngân sách/hạn nộp.
+- [x] T02 — Next.js + TypeScript strict + Tailwind; lock, script, build, unit và smoke desktop/mobile đã đạt ngày 24/10/2026.
 - [ ] T03 — OIDC, phiên PostgreSQL, quyền và logout.
 - [ ] T04 — Nhập tài liệu nháp, metadata và kho tệp riêng.
 - [ ] T05 — Chroma, phát hành/thu hồi và xem nguồn đúng quyền.
@@ -14,11 +16,17 @@ Nguồn duy nhất về phạm vi/chi tiết: [kế hoạch](../docs/superpowers
 
 ## Tuần 5–6 — Quản lý sinh viên và điểm
 
+Tên phần lịch sử giữ để truy vết. Nội dung mới dùng học sinh; mô hình/schema/use
+case đại học bị thay thế, phải thiết kế lại THPT trước T24 và tích hợp T23/T25.
+
 - [ ] T23 — Thêm/tìm/sửa/lưu trữ sinh viên, liên kết tài khoản có kiểm soát và nhật ký.
 - [ ] T24 — Nhập/sửa/hủy hiệu lực điểm có version, idempotency và snapshot nguyên tử.
 - [ ] T25 — Sinh viên xem bảng điểm riêng, lọc học kỳ, null/0/voided đúng nghĩa.
 
 ## Tuần 7–8 — Học vụ và phiếu tư vấn
+
+T07/T08 bị chặn cho tới khi thiết kế lại THPT và xác minh quy tắc theo phụ lục;
+không triển khai tổng tín chỉ/học phần bắt buộc/chuẩn ngoại ngữ cũ.
 
 - [ ] T07 — Hồ sơ giả lập, ba quy tắc có nguồn và oracle độc lập.
 - [ ] T08 — Kiểm tra học vụ xác định và giải thích AI.
@@ -60,3 +68,4 @@ Nguồn duy nhất về phạm vi/chi tiết: [kế hoạch](../docs/superpowers
 |---|---|---|---|
 | 23/10/2026 | Lập kế hoạch | Kế hoạch và checklist đã viết; chưa chạy phần mềm | Chờ thời lượng/nhân lực thực tế; bắt đầu T01 khi triển khai |
 | 23/10/2026 | Bổ sung sinh viên/điểm | Đặc tả v0.5, 21 use case, thêm T23–T25; chưa chạy phần mềm | Đề xuất tăng lịch 12 → 14 tuần; chốt quy tắc điểm từ quy chế |
+| 24/10/2026 | T01 một phần, T02 đạt | JSON 8 nguồn + 3 ứng viên; unit 1/1, E2E desktop/mobile 4/4, typecheck/lint/format/build đạt | Chưa nhập/đóng băng corpus, chưa LLM; T07/T08/T24 cần mô hình THPT; hiệu lực TT89 từ 01/12/2026 |

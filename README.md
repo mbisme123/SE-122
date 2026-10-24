@@ -1,8 +1,9 @@
 # DoAn2 · Trợ lý học vụ THPT
 
 Khung nghiên cứu Next.js dành cho học sinh và cán bộ THPT Nguyễn Thượng Hiền,
-TP.HCM. Trang hiện thể hiện trạng thái chuẩn bị tài liệu và có liên kết đến khu
-vực nguồn. Danh mục nguồn được bổ sung ở bước nghiên cứu tiếp theo.
+TP.HCM. Trang có tám hồ sơ nguồn công khai cùng ba kiểm tra lên lớp đang đề xuất
+cho lớp 10–11. Mọi nguồn/quy tắc chỉ để tham khảo, ghi rõ mức đối chiếu, điều/trang,
+phạm vi và giới hạn tại ngày **24/10/2026**; chưa có bộ tính học vụ hoặc RAG.
 
 ## Chạy ứng dụng
 
@@ -18,17 +19,17 @@ không cần dịch vụ dữ liệu, khóa API, font tải từ mạng hoặc n
 
 ## Lệnh
 
-| Lệnh                   | Công dụng                                                |
-| ---------------------- | -------------------------------------------------------- |
-| `npm run dev`          | Chạy phát triển tại localhost                            |
-| `npm run build`        | Tạo bản production                                       |
-| `npm start`            | Chạy bản production đã build tại localhost               |
-| `npm run typecheck`    | Sinh route types và kiểm tra TypeScript strict           |
-| `npm run lint`         | Kiểm tra ESLint / Next.js                                |
-| `npm run format`       | Định dạng các tệp ứng dụng                               |
-| `npm run format:check` | Kiểm tra định dạng                                       |
-| `npm test`             | Chạy kiểm tra hợp đồng khung trang bằng Node test runner |
-| `npm run test:e2e`     | Kiểm tra Chromium ở desktop và điện thoại                |
+| Lệnh                   | Công dụng                                               |
+| ---------------------- | ------------------------------------------------------- |
+| `npm run dev`          | Chạy phát triển tại localhost                           |
+| `npm run build`        | Tạo bản production                                      |
+| `npm start`            | Chạy bản production đã build tại localhost              |
+| `npm run typecheck`    | Sinh route types và kiểm tra TypeScript strict          |
+| `npm run lint`         | Kiểm tra ESLint / Next.js                               |
+| `npm run format`       | Định dạng các tệp ứng dụng                              |
+| `npm run format:check` | Kiểm tra định dạng                                      |
+| `npm test`             | Kiểm tra nguồn, phạm vi và trạng thái quy tắc bằng Node |
+| `npm run test:e2e`     | Kiểm tra Chromium ở desktop và điện thoại               |
 
 Lần đầu chạy E2E: `npx playwright install chromium`. Playwright tự khởi động
 máy chủ phát triển nếu chưa có máy chủ tại cổng 3000. Nên dừng máy chủ khác tại
@@ -69,3 +70,20 @@ Chưa có đăng nhập, hồ sơ học sinh, hỏi đáp, RAG, tích hợp LLM 
 học vụ. Vai trò dự kiến chỉ gồm `student` (học sinh) và `staff` (cán bộ), chưa
 triển khai xác thực. Không dùng dữ liệu cá nhân thật. Đây là bản nghiên cứu,
 không phải kênh tư vấn chính thức của nhà trường.
+
+## Nền nguồn tham khảo
+
+[Dữ liệu JSON](data/academic-references.json) là nguồn duy nhất cho danh mục và
+ba kiểm tra trên trang server; không tải nguồn bên ngoài trong build/runtime.
+[Sổ nguồn CSV](docs/research/source-register.csv) là bản chụp để rà soát.
+Ba PDF trường có lần đọc nội dung; các thông tư mới xác nhận metadata. PDF
+nội quy chưa mở lại được trong lần tích hợp, ngày ký/hiệu lực vẫn chưa xác nhận.
+TT89 có hiệu lực 01/12/2026, chưa có hiệu lực tại ngày tham chiếu 24/10/2026.
+Tám hồ sơ không phải tám PDF đã nhập; chưa đủ corpus 20–40 tài liệu.
+
+Xem [decision log](docs/research/decisions.md), [quy tắc ứng viên](docs/research/academic-rules.md),
+[protocol chưa có kết quả](docs/research/protocol.md) và
+[phụ lục THPT](docs/superpowers/specs/2026-10-24-thpt-scope-addendum.md).
+Tín chỉ/học phần bắt buộc/chuẩn ngoại ngữ đại học không áp dụng; cần thiết kế lại
+mô hình và use case trước T07/T08/T24. Chưa chọn provider/OIDC, ngân sách hoặc
+hạn nộp; chưa chọn hay cho phép dịch vụ trả phí bên ngoài.

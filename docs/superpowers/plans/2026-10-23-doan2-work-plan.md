@@ -1,5 +1,21 @@
 # DoAn2 Implementation Plan — Kế hoạch làm việc 14 tuần
 
+## Sửa đổi có thẩm quyền ngày 24/10/2026 — THPT
+
+Phạm vi hiện tại là **học sinh THPT**, nguồn tham khảo do người triển khai chọn
+là **THPT Nguyễn Thượng Hiền, TP.HCM**, không phải xác nhận của trường.
+[Phụ lục THPT](../specs/2026-10-24-thpt-scope-addendum.md) thay thế các quy tắc
+tín chỉ/học phần bắt buộc/chuẩn ngoại ngữ, schema/fixture/use case đại học và
+mọi bước triển khai chúng trong kế hoạch lịch sử bên dưới. Thuật ngữ “sinh viên”
+ở các phần cũ mô tả thiết kế đã bị thay thế, không là chỉ dẫn nghiệp vụ mới.
+
+T02 đã có khung chạy được (đối chiếu kiểm tra tại checklist); T01 chỉ có nền
+tham khảo tám hồ sơ, chưa phải corpus 20–40 tài liệu. Ba ứng viên lớp 10–11 chưa
+kích hoạt; provider/OIDC/ngân sách/hạn nộp chưa chốt. Phải thiết kế lại mô hình
+và use case THPT trước T07/T08/T24 và các phần T23/T25 liên quan; không triển
+khai engine tín chỉ rồi đổi tên. Giữ kiến trúc, quyền, riêng tư, phiên bản và
+phương pháp thực nghiệm. Không chọn/cho phép dịch vụ trả phí trong bước này.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Hoàn thành trợ lý học vụ có quản lý sinh viên/điểm và ba luồng AI, bộ tấn công và hệ thống được gia cố, kèm thực nghiệm tái hiện được và báo cáo đồ án.
@@ -10,7 +26,11 @@
 
 **Spec:** [Đặc tả v0.5](../specs/2026-10-22-adversarial-rag-design.md), [21 use case](../../use-cases.md), [skills của dự án](../../skills.md).
 
-**Trạng thái:** Kế hoạch đề xuất ngày 23/10/2026; chưa triển khai. Hiện có đặc tả, use case và 10 skill, chưa có ứng dụng, dependency hay cơ sở dữ liệu. Tuần 1 là tuần bắt đầu thực tế, không mặc định bắt đầu ngày lập tài liệu. Đề xuất 14 tuần, nhóm 1–2 người sau bổ sung sinh viên/điểm; tăng 2 tuần so với bản đầu và chưa phải hạn nộp đã xác nhận. Giữ ID T01–T22, bổ sung T23–T25 ở vị trí phụ thuộc phù hợp, tổng 25 tác vụ.
+**Trạng thái cập nhật 24/10/2026:** Đã triển khai khung Next.js và nền nguồn
+tham khảo THPT; chưa có xác thực, schema/cơ sở dữ liệu, RAG hay LLM. Phần kế
+hoạch chi tiết dưới đây giữ để truy vết và chịu sửa đổi THPT ở trên. Lịch 14 tuần,
+nhóm 1–2 người vẫn là đề xuất, chưa phải hạn nộp/nhân lực được xác nhận. Giữ ID
+T01–T22 và T23–T25; xem tiến độ tại [checklist](../../../tasks/todo.md).
 
 ## Global Constraints
 

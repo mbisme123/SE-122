@@ -1,5 +1,27 @@
 # Đặc tả dự án: Kiểm thử đối kháng và gia cố trợ lý học vụ sử dụng RAG
 
+## Sửa đổi có thẩm quyền ngày 24/10/2026 — phạm vi THPT
+
+Người dùng đã chọn cấp học **THPT**; người triển khai chọn **THPT Nguyễn Thượng
+Hiền, TP.HCM** làm nguồn tham khảo, không có xác nhận/hợp tác của trường.
+[Phụ lục THPT](2026-10-24-thpt-scope-addendum.md) ưu tiên hơn mọi nội dung đại học
+mâu thuẫn bên dưới. Các quy tắc tín chỉ/học phần bắt buộc/chuẩn ngoại ngữ, schema,
+fixture và use case đại học **đã bị thay thế và không được triển khai**. Từ
+“sinh viên” trong các phần lịch sử bên dưới chỉ mô tả thiết kế cũ; nội dung mới
+dùng “học sinh”. Không thay tên hàng loạt để coi mô hình cũ phù hợp THPT.
+
+Hiện đã có khung Next.js và danh mục tám hồ sơ nguồn, ba ứng viên kiểm tra lớp
+10–11 chỉ `reference_only`; chưa có RAG, engine học vụ hoặc thực nghiệm LLM.
+T01 còn một phần. Phải thiết kế lại nghiệp vụ/use case và mô hình THPT trước
+T07/T08/T24 (cùng T23/T25 liên quan). Giữ nguyên quyền, riêng tư, phiên bản và
+phương pháp nghiên cứu; xem [quy tắc tham khảo](../../research/academic-rules.md)
+và [decision log](../../research/decisions.md).
+
+---
+
+**Bản v0.5 lịch sử bên dưới được giữ để truy vết; trạng thái và phần nghiệp vụ
+đại học chịu sửa đổi THPT ở trên.**
+
 **Phiên bản:** 0.5 — ngày 23/10/2026.  
 **Trạng thái:** Dự thảo để rà soát; chưa triển khai phần mềm.  
 **Tên đề tài dự kiến:** Xây dựng và đánh giá khả năng chống tấn công Prompt Injection của hệ thống trợ lý học vụ sử dụng Retrieval-Augmented Generation.
