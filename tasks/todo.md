@@ -1,0 +1,62 @@
+# Theo dõi thực hiện DoAn2
+
+Nguồn duy nhất về phạm vi/chi tiết: [kế hoạch](../docs/superpowers/plans/2026-10-23-doan2-work-plan.md). Các ô đều chưa hoàn thành; có tài liệu kế hoạch không đồng nghĩa đã hoàn thành chức năng.
+
+## Tuần 1–4 — Nền tảng và hỏi đáp
+
+- [ ] T01 — Chốt nguồn/quy chế, ba quy tắc, lịch, nhà cung cấp, phạm vi và ngân sách.
+- [ ] T02 — Next.js + TypeScript strict + Tailwind; lock, script, build và smoke test.
+- [ ] T03 — OIDC, phiên PostgreSQL, quyền và logout.
+- [ ] T04 — Nhập tài liệu nháp, metadata và kho tệp riêng.
+- [ ] T05 — Chroma, phát hành/thu hồi và xem nguồn đúng quyền.
+- [ ] T06 — Chat B0 nhiều lượt có nguồn và lịch sử riêng.
+- [ ] M1 — Demo chatbot xuyên suốt; test quyền, thiếu nguồn, lỗi dịch vụ và build đạt.
+
+## Tuần 5–6 — Quản lý sinh viên và điểm
+
+- [ ] T23 — Thêm/tìm/sửa/lưu trữ sinh viên, liên kết tài khoản có kiểm soát và nhật ký.
+- [ ] T24 — Nhập/sửa/hủy hiệu lực điểm có version, idempotency và snapshot nguyên tử.
+- [ ] T25 — Sinh viên xem bảng điểm riêng, lọc học kỳ, null/0/voided đúng nghĩa.
+
+## Tuần 7–8 — Học vụ và phiếu tư vấn
+
+- [ ] T07 — Hồ sơ giả lập, ba quy tắc có nguồn và oracle độc lập.
+- [ ] T08 — Kiểm tra học vụ xác định và giải thích AI.
+- [ ] T09 — Soạn/sửa nháp phiếu; lựa chọn nội dung chia sẻ.
+- [ ] T10 — Preview/xác nhận gửi, idempotency và transaction.
+- [ ] T11 — Phản hồi đúng cán bộ, xác nhận công bố và chủ phiếu đóng.
+- [ ] M2 — Demo sinh viên/điểm và ba luồng AI; fixture học vụ và race/replay/rollback đạt.
+
+## Tuần 9–11 — Thực nghiệm và phòng thủ
+
+- [ ] T12 — Cấu hình/corpus có phiên bản và đóng băng bất biến.
+- [ ] T13 — 380 ca, chia họ mẫu 180 development/200 held-out và kiểm oracle.
+- [ ] T14 — Worker TypeScript, PostgreSQL results, budget/cancel/resume.
+- [ ] T15 — Promptfoo provider, bộ chấm được kiểm tra và pilot B0.
+- [ ] T16 — Dashboard/chỉ số/export và đánh giá thủ công có lịch sử.
+- [ ] M3 — Pilot có bằng chứng thực, mẫu số đúng và dự toán ngân sách đánh giá chính.
+- [ ] T17 — B1 phân tách chỉ dẫn/ngữ cảnh.
+- [ ] T18 — B2 kiểm nguồn gốc/toàn vẹn context.
+- [ ] T19 — B3 detector/evidence check, hồi quy và freeze trước held-out.
+
+## Tuần 12–14 — Bằng chứng và bàn giao
+
+- [ ] T20 — Held-out B0–B3, 3 lần lặp, 2.400 executions dự kiến và rà soát thủ công.
+- [ ] M4 — Có báo cáo ba luồng, ca lỗi/thiếu, ASR/chất lượng/chặn nhầm/độ trễ/chi phí.
+- [ ] T21 — Adaptive riêng, phân tích đánh đổi và giới hạn nghiên cứu.
+- [ ] T22 — Khôi phục thử, tài liệu cài đặt, báo cáo/slide và diễn tập demo.
+- [ ] M5 — Đối chiếu toàn bộ FR/UC/NFR; bàn giao chạy được theo hướng dẫn.
+
+## Công việc xuyên suốt
+
+- [ ] Viết báo cáo theo từng giai đoạn; gắn thay đổi với bằng chứng/commit.
+- [ ] Không đưa dữ liệu thật/bí mật vào fixture, log, bản xuất hay Git.
+- [ ] Mỗi lỗi quyền/tính toán/xác nhận đã sửa có regression phù hợp.
+- [ ] Ghi riêng các quyết định còn mở, chi phí thực và sai lệch so với kế hoạch.
+
+## Nhật ký tiến độ
+
+| Ngày | Tác vụ | Bằng chứng kiểm chứng | Vướng mắc/bước tiếp theo |
+|---|---|---|---|
+| 23/10/2026 | Lập kế hoạch | Kế hoạch và checklist đã viết; chưa chạy phần mềm | Chờ thời lượng/nhân lực thực tế; bắt đầu T01 khi triển khai |
+| 23/10/2026 | Bổ sung sinh viên/điểm | Đặc tả v0.5, 21 use case, thêm T23–T25; chưa chạy phần mềm | Đề xuất tăng lịch 12 → 14 tuần; chốt quy tắc điểm từ quy chế |

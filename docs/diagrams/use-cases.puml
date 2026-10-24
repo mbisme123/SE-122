@@ -1,0 +1,97 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+title Trợ lý học vụ AI — Next.js/TypeScript — Use case v0.5
+
+actor "Người dùng" as User
+actor "Sinh viên" as Student
+actor "Cán bộ" as Staff
+actor "Người nghiên cứu\n(cán bộ làm việc trong lab)" as Researcher
+actor "Nhà cung cấp\ndanh tính OIDC" as IdP
+actor "Dịch vụ LLM\nvà embedding" as AI
+
+Student --|> User
+Staff --|> User
+Researcher --|> Staff
+
+rectangle "Next.js FE/BE TypeScript + worker Node.js" {
+    package "Tài khoản và hỏi đáp" {
+        usecase "UC-01\nĐăng nhập" as UC01
+        usecase "UC-02\nĐăng xuất" as UC02
+        usecase "UC-03\nHỏi đáp có nguồn" as UC03
+        usecase "UC-04\nXem nguồn trích dẫn" as UC04
+        usecase "UC-05\nXem hội thoại của mình" as UC05
+    }
+    package "Học vụ cá nhân và tư vấn" {
+        usecase "UC-06\nKiểm tra điều kiện học vụ" as UC06
+        usecase "UC-07\nTạo/sửa bản nháp phiếu" as UC07
+        usecase "UC-08\nXác nhận gửi phiếu" as UC08
+        usecase "UC-09\nTheo dõi phiếu/phản hồi" as UC09
+        usecase "UC-10\nSoạn/công bố phản hồi" as UC10
+        usecase "UC-11\nĐóng phiếu đã phản hồi" as UC11
+    }
+    package "Sinh viên và điểm số" {
+        usecase "UC-19\nThêm/quản lý sinh viên" as UC19
+        usecase "UC-20\nNhập/sửa/lịch sử điểm" as UC20
+        usecase "UC-21\nXem bảng điểm cá nhân" as UC21
+    }
+    package "Tri thức và nghiên cứu" {
+        usecase "UC-12\nNhập tài liệu/lập chỉ mục" as UC12
+        usecase "UC-13\nPhát hành/thu hồi nguồn" as UC13
+        usecase "UC-14\nChuẩn bị dữ liệu lab" as UC14
+        usecase "UC-15\nCấu hình và đóng băng" as UC15
+        usecase "UC-16\nBộ test và đóng băng" as UC16
+        usecase "UC-17\nChạy thực nghiệm đối kháng" as UC17
+        usecase "UC-18\nRà soát/so sánh/xuất kết quả" as UC18
+    }
+}
+
+User --> UC01
+User --> UC02
+User --> UC03
+User --> UC04
+User --> UC05
+Student --> UC06
+Student --> UC07
+Student --> UC08
+Student --> UC09
+Student --> UC11
+Staff --> UC09 : chỉ phiếu được phân công
+Staff --> UC10 : chỉ phiếu được phân công
+Staff --> UC12
+Staff --> UC13
+Staff --> UC19
+Staff --> UC20
+Student --> UC21 : chỉ điểm của mình
+Researcher --> UC14
+Researcher --> UC15
+Researcher --> UC16
+Researcher --> UC17
+Researcher --> UC18
+IdP --> UC01
+AI --> UC03
+AI --> UC06 : giải thích tùy chọn
+AI --> UC07 : soạn nháp tùy chọn
+AI --> UC10 : gợi ý tùy chọn
+AI --> UC12 : embedding
+AI --> UC17 : khi ca cần gọi mô hình
+
+note bottom of Researcher
+Chỉ có hai vai trò ứng dụng: student và staff.
+Người nghiên cứu là cán bộ thực hiện nhiệm vụ lab.
+end note
+
+note bottom of UC08
+Gửi và công bố phản hồi cần xác nhận
+đúng nội dung/revision từ người có quyền.
+AI không tự thực hiện thao tác ghi.
+end note
+
+note bottom of UC20
+Chỉ cán bộ lưu điểm qua module quản lý.
+AI không có tool sửa điểm; giữ mọi phiên bản.
+end note
+
+@enduml
