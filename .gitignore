@@ -1,0 +1,11 @@
+node_modules/
+.next/
+out/
+coverage/
+playwright-report/
+test-results/
+.taste-skill/
+*.tsbuildinfo
+.env*
+!.env.example
+npm-debug.log*
