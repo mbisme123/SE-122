@@ -176,7 +176,7 @@
     {
       "id": "THPT-ABSENCES",
       "title": "Số buổi nghỉ trong năm học",
-      "criterion": "Ứng viên: không quá 45 buổi nghỉ trong năm học. Thiếu số buổi nghỉ phải là insufficient_data, không tự coi bằng 0.",
+      "criterion": "Ứng viên: không quá 45 buổi nghỉ trong năm học. Thiếu số buổi nghỉ phải là chưa đủ dữ liệu, không tự coi bằng 0.",
       "sourceId": "MOET-GUIDANCE-2025",
       "article": "Phần Trả lời, đoạn kết dẫn khoản 1 Điều 12 TT22/2021.",
       "scope": "Hồ sơ giả lập lớp 10–11, một năm học xác định; chưa xác minh toàn bộ cách đếm và ngoại lệ.",

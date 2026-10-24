@@ -30,7 +30,7 @@ export default function Home() {
           <p>
             Ngày tham chiếu: {references.referenceDate} (24/10/2026). Danh mục
             khởi đầu gồm {references.sources.length} hồ sơ nguồn tham khảo, chưa
-            phải corpus đã nhập hoặc đóng băng 20–40 tài liệu.
+            phải bộ tài liệu tra cứu đã nhập hoặc đóng băng 20–40 tài liệu.
           </p>
           <a className="source-link" href="#nguon-tai-lieu">
             Xem nguồn tài liệu <span aria-hidden="true">↓</span>
