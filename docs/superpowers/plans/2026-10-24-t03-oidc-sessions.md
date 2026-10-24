@@ -40,8 +40,8 @@ Interfaces (shared by Task 2):
 
 - `OidcRequest = { state: string; nonce: string; codeVerifier: string }` and `VerifiedIdentity = { issuer: string; subject: string; displayName: string }`.
 - `beginAuthentication(request: OidcRequest, now: Date): Promise<{ token: string; expiresAt: Date }>`.
-- `consumeAuthentication(token: string, now: Date): Promise<OidcRequest | null>`: atomic one-use consumption, including expiry validation; never returns state for authenticated sessions.
-- `completeAuthentication(identity: VerifiedIdentity, now: Date): Promise<{ token: string; expiresAt: Date }>`: only validated OIDC identities may call this from Task 2; upsert new student, refuse inactive identities, rotate to a fresh authenticated token. Do not accept role.
+- `consumeAuthentication(token: string, now: Date): Promise<OidcRequest | null>`: atomic one-use claim, including expiry validation; retains a revocable row through token exchange, never returns state for authenticated sessions.
+- `completeAuthentication(pendingToken: string, identity: VerifiedIdentity, now: Date): Promise<{ token: string; expiresAt: Date }>`: requires the exact claimed unexpired pending proof; locks and converts that same row after verified OIDC, upserts a student, refuses inactive identities and rotates the browser token. Retained handshake hash lets logout revoke a completion that won the race. Do not accept role.
 - `resolveSession(token: string, now: Date): Promise<RequestContext | null>`: 8-hour absolute and 30-minute idle expiry, fresh DB role/active read, last_seen updated atomically.
 - `getCurrentUser(ctx: RequestContext): Promise<{ id: string; displayName: string; role: 'student' | 'staff' }>` and `revokeSession(token: string): Promise<void>`.
 - Minimal `requireRole(ctx, role)` helper for server-owned policy checks; no extra role endpoint solely for testing. CSRF can be implemented in Task 2 adapter using the context's session hash and server secret.
@@ -71,11 +71,13 @@ Interfaces (shared by Task 2):
 24/10/2026 evidence: core report records Task 1 (PostgreSQL 9/9). Task 2 real
 Keycloak browser flow passed with two students/two staff on desktop/mobile;
 unit 8/8, full public/auth E2E 6/6 and final logout-pending regression 2/2;
-typecheck/lint/format/build passed. Detailed commands/owned files and remaining
-in-flight consumed-handshake/logout race are recorded in
+typecheck/lint/format/build passed. Fix round1 then passed unit8/8,
+PostgreSQL/adapter20/20 and real Keycloak desktop1/1, plus typecheck/lint/format/build.
+Detailed commands/owned files and resolution of the original race are recorded in
 `.superpowers/sdd/2026-10-24-t03-oidc-sessions/task-2-report.md`.
-Remaining unchecked task bullets await controller review of that concern; future
-modules are not implemented. No claim of global SSO logout or cancellation of
-an already consumed callback is made.
+The original consumed-handshake/logout concern is fixed by migration
+`001b-identity-claims` and proven by paused-exchange and both row-lock orderings;
+remaining unchecked task bullets await controller review of the fix. Future
+modules are not implemented. No claim of global SSO logout is made.
 
 Reuse current checkout/feature branch with no code changes pending (only pre-existing untracked .agents); do not relocate the user's app. Git writes and npm/Docker/browser operations may need approved escalation; Git Bash runtime previously failed here, so controller may generate SDD artifacts in PowerShell. No merge, push or public publish requested.

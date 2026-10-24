@@ -8,8 +8,14 @@ export async function testProvider() {
   const other = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const codes = new Map<string, { request: OidcRequest; failure?: string }>();
   let issuer = "";
+  let failedEndpoint = "";
+  let tokenGate: { entered: () => void; wait: Promise<void> } | undefined;
   const server = createServer(async (req, res) => {
     res.setHeader("content-type", "application/json");
+    if (req.url === failedEndpoint) {
+      res.statusCode = 503;
+      return res.end(JSON.stringify({ error: "temporarily_unavailable" }));
+    }
     if (req.url === "/.well-known/openid-configuration")
       return res.end(
         JSON.stringify({
@@ -56,6 +62,12 @@ export async function testProvider() {
       return res.end(JSON.stringify({ error: "invalid_grant" }));
     }
     const { request, failure } = value;
+    if (tokenGate) {
+      const gate = tokenGate;
+      tokenGate = undefined;
+      gate.entered();
+      await gate.wait;
+    }
     const payload = {
       iss: failure === "issuer" ? "https://wrong.example" : issuer,
       sub: "fake-student",
@@ -87,6 +99,21 @@ export async function testProvider() {
   issuer = `http://127.0.0.1:${address.port}`;
   return {
     issuer,
+    failEndpoint(path: string) {
+      failedEndpoint = path;
+    },
+    pauseTokenExchange() {
+      let release!: () => void;
+      let entered!: () => void;
+      const reached = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      const wait = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      tokenGate = { entered, wait };
+      return { reached, release };
+    },
     callback(callbackUrl: string, request: OidcRequest, failure?: string) {
       const code = randomUUID();
       codes.set(code, { request, failure });

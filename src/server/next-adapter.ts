@@ -10,7 +10,11 @@ import {
   getCurrentUser,
   revokeSession,
 } from "./identity-access.ts";
-import { authorizationRequest, verifyCallback } from "./oidc.ts";
+import {
+  authorizationRequest,
+  verifyCallback,
+  isOidcDependencyError,
+} from "./oidc.ts";
 
 export const SESSION_COOKIE = "doan2_session";
 const PENDING_COOKIE = "doan2_pending";
@@ -75,13 +79,11 @@ export async function login(request: NextRequest) {
 export async function callback(request: NextRequest) {
   let secure = false;
   let response: NextResponse;
+  const pendingToken = request.cookies.get(PENDING_COOKIE)?.value ?? "";
   try {
     const config = readAuthConfig();
     secure = config.appUrl.protocol === "https:";
-    const pending = await consumeAuthentication(
-      request.cookies.get(PENDING_COOKIE)?.value ?? "",
-      new Date(),
-    );
+    const pending = await consumeAuthentication(pendingToken, new Date());
     if (!pending)
       response = error(
         400,
@@ -95,7 +97,11 @@ export async function callback(request: NextRequest) {
       const identity = await verifyCallback(config, url, pending);
       const old = request.cookies.get(SESSION_COOKIE)?.value;
       if (old) await revokeSession(old);
-      const session = await completeAuthentication(identity, new Date());
+      const session = await completeAuthentication(
+        pendingToken,
+        identity,
+        new Date(),
+      );
       response = NextResponse.redirect(new URL("/account", config.appUrl), {
         status: 303,
         headers: noStore,
@@ -113,16 +119,27 @@ export async function callback(request: NextRequest) {
       cause && typeof cause === "object" && "code" in cause
         ? String(cause.code)
         : "";
-    response =
-      code.startsWith("OAUTH_") ||
-      code.startsWith("OIDC_") ||
-      (cause instanceof Error && cause.message === "Invalid callback")
+    response = isOidcDependencyError(cause)
+      ? unavailable()
+      : code.startsWith("OAUTH_") ||
+          code.startsWith("OIDC_") ||
+          (cause instanceof Error &&
+            ["Invalid callback", "Invalid authentication claim"].includes(
+              cause.message,
+            ))
         ? error(
             400,
             "LOGIN_FAILED",
             "Đăng nhập không thành công. Vui lòng quay lại tài khoản và thử lại.",
           )
         : unavailable();
+  }
+  if (response.status !== 303) {
+    try {
+      await revokeSession(pendingToken);
+    } catch {
+      response = unavailable();
+    }
   }
   clear(response, PENDING_COOKIE, secure);
   return response;

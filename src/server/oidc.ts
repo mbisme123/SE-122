@@ -2,6 +2,17 @@ import * as oidc from "openid-client";
 import type { OidcRequest, VerifiedIdentity } from "../contracts/identity.ts";
 import { type AuthConfig, validateEndpoint } from "./auth-config.ts";
 
+export class OidcDependencyError extends Error {}
+
+export function isOidcDependencyError(error: unknown): boolean {
+  return (
+    error instanceof OidcDependencyError ||
+    (error instanceof Error &&
+      error.cause !== undefined &&
+      isOidcDependencyError(error.cause))
+  );
+}
+
 async function discover(config: AuthConfig): Promise<oidc.Configuration> {
   const client = await oidc.discovery(
     config.issuer,
@@ -18,12 +29,17 @@ async function discover(config: AuthConfig): Promise<oidc.Configuration> {
           options.body instanceof Uint8Array
             ? new Uint8Array(options.body).buffer
             : options.body;
-        return fetch(url, {
+        const response = await fetch(url, {
           ...options,
           body,
           redirect: "error",
           signal: AbortSignal.timeout(10_000),
+        }).catch(() => {
+          throw new OidcDependencyError("Identity provider unavailable");
         });
+        if (response.status >= 500 || response.status === 429)
+          throw new OidcDependencyError("Identity provider unavailable");
+        return response;
       },
       timeout: 10,
     },

@@ -94,6 +94,7 @@ test("lab provisioning refuses unrelated, remote and administrator runtime targe
 test("invalid identity and handshake inputs fail before opening a database", async () => {
   await assert.rejects(
     completeAuthentication(
+      "a".repeat(43),
       { issuer: "", subject: "subject", displayName: "Name" },
       new Date(),
     ),
@@ -108,6 +109,7 @@ test("invalid identity and handshake inputs fail before opening a database", asy
   );
   await assert.rejects(
     completeAuthentication(
+      "a".repeat(43),
       { issuer: "https://id.example", subject: "subject", displayName: "Name" },
       new Date("invalid"),
     ),

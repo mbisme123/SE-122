@@ -60,6 +60,17 @@ E2E kiểm tra hai học sinh/hai cán bộ, đối chiếu DB, rotation, replay
 
 ## Phiên và lỗi
 
+Nâng cấp từ bản T03 đầu: chạy `npm run db:provision` để áp dụng migration tiến
+`001b-identity-claims` và quyền cột runtime mới; không xóa/reset dữ liệu hoặc sửa
+migration001 đã áp dụng. `npm run test:integration` dùng điều kiện server React
+chính thức để kiểm adapter server-only trong Node và chạy các tệp nối tiếp vì
+các kiểm tra dùng chung database lab riêng cùng tác vụ dọn phiên hết hạn.
+Handshake được đánh dấu đã nhận một lần và giữ hàng có thể thu hồi trong lúc
+trao đổi mã; hoàn tất khóa/chuyển chính hàng đó, đổi token cookie và xóa state/
+nonce/verifier. Hash handshake ban đầu còn liên kết để logout hủy được cả phiên
+vừa tạo khi callback hoàn tất đồng thời. Không giữ transaction qua cuộc gọi IdP.
+Outage HTTP5xx/429 hoặc lỗi mạng của IdP trả503; state/nonce/chữ ký sai vẫn từ chối400.
+
 Mở `/account`, chọn Đăng nhập để đến trang Keycloak chuẩn. Đăng xuất chỉ xóa phiên
 ứng dụng này; phiên SSO Keycloak có thể còn, nên lần đăng nhập tiếp theo có thể
 không hỏi lại mật khẩu. Muốn đổi người dùng, dùng cửa sổ riêng hoặc kết thúc phiên

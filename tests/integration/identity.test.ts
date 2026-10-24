@@ -44,6 +44,15 @@ test("PostgreSQL identity/session boundaries (dedicated local database only)", a
     nonce: randomUUID(),
     codeVerifier: "a".repeat(43),
   };
+  async function authenticate(
+    identity: Parameters<typeof completeAuthentication>[1],
+    at = now,
+  ) {
+    const pending = await beginAuthentication(request, at);
+    pendingTokens.push(pending.token);
+    assert.ok(await consumeAuthentication(pending.token, at));
+    return completeAuthentication(pending.token, identity, at);
+  }
   process.env.DATABASE_URL = runtimeUrl;
   try {
     await admin.query("SELECT 1");
@@ -119,11 +128,119 @@ test("PostgreSQL identity/session boundaries (dedicated local database only)", a
     );
     const sessions: Awaited<ReturnType<typeof completeAuthentication>>[] = [];
     await t.test(
+      "completion requires a claimed unexpired proof and rotates the same revocable row once",
+      async () => {
+        const pending = await beginAuthentication(request, now);
+        pendingTokens.push(pending.token);
+        await assert.rejects(
+          completeAuthentication(pending.token, identities[0], now),
+          /claim/,
+        );
+        assert.ok(await consumeAuthentication(pending.token, now));
+        await assert.rejects(
+          completeAuthentication(pending.token, identities[0], later(300000)),
+          /claim/,
+        );
+        const session = await completeAuthentication(
+          pending.token,
+          identities[0],
+          now,
+        );
+        assert.notEqual(session.token, pending.token);
+        const row = await admin.query(
+          "SELECT token_hash, handshake_hash, auth_claimed, oidc_request FROM public.auth_sessions WHERE handshake_hash = $1",
+          [digest(pending.token)],
+        );
+        assert.equal(row.rowCount, 1);
+        assert.equal(row.rows[0].token_hash, digest(session.token));
+        assert.equal(row.rows[0].auth_claimed, true);
+        assert.equal(row.rows[0].oidc_request, null);
+        await assert.rejects(
+          completeAuthentication(pending.token, identities[0], now),
+          /claim/,
+        );
+        await revokeSession(pending.token);
+        assert.equal(await resolveSession(session.token, now), null);
+      },
+    );
+    await t.test(
+      "revocation follows completion through row-lock waits in both orderings",
+      async () => {
+        for (const first of ["completion", "revocation"]) {
+          const pending = await beginAuthentication(request, now);
+          pendingTokens.push(pending.token);
+          assert.ok(await consumeAuthentication(pending.token, now));
+          const blocker = await admin.connect();
+          await blocker.query("BEGIN");
+          await blocker.query(
+            "SELECT 1 FROM public.auth_sessions WHERE token_hash = $1 FOR UPDATE",
+            [digest(pending.token)],
+          );
+          let completing: ReturnType<typeof completeAuthentication> | undefined;
+          let revoking: Promise<void> | undefined;
+          async function waitForBlocked(count: number) {
+            for (let attempt = 0; attempt < 200; attempt++) {
+              const waiting = await admin.query(
+                "SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname = current_database() AND usename = 'doan2_app' AND wait_event_type = 'Lock'",
+              );
+              if (waiting.rows[0].count >= count) return;
+              await new Promise((resolve) => setTimeout(resolve, 5));
+            }
+            throw new Error("Expected authentication row-lock wait");
+          }
+          try {
+            if (first === "completion")
+              completing = completeAuthentication(
+                pending.token,
+                identities[0],
+                now,
+              );
+            else revoking = revokeSession(pending.token);
+            await waitForBlocked(1);
+            if (first === "completion") revoking = revokeSession(pending.token);
+            else
+              completing = completeAuthentication(
+                pending.token,
+                identities[0],
+                now,
+              );
+            const completion = completing!.then(
+              (value) => ({ value }),
+              (error) => ({ error }),
+            );
+            await waitForBlocked(2);
+            await blocker.query("COMMIT");
+            const result = await completion;
+            await revoking;
+            if (first === "completion") {
+              assert.ok("value" in result);
+              assert.equal(await resolveSession(result.value.token, now), null);
+            } else {
+              assert.ok("error" in result);
+              assert.match(String(result.error), /claim/);
+            }
+            assert.equal(
+              (
+                await admin.query(
+                  "SELECT 1 FROM public.auth_sessions WHERE handshake_hash = $1",
+                  [digest(pending.token)],
+                )
+              ).rowCount,
+              0,
+            );
+          } finally {
+            await blocker.query("ROLLBACK");
+            blocker.release();
+          }
+        }
+      },
+    );
+    await t.test(
       "four separate identities default to student; only database provisioning grants staff",
       async () => {
         for (const identity of identities)
           sessions.push(
-            await completeAuthentication(
+            await authenticate(
               { ...identity, role: "staff" } as typeof identity,
               now,
             ),
@@ -160,7 +277,7 @@ test("PostgreSQL identity/session boundaries (dedicated local database only)", a
           ).size,
           4,
         );
-        const rotated = await completeAuthentication(identities[0], now);
+        const rotated = await authenticate(identities[0], now);
         assert.ok(rotated.token !== sessions[0].token);
         const hashes = await admin.query(
           "SELECT token_hash, oidc_request FROM public.auth_sessions WHERE user_id IN (SELECT id FROM public.users WHERE issuer = $1)",
@@ -194,11 +311,15 @@ test("PostgreSQL identity/session boundaries (dedicated local database only)", a
         );
         assert.equal(await resolveSession(sessions[1].token, now), null);
         await assert.rejects(getCurrentUser(ctx), /Unauthenticated/);
+        const pending = await beginAuthentication(request, now);
+        pendingTokens.push(pending.token);
+        assert.ok(await consumeAuthentication(pending.token, now));
         const before = await admin.query(
           "SELECT count(*) FROM public.auth_sessions",
         );
         await assert.rejects(
           completeAuthentication(
+            pending.token,
             { ...identities[1], displayName: "Changed" },
             now,
           ),
@@ -219,6 +340,7 @@ test("PostgreSQL identity/session boundaries (dedicated local database only)", a
         );
         await assert.rejects(
           completeAuthentication(
+            pending.token,
             { ...identities[0], subject: "invalid", displayName: "" },
             now,
           ),
@@ -238,15 +360,15 @@ test("PostgreSQL identity/session boundaries (dedicated local database only)", a
     await t.test(
       "idle and absolute expiry boundaries are strict, and a request refreshes idle time",
       async () => {
-        const idle = await completeAuthentication(identities[2], now);
+        const idle = await authenticate(identities[2], now);
         assert.ok(await resolveSession(idle.token, later(1799999)));
         assert.ok(await resolveSession(idle.token, later(1800000)));
-        const idleExact = await completeAuthentication(identities[2], now);
+        const idleExact = await authenticate(identities[2], now);
         assert.equal(
           await resolveSession(idleExact.token, later(1800000)),
           null,
         );
-        const absolute = await completeAuthentication(identities[2], now);
+        const absolute = await authenticate(identities[2], now);
         for (let minute = 29; minute < 480; minute += 29)
           assert.ok(
             await resolveSession(absolute.token, later(minute * 60000)),

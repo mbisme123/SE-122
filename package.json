@@ -15,7 +15,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "node --test tests/unit/*.test.ts",
-    "test:integration": "node --env-file-if-exists=.env --test tests/integration/*.test.ts",
+    "test:integration": "node --conditions=react-server --env-file-if-exists=.env --test --test-concurrency=1 tests/integration/*.test.ts",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.ts",
     "db:provision": "node --env-file-if-exists=.env scripts/provision-lab.ts",
     "db:prune": "node --env-file-if-exists=.env scripts/prune-sessions.ts",

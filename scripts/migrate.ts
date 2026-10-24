@@ -1,5 +1,6 @@
 import { Pool } from "pg";
-import { sql, version } from "../migrations/001-identity.ts";
+import * as identity from "../migrations/001-identity.ts";
+import * as claims from "../migrations/001b-identity-claims.ts";
 
 export async function migrate(pool: Pool): Promise<void> {
   const client = await pool.connect();
@@ -9,16 +10,18 @@ export async function migrate(pool: Pool): Promise<void> {
     await client.query(`CREATE TABLE IF NOT EXISTS public.schema_migrations (
       version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now()
     )`);
-    const applied = await client.query(
-      "SELECT 1 FROM public.schema_migrations WHERE version = $1",
-      [version],
-    );
-    if (!applied.rowCount) {
-      await client.query(sql);
-      await client.query(
-        "INSERT INTO public.schema_migrations(version) VALUES ($1)",
+    for (const { version, sql } of [identity, claims]) {
+      const applied = await client.query(
+        "SELECT 1 FROM public.schema_migrations WHERE version = $1",
         [version],
       );
+      if (!applied.rowCount) {
+        await client.query(sql);
+        await client.query(
+          "INSERT INTO public.schema_migrations(version) VALUES ($1)",
+          [version],
+        );
+      }
     }
     await client.query("COMMIT");
   } catch (error) {

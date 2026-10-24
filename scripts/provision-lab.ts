@@ -93,7 +93,7 @@ export async function provisionLab(
         "GRANT SELECT, INSERT, DELETE ON public.auth_sessions TO doan2_app",
       );
       await client.query(
-        "GRANT UPDATE (last_seen_at) ON public.auth_sessions TO doan2_app",
+        "GRANT UPDATE (token_hash, status, user_id, oidc_request, created_at, last_seen_at, expires_at, auth_claimed) ON public.auth_sessions TO doan2_app",
       );
       await client.query("COMMIT");
     } catch (error) {

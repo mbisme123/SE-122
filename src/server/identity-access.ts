@@ -45,8 +45,8 @@ export async function beginAuthentication(
   await purgeExpiredSessions(now);
   await getPool().query(
     `INSERT INTO public.auth_sessions
-    (token_hash, status, oidc_request, created_at, last_seen_at, expires_at)
-    VALUES ($1, 'pending_auth', $2, $3, $3, $4)`,
+    (token_hash, handshake_hash, status, oidc_request, created_at, last_seen_at, expires_at)
+    VALUES ($1, $1, 'pending_auth', $2, $3, $3, $4)`,
     [
       hash(token),
       JSON.stringify({
@@ -71,7 +71,8 @@ export async function consumeAuthentication(
     oidc_request: OidcRequest;
     valid: boolean;
   }>(
-    `DELETE FROM public.auth_sessions WHERE token_hash = $1 AND status = 'pending_auth'
+    `UPDATE public.auth_sessions SET auth_claimed = true
+     WHERE token_hash = $1 AND status = 'pending_auth' AND auth_claimed = false
      RETURNING oidc_request, (created_at <= $2 AND expires_at > $2) AS valid`,
     [hash(token), now],
   );
@@ -80,10 +81,13 @@ export async function consumeAuthentication(
 
 // The OIDC adapter must verify issuer, subject, nonce and PKCE before calling this.
 export async function completeAuthentication(
+  pendingToken: string,
   identity: VerifiedIdentity,
   now: Date,
 ): Promise<{ token: string; expiresAt: Date }> {
   validNow(now);
+  if (!validToken(pendingToken))
+    throw new Error("Invalid authentication claim");
   if (
     !identity ||
     !text(identity.issuer, 2048) ||
@@ -96,6 +100,12 @@ export async function completeAuthentication(
   const client = await getPool().connect();
   try {
     await client.query("BEGIN");
+    const claim = await client.query(
+      `SELECT 1 FROM public.auth_sessions WHERE handshake_hash = $1 AND token_hash = $1
+       AND status = 'pending_auth' AND auth_claimed = true AND created_at <= $2 AND expires_at > $2 FOR UPDATE`,
+      [hash(pendingToken), now],
+    );
+    if (!claim.rowCount) throw new Error("Invalid authentication claim");
     const { rows } = await client.query<{ id: string }>(
       `INSERT INTO public.users (issuer, subject, display_name, created_at)
       VALUES ($1, $2, $3, $4) ON CONFLICT (issuer, subject)
@@ -104,10 +114,9 @@ export async function completeAuthentication(
     );
     if (!rows[0]) throw new Error("Inactive identity");
     await client.query(
-      `INSERT INTO public.auth_sessions
-      (token_hash, status, user_id, created_at, last_seen_at, expires_at)
-      VALUES ($1, 'authenticated', $2, $3, $3, $4)`,
-      [hash(token), rows[0].id, now, expiresAt],
+      `UPDATE public.auth_sessions SET token_hash = $1, status = 'authenticated', user_id = $2,
+       oidc_request = NULL, created_at = $3, last_seen_at = $3, expires_at = $4 WHERE handshake_hash = $5`,
+      [hash(token), rows[0].id, now, expiresAt, hash(pendingToken)],
     );
     await client.query("COMMIT");
     return { token, expiresAt };
@@ -160,7 +169,8 @@ export async function getCurrentUser(
 export async function revokeSession(token: string): Promise<void> {
   if (validToken(token))
     await getPool().query(
-      "DELETE FROM public.auth_sessions WHERE token_hash = $1",
+      // The immutable handshake hash still matches after completion rotates the cookie token.
+      "DELETE FROM public.auth_sessions WHERE token_hash = $1 OR handshake_hash = $1",
       [hash(token)],
     );
 }
