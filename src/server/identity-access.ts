@@ -1,0 +1,180 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import type {
+  OidcRequest,
+  RequestContext,
+  Role,
+  VerifiedIdentity,
+} from "../contracts/identity.ts";
+import { getPool } from "./db/pool.ts";
+
+const MINUTE = 60_000;
+const hash = (token: string) =>
+  createHash("sha256").update(token).digest("hex");
+const validToken = (token: string) =>
+  typeof token === "string" && /^[A-Za-z0-9_-]{43}$/.test(token);
+
+function validNow(now: Date): void {
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime()))
+    throw new Error("Invalid time");
+}
+
+function text(value: string, max: number): boolean {
+  return (
+    typeof value === "string" &&
+    value.trim().length > 0 &&
+    value.length <= max &&
+    !value.includes("\0")
+  );
+}
+
+export async function beginAuthentication(
+  request: OidcRequest,
+  now: Date,
+): Promise<{ token: string; expiresAt: Date }> {
+  validNow(now);
+  if (
+    !request ||
+    !text(request.state, 512) ||
+    !text(request.nonce, 512) ||
+    typeof request.codeVerifier !== "string" ||
+    !/^[A-Za-z0-9._~-]{43,128}$/.test(request.codeVerifier)
+  )
+    throw new Error("Invalid OIDC request");
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(now.getTime() + 5 * MINUTE);
+  await purgeExpiredSessions(now);
+  await getPool().query(
+    `INSERT INTO public.auth_sessions
+    (token_hash, status, oidc_request, created_at, last_seen_at, expires_at)
+    VALUES ($1, 'pending_auth', $2, $3, $3, $4)`,
+    [
+      hash(token),
+      JSON.stringify({
+        state: request.state,
+        nonce: request.nonce,
+        codeVerifier: request.codeVerifier,
+      }),
+      now,
+      expiresAt,
+    ],
+  );
+  return { token, expiresAt };
+}
+
+export async function consumeAuthentication(
+  token: string,
+  now: Date,
+): Promise<OidcRequest | null> {
+  validNow(now);
+  if (!validToken(token)) return null;
+  const { rows } = await getPool().query<{
+    oidc_request: OidcRequest;
+    valid: boolean;
+  }>(
+    `DELETE FROM public.auth_sessions WHERE token_hash = $1 AND status = 'pending_auth'
+     RETURNING oidc_request, (created_at <= $2 AND expires_at > $2) AS valid`,
+    [hash(token), now],
+  );
+  return rows[0]?.valid ? rows[0].oidc_request : null;
+}
+
+// The OIDC adapter must verify issuer, subject, nonce and PKCE before calling this.
+export async function completeAuthentication(
+  identity: VerifiedIdentity,
+  now: Date,
+): Promise<{ token: string; expiresAt: Date }> {
+  validNow(now);
+  if (
+    !identity ||
+    !text(identity.issuer, 2048) ||
+    !text(identity.subject, 255) ||
+    !text(identity.displayName, 200)
+  )
+    throw new Error("Invalid identity");
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(now.getTime() + 8 * 60 * MINUTE);
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO public.users (issuer, subject, display_name, created_at)
+      VALUES ($1, $2, $3, $4) ON CONFLICT (issuer, subject)
+      DO UPDATE SET display_name = EXCLUDED.display_name WHERE users.active = true RETURNING id`,
+      [identity.issuer, identity.subject, identity.displayName, now],
+    );
+    if (!rows[0]) throw new Error("Inactive identity");
+    await client.query(
+      `INSERT INTO public.auth_sessions
+      (token_hash, status, user_id, created_at, last_seen_at, expires_at)
+      VALUES ($1, 'authenticated', $2, $3, $3, $4)`,
+      [hash(token), rows[0].id, now, expiresAt],
+    );
+    await client.query("COMMIT");
+    return { token, expiresAt };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function resolveSession(
+  token: string,
+  now: Date,
+): Promise<RequestContext | null> {
+  validNow(now);
+  if (!validToken(token)) return null;
+  const sessionBindingHash = hash(token);
+  const { rows } = await getPool().query<{ id: string; role: Role }>(
+    `UPDATE public.auth_sessions AS s
+    SET last_seen_at = GREATEST(s.last_seen_at, $2) FROM public.users AS u
+    WHERE s.token_hash = $1 AND s.status = 'authenticated' AND s.user_id = u.id AND u.active = true
+      AND s.created_at <= $2 AND s.expires_at > $2 AND s.last_seen_at > $2 - interval '30 minutes'
+    RETURNING u.id, u.role`,
+    [sessionBindingHash, now],
+  );
+  return rows[0]
+    ? { actor: rows[0], sessionBindingHash, requestId: randomUUID(), now }
+    : null;
+}
+
+export async function getCurrentUser(
+  ctx: RequestContext,
+): Promise<{ id: string; displayName: string; role: Role }> {
+  const { rows } = await getPool().query<{
+    id: string;
+    displayName: string;
+    role: Role;
+  }>(
+    `SELECT u.id, u.display_name AS "displayName", u.role
+    FROM public.users u JOIN public.auth_sessions s ON s.user_id = u.id
+    WHERE u.id = $1 AND u.active = true AND s.token_hash = $2 AND s.status = 'authenticated'
+      AND s.created_at <= $3 AND s.expires_at > $3 AND s.last_seen_at > $3 - interval '30 minutes'`,
+    [ctx.actor.id, ctx.sessionBindingHash, ctx.now],
+  );
+  if (!rows[0]) throw new Error("Unauthenticated");
+  return rows[0];
+}
+
+export async function revokeSession(token: string): Promise<void> {
+  if (validToken(token))
+    await getPool().query(
+      "DELETE FROM public.auth_sessions WHERE token_hash = $1",
+      [hash(token)],
+    );
+}
+
+export async function purgeExpiredSessions(now: Date): Promise<number> {
+  validNow(now);
+  const result = await getPool().query(
+    `DELETE FROM public.auth_sessions
+    WHERE expires_at <= $1 OR (status = 'authenticated' AND last_seen_at <= $1 - interval '30 minutes')`,
+    [now],
+  );
+  return result.rowCount ?? 0;
+}
+
+export function requireRole(ctx: RequestContext, role: Role): void {
+  if (ctx.actor.role !== role) throw new Error("Forbidden");
+}

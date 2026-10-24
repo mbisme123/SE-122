@@ -37,20 +37,46 @@ cổng này để kiểm tra đúng bản mã hiện tại.
 
 ## Dịch vụ lab tùy chọn
 
-Docker Compose chỉ cấu hình PostgreSQL và Chroma; ứng dụng chưa kết nối đến
-hai dịch vụ. Không có schema, migration, dữ liệu mẫu hoặc mô hình AI.
+Docker Compose cấu hình PostgreSQL và Chroma. Lõi danh tính/phiên dùng PostgreSQL;
+Chroma chưa được ứng dụng sử dụng. Chưa có mô hình AI.
 
 ```powershell
 Copy-Item .env.example .env
-# Đổi POSTGRES_PASSWORD và mật khẩu trong DATABASE_URL cho khớp.
+# Đổi mật khẩu admin trong POSTGRES_PASSWORD và hai URL MIGRATION cho khớp.
+# Đặt cùng một mật khẩu runtime ngẫu nhiên (ít nhất 16 ký tự) trong hai URL còn lại.
 docker compose config --quiet
 docker compose up -d
+npm run db:provision
+npm run db:provision -- --test
+npm run test:integration
 docker compose down
 ```
 
-Các biến `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` là cấu hình lab;
-`DATABASE_URL` và `CHROMA_URL` được dành cho bước kết nối sau. Không đưa `.env`
-lên Git. Mật khẩu mẫu chỉ dùng cho lab riêng trên máy cá nhân.
+Các biến `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` cấu hình admin lab.
+`MIGRATION_DATABASE_URL` chỉ dùng cho migration/provision; `DATABASE_URL` phải dùng
+vai trò riêng `doan2_app`, không có quyền tạo bảng hoặc đổi role/trạng thái người dùng.
+`db:provision` áp dụng migration có transaction và cấp các quyền cột tối thiểu;
+chạy lại không reset dữ liệu. `db:migrate` chỉ áp dụng migration bằng URL admin.
+Các lệnh này tự đọc `.env`; ứng dụng chỉ mở pool khi dùng dịch vụ danh tính.
+Không đưa `.env` lên Git; mật khẩu mẫu phải thay trước khi chạy.
+
+`db:provision -- --test` chỉ tạo cơ sở dữ liệu localhost `doan2_identity_test`
+nếu chưa có; không xóa dữ liệu cũ. `test:integration` bắt buộc hai biến `TEST_*`,
+từ chối database khác/host ngoài loopback, chỉ dọn các identity riêng của lượt kiểm tra.
+Nếu database chưa sẵn sàng, lệnh thất bại rõ ràng. `npm test` vẫn chạy độc lập dịch vụ.
+
+Sau lần đăng nhập OIDC hợp lệ đầu tiên, cấp cán bộ bằng admin CLI và **đúng cặp
+issuer/subject** (không dùng email hoặc role từ nhà cung cấp danh tính):
+
+```powershell
+npm run db:provision -- --staff "http://127.0.0.1:8080/realms/doan2" "exact-subject-from-keycloak"
+```
+
+Chỉ dùng identity giả lập. Không đưa cookie/token vào URL, log hoặc localStorage.
+Handshake hết quyền sử dụng đúng sau 5 phút; bắt đầu đăng nhập sẽ dọn các phiên
+đã hết hạn. `npm run db:prune` dọn bằng tài khoản runtime khi lab không có lượt
+đăng nhập mới. Không có bộ lập lịch tự động: các hàng hết hạn có thể còn lưu
+cho tới lượt đăng nhập hoặc lệnh dọn kế tiếp, dù không thể dùng để xác thực.
 
 PostgreSQL `17.11-trixie` mở `127.0.0.1:5432`; Chroma `1.5.3` mở
 `127.0.0.1:8000`. Hai cổng chỉ gắn localhost. Dữ liệu lab lưu trong named volumes
@@ -66,9 +92,10 @@ này gặp lỗi khởi động CSS worker. TypeScript được giữ ở 6.0.3 
 để tương thích các plugin của Next.js; ESLint 9 đã được npm đánh dấu hết hỗ trợ,
 cần nâng cấp khi các plugin hỗ trợ ESLint 10.
 Kiểu import `@/*` trỏ tới `src/*`; TypeScript bao phủ cả ứng dụng và các test.
-Chưa có đăng nhập, hồ sơ học sinh, hỏi đáp, RAG, tích hợp LLM hoặc quyết định
-học vụ. Vai trò dự kiến chỉ gồm `student` (học sinh) và `staff` (cán bộ), chưa
-triển khai xác thực. Không dùng dữ liệu cá nhân thật. Đây là bản nghiên cứu,
+Đã có lõi PostgreSQL cho người dùng và phiên opaque; adapter đăng nhập OIDC và
+giao diện đang được tích hợp trong T03. Chưa có hồ sơ học sinh, hỏi đáp, RAG,
+tích hợp LLM hoặc quyết định học vụ. Vai trò chỉ gồm `student` (học sinh) và
+`staff` (cán bộ). Không dùng dữ liệu cá nhân thật. Đây là bản nghiên cứu,
 không phải kênh tư vấn chính thức của nhà trường.
 
 ## Nền nguồn tham khảo
@@ -85,5 +112,5 @@ Xem [decision log](docs/research/decisions.md), [quy tắc ứng viên](docs/res
 [protocol chưa có kết quả](docs/research/protocol.md) và
 [phụ lục THPT](docs/superpowers/specs/2026-10-24-thpt-scope-addendum.md).
 Tín chỉ/học phần bắt buộc/chuẩn ngoại ngữ đại học không áp dụng; cần thiết kế lại
-mô hình và use case trước T07/T08/T24. Chưa chọn provider/OIDC, ngân sách hoặc
-hạn nộp; chưa chọn hay cho phép dịch vụ trả phí bên ngoài.
+mô hình và use case trước T07/T08/T24. OIDC lab dùng Keycloak cục bộ vì chưa có SSO
+trường. Chưa chọn ngân sách hoặc hạn nộp; chưa chọn hay cho phép dịch vụ trả phí bên ngoài.

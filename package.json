@@ -15,10 +15,15 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "node --test tests/unit/*.test.ts",
+    "test:integration": "node --env-file-if-exists=.env --test tests/integration/*.test.ts",
+    "db:migrate": "node --env-file-if-exists=.env scripts/migrate.ts",
+    "db:provision": "node --env-file-if-exists=.env scripts/provision-lab.ts",
+    "db:prune": "node --env-file-if-exists=.env scripts/prune-sessions.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {
     "next": "16.4.3",
+    "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
@@ -26,6 +31,7 @@
     "@playwright/test": "1.64.1",
     "@tailwindcss/postcss": "4.3.3",
     "@types/node": "24.19.2",
+    "@types/pg": "8.23.1",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "eslint": "9.39.5",
