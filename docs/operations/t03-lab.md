@@ -53,7 +53,7 @@ npm run build
 ```
 
 E2E cần lab Keycloak thật đang chạy; không có endpoint đăng nhập giả trong app.
-Test IdP ký RSA chỉ chạy bên trong tiến trình unit test. Trace auth bị tắt để
+Test IdP ký RSA chỉ chạy bên trong tiến trình kiểm thử. Trace auth bị tắt để
 tránh ghi mật khẩu/cookie; ảnh chụp tài khoản chỉ có tên giả lập/vai trò.
 E2E kiểm tra hai học sinh/hai cán bộ, đối chiếu DB, rotation, replay, CSRF/Origin,
 đăng xuất và cookie cũ trả 401. Integration PostgreSQL kiểm expiry/race/role isolation.
@@ -112,3 +112,18 @@ Chi tiết lịch sử nằm trong `.superpowers/sdd/2026-10-24-t03-oidc-session
 [Keycloak containers](https://www.keycloak.org/server/containers).
 Khóa chính xác openid-client 6.8.8, bật enableNonRepudiationChecks, bắt buộc
 state/nonce/S256 và ID token; không lưu access/refresh token.
+
+## Xác nhận hoàn thành ngày 24/10/2026
+
+T03 đã qua rà soát độc lập từng phần và toàn bộ, không còn phát hiện bắt buộc sửa.
+Commit cuối của mã ứng dụng: `7253702`.
+
+- Unit: 8/8; PostgreSQL/HTTP: 20/20 sau sửa cạnh tranh callback/logout.
+- Adapter sau chỉnh phản hồi cuối: 10/10, gồm tài khoản vô hiệu bị từ chối400, lỗi nhà cung cấp503 và chuyển hướng thành công302.
+- Keycloak thật: bốn tài khoản giả lập, đối chiếu role/subject trong DB, CSRF/Origin, replay, đổi cookie và đăng xuất; desktop smoke1/1 sau sửa cuối.
+- Trước các chỉnh backend cuối, toàn bộ public/auth desktop/mobile đạt6/6; phần auth desktop/mobile đạt2/2. Giao diện công khai và mobile không đổi sau đó.
+- Typecheck, lint, định dạng và production build đều đạt; không gọi DB/IdP khi build. Trang nguồn vẫn static, account/API/auth dynamic.
+
+Các quyết định điều phối: tiếp tục checkout/nhánh hiện tại để giữ nguyên thư mục người dùng (nếu cần cách ly thêm sẽ phải tạo worktree sau); chia T03 thành hai phần nối tiếp để rà soát trước khi tích hợp (thêm một lượt review); chỉ dùng Keycloak cục bộ như người dùng xác nhận (SSO trường/triển khai công khai còn là việc sau); dùng PowerShell cho hồ sơ điều phối vì Git Bash bị môi trường chặn (khác lệnh trợ giúp, cùng nội dung bàn giao); sửa hợp đồng hoàn tất đăng nhập để bắt buộc pending proof và thêm migration001b nhằm thu hồi được callback đồng thời (cần cập nhật callers/test, giữ dữ liệu hiện hữu).
+
+T01 vẫn còn phần nguồn/bản gốc/quyền sử dụng/LLM/ngân sách. T04 và các module sau chưa triển khai. Đăng xuất chỉ kết thúc phiên ứng dụng này; phiên SSO Keycloak có thể còn. Cấu hình lab không thay thế cấu hình triển khai công khai.

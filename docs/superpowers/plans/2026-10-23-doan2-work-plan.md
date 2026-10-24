@@ -163,7 +163,7 @@ Các đường dẫn dưới đây là **tệp dự kiến**, chưa được t�
 - [x] Viết test callback sai state/nonce, callback replay, session ID trước/sau login khác nhau, hết idle 30 phút/tối đa 8 giờ, logout vô hiệu token; tài khoản thường không thể gửi `role=staff` để nâng quyền. Chạy xác nhận thất bại.
 - [x] Triển khai session opaque hash PostgreSQL và handshake 5 phút theo mục 7.2/8; auth/CSRF kiểm tra trên từng handler; cán bộ được cấp có kiểm soát sau đăng nhập thật.
 - [x] Chạy `npm test`, `npm run test:integration` và Playwright auth; hai học sinh/hai cán bộ, DB đối chiếu subject/role và handshake; build không có đường login giả. Unit 8/8, integration 9/9, full E2E 6/6; auth regression cuối desktop/mobile 2/2. Typecheck/lint/format/build đạt ngày 24/10/2026.
-- [ ] Commit `feat: add OIDC sessions and access boundaries`.
+- [x] Lưu thay đổi T03: `a22cd92`, `ab332d3`, `4e98a3f`, `9b67033`, `7253702`; đã rà soát độc lập và sửa các phát hiện.
 
 ### T04 — Nhập tài liệu nháp (tuần 2)
 
