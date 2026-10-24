@@ -45,10 +45,10 @@ test("real adapter cancels in-flight login in both logout orderings and maps pro
     });
   async function started(failure?: string) {
     const result = await login(request("/auth/login"));
-    assert.equal(result.status, 303);
     const token = result.cookies.get("doan2_pending")?.value;
     assert.ok(token);
     pending.push(token);
+    assert.equal(result.status, 302);
     const row = await admin.query(
       "SELECT oidc_request FROM public.auth_sessions WHERE token_hash = $1",
       [digest(token)],
@@ -99,7 +99,7 @@ test("real adapter cancels in-flight login in both logout orderings and maps pro
       async () => {
         const start = await started();
         const completed = await callback(request(start.url.href, start.cookie));
-        assert.equal(completed.status, 303);
+        assert.equal(completed.status, 302);
         const token = completed.cookies.get("doan2_session")?.value;
         assert.ok(token);
         assert.equal(
@@ -143,6 +143,37 @@ test("real adapter cancels in-flight login in both logout orderings and maps pro
         assert.equal((await result.json()).error.code, "LOGIN_FAILED");
         assert.equal(result.cookies.has("doan2_session"), false);
       });
+    await t.test(
+      "inactive identity receives a generic login denial and its claimed row is removed",
+      async () => {
+        const disabled = await admin.query(
+          `INSERT INTO public.users (issuer, subject, display_name, active, created_at)
+         VALUES ($1, $2, 'Inactive test identity', false, now())
+         ON CONFLICT (issuer, subject) DO UPDATE SET active = false`,
+          [provider.issuer, "fake-student"],
+        );
+        assert.equal(disabled.rowCount, 1);
+        const start = await started();
+        const result = await callback(request(start.url.href, start.cookie));
+        assert.equal(result.status, 400);
+        assert.deepEqual((await result.json()).error, {
+          code: "LOGIN_FAILED",
+          message:
+            "Đăng nhập không thành công. Vui lòng quay lại tài khoản và thử lại.",
+        });
+        assert.equal(result.cookies.has("doan2_session"), false);
+        assert.equal(result.cookies.get("doan2_pending")?.value, "");
+        assert.equal(
+          (
+            await admin.query(
+              "SELECT 1 FROM public.auth_sessions WHERE handshake_hash = $1",
+              [digest(start.cookie.slice("doan2_pending=".length))],
+            )
+          ).rowCount,
+          0,
+        );
+      },
+    );
   } finally {
     await admin.query(
       "DELETE FROM public.auth_sessions WHERE token_hash = ANY($1::text[])",

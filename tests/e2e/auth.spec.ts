@@ -154,7 +154,7 @@ test("real Keycloak identities, database roles, CSRF, rotation, replay and logou
       const startedAgain = await context.request.get("/auth/login", {
         maxRedirects: 0,
       });
-      expect(startedAgain.status()).toBe(303);
+      expect(startedAgain.status()).toBe(302);
       const waiting = (await context.cookies()).find(
         (value) => value.name === "doan2_pending",
       );

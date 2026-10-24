@@ -60,7 +60,7 @@ export async function login(request: NextRequest) {
     if (previous) await revokeSession(previous);
     const pending = await beginAuthentication(started.request, new Date());
     const response = NextResponse.redirect(started.url, {
-      status: 303,
+      status: 302,
       headers: noStore,
     });
     cookie(
@@ -103,7 +103,7 @@ export async function callback(request: NextRequest) {
         new Date(),
       );
       response = NextResponse.redirect(new URL("/account", config.appUrl), {
-        status: 303,
+        status: 302,
         headers: noStore,
       });
       cookie(
@@ -124,9 +124,11 @@ export async function callback(request: NextRequest) {
       : code.startsWith("OAUTH_") ||
           code.startsWith("OIDC_") ||
           (cause instanceof Error &&
-            ["Invalid callback", "Invalid authentication claim"].includes(
-              cause.message,
-            ))
+            [
+              "Invalid callback",
+              "Invalid authentication claim",
+              "Inactive identity",
+            ].includes(cause.message))
         ? error(
             400,
             "LOGIN_FAILED",
@@ -134,7 +136,7 @@ export async function callback(request: NextRequest) {
           )
         : unavailable();
   }
-  if (response.status !== 303) {
+  if (response.status !== 302) {
     try {
       await revokeSession(pendingToken);
     } catch {
