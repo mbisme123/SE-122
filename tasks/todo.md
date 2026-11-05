@@ -10,7 +10,14 @@ Chỉ đánh dấu khi có kiểm chứng; tài liệu kế hoạch không đồ
 - [x] T02 — Next.js + TypeScript strict + Tailwind; lock, script, build, unit và smoke desktop/mobile đã đạt ngày 24/10/2026.
 - [x] T03 — Keycloak thật, phiên PostgreSQL, CSRF/Origin, quyền và logout; unit 8/8, integration 9/9, E2E desktop/mobile 6/6, regression auth cuối 2/2 và typecheck/lint/format/build đạt 24/10/2026.
 - [ ] T04 — Nhập tài liệu nháp, metadata và kho tệp riêng.
-- [ ] T05 — Chroma, phát hành/thu hồi và xem nguồn đúng quyền.
+- [ ] T05 — Chroma, phát hành/thu hồi và xem nguồn đúng quyền ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-05-t05-knowledge-lifecycle.md)).
+  - [ ] T05.1 — Khóa hợp đồng/schema vòng đời tri thức sau khi T04 đạt.
+  - [ ] T05.2 — Trích xuất và chia đoạn PDF/TXT xác định.
+  - [ ] T05.3 — Nối provider embedding được T01 phê duyệt, không có fallback giả trong ứng dụng.
+  - [ ] T05.4 — Lập chỉ mục Chroma thật với giới hạn đồng thời/timeout.
+  - [ ] T05.5 — Tạo phiên bản kế tiếp, phát hành/thu hồi, truy xuất và đọc nguồn đúng quyền.
+  - [ ] T05.6 — Route Handlers có session/CSRF/Origin và lỗi an toàn.
+  - [ ] T05.7 — UI quản lý, E2E và smoke embedding thật có model/chi phí.
 - [ ] T06 — Chat B0 nhiều lượt có nguồn và lịch sử riêng.
 - [ ] M1 — Demo chatbot xuyên suốt; test quyền, thiếu nguồn, lỗi dịch vụ và build đạt.
 
