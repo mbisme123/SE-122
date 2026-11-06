@@ -1,16 +1,31 @@
 import assert from "node:assert/strict";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { NextRequest } from "next/server.js";
 import { Pool } from "pg";
 import { migrate } from "../../scripts/migrate.ts";
 import { provisionLab, validateLabUrls } from "../../scripts/provision-lab.ts";
 import type { RequestContext } from "../../src/contracts/identity.ts";
 import type { DocumentUploadInput } from "../../src/contracts/knowledge.ts";
+import { csrfToken, readAuthConfig } from "../../src/server/auth-config.ts";
+import { closePool } from "../../src/server/db/pool.ts";
 import { createDocument } from "../../src/server/knowledge-base.ts";
 import { createFileDocumentStorage } from "../../src/server/private-document-storage.ts";
+
+registerHooks({
+  resolve(specifier, context, next) {
+    return next(
+      specifier === "next/server" ? "next/server.js" : specifier,
+      context,
+    );
+  },
+});
+const { GET: documentsGet, POST: documentsPost } =
+  await import("../../src/app/api/documents/route.ts");
 
 test("knowledge draft schema and runtime boundary", async (t) => {
   const adminUrl = process.env.TEST_MIGRATION_DATABASE_URL;
@@ -284,6 +299,187 @@ test("staff imports an immutable private draft", async (t) => {
       await admin.query("DELETE FROM public.users WHERE issuer = $1", [issuer]);
     } finally {
       await Promise.all([admin.end(), runtime.end()]);
+      await rm(storageRoot, { recursive: true, force: true });
+    }
+  }
+});
+
+test("documents route enforces the T03 session boundary", async (t) => {
+  const adminUrl = process.env.TEST_MIGRATION_DATABASE_URL;
+  const runtimeUrl = process.env.TEST_DATABASE_URL;
+  assert.ok(adminUrl && runtimeUrl);
+  validateLabUrls(adminUrl, runtimeUrl, "doan2_identity_test");
+  const admin = new Pool({
+    connectionString: adminUrl,
+    connectionTimeoutMillis: 5000,
+  });
+  const storageRoot = await mkdtemp(join(tmpdir(), "doan2-t04-route-"));
+  const issuer = `https://document-route-test.invalid/${randomUUID()}`;
+  const now = new Date();
+  const createdAt = new Date(now.getTime() - 60_000);
+  const expiresAt = new Date(now.getTime() + 60 * 60_000);
+  const tokens: Record<"student" | "staff", string> = {
+    student: randomBytes(32).toString("base64url"),
+    staff: randomBytes(32).toString("base64url"),
+  };
+  const digest = (value: string) =>
+    createHash("sha256").update(value).digest("hex");
+  process.env.DATABASE_URL = runtimeUrl;
+  process.env.DOCUMENT_STORAGE_ROOT = storageRoot;
+  const appUrl = process.env.APP_URL ?? "http://127.0.0.1:3000";
+  const config = readAuthConfig();
+
+  function request(
+    path: string,
+    role?: "student" | "staff",
+    init: {
+      method?: string;
+      body?: BodyInit | null;
+      headers?: HeadersInit;
+    } = {},
+    withMutationProof = false,
+  ) {
+    const headers = new Headers(init.headers);
+    if (role) headers.set("cookie", `doan2_session=${tokens[role]}`);
+    if (withMutationProof && role) {
+      headers.set("origin", config.appUrl.origin);
+      headers.set("x-csrf-token", csrfToken(digest(tokens[role]), config));
+    }
+    return new NextRequest(new URL(path, appUrl), {
+      method: init.method,
+      body: init.body,
+      headers,
+    });
+  }
+
+  function form() {
+    const value = new FormData();
+    value.set("title", "Thông báo thử nghiệm");
+    value.set("sourceUrl", "https://example.edu.vn/thong-bao");
+    value.set("accessLevel", "staff");
+    value.set("effectiveFrom", "2026-11-01T00:00:00.000Z");
+    value.set("effectiveTo", "");
+    value.set(
+      "file",
+      new File(["Nội dung thông báo"], "thong-bao.txt", { type: "text/plain" }),
+    );
+    return value;
+  }
+
+  try {
+    await migrate(admin);
+    await provisionLab(adminUrl, runtimeUrl);
+    const users = await admin.query<{ id: string; role: "student" | "staff" }>(
+      `INSERT INTO public.users (issuer, subject, display_name, role, created_at)
+       VALUES ($1, 'student', 'Route student', 'student', $2),
+              ($1, 'staff', 'Route staff', 'staff', $2)
+       RETURNING id, role`,
+      [issuer, createdAt],
+    );
+    for (const user of users.rows)
+      await admin.query(
+        `INSERT INTO public.auth_sessions
+         (token_hash, status, user_id, oidc_request, created_at, last_seen_at, expires_at,
+          handshake_hash, auth_claimed)
+         VALUES ($1, 'authenticated', $2, NULL, $3, $4, $5, NULL, false)`,
+        [digest(tokens[user.role]), user.id, createdAt, now, expiresAt],
+      );
+
+    await t.test(
+      "anonymous and student requests cannot list drafts",
+      async () => {
+        const anonymous = await documentsGet(request("/api/documents"));
+        assert.equal(anonymous.status, 401);
+        assert.equal(
+          anonymous.headers.get("cache-control"),
+          "private, no-store",
+        );
+        const student = await documentsGet(
+          request("/api/documents", "student"),
+        );
+        assert.equal(student.status, 403);
+        assert.equal(student.headers.get("cache-control"), "private, no-store");
+      },
+    );
+
+    await t.test(
+      "mutation requires exact Origin and session-bound CSRF",
+      async () => {
+        const missing = await documentsPost(
+          request("/api/documents", "staff", { method: "POST", body: form() }),
+        );
+        assert.equal(missing.status, 403);
+        const wrongOrigin = request(
+          "/api/documents",
+          "staff",
+          { method: "POST", body: form() },
+          true,
+        );
+        wrongOrigin.headers.set("origin", "https://attacker.invalid");
+        assert.equal((await documentsPost(wrongOrigin)).status, 403);
+      },
+    );
+
+    await t.test("staff creates and lists a safe draft DTO", async () => {
+      const created = await documentsPost(
+        request(
+          "/api/documents",
+          "staff",
+          { method: "POST", body: form() },
+          true,
+        ),
+      );
+      assert.equal(created.status, 201);
+      assert.equal(created.headers.get("cache-control"), "private, no-store");
+      const createdBody = await created.json();
+      assert.equal(createdBody.data.status, "draft");
+      assert.ok(!JSON.stringify(createdBody).includes(storageRoot));
+      assert.ok(!("storageKey" in createdBody.data));
+
+      const listed = await documentsGet(request("/api/documents", "staff"));
+      assert.equal(listed.status, 200);
+      const listBody = await listed.json();
+      assert.equal(listBody.data.length, 1);
+      assert.deepEqual(listBody.data[0], createdBody.data);
+    });
+
+    await t.test(
+      "malformed multipart returns a safe validation error",
+      async () => {
+        const bad = form();
+        bad.set("sourceUrl", "file:///etc/passwd");
+        const response = await documentsPost(
+          request(
+            "/api/documents",
+            "staff",
+            { method: "POST", body: bad },
+            true,
+          ),
+        );
+        assert.equal(response.status, 422);
+        const body = await response.json();
+        assert.equal(body.error.code, "INVALID_DOCUMENT");
+        assert.ok(!JSON.stringify(body).includes("file:///"));
+      },
+    );
+  } finally {
+    try {
+      await admin.query(
+        "DELETE FROM public.chunks WHERE document_version_id IN (SELECT id FROM public.document_versions WHERE created_by IN (SELECT id FROM public.users WHERE issuer = $1))",
+        [issuer],
+      );
+      await admin.query(
+        "DELETE FROM public.document_versions WHERE created_by IN (SELECT id FROM public.users WHERE issuer = $1)",
+        [issuer],
+      );
+      await admin.query(
+        "DELETE FROM public.documents WHERE created_by IN (SELECT id FROM public.users WHERE issuer = $1)",
+        [issuer],
+      );
+      await admin.query("DELETE FROM public.users WHERE issuer = $1", [issuer]);
+    } finally {
+      await closePool();
+      await admin.end();
       await rm(storageRoot, { recursive: true, force: true });
     }
   }

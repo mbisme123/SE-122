@@ -173,10 +173,41 @@ export async function createDocument(
 }
 
 export async function listDocumentVersions(
-  _ctx: RequestContext,
-  _services?: DocumentDraftServices,
+  ctx: RequestContext,
+  providedServices?: DocumentDraftServices,
 ): Promise<DocumentVersionDto[]> {
-  void _ctx;
-  void _services;
-  throw new Error("NOT_IMPLEMENTED");
+  requireRole(ctx, "staff");
+  const services = providedServices ?? productionServices();
+  const { rows } = await services.pool.query<{
+    documentId: string;
+    versionId: string;
+    title: string;
+    version: number;
+    status: "draft";
+    accessLevel: "public" | "staff";
+    effectiveFrom: Date | null;
+    effectiveTo: Date | null;
+    sourceUrl: string;
+    originalFilename: string;
+    mediaType: "application/pdf" | "text/plain";
+    byteLength: number;
+    sha256: string;
+    createdAt: Date;
+  }>(
+    `SELECT d.id AS "documentId", v.id AS "versionId", d.title,
+      v.version, v.status, v.access_level AS "accessLevel",
+      v.effective_from AS "effectiveFrom", v.effective_to AS "effectiveTo",
+      v.source_url AS "sourceUrl", v.original_filename AS "originalFilename",
+      v.media_type AS "mediaType", v.byte_length AS "byteLength", v.sha256,
+      v.created_at AS "createdAt"
+     FROM public.documents d
+     JOIN public.document_versions v ON v.document_id = d.id
+     ORDER BY v.created_at DESC, v.id DESC`,
+  );
+  return rows.map((row) => ({
+    ...row,
+    effectiveFrom: row.effectiveFrom?.toISOString() ?? null,
+    effectiveTo: row.effectiveTo?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+  }));
 }
