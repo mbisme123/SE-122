@@ -106,14 +106,18 @@ không phải kênh tư vấn chính thức của nhà trường.
 [Dữ liệu JSON](data/academic-references.json) là nguồn duy nhất cho danh mục và
 ba kiểm tra trên trang server; không tải nguồn bên ngoài trong build/runtime.
 [Sổ nguồn CSV](docs/research/source-register.csv) là bản chụp để rà soát.
-Ba PDF trường có lần đọc nội dung; các thông tư mới xác nhận metadata. PDF
-nội quy chưa mở lại được trong lần tích hợp, ngày ký/hiệu lực vẫn chưa xác nhận.
-TT89 có hiệu lực 01/12/2026, chưa có hiệu lực tại ngày tham chiếu 24/10/2026.
-Tám hồ sơ không phải tám PDF đã nhập; chưa đủ corpus 20–40 tài liệu.
+Snapshot ngày 05/11/2026 có 22 hồ sơ ứng viên và 20 bản gốc kèm checksum tại
+[`data/corpus/manifest.json`](data/corpus/manifest.json). Bài kiểm tra corpus xác
+nhận URL chính thức, quyền lưu bản gốc, checksum và cấu hình AI chỉ loopback.
+Phần kiểm chứng nội dung/hiệu lực vẫn chưa hoàn tất: 15 hồ sơ còn chưa xác nhận
+hiệu lực và hai PDF vượt giới hạn nhập 10 MiB của T04/T05. TT89 có hiệu lực
+01/12/2026, chưa có hiệu lực tại ngày tham chiếu 24/10/2026.
 
 Xem [decision log](docs/research/decisions.md), [quy tắc ứng viên](docs/research/academic-rules.md),
 [protocol chưa có kết quả](docs/research/protocol.md) và
 [phụ lục THPT](docs/superpowers/specs/2026-10-24-thpt-scope-addendum.md).
 Tín chỉ/học phần bắt buộc/chuẩn ngoại ngữ đại học không áp dụng; cần thiết kế lại
 mô hình và use case trước T07/T08/T24. OIDC lab dùng Keycloak cục bộ vì chưa có SSO
-trường. Chưa chọn ngân sách hoặc hạn nộp; chưa chọn hay cho phép dịch vụ trả phí bên ngoài.
+trường. Lab đã khóa Ollama loopback với `qwen3:1.7b` và
+`qwen3-embedding:0.6b`, ngân sách cloud 0 VND; model thật chưa được smoke. Chưa
+chọn hạn nộp và không cho phép dịch vụ trả phí bên ngoài.

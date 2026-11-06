@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { isAbsolute, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const manifestPath = resolve(root, "data/corpus/manifest.json");
+const officialHosts = new Set([
+  "thptnguyenthuonghien.hcm.edu.vn",
+  "filethpt.hcm.edu.vn",
+  "adminthpt.hcm.edu.vn",
+  "filethpt.hcm.shieldix.app",
+  "vanban.chinhphu.vn",
+  "datafiles.chinhphu.vn",
+  "chinhsachonline.chinhphu.vn",
+]);
+
+test("corpus rejects missing provenance, duplicate documents and unsafe storage", () => {
+  assert.ok(
+    existsSync(manifestPath),
+    "A reproducible corpus manifest is required",
+  );
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  assert.ok(manifest.items.length >= 20 && manifest.items.length <= 40);
+  const ids = new Set<string>();
+  const urls = new Set<string>();
+  const hashes = new Set<string>();
+  for (const item of manifest.items) {
+    for (const field of [
+      "id",
+      "title",
+      "issuer",
+      "retrievedAt",
+      "officialUrl",
+      "mediaType",
+      "accessLevel",
+      "applicability",
+      "limitations",
+      "verification",
+    ]) {
+      assert.ok(
+        typeof item[field] === "string" && item[field].trim(),
+        `${item.id}: ${field}`,
+      );
+    }
+    assert.match(item.retrievedAt, /^\d{4}-\d{2}-\d{2}T/);
+    assert.ok(
+      item.documentDate || item.publicationDate,
+      `${item.id}: dated source`,
+    );
+    for (const date of [
+      item.documentDate,
+      item.publicationDate,
+      item.effective.from,
+      item.effective.until,
+    ].filter(Boolean)) {
+      assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
+    }
+    assert.ok(item.effective.status && item.effective.basis);
+    assert.ok(Array.isArray(item.amendments) && Array.isArray(item.supersedes));
+    assert.ok(Array.isArray(item.locators) && item.locators.length);
+    assert.ok(
+      item.rights.status && item.rights.basis && item.rights.evidenceUrl,
+    );
+    assert.equal(item.accessLevel, "public");
+    assert.ok(!ids.has(item.id), `Duplicate ID ${item.id}`);
+    ids.add(item.id);
+    const url = new URL(item.officialUrl);
+    assert.equal(url.protocol, "https:");
+    assert.ok(
+      officialHosts.has(url.hostname),
+      `Unofficial host ${url.hostname}`,
+    );
+    assert.equal(url.username + url.password + url.port + url.hash, "");
+    assert.ok(!urls.has(url.href), `Duplicate URL ${url.href}`);
+    urls.add(url.href);
+    assert.equal(item.retrieval.status, 200);
+    assert.equal(item.retrieval.finalUrl, item.officialUrl);
+    assert.match(item.sha256, /^[a-f0-9]{64}$/);
+    assert.ok(!hashes.has(item.sha256), `Duplicate content ${item.id}`);
+    hashes.add(item.sha256);
+    if (item.rights.status === "redistributable") {
+      assert.ok(item.localPath, `${item.id}: retain permitted original bytes`);
+    } else {
+      assert.equal(item.localPath, null);
+      assert.ok(item.rights.restriction);
+    }
+    if (item.localPath !== null) {
+      assert.ok(!isAbsolute(item.localPath) && !item.localPath.includes("\\"));
+      assert.ok(item.localPath.startsWith("data/corpus/originals/"));
+      const base = realpathSync(resolve(root, "data/corpus/originals"));
+      const local = realpathSync(resolve(root, item.localPath));
+      const child = relative(base, local);
+      assert.ok(
+        child && !child.startsWith("..") && !isAbsolute(child),
+        "No path or symlink escape",
+      );
+      assert.equal(
+        createHash("sha256").update(readFileSync(local)).digest("hex"),
+        item.sha256,
+      );
+    }
+  }
+  const references = JSON.parse(
+    readFileSync(resolve(root, "data/academic-references.json"), "utf8"),
+  );
+  for (const rule of references.rules) {
+    const source = manifest.items.find(
+      (item: { id: string }) => item.id === rule.sourceId,
+    );
+    assert.ok(source, `${rule.id}: corpus source must exist`);
+    if (rule.status !== "reference_only") {
+      assert.equal(source.verification, "verified");
+      assert.equal(source.effective.status, "effective");
+      assert.ok(source.effective.from <= references.referenceDate);
+      assert.ok(
+        !source.effective.until ||
+          references.referenceDate < source.effective.until,
+      );
+      for (const id of rule.corpusSourceIds ?? []) {
+        assert.equal(
+          manifest.items.find((item: { id: string }) => item.id === id)
+            ?.verification,
+          "verified",
+        );
+      }
+    }
+  }
+});
+
+test("selected inference endpoints cannot leave the local machine", () => {
+  assert.ok(existsSync(manifestPath), "Provider decisions must be recorded");
+  const { provider } = JSON.parse(readFileSync(manifestPath, "utf8"));
+  for (const address of [provider.llmBaseUrl, provider.embeddingBaseUrl]) {
+    const url = new URL(address);
+    assert.equal(url.protocol, "http:");
+    assert.ok(["127.0.0.1", "[::1]"].includes(url.hostname));
+    assert.equal(url.username + url.password + url.search + url.hash, "");
+  }
+  assert.equal(provider.externalBudgetVnd, 0);
+  assert.equal(provider.cloudEnabled, false);
+  assert.ok(
+    provider.llmModel && provider.embeddingModel && provider.fallbackModel,
+  );
+});
