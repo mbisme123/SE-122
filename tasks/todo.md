@@ -11,7 +11,7 @@ Chỉ đánh dấu khi có kiểm chứng; tài liệu kế hoạch không đồ
 - [x] T03 — Keycloak thật, phiên PostgreSQL, CSRF/Origin, quyền và logout; unit 8/8, integration 9/9, E2E desktop/mobile 6/6, regression auth cuối 2/2 và typecheck/lint/format/build đạt 24/10/2026.
 - [x] T04 — Nhập tài liệu nháp, metadata và kho tệp riêng.
 - [ ] T05 — Chroma, phát hành/thu hồi và xem nguồn đúng quyền ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-05-t05-knowledge-lifecycle.md)).
-  - [ ] T05.1 — Khóa hợp đồng/schema vòng đời tri thức sau khi T04 đạt.
+  - [ ] T05.1 — Khóa hợp đồng/schema vòng đời tri thức sau khi T04 đạt ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-06-t05-1-knowledge-contract-schema.md)).
   - [ ] T05.2 — Trích xuất và chia đoạn PDF/TXT xác định.
   - [ ] T05.3 — Nối provider embedding được T01 phê duyệt, không có fallback giả trong ứng dụng.
   - [ ] T05.4 — Lập chỉ mục Chroma thật với giới hạn đồng thời/timeout.

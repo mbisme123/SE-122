@@ -60,6 +60,8 @@
 
 ### Task 1: Lock the T05 contract and forward schema
 
+Detailed execution plan: [T05.1 knowledge contract/schema](2026-11-06-t05-1-knowledge-contract-schema.md).
+
 **Files:**
 - Modify: `src/contracts/knowledge.ts`
 - Modify: `src/server/knowledge-base.ts`
@@ -75,8 +77,8 @@
   - `type DocumentVersionStatus = "draft" | "indexed" | "published" | "revoked" | "failed"`
   - `type RetrievedChunk = { chunkId: string; documentVersionId: string; documentTitle: string; text: string; page: number | null; score: number }`
   - `type SourceFile = { title: string; mediaType: "application/pdf" | "text/plain; charset=utf-8"; bytes: Uint8Array; pageCount: number | null }`
-  - `document_versions.revision`, `index_model`, `index_dimensions`, `indexed_at`, `published_by`, `published_at`, `revoked_by`, `revoked_at`, `failure_code`; runtime role chi duoc CRUD tren bang knowledge, khong DDL.
-  - Compile-only seams trong `knowledge-base.ts` cho cac signature Task 4-5, ban dau nem typed `NOT_IMPLEMENTED`; day la diem import on dinh de RED sau do that bai boi assertion.
+  - `document_versions.revision`, `page_count`, `index_model`, `index_dimensions`, `index_chunk_count`, `index_manifest_sha256`, `indexed_at`, `published_by`, `published_at`, `revoked_by`, `revoked_at`, `failure_code`; runtime role chi duoc ghi dung cot lifecycle/chunk, khong DDL.
+  - Seam hanh vi duoc task so huu them ngay truoc test do, sau khi port phu thuoc da ton tai; Task 1 khong tao interface `unknown`/gia cho embedding hay Chroma.
 
 - [ ] **Step 1: Write the failing schema/permission tests.** Assert status/revision/audit constraints, `effectiveTo > effectiveFrom`, one stable chunk per `(documentVersionId, chunkIndex)`, runtime role cannot run DDL/read migration records/change `users.role`, and migration reruns cleanly.
 - [ ] **Step 2: Run the focused test and confirm RED.**
