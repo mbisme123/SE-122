@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { Pool } from "pg";
 import { migrate } from "../../scripts/migrate.ts";
 import { provisionLab, validateLabUrls } from "../../scripts/provision-lab.ts";
+import type { RequestContext } from "../../src/contracts/identity.ts";
+import type { DocumentUploadInput } from "../../src/contracts/knowledge.ts";
+import { createDocument } from "../../src/server/knowledge-base.ts";
+import { createFileDocumentStorage } from "../../src/server/private-document-storage.ts";
 
 test("knowledge draft schema and runtime boundary", async (t) => {
   const adminUrl = process.env.TEST_MIGRATION_DATABASE_URL;
@@ -12,49 +20,271 @@ test("knowledge draft schema and runtime boundary", async (t) => {
     "Set the dedicated loopback PostgreSQL test URLs; integration tests never skip",
   );
   validateLabUrls(adminUrl, runtimeUrl, "doan2_identity_test");
-  const admin = new Pool({ connectionString: adminUrl, connectionTimeoutMillis: 5000 });
-  const runtime = new Pool({ connectionString: runtimeUrl, connectionTimeoutMillis: 5000 });
+  const admin = new Pool({
+    connectionString: adminUrl,
+    connectionTimeoutMillis: 5000,
+  });
+  const runtime = new Pool({
+    connectionString: runtimeUrl,
+    connectionTimeoutMillis: 5000,
+  });
   try {
     await migrate(admin);
     await provisionLab(adminUrl, runtimeUrl);
     await migrate(admin);
 
-    await t.test("migration creates the T04 tables and remains repeatable", async () => {
-      const { rows } = await admin.query(`SELECT
+    await t.test(
+      "migration creates the T04 tables and remains repeatable",
+      async () => {
+        const { rows } = await admin.query(`SELECT
         to_regclass('public.documents')::text AS documents,
         to_regclass('public.document_versions')::text AS versions,
         to_regclass('public.chunks')::text AS chunks`);
-      assert.deepEqual(rows[0], {
-        documents: "documents",
-        versions: "document_versions",
-        chunks: "chunks",
-      });
-      assert.equal(
-        (
-          await admin.query(
-            "SELECT count(*)::int AS count FROM public.schema_migrations WHERE version = '002-knowledge'",
-          )
-        ).rows[0].count,
-        1,
-      );
-    });
+        assert.deepEqual(rows[0], {
+          documents: "documents",
+          versions: "document_versions",
+          chunks: "chunks",
+        });
+        assert.equal(
+          (
+            await admin.query(
+              "SELECT count(*)::int AS count FROM public.schema_migrations WHERE version = '002-knowledge'",
+            )
+          ).rows[0].count,
+          1,
+        );
+      },
+    );
 
-    await t.test("runtime can use knowledge rows but not schema or identity authority", async () => {
-      await assert.rejects(
-        runtime.query("CREATE TABLE public.knowledge_forbidden (id integer)"),
-        { code: "42501" },
-      );
-      await assert.rejects(runtime.query("UPDATE public.users SET role = 'staff'"), {
-        code: "42501",
-      });
-      await assert.rejects(runtime.query("SELECT * FROM public.schema_migrations"), {
-        code: "42501",
-      });
-      await runtime.query("SELECT 1 FROM public.documents LIMIT 0");
-      await runtime.query("SELECT 1 FROM public.document_versions LIMIT 0");
-      await runtime.query("SELECT 1 FROM public.chunks LIMIT 0");
-    });
+    await t.test(
+      "runtime can use knowledge rows but not schema or identity authority",
+      async () => {
+        await assert.rejects(
+          runtime.query("CREATE TABLE public.knowledge_forbidden (id integer)"),
+          { code: "42501" },
+        );
+        await assert.rejects(
+          runtime.query("UPDATE public.users SET role = 'staff'"),
+          {
+            code: "42501",
+          },
+        );
+        await assert.rejects(
+          runtime.query("SELECT * FROM public.schema_migrations"),
+          {
+            code: "42501",
+          },
+        );
+        await runtime.query("SELECT 1 FROM public.documents LIMIT 0");
+        await runtime.query("SELECT 1 FROM public.document_versions LIMIT 0");
+        await runtime.query("SELECT 1 FROM public.chunks LIMIT 0");
+      },
+    );
   } finally {
     await Promise.all([admin.end(), runtime.end()]);
+  }
+});
+
+test("staff imports an immutable private draft", async (t) => {
+  const adminUrl = process.env.TEST_MIGRATION_DATABASE_URL;
+  const runtimeUrl = process.env.TEST_DATABASE_URL;
+  assert.ok(adminUrl && runtimeUrl);
+  validateLabUrls(adminUrl, runtimeUrl, "doan2_identity_test");
+  const admin = new Pool({
+    connectionString: adminUrl,
+    connectionTimeoutMillis: 5000,
+  });
+  const runtime = new Pool({
+    connectionString: runtimeUrl,
+    connectionTimeoutMillis: 5000,
+  });
+  const storageRoot = await mkdtemp(join(tmpdir(), "doan2-t04-"));
+  const storage = createFileDocumentStorage(storageRoot);
+  const issuer = `https://document-test.invalid/${randomUUID()}`;
+  const now = new Date("2026-11-06T09:00:00.000Z");
+  const userRows = await admin.query<{ id: string; role: "student" | "staff" }>(
+    `INSERT INTO public.users (issuer, subject, display_name, role, created_at)
+     VALUES ($1, 'staff', 'Draft staff', 'staff', $2),
+            ($1, 'student', 'Draft student', 'student', $2)
+     RETURNING id, role`,
+    [issuer, now],
+  );
+  const context = (role: "student" | "staff"): RequestContext => ({
+    actor: { id: userRows.rows.find((row) => row.role === role)!.id, role },
+    sessionBindingHash: "a".repeat(64),
+    requestId: randomUUID(),
+    now,
+  });
+  const bytes = new TextEncoder().encode(
+    "Quy chế học vụ thử nghiệm\r\nDòng hai.",
+  );
+  const valid = (
+    overrides: Partial<DocumentUploadInput> = {},
+  ): DocumentUploadInput => ({
+    title: "Quy chế học vụ thử nghiệm",
+    sourceUrl: "https://example.edu.vn/quy-che",
+    accessLevel: "public",
+    effectiveFrom: "2026-09-01T00:00:00.000Z",
+    effectiveTo: null,
+    file: { name: "quy-che.txt", mediaType: "text/plain", bytes },
+    ...overrides,
+  });
+  try {
+    await migrate(admin);
+    await provisionLab(adminUrl, runtimeUrl);
+
+    await t.test(
+      "student is denied before any private object is written",
+      async () => {
+        await assert.rejects(
+          createDocument(context("student"), valid(), {
+            pool: runtime,
+            storage,
+          }),
+          /Forbidden/,
+        );
+        assert.deepEqual(await readdir(storageRoot), []);
+      },
+    );
+
+    const invalid: Array<[string, DocumentUploadInput]> = [
+      ["empty title", valid({ title: "  " })],
+      [
+        "non-HTTPS source",
+        valid({ sourceUrl: "http://example.edu.vn/quy-che" }),
+      ],
+      [
+        "backwards dates",
+        valid({
+          effectiveFrom: "2026-09-02T00:00:00.000Z",
+          effectiveTo: "2026-09-01T00:00:00.000Z",
+        }),
+      ],
+      [
+        "traversal filename",
+        valid({
+          file: { name: "../quy-che.txt", mediaType: "text/plain", bytes },
+        }),
+      ],
+      [
+        "invalid UTF-8",
+        valid({
+          file: {
+            name: "bad.txt",
+            mediaType: "text/plain",
+            bytes: Uint8Array.of(0xc3, 0x28),
+          },
+        }),
+      ],
+      [
+        "PDF content mismatch",
+        valid({
+          file: { name: "fake.pdf", mediaType: "application/pdf", bytes },
+        }),
+      ],
+      [
+        "over 10 MiB",
+        valid({
+          file: {
+            name: "large.txt",
+            mediaType: "text/plain",
+            bytes: new Uint8Array(10 * 1024 * 1024 + 1),
+          },
+        }),
+      ],
+    ];
+    for (const [name, input] of invalid)
+      await t.test(`rejects ${name} without writing`, async () => {
+        await assert.rejects(
+          createDocument(context("staff"), input, { pool: runtime, storage }),
+          /Invalid document/,
+        );
+        assert.deepEqual(await readdir(storageRoot), []);
+      });
+
+    await t.test(
+      "removes the private object when the database write cannot start",
+      async () => {
+        const failingPool = {
+          async connect() {
+            throw new Error("database unavailable");
+          },
+        } as unknown as Pool;
+        await assert.rejects(
+          createDocument(context("staff"), valid(), {
+            pool: failingPool,
+            storage,
+          }),
+          /database unavailable/,
+        );
+        assert.deepEqual(await readdir(storageRoot), []);
+      },
+    );
+
+    await t.test(
+      "writes UUID-named bytes and version-one metadata with checksum",
+      async () => {
+        const result = await createDocument(context("staff"), valid(), {
+          pool: runtime,
+          storage,
+        });
+        assert.equal(result.version, 1);
+        assert.equal(result.status, "draft");
+        assert.equal(
+          result.sha256,
+          createHash("sha256").update(bytes).digest("hex"),
+        );
+        assert.equal(result.byteLength, bytes.byteLength);
+        assert.equal(result.createdAt, now.toISOString());
+        assert.ok(!JSON.stringify(result).includes(storageRoot));
+        const objects = await readdir(storageRoot);
+        assert.equal(objects.length, 1);
+        assert.match(objects[0], /^[0-9a-f-]{36}\.bin$/);
+        assert.deepEqual(
+          new Uint8Array(await readFile(join(storageRoot, objects[0]))),
+          bytes,
+        );
+        const persisted = await admin.query(
+          `SELECT d.title, v.version, v.status, v.storage_key::text, v.sha256
+         FROM public.documents d JOIN public.document_versions v ON v.document_id = d.id
+         WHERE d.id = $1`,
+          [result.documentId],
+        );
+        assert.deepEqual(persisted.rows[0], {
+          title: result.title,
+          version: 1,
+          status: "draft",
+          storage_key: objects[0].slice(0, -4),
+          sha256: result.sha256,
+        });
+      },
+    );
+
+    await t.test("storage rejects caller-controlled object paths", async () => {
+      await assert.rejects(storage.read("../outside"), /Invalid storage key/);
+      await assert.rejects(
+        storage.remove("C:\\outside"),
+        /Invalid storage key/,
+      );
+    });
+  } finally {
+    try {
+      await admin.query(
+        "DELETE FROM public.chunks WHERE document_version_id IN (SELECT id FROM public.document_versions WHERE created_by = ANY($1::uuid[]))",
+        [userRows.rows.map((row) => row.id)],
+      );
+      await admin.query(
+        "DELETE FROM public.document_versions WHERE created_by = ANY($1::uuid[])",
+        [userRows.rows.map((row) => row.id)],
+      );
+      await admin.query(
+        "DELETE FROM public.documents WHERE created_by = ANY($1::uuid[])",
+        [userRows.rows.map((row) => row.id)],
+      );
+      await admin.query("DELETE FROM public.users WHERE issuer = $1", [issuer]);
+    } finally {
+      await Promise.all([admin.end(), runtime.end()]);
+      await rm(storageRoot, { recursive: true, force: true });
+    }
   }
 });
