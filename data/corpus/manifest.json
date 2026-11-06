@@ -1,6 +1,13 @@
 {
   "schemaVersion": 1,
   "status": "candidate_locked",
+  "project": {
+    "owner": "project author",
+    "internalTargetDate": "2027-01-29",
+    "externalSubmissionDeadline": null,
+    "realPersonalDataAllowed": false,
+    "note": "The internal target is a planning baseline derived from the 14-week plan, not a school or university submission deadline."
+  },
   "items": [
     {
       "id": "THPT-NTH-01",
@@ -128,18 +135,18 @@
       "landingUrl": "https://vanban.chinhphu.vn/?docid=203926&pageid=27160",
       "documentDate": "2021-07-20",
       "publicationDate": null,
-      "applicability": "Đánh giá học sinh THCS/THPT; phải kiểm tra sửa đổi và phạm vi áp dụng tại thời điểm hỏi.",
-      "limitations": "Ngày hiệu lực trên hồ sơ không chứng minh mọi điều khoản còn nguyên tại ngày tham chiếu. Không kích hoạt quy tắc từ metadata.",
+      "applicability": "Đánh giá học sinh THCS/THPT; ba điều kiện Điều 12 dùng cho hồ sơ giả lập lớp 10–11 tại ngày tham chiếu.",
+      "limitations": "Chỉ dùng cho mô phỏng; cán bộ giữ thẩm quyền quyết định. Rà lại phiên bản quy tắc từ 01/12/2026.",
       "locators": [
-        "Khoản 1 Điều 12 được dẫn trong MOET-GUIDANCE-2025; chưa đối chiếu toàn văn gốc."
+        "Khoản 1 Điều 12; Điều 13–14 về rèn luyện hè và đánh giá lại."
       ],
       "effective": {
         "from": "2021-09-05",
         "until": null,
-        "status": "amendments_unconfirmed",
-        "basis": "Catalogue metadata; see academic-rules.md for the reviewed applicability chain."
+        "status": "effective",
+        "basis": "Official signed text, government record and Ministry guidance; TT89/2026 is future at the reference date."
       },
-      "verification": "metadata_only",
+      "verification": "verified",
       "accessLevel": "public",
       "localPath": "data/corpus/originals/MOET-22-2021.pdf",
       "provenance": "Official issuer/publisher URL; school CDN document linked by the school catalogue.",
@@ -169,7 +176,7 @@
       "documentDate": null,
       "publicationDate": "2025-11-11",
       "applicability": "Tham khảo cho học sinh lớp 10–11, kết quả cả năm sau đánh giá lại/rèn luyện hè được ghi nhận đúng phiên bản.",
-      "limitations": "Chỉ hỗ trợ đề xuất ba kiểm tra; vẫn chờ văn bản gốc, sửa đổi, ngoại lệ và cán bộ rà soát. Không phải quy tắc được trường xác nhận.",
+      "limitations": "Nguồn giải thích hỗ trợ; không thay thế văn bản quy phạm hoặc thẩm quyền quyết định của nhà trường.",
       "locators": [
         "Phần Trả lời của Bộ GDĐT, đoạn kết dẫn khoản 1 Điều 12 TT22/2021; có dẫn Điều 13–14, 18."
       ],
@@ -179,7 +186,7 @@
         "status": "guidance",
         "basis": "Catalogue metadata; see academic-rules.md for the reviewed applicability chain."
       },
-      "verification": "answer_read",
+      "verification": "verified",
       "accessLevel": "public",
       "localPath": null,
       "provenance": "Official issuer/publisher URL; school CDN document linked by the school catalogue.",
@@ -209,17 +216,17 @@
       "documentDate": "2026-10-16",
       "publicationDate": null,
       "applicability": "Sửa quy định đánh giá có liên quan TT22/2021; chưa có hiệu lực tại ngày tham chiếu 24/10/2026.",
-      "limitations": "Có hiệu lực từ 01/12/2026. Phải đọc nội dung trước khi hỗ trợ kiểm tra từ mốc này; không áp dụng sớm.",
+      "limitations": "Không áp dụng sớm. Mọi referenceAt từ 01/12/2026 phải dùng phiên bản quy tắc mới và rà ngoại lệ.",
       "locators": [
-        "Mới xác nhận hồ sơ văn bản; chưa xác minh điều khoản toàn văn PDF."
+        "Các sửa đổi về học bạ số, kiểm tra trên máy tính, học sinh khuyết tật, kỷ luật và đánh giá lại sau rèn luyện hè."
       ],
       "effective": {
         "from": "2026-12-01",
         "until": null,
         "status": "future",
-        "basis": "Catalogue metadata; see academic-rules.md for the reviewed applicability chain."
+        "basis": "Official government record and full-text government summary checked on 2026-11-06."
       },
-      "verification": "metadata_only",
+      "verification": "verified",
       "accessLevel": "public",
       "localPath": "data/corpus/originals/MOET-89-2026.pdf",
       "provenance": "Official issuer/publisher URL; school CDN document linked by the school catalogue.",
@@ -887,6 +894,14 @@
     "fallbackModel": "qwen3:0.6b",
     "cloudEnabled": false,
     "externalBudgetVnd": 0,
-    "embeddingBaseUrl": "http://127.0.0.1:11434"
+    "embeddingBaseUrl": "http://127.0.0.1:11434",
+    "maxPilotCalls": 80,
+    "maxInputTokensPerCall": 8192,
+    "maxOutputTokensPerCall": 1024,
+    "requestTimeoutSeconds": 60,
+    "embeddingTimeoutSeconds": 15,
+    "smokeStatus": "blocked_not_installed",
+    "smokeCheckedAt": "2026-11-06T00:00:00+07:00",
+    "smokeNote": "No Ollama executable was found and 127.0.0.1:11434 refused the connection. T01 locks the provider contract; a real model smoke remains the T05.3/T05.7 acceptance gate."
   }
 }

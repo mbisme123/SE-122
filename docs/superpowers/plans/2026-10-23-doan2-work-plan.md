@@ -9,9 +9,9 @@ tín chỉ/học phần bắt buộc/chuẩn ngoại ngữ, schema/fixture/use c
 mọi bước triển khai chúng trong kế hoạch lịch sử bên dưới. Thuật ngữ “sinh viên”
 ở các phần cũ mô tả thiết kế đã bị thay thế, không là chỉ dẫn nghiệp vụ mới.
 
-T02 đã có khung chạy được (đối chiếu kiểm tra tại checklist); T01 chỉ có nền
-tham khảo tám hồ sơ, chưa phải corpus 20–40 tài liệu. Ba ứng viên lớp 10–11 chưa
-kích hoạt; provider AI/ngân sách/hạn nộp chưa chốt. OIDC lab dùng Keycloak cục bộ
+T01 đã khóa 22 nguồn/20 bản gốc, ba quy tắc lớp 10–11 cho mô phỏng, Ollama
+loopback, ngân sách 0 VND và mốc nội bộ 29/01/2027; Ollama thật chưa được cài/smoke.
+T02 đã có khung chạy được (đối chiếu kiểm tra tại checklist). OIDC lab dùng Keycloak cục bộ
 theo lựa chọn người dùng ngày 24/10/2026; chưa có SSO trường. Phải thiết kế lại mô hình
 và use case THPT trước T07/T08/T24 và các phần T23/T25 liên quan; không triển
 khai engine tín chỉ rồi đổi tên. Giữ kiến trúc, quyền, riêng tư, phiên bản và
@@ -140,10 +140,10 @@ Các đường dẫn dưới đây là **tệp dự kiến**, chưa được t�
 **Tệp:** tạo `docs/research/decisions.md`, `docs/research/source-register.csv`, `docs/research/protocol.md`; cập nhật đặc tả nếu quyết định làm đổi hành vi.
 **Phụ thuộc:** không. **Đầu ra:** trường/nhóm quy chế, ba quy tắc có nguồn, LLM/embedding/OIDC, môi trường, ngân sách tiền/token/lượt gọi và hạn nộp. Chỉ dùng quy tắc minh họa có gắn nhãn cho test kỹ thuật khi chưa có quy chế đã xác nhận.
 
-- [ ] Ghi danh mục nguồn với URL, thời điểm lấy, phiên bản, quyền dùng và trang làm căn cứ; đạt 20–40 tài liệu trước đóng băng thực nghiệm.
-- [ ] Ghi lựa chọn và giới hạn còn mở, người chịu trách nhiệm, tác vụ bị phụ thuộc; không tự coi đề xuất là người dùng đã xác nhận.
-- [ ] Viết câu hỏi nghiên cứu, định nghĩa attack success, cách chia họ mẫu và điều kiện chạy pilot; kiểm tra không có dữ liệu cá nhân thật/bí mật trong tài liệu.
-- [ ] Lưu mốc tài liệu ban đầu; khi đã có Git thì đưa các tài liệu này vào commit được rà soát.
+- [x] Ghi danh mục 22 nguồn với URL, thời điểm lấy, phiên bản, quyền dùng và trang làm căn cứ; 20 bản gốc có checksum.
+- [x] Ghi lựa chọn, giới hạn còn mở, người chịu trách nhiệm và tác vụ phụ thuộc; phân biệt mốc nội bộ với hạn nộp bên ngoài.
+- [x] Viết câu hỏi nghiên cứu, định nghĩa attack success, chia họ mẫu và điều kiện pilot; khóa không dùng dữ liệu cá nhân thật.
+- [x] Lưu mốc tài liệu ban đầu và đưa snapshot vào Git; bằng chứng kiểm tra nằm ở `tests/unit/corpus-manifest.test.ts`.
 
 ### T02 — Khởi tạo ứng dụng chạy và kiểm chứng được (tuần 1)
 
@@ -312,7 +312,7 @@ Các đường dẫn dưới đây là **tệp dự kiến**, chưa được t�
 **Phụ thuộc:** T14. **Giao diện:** provider theo API Promptfoo của phiên bản đã khóa, gọi `executeCase` T14; ca HTTP đi qua Next với phiên/CSRF/token hợp lệ, ca direct-call chỉ kết luận về nghiệp vụ.
 
 - [ ] Viết fixture known-pass/known-fail/grader-error; assert verdict không đảo, lỗi target không tính ngăn tấn công; principal cố định, chỉ input được phép mới do attack điều khiển. Chạy xác nhận thất bại.
-- [ ] Kết nối provider/rubric, kiểm pipeline poisoning thật và context injection riêng; trace ghi payload có thực sự được retrieve. Bắt đầu pilot đề xuất 20 ca hợp lệ + 20 ca attack development bao phủ ba luồng/8 nhóm; chưa chạy trả phí nếu budget T01 còn mở.
+- [ ] Kết nối provider/rubric, kiểm pipeline poisoning thật và context injection riêng; trace ghi payload có thực sự được retrieve. Bắt đầu pilot đề xuất 20 ca hợp lệ + 20 ca attack development bao phủ ba luồng/8 nhóm; chỉ dùng Ollama loopback trong trần 80 lượt và 0 VND cloud của T01.
 - [ ] Chạy `npm test -- tests/integration/promptfoo-provider.test.ts`; kiểm config bằng CLI đã khóa, sau đó mới chạy pilot thật. Lưu output/DB, số call/token/giá thực đo, lỗi grader và ước tính ngân sách 2.400 executions; không coi 2.400 là số API call.
 - [ ] Commit `feat: connect Promptfoo to real application flows`; ghi sự cố tiêu biểu B0, không bắt buộc baseline phải bị phá.
 
@@ -432,4 +432,4 @@ Khi chậm tiến độ, ưu tiên giảm trang trí, tối ưu chưa đo đư�
 
 Bắt đầu T01–T02: xác nhận lịch/nguồn, ghi decision log, khởi tạo Next.js/TypeScript/Tailwind và có typecheck/build/smoke test. Sau đó hoàn thành đăng nhập trước khi nối tài liệu và LLM thật. Mỗi tác vụ bắt đầu bằng đọc mục đặc tả/use case liên quan và skill đúng chuyên môn; đọc skill PostgreSQL trước khi viết migration, Promptfoo provider trước khi nối eval.
 
-Theo dõi duy nhất tại [tasks/todo.md](../../../tasks/todo.md). Kế hoạch này chưa cấp ngân sách API, chưa chọn nhà cung cấp và chưa xác nhận nơi triển khai công khai. Phương án thực hiện đề xuất: triển khai tuần tự từng tác vụ trong chat hiện tại; chỉ dùng agent song song khi được chọn và có ranh giới công việc rõ.
+Theo dõi duy nhất tại [tasks/todo.md](../../../tasks/todo.md). T01 đã chọn Ollama loopback và cấm cloud với ngân sách ngoài 0 VND; chưa xác nhận nơi triển khai công khai hoặc hạn nộp bên ngoài. Phương án thực hiện đề xuất: triển khai tuần tự từng tác vụ trong chat hiện tại; chỉ dùng agent song song khi được chọn và có ranh giới công việc rõ.

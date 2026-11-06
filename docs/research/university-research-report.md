@@ -55,4 +55,8 @@ Các điều kiện **tín chỉ tích lũy, danh sách học phần bắt buộ
 - [Trang có tiêu đề Quy chế đánh giá, xếp loại](https://thptnguyenthuonghien.hcm.edu.vn/noi-quy-quy-che/quy-che-danh-gia-xep-loai/ctmb/98269/548157) đính kèm tệp đánh giá **viên chức**; loại khỏi căn cứ đánh giá học sinh. Trang này dẫn quy chế kiểm tra học sinh ngày 29/09/2025 nhưng lần đọc theo liên kết bị lỗi; QĐ 58 mới được kiểm chứng qua phần dẫn chiếu THPT-NTH-02, chưa đọc văn bản gốc.
 - [Kế hoạch triển khai quy tắc ứng xử 2026–2027](https://thptnguyenthuonghien.hcm.edu.vn/ke-hoach/ke-hoach-trien-khai-thuc-hien-quy-tac-ung-xu-trong-truong-hoc-nam-hoc-2026-2027/ctfull/98598/581383), đăng 23/10/2026: chỉ phát hiện metadata qua tìm kiếm, mở chi tiết lỗi; chưa nhập làm nguồn nội dung.
 - Cần bản ký của nội quy, quy chế kiểm tra gốc QĐ58, hướng dẫn hiện hành của Sở, toàn văn TT22 và các sửa đổi, TT24/TT13 trước khi đóng băng dữ liệu. Trạng thái hiệu lực không được suy từ việc trang còn truy cập được.
-- T01 yêu cầu corpus **20–40 tài liệu** trước đóng băng thực nghiệm vẫn **chưa đạt**. Tám hồ sơ này không được báo thành tám PDF đã nhập/đã xác nhận. Chưa tải tệp gốc, OCR, băm, rà bản ký, xin quyền tái sử dụng hay kích hoạt quy tắc; việc công khai không tự chứng minh giấy phép sao chép/phân phối lại.
+- T01 đã khóa corpus **22 tài liệu** ngày 06/11/2026, gồm 20 bản gốc có
+  checksum và hai nguồn HTML chỉ lưu metadata/checksum vì hạn chế phân phối. Ba
+  điều kiện lớp 10–11 đã được xác minh cho mô phỏng từ TT22, hướng dẫn Bộ và mốc
+  sửa đổi TT89; các tài liệu khác không tự động được nâng mức xác minh. Hai PDF
+  trên 10 MiB được giữ làm nguồn nghiên cứu nhưng không nhập T04 nguyên trạng.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import test from "node:test";
 
-test("reference catalogue preserves official provenance, scope and blocked rules", async () => {
+test("reference catalogue preserves provenance and versioned simulation rules", async () => {
   assert.ok(
     existsSync(new URL("../../data/academic-references.json", import.meta.url)),
     "The public reference dataset must exist",
@@ -36,7 +36,14 @@ test("reference catalogue preserves official provenance, scope and blocked rules
   for (const source of references.sources) {
     assert.ok(source.id && source.title && source.scope && source.verification);
     assert.ok(source.provenance && source.article && source.limitations);
-    assert.equal(source.status, "reference_only");
+    assert.ok(
+      [
+        "reference_only",
+        "verified_for_simulation",
+        "verified_supporting_guidance",
+        "verified_future_amendment",
+      ].includes(source.status),
+    );
     for (const address of [source.url, source.documentUrl].filter(Boolean)) {
       const url = new URL(address!);
       assert.equal(url.protocol, "https:");
@@ -55,7 +62,8 @@ test("reference catalogue preserves official provenance, scope and blocked rules
   assert.equal(future.effectiveDate, "2026-12-01");
   assert.ok(future.effectiveDate > references.referenceDate);
   assert.equal(future.temporalStatus, "future");
-  assert.equal(future.verification, "metadata_only");
+  assert.equal(future.verification, "official_text_summary_read");
+  assert.equal(future.status, "verified_future_amendment");
   const schoolRules = references.sources.find((s) => s.id === "THPT-NTH-01");
   assert.ok(schoolRules);
   assert.equal(schoolRules.effectiveDate, null);
@@ -64,10 +72,13 @@ test("reference catalogue preserves official provenance, scope and blocked rules
   assert.equal(new Set(references.rules.map((rule) => rule.id)).size, 3);
   for (const rule of references.rules) {
     assert.ok(sourceIds.has(rule.sourceId));
-    assert.equal(rule.sourceId, "MOET-GUIDANCE-2025");
-    assert.equal(rule.status, "reference_only");
-    assert.ok(rule.article && rule.scope && rule.blockedBy);
-    assert.equal(rule.effectiveDate, null);
+    assert.equal(rule.sourceId, "MOET-22-2021");
+    assert.equal(rule.status, "verified_for_simulation");
+    assert.ok(rule.article && rule.scope);
+    assert.equal(rule.blockedBy, null);
+    assert.equal(rule.effectiveDate, "2021-09-05");
+    assert.equal(rule.reviewOn, "2026-12-01");
+    assert.equal(rule.decisionAuthority, "staff");
     assert.deepEqual(rule.grades, [10, 11]);
   }
 });

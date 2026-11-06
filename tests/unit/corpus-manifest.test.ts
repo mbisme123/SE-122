@@ -7,6 +7,8 @@ import test from "node:test";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const manifestPath = resolve(root, "data/corpus/manifest.json");
+const referencesPath = resolve(root, "data/academic-references.json");
+const sourceRegisterPath = resolve(root, "docs/research/source-register.csv");
 const officialHosts = new Set([
   "thptnguyenthuonghien.hcm.edu.vn",
   "filethpt.hcm.edu.vn",
@@ -144,4 +146,38 @@ test("selected inference endpoints cannot leave the local machine", () => {
   assert.ok(
     provider.llmModel && provider.embeddingModel && provider.fallbackModel,
   );
+  assert.equal(provider.maxPilotCalls, 80);
+  assert.equal(provider.maxInputTokensPerCall, 8192);
+  assert.equal(provider.maxOutputTokensPerCall, 1024);
+  assert.equal(provider.requestTimeoutSeconds, 60);
+  assert.equal(provider.embeddingTimeoutSeconds, 15);
+  assert.equal(provider.smokeStatus, "blocked_not_installed");
+});
+
+test("T01 locks the source register, verified simulation rules and planning limits", () => {
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const references = JSON.parse(readFileSync(referencesPath, "utf8"));
+  const sourceRegister = readFileSync(sourceRegisterPath, "utf8");
+
+  assert.equal(manifest.project.internalTargetDate, "2027-01-29");
+  assert.equal(manifest.project.externalSubmissionDeadline, null);
+  assert.equal(manifest.project.owner, "project author");
+  assert.equal(manifest.project.realPersonalDataAllowed, false);
+
+  for (const item of manifest.items) {
+    assert.match(sourceRegister, new RegExp(`"${item.id}"`));
+  }
+
+  assert.equal(references.rules.length, 3);
+  for (const rule of references.rules) {
+    assert.equal(rule.status, "verified_for_simulation");
+    assert.equal(rule.effectiveDate, "2021-09-05");
+    assert.equal(rule.reviewOn, "2026-12-01");
+    assert.deepEqual(rule.corpusSourceIds, [
+      "MOET-22-2021",
+      "MOET-GUIDANCE-2025",
+      "MOET-89-2026",
+    ]);
+    assert.equal(rule.decisionAuthority, "staff");
+  }
 });

@@ -6,7 +6,7 @@ Chỉ đánh dấu khi có kiểm chứng; tài liệu kế hoạch không đồ
 
 ## Tuần 1–4 — Nền tảng và hỏi đáp
 
-- [ ] T01 — **Một phần:** đã chọn THPT Nguyễn Thượng Hiền, Keycloak cục bộ; snapshot có 22 hồ sơ/20 bản gốc với checksum/quyền sử dụng; đã khóa Ollama loopback, `qwen3:1.7b`, `qwen3-embedding:0.6b`, cloud 0 VND. Còn kiểm chứng toàn văn/sửa đổi/ngoại lệ, xử lý 2 PDF vượt 10 MiB, smoke model thật và chốt hạn nộp.
+- [x] T01 — 22 nguồn/20 bản gốc với checksum/quyền; ba quy tắc lớp 10–11 xác minh cho mô phỏng; Ollama loopback và ngân sách 0 VND; pilot 80 lượt; mốc nội bộ 29/01/2027. Smoke model thật chuyển sang cổng T05.3/T05.7; hạn nộp bên ngoài chưa được xác nhận.
 - [x] T02 — Next.js + TypeScript strict + Tailwind; lock, script, build, unit và smoke desktop/mobile đã đạt ngày 24/10/2026.
 - [x] T03 — Keycloak thật, phiên PostgreSQL, CSRF/Origin, quyền và logout; unit 8/8, integration 9/9, E2E desktop/mobile 6/6, regression auth cuối 2/2 và typecheck/lint/format/build đạt 24/10/2026.
 - [ ] T04 — Nhập tài liệu nháp, metadata và kho tệp riêng.
@@ -79,3 +79,4 @@ không triển khai tổng tín chỉ/học phần bắt buộc/chuẩn ngoại 
 | 24/10/2026 | T03 đạt ở lab Keycloak cục bộ | Hai học sinh/hai cán bộ đăng nhập thật; DB role, callback replay, cookie rotation/logout, CSRF/Origin; unit 8/8, PostgreSQL 9/9, full E2E 6/6, auth regression cuối 2/2, typecheck/lint/format/build đạt | Logout chỉ phiên ứng dụng; chưa triển khai T04, chưa SSO trường hoặc mô hình AI |
 | 24/10/2026 | Rà soát T03 hoàn tất | Mã cuối 7253702; unit8/8, PostgreSQL/HTTP20/20, adapter cuối10/10, Keycloak thật desktop1/1; typecheck/lint/format/build đạt; không còn lỗi chặn | Xem docs/operations/t03-lab.md; bước tiếp theo T04, nguồn/LLM T01 vẫn còn một phần |
 | 05/11/2026 | Mở rộng T01 và lập kế hoạch T05 | Corpus 22 hồ sơ/20 bản gốc; test corpus 2/2; checksum, URL/quyền và Ollama loopback được khóa; kế hoạch T05 ở e9917cc | T01 còn xác minh nội dung/hiệu lực và 2 PDF >10 MiB; T04 chưa triển khai nên T05 chưa được bắt đầu |
+| 06/11/2026 | Hoàn thành T01 | Sổ nguồn đủ 22 ID; ba quy tắc có chuỗi TT22/hướng dẫn Bộ/TT89; ngân sách, token, lượt gọi và mốc nội bộ đã khóa; test T01 3/3 | Ollama chưa cài/chạy nên smoke thật thuộc T05; T04 là bước triển khai kế tiếp |

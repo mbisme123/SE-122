@@ -106,14 +106,15 @@ không phải kênh tư vấn chính thức của nhà trường.
 [Dữ liệu JSON](data/academic-references.json) là nguồn duy nhất cho danh mục và
 ba kiểm tra trên trang server; không tải nguồn bên ngoài trong build/runtime.
 [Sổ nguồn CSV](docs/research/source-register.csv) là bản chụp để rà soát.
-Snapshot ngày 05/11/2026 có 22 hồ sơ ứng viên và 20 bản gốc kèm checksum tại
+T01 đã khóa snapshot ngày 05/11/2026 gồm 22 hồ sơ và 20 bản gốc kèm checksum tại
 [`data/corpus/manifest.json`](data/corpus/manifest.json). Bài kiểm tra corpus xác
 nhận URL chính thức, quyền lưu bản gốc, checksum và cấu hình AI chỉ loopback.
-Phần kiểm chứng nội dung/hiệu lực vẫn chưa hoàn tất: 15 hồ sơ còn chưa xác nhận
-hiệu lực và hai PDF vượt giới hạn nhập 10 MiB của T04/T05. TT89 có hiệu lực
-01/12/2026, chưa có hiệu lực tại ngày tham chiếu 24/10/2026.
+Ba điều kiện lớp 10–11 đã được xác minh cho mô phỏng từ TT22 và hướng dẫn Bộ;
+TT89 có hiệu lực 01/12/2026 nên kết quả từ mốc đó phải dùng phiên bản mới. Các
+nguồn khác vẫn giữ đúng mức xác minh riêng; hai PDF vượt 10 MiB không nhập T04
+nguyên trạng.
 
-Xem [decision log](docs/research/decisions.md), [quy tắc ứng viên](docs/research/academic-rules.md),
+Xem [decision log](docs/research/decisions.md), [quy tắc mô phỏng](docs/research/academic-rules.md),
 [protocol chưa có kết quả](docs/research/protocol.md) và
 [phụ lục THPT](docs/superpowers/specs/2026-10-24-thpt-scope-addendum.md).
 Tín chỉ/học phần bắt buộc/chuẩn ngoại ngữ đại học không áp dụng; cần thiết kế lại
