@@ -84,6 +84,9 @@ export async function provisionLab(
       await client.query(
         "REVOKE ALL ON public.users, public.auth_sessions, public.schema_migrations FROM doan2_app",
       );
+      await client.query(
+        "REVOKE ALL ON public.documents, public.document_versions, public.chunks FROM doan2_app",
+      );
       await client.query("GRANT USAGE ON SCHEMA public TO doan2_app");
       await client.query("GRANT SELECT ON public.users TO doan2_app");
       await client.query(
@@ -95,6 +98,10 @@ export async function provisionLab(
       await client.query(
         "GRANT UPDATE (token_hash, status, user_id, oidc_request, created_at, last_seen_at, expires_at, auth_claimed) ON public.auth_sessions TO doan2_app",
       );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.documents, public.document_versions TO doan2_app",
+      );
+      await client.query("GRANT SELECT ON public.chunks TO doan2_app");
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK");

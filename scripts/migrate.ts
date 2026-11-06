@@ -1,6 +1,7 @@
 import { Pool } from "pg";
 import * as identity from "../migrations/001-identity.ts";
 import * as claims from "../migrations/001b-identity-claims.ts";
+import * as knowledge from "../migrations/002-knowledge.ts";
 
 export async function migrate(pool: Pool): Promise<void> {
   const client = await pool.connect();
@@ -10,7 +11,7 @@ export async function migrate(pool: Pool): Promise<void> {
     await client.query(`CREATE TABLE IF NOT EXISTS public.schema_migrations (
       version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now()
     )`);
-    for (const { version, sql } of [identity, claims]) {
+    for (const { version, sql } of [identity, claims, knowledge]) {
       const applied = await client.query(
         "SELECT 1 FROM public.schema_migrations WHERE version = $1",
         [version],
@@ -38,10 +39,10 @@ if (import.meta.main) {
   const pool = new Pool({ connectionString, connectionTimeoutMillis: 5000 });
   try {
     await migrate(pool);
-    console.log("Identity migrations applied (or already current)");
+    console.log("Database migrations applied (or already current)");
   } catch {
     console.error(
-      "Identity migration failed; check the separate migration connection and schema",
+      "Database migration failed; check the separate migration connection and schema",
     );
     process.exitCode = 1;
   } finally {
