@@ -8,6 +8,7 @@ import { createDocument, listDocumentVersions } from "./knowledge-base.ts";
 import { SESSION_COOKIE } from "./next-adapter.ts";
 
 const noStore = { "Cache-Control": "private, no-store" };
+const MAX_MULTIPART_BYTES = 10 * 1024 * 1024 + 64 * 1024;
 
 function json(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: noStore });
@@ -74,6 +75,13 @@ export async function documentsPost(request: NextRequest) {
       )
     )
       return forbidden();
+    const declaredLength = request.headers.get("content-length");
+    if (
+      declaredLength &&
+      /^\d+$/.test(declaredLength) &&
+      Number(declaredLength) > MAX_MULTIPART_BYTES
+    )
+      return error(413, "FILE_TOO_LARGE", "Tệp vượt quá giới hạn 10 MiB.");
     let form: FormData;
     try {
       form = await request.formData();

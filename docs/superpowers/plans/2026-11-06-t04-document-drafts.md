@@ -28,10 +28,10 @@
 - Modify: `scripts/provision-lab.ts`
 - Create: `tests/integration/document-upload.test.ts`
 
-- [ ] Viết test schema/least-privilege trước: ba bảng, constraint version/status/quyền/hiệu lực/checksum, unique chunk index; runtime role CRUD đúng bảng knowledge nhưng không DDL/đọc migration/sửa role.
-- [ ] Chạy test và xác nhận RED vì migration/hợp đồng chưa tồn tại.
-- [ ] Thêm contract và migration tối thiểu; cấp đúng quyền runtime.
-- [ ] Chạy lại focused test đến GREEN, sau đó commit lát cắt schema.
+- [x] Viết test schema/least-privilege trước: ba bảng, constraint version/status/quyền/hiệu lực/checksum, unique chunk index; runtime role CRUD đúng bảng knowledge nhưng không DDL/đọc migration/sửa role.
+- [x] Chạy test và xác nhận RED vì migration/hợp đồng chưa tồn tại.
+- [x] Thêm contract và migration tối thiểu; cấp đúng quyền runtime.
+- [x] Chạy lại focused test đến GREEN, sau đó commit lát cắt schema.
 
 ## Task 2: Kho tệp riêng và `createDocument(...)`
 
@@ -42,10 +42,10 @@
 - Modify: `.gitignore`
 - Test: `tests/integration/document-upload.test.ts`
 
-- [ ] Thêm seam có kiểu rõ ràng để test import/configuration xanh nhưng hành vi trả `NOT_IMPLEMENTED`.
-- [ ] Viết test đỏ cho staff/student, TXT UTF-8, PDF magic, sai media type, rỗng, >10 MiB, tên traversal/absolute/NUL, metadata/URL/khoảng hiệu lực, checksum, object key ngẫu nhiên, bù trừ khi DB lỗi và tồn tại sau khi đóng/mở pool.
-- [ ] Thực hiện validation, filesystem containment, SHA-256 và transaction insert version 1.
-- [ ] Chạy focused test hai lần để chứng minh idempotency migration và không phụ thuộc tiến trình.
+- [x] Thêm seam có kiểu rõ ràng để test import/configuration xanh nhưng hành vi trả `NOT_IMPLEMENTED`.
+- [x] Viết test đỏ cho staff/student, TXT UTF-8, PDF magic, sai media type, rỗng, >10 MiB, tên traversal/absolute/NUL, metadata/URL/khoảng hiệu lực, checksum, object key ngẫu nhiên, bù trừ khi DB lỗi và tồn tại sau khi đóng/mở pool.
+- [x] Thực hiện validation, filesystem containment, SHA-256 và transaction insert version 1.
+- [x] Chạy focused test hai lần để chứng minh idempotency migration và không phụ thuộc tiến trình.
 
 ## Task 3: Liệt kê và Route Handler được bảo vệ
 
@@ -55,9 +55,9 @@
 - Create: `src/app/api/documents/route.ts`
 - Test: `tests/integration/document-upload.test.ts`
 
-- [ ] Viết test đỏ cho `listDocumentVersions`, GET/POST multipart, cookie hết hạn, student, Origin/CSRF sai, form lỗi, 10 MiB, lỗi dependency và envelope không lộ đường dẫn.
-- [ ] Thực hiện adapter dùng lại ngữ nghĩa T03 và route Node mỏng.
-- [ ] Chạy regression T03 cùng focused test.
+- [x] Viết test đỏ cho `listDocumentVersions`, GET/POST multipart, cookie hết hạn, student, Origin/CSRF sai, form lỗi, 10 MiB, lỗi dependency và envelope không lộ đường dẫn.
+- [x] Thực hiện adapter dùng lại ngữ nghĩa T03 và route Node mỏng.
+- [x] Chạy regression T03 cùng focused test.
 
 ## Task 4: UI quản lý tối thiểu và nghiệm thu T04
 
@@ -69,11 +69,11 @@
 - Create: `docs/operations/t04-documents.md`
 - Modify: `tasks/todo.md`
 
-- [ ] Server Component lấy danh sách trực tiếp từ lớp nghiệp vụ; Client Component chỉ nhận DTO tối thiểu và POST multipart với CSRF.
-- [ ] E2E desktop/mobile: staff upload TXT/PDF và thấy draft/version/checksum; student không vào hoặc gọi API; lỗi file được hiển thị an toàn.
-- [ ] Kiểm chứng không có bytes người dùng dưới `public/`, restart app vẫn liệt kê/đọc metadata, kho tệp không có tên traversal.
-- [ ] Chạy `npm test`, `npm run test:integration`, focused E2E, `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build`.
-- [ ] Chỉ đánh dấu T04 hoàn thành khi toàn bộ gate đạt; sau đó mới bắt đầu T05.1.
+- [x] Server Component lấy danh sách trực tiếp từ lớp nghiệp vụ; Client Component chỉ nhận DTO tối thiểu và POST multipart với CSRF.
+- [x] E2E desktop/mobile: staff upload TXT/PDF và thấy draft/version/checksum; student không vào hoặc gọi API; lỗi file được hiển thị an toàn.
+- [x] Kiểm chứng không có bytes người dùng dưới `public/`, restart app vẫn liệt kê/đọc metadata, kho tệp không có tên traversal.
+- [x] Chạy `npm test`, `npm run test:integration`, focused E2E, `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build`.
+- [x] Chỉ đánh dấu T04 hoàn thành khi toàn bộ gate đạt; sau đó mới bắt đầu T05.1.
 
 ## Tiêu chí dừng
 

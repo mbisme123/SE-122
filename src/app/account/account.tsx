@@ -54,6 +54,11 @@ export default function Account() {
         <>
           <h2>{user.displayName}</h2>
           <p>Vai trò: {user.role === "staff" ? "Cán bộ" : "Học sinh"}</p>
+          {user.role === "staff" ? (
+            <a className="source-link" href="/documents">
+              Quản lý tài liệu
+            </a>
+          ) : null}
           <button className="source-link" disabled={loading} onClick={logout}>
             Đăng xuất
           </button>

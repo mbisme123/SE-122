@@ -123,6 +123,120 @@ button:disabled {
   opacity: 0.65;
 }
 
+.document-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.document-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.document-form label {
+  margin-top: 8px;
+  font-weight: 600;
+}
+
+.document-form input,
+.document-form select {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 1px solid #c8ccd1;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+}
+
+.document-form input[type="file"] {
+  padding: 6px;
+}
+
+.document-form input:focus-visible,
+.document-form select:focus-visible,
+.primary-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.date-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.date-fields > div {
+  display: grid;
+  gap: 8px;
+}
+
+.field-note,
+.form-error,
+.form-success {
+  font-size: 14px;
+}
+
+.form-error {
+  color: #a1261d;
+}
+
+.form-success {
+  color: #176b3a;
+}
+
+.primary-button {
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 8px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.document-list {
+  padding: 0;
+  margin: 16px 0 0;
+  list-style: none;
+}
+
+.document-list li {
+  padding-block: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.document-list p {
+  margin-top: 6px;
+}
+
+.document-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.draft-badge {
+  flex: none;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.checksum {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+
 .section-heading {
   display: flex;
   align-items: baseline;
@@ -226,6 +340,17 @@ footer {
 
   .section-heading {
     flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .document-layout,
+  .date-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .document-title-row {
+    align-items: flex-start;
+    flex-direction: column;
     gap: 4px;
   }
 }

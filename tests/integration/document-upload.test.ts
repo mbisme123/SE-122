@@ -417,6 +417,19 @@ test("documents route enforces the T03 session boundary", async (t) => {
         );
         wrongOrigin.headers.set("origin", "https://attacker.invalid");
         assert.equal((await documentsPost(wrongOrigin)).status, 403);
+
+        const oversized = request(
+          "/api/documents",
+          "staff",
+          {
+            method: "POST",
+            headers: { "content-length": String(11 * 1024 * 1024) },
+          },
+          true,
+        );
+        const tooLarge = await documentsPost(oversized);
+        assert.equal(tooLarge.status, 413);
+        assert.equal((await tooLarge.json()).error.code, "FILE_TOO_LARGE");
       },
     );
 

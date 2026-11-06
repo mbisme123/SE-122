@@ -146,8 +146,7 @@ export async function createDocument(
       ],
     );
     if (!version.rows[0]) throw new Error("Document version insert failed");
-    await client.query("COMMIT");
-    return {
+    const result: DocumentVersionDto = {
       documentId,
       versionId: version.rows[0].id,
       title: value.title,
@@ -163,6 +162,8 @@ export async function createDocument(
       sha256,
       createdAt: version.rows[0].createdAt.toISOString(),
     };
+    await client.query("COMMIT");
+    return result;
   } catch (error) {
     if (client) await client.query("ROLLBACK");
     await services.storage.remove(storageKey);
@@ -202,7 +203,8 @@ export async function listDocumentVersions(
       v.created_at AS "createdAt"
      FROM public.documents d
      JOIN public.document_versions v ON v.document_id = d.id
-     ORDER BY v.created_at DESC, v.id DESC`,
+     ORDER BY v.created_at DESC, v.id DESC
+     LIMIT 200`,
   );
   return rows.map((row) => ({
     ...row,
