@@ -11,7 +11,7 @@ Chỉ đánh dấu khi có kiểm chứng; tài liệu kế hoạch không đồ
 - [x] T03 — Keycloak thật, phiên PostgreSQL, CSRF/Origin, quyền và logout; unit 8/8, integration 9/9, E2E desktop/mobile 6/6, regression auth cuối 2/2 và typecheck/lint/format/build đạt 24/10/2026.
 - [x] T04 — Nhập tài liệu nháp, metadata và kho tệp riêng.
 - [ ] T05 — Chroma, phát hành/thu hồi và xem nguồn đúng quyền ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-05-t05-knowledge-lifecycle.md)).
-  - [ ] T05.1 — Khóa hợp đồng/schema vòng đời tri thức sau khi T04 đạt ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-06-t05-1-knowledge-contract-schema.md)).
+  - [x] T05.1 — Khóa hợp đồng/schema vòng đời tri thức sau khi T04 đạt ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-06-t05-1-knowledge-contract-schema.md)); migration/contract `a4c4a4d` + `655bd1c`, focused 5/5 + 20/20, integration 46/46, unit 11/11 và typecheck/lint/format/build đạt 09/11/2026.
   - [ ] T05.2 — Trích xuất và chia đoạn PDF/TXT xác định.
   - [ ] T05.3 — Nối provider embedding được T01 phê duyệt, không có fallback giả trong ứng dụng.
   - [ ] T05.4 — Lập chỉ mục Chroma thật với giới hạn đồng thời/timeout.
@@ -81,3 +81,4 @@ không triển khai tổng tín chỉ/học phần bắt buộc/chuẩn ngoại 
 | 05/11/2026 | Mở rộng T01 và lập kế hoạch T05 | Corpus 22 hồ sơ/20 bản gốc; test corpus 2/2; checksum, URL/quyền và Ollama loopback được khóa; kế hoạch T05 ở e9917cc | T01 còn xác minh nội dung/hiệu lực và 2 PDF >10 MiB; T04 chưa triển khai nên T05 chưa được bắt đầu |
 | 06/11/2026 | Hoàn thành T01 | Sổ nguồn đủ 22 ID; ba quy tắc có chuỗi TT22/hướng dẫn Bộ/TT89; ngân sách, token, lượt gọi và mốc nội bộ đã khóa; test T01 3/3 | Ollama chưa cài/chạy nên smoke thật thuộc T05; T04 là bước triển khai kế tiếp |
 | 06/11/2026 | Hoàn thành T04 | Migration 002, kho tệp UUID ngoài public, API session/role/Origin/CSRF và UI staff; integration 41/41, unit 11/11, E2E T04 desktop/mobile 2/2, typecheck/lint/format/build đạt | T05.1 là bước tiếp theo; trích xuất PDF, Chroma và phát hành/thu hồi chưa thuộc T04 |
+| 09/11/2026 | Hoàn thành T05.1 | Migration tiến 002b, ràng buộc 5 trạng thái, quyền runtime theo cột/chunk và DTO an toàn; `a4c4a4d` + `655bd1c`; focused 5/5 + 20/20, integration 46/46, unit 11/11, typecheck/lint/format/build đạt | T05 vẫn mở; T05.2 trích xuất/chia đoạn PDF/TXT là bước tiếp theo; chưa thêm parser, embedding, Chroma hay phát hành/thu hồi |

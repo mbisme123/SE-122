@@ -62,6 +62,8 @@
 
 Detailed execution plan: [T05.1 knowledge contract/schema](2026-11-06-t05-1-knowledge-contract-schema.md).
 
+**Completed 09/11/2026:** forward schema/runtime grants in `a4c4a4d` and safe lifecycle contract/DTO compatibility in `655bd1c`; focused suites 5/5 and 20/20, full integration 46/46, unit 11/11, typecheck/lint/format/build all passed. T05.2 is the next task.
+
 **Files:**
 - Modify: `src/contracts/knowledge.ts`
 - Modify: `src/server/knowledge-base.ts`
@@ -80,17 +82,17 @@ Detailed execution plan: [T05.1 knowledge contract/schema](2026-11-06-t05-1-know
   - `document_versions.revision`, `page_count`, `index_model`, `index_dimensions`, `index_chunk_count`, `index_manifest_sha256`, `indexed_at`, `published_by`, `published_at`, `revoked_by`, `revoked_at`, `failure_code`; runtime role chi duoc ghi dung cot lifecycle/chunk, khong DDL.
   - Seam hanh vi duoc task so huu them ngay truoc test do, sau khi port phu thuoc da ton tai; Task 1 khong tao interface `unknown`/gia cho embedding hay Chroma.
 
-- [ ] **Step 1: Write the failing schema/permission tests.** Assert status/revision/audit constraints, `effectiveTo > effectiveFrom`, one stable chunk per `(documentVersionId, chunkIndex)`, runtime role cannot run DDL/read migration records/change `users.role`, and migration reruns cleanly.
-- [ ] **Step 2: Run the focused test and confirm RED.**
+- [x] **Step 1: Write the failing schema/permission tests.** Assert status/revision/audit constraints, `effectiveTo > effectiveFrom`, one stable chunk per `(documentVersionId, chunkIndex)`, runtime role cannot run DDL/read migration records/change `users.role`, and migration reruns cleanly.
+- [x] **Step 2: Run the focused test and confirm RED.**
 
   Run: `node --conditions=react-server --env-file-if-exists=.env --test --test-concurrency=1 tests/integration/source-access.test.ts`
 
   Expected: FAIL because migration `002b` and the T05 fields do not exist.
-- [ ] **Step 3: Add the DTOs and forward migration.** Import `002b` after `002-knowledge` in `scripts/migrate.ts`; grant only required table/sequence privileges in `provision-lab.ts`. Do not edit the already-applied T04 migration after T04 ships.
-- [ ] **Step 4: Re-run the focused test.** Expected: schema and least-privilege subtests PASS.
-- [ ] **Step 5: Commit.**
+- [x] **Step 3: Add the DTOs and forward migration.** Import `002b` after `002-knowledge` in `scripts/migrate.ts`; grant only required table/sequence privileges in `provision-lab.ts`. Do not edit the already-applied T04 migration after T04 ships.
+- [x] **Step 4: Re-run the focused test.** Expected: schema and least-privilege subtests PASS.
+- [x] **Step 5: Commit.**
 
-  `git commit -m "feat: define knowledge lifecycle contract"`
+  Implemented as `a4c4a4d feat: migrate knowledge lifecycle schema` and `655bd1c feat: define knowledge lifecycle contract`.
 
 ### Task 2: Extract and chunk PDF/TXT deterministically
 
