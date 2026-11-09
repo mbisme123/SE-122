@@ -62,7 +62,7 @@
 
 Detailed execution plan: [T05.1 knowledge contract/schema](2026-11-06-t05-1-knowledge-contract-schema.md).
 
-**Completed 09/11/2026:** forward schema/runtime grants in `a4c4a4d` and safe lifecycle contract/DTO compatibility in `655bd1c`; focused suites 5/5 and 20/20, full integration 46/46, unit 11/11, typecheck/lint/format/build all passed. T05.2 is the next task.
+**Completed 09/11/2026:** forward schema/runtime grants in `a4c4a4d` and safe lifecycle contract/DTO compatibility in `655bd1c`; focused suites 6/6 and 20/20, full integration 47/47, unit 11/11, typecheck/lint/format/build all passed. T05.2 is the next task.
 
 **Files:**
 - Modify: `src/contracts/knowledge.ts`

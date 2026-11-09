@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { Pool } from "pg";
+import * as identity from "../../migrations/001-identity.ts";
+import * as claims from "../../migrations/001b-identity-claims.ts";
+import * as knowledge from "../../migrations/002-knowledge.ts";
 import { migrate } from "../../scripts/migrate.ts";
 import { provisionLab, validateLabUrls } from "../../scripts/provision-lab.ts";
 
@@ -105,6 +108,155 @@ test("knowledge lifecycle schema and runtime boundary", async (t) => {
   };
 
   try {
+    await t.test(
+      "forward migration upgrades a real T04 draft without rewriting metadata",
+      async () => {
+        const databaseName = `doan2_t05_upgrade_${randomUUID().replaceAll("-", "")}`;
+        assert.match(databaseName, /^[a-z0-9_]+$/);
+        await admin.query(`CREATE DATABASE ${databaseName}`);
+        const legacyUrl = new URL(adminUrl);
+        legacyUrl.pathname = `/${databaseName}`;
+        const legacy = new Pool({
+          connectionString: legacyUrl.toString(),
+          connectionTimeoutMillis: 5000,
+        });
+        try {
+          const client = await legacy.connect();
+          try {
+            await client.query("BEGIN");
+            await client.query(`CREATE TABLE public.schema_migrations (
+              version text PRIMARY KEY,
+              applied_at timestamptz NOT NULL DEFAULT now()
+            )`);
+            for (const migration of [identity, claims, knowledge]) {
+              await client.query(migration.sql);
+              await client.query(
+                "INSERT INTO public.schema_migrations(version) VALUES ($1)",
+                [migration.version],
+              );
+            }
+            await client.query("COMMIT");
+          } catch (error) {
+            await client.query("ROLLBACK");
+            throw error;
+          } finally {
+            client.release();
+          }
+
+          const legacyUser = await legacy.query<{ id: string }>(
+            `INSERT INTO public.users
+             (issuer, subject, display_name, role, created_at)
+             VALUES ('https://legacy.invalid', 'staff', 'Legacy staff', 'staff', $1)
+             RETURNING id`,
+            [createdAt],
+          );
+          const legacyDocument = await legacy.query<{ id: string }>(
+            `INSERT INTO public.documents (title, created_by, created_at)
+             VALUES ('Legacy document', $1, $2) RETURNING id`,
+            [legacyUser.rows[0].id, createdAt],
+          );
+          const legacyVersion = await legacy.query<{ id: string }>(
+            `INSERT INTO public.document_versions
+             (document_id, version, status, access_level, effective_from,
+              effective_to, source_url, original_filename, media_type,
+              byte_length, sha256, storage_key, created_by, created_at)
+             VALUES ($1, 1, 'draft', 'staff', $2, $3,
+                     'https://example.edu.vn/legacy', 'legacy.txt', 'text/plain',
+                     10, $4, $5, $6, $7)
+             RETURNING id`,
+            [
+              legacyDocument.rows[0].id,
+              new Date("2026-09-01T00:00:00.000Z"),
+              new Date("2027-09-01T00:00:00.000Z"),
+              sha256,
+              storageKey,
+              legacyUser.rows[0].id,
+              createdAt,
+            ],
+          );
+          const legacyColumns = `id::text, document_id::text, version, status,
+            access_level, effective_from, effective_to, source_url,
+            original_filename, media_type, byte_length, sha256,
+            storage_key::text, created_by::text, created_at`;
+          const before = await legacy.query(
+            `SELECT ${legacyColumns} FROM public.document_versions WHERE id = $1`,
+            [legacyVersion.rows[0].id],
+          );
+
+          await migrate(legacy);
+          await migrate(legacy);
+
+          const after = await legacy.query(
+            `SELECT ${legacyColumns}, revision, page_count, index_model,
+                    index_dimensions, index_chunk_count, index_manifest_sha256,
+                    indexed_at, published_by, published_at, revoked_by,
+                    revoked_at, failure_code
+             FROM public.document_versions WHERE id = $1`,
+            [legacyVersion.rows[0].id],
+          );
+          const {
+            revision,
+            page_count,
+            index_model,
+            index_dimensions,
+            index_chunk_count,
+            index_manifest_sha256,
+            indexed_at,
+            published_by,
+            published_at,
+            revoked_by,
+            revoked_at,
+            failure_code,
+            ...preserved
+          } = after.rows[0];
+          assert.deepEqual(preserved, before.rows[0]);
+          assert.deepEqual(
+            {
+              revision,
+              page_count,
+              index_model,
+              index_dimensions,
+              index_chunk_count,
+              index_manifest_sha256,
+              indexed_at,
+              published_by,
+              published_at,
+              revoked_by,
+              revoked_at,
+              failure_code,
+            },
+            {
+              revision: 0,
+              page_count: null,
+              index_model: null,
+              index_dimensions: null,
+              index_chunk_count: null,
+              index_manifest_sha256: null,
+              indexed_at: null,
+              published_by: null,
+              published_at: null,
+              revoked_by: null,
+              revoked_at: null,
+              failure_code: null,
+            },
+          );
+          assert.equal(
+            (
+              await legacy.query<{ count: number }>(
+                `SELECT count(*)::int AS count
+                 FROM public.schema_migrations
+                 WHERE version = '002b-knowledge-indexing'`,
+              )
+            ).rows[0].count,
+            1,
+          );
+        } finally {
+          await legacy.end();
+          await admin.query(`DROP DATABASE ${databaseName} WITH (FORCE)`);
+        }
+      },
+    );
+
     await migrate(admin);
     await provisionLab(adminUrl, runtimeUrl);
     const user = await admin.query<{ id: string }>(
