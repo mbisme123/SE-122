@@ -12,7 +12,7 @@ Chỉ đánh dấu khi có kiểm chứng; tài liệu kế hoạch không đồ
 - [x] T04 — Nhập tài liệu nháp, metadata và kho tệp riêng.
 - [ ] T05 — Chroma, phát hành/thu hồi và xem nguồn đúng quyền ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-05-t05-knowledge-lifecycle.md)).
   - [x] T05.1 — Khóa hợp đồng/schema vòng đời tri thức sau khi T04 đạt ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-06-t05-1-knowledge-contract-schema.md)); migration/contract `a4c4a4d` + `655bd1c`, focused 6/6 + 20/20, integration 47/47, unit 11/11 và typecheck/lint/format/build đạt 09/11/2026.
-  - [ ] T05.2 — Trích xuất và chia đoạn PDF/TXT xác định.
+  - [ ] T05.2 — Trích xuất và chia đoạn PDF/TXT xác định ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-09-t05-2-document-extraction.md)).
   - [ ] T05.3 — Nối provider embedding được T01 phê duyệt, không có fallback giả trong ứng dụng.
   - [ ] T05.4 — Lập chỉ mục Chroma thật với giới hạn đồng thời/timeout.
   - [ ] T05.5 — Tạo phiên bản kế tiếp, phát hành/thu hồi, truy xuất và đọc nguồn đúng quyền.

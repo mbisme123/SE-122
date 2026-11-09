@@ -96,6 +96,8 @@ Detailed execution plan: [T05.1 knowledge contract/schema](2026-11-06-t05-1-know
 
 ### Task 2: Extract and chunk PDF/TXT deterministically
 
+Detailed execution plan: [T05.2 document extraction and deterministic chunking](2026-11-09-t05-2-document-extraction.md).
+
 **Files:**
 - Create: `src/server/document-extraction.ts`
 - Create: `tests/unit/document-extraction.test.ts`
