@@ -2,6 +2,7 @@ import { Pool } from "pg";
 import * as identity from "../migrations/001-identity.ts";
 import * as claims from "../migrations/001b-identity-claims.ts";
 import * as knowledge from "../migrations/002-knowledge.ts";
+import * as knowledgeIndexing from "../migrations/002b-knowledge-indexing.ts";
 
 export async function migrate(pool: Pool): Promise<void> {
   const client = await pool.connect();
@@ -11,7 +12,12 @@ export async function migrate(pool: Pool): Promise<void> {
     await client.query(`CREATE TABLE IF NOT EXISTS public.schema_migrations (
       version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now()
     )`);
-    for (const { version, sql } of [identity, claims, knowledge]) {
+    for (const { version, sql } of [
+      identity,
+      claims,
+      knowledge,
+      knowledgeIndexing,
+    ]) {
       const applied = await client.query(
         "SELECT 1 FROM public.schema_migrations WHERE version = $1",
         [version],

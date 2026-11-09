@@ -101,7 +101,16 @@ export async function provisionLab(
       await client.query(
         "GRANT SELECT, INSERT ON public.documents, public.document_versions TO doan2_app",
       );
-      await client.query("GRANT SELECT ON public.chunks TO doan2_app");
+      await client.query(
+        `GRANT UPDATE
+         (status, revision, page_count, index_model, index_dimensions,
+          index_chunk_count, index_manifest_sha256, indexed_at, published_by,
+          published_at, revoked_by, revoked_at, failure_code)
+         ON public.document_versions TO doan2_app`,
+      );
+      await client.query(
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON public.chunks TO doan2_app",
+      );
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK");
