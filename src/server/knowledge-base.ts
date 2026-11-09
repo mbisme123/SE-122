@@ -5,6 +5,7 @@ import type { RequestContext } from "../contracts/identity.ts";
 import type {
   DocumentUploadInput,
   DocumentVersionDto,
+  DocumentVersionStatus,
 } from "../contracts/knowledge.ts";
 import type { DocumentStorage } from "./private-document-storage.ts";
 import { createFileDocumentStorage } from "./private-document-storage.ts";
@@ -160,6 +161,12 @@ export async function createDocument(
       mediaType: value.mediaType,
       byteLength: value.bytes.byteLength,
       sha256,
+      revision: 0,
+      pageCount: null,
+      failureCode: null,
+      indexedAt: null,
+      publishedAt: null,
+      revokedAt: null,
       createdAt: version.rows[0].createdAt.toISOString(),
     };
     await client.query("COMMIT");
@@ -184,7 +191,7 @@ export async function listDocumentVersions(
     versionId: string;
     title: string;
     version: number;
-    status: "draft";
+    status: DocumentVersionStatus;
     accessLevel: "public" | "staff";
     effectiveFrom: Date | null;
     effectiveTo: Date | null;
@@ -193,6 +200,12 @@ export async function listDocumentVersions(
     mediaType: "application/pdf" | "text/plain";
     byteLength: number;
     sha256: string;
+    revision: number;
+    pageCount: number | null;
+    failureCode: string | null;
+    indexedAt: Date | null;
+    publishedAt: Date | null;
+    revokedAt: Date | null;
     createdAt: Date;
   }>(
     `SELECT d.id AS "documentId", v.id AS "versionId", d.title,
@@ -200,6 +213,9 @@ export async function listDocumentVersions(
       v.effective_from AS "effectiveFrom", v.effective_to AS "effectiveTo",
       v.source_url AS "sourceUrl", v.original_filename AS "originalFilename",
       v.media_type AS "mediaType", v.byte_length AS "byteLength", v.sha256,
+      v.revision, v.page_count AS "pageCount", v.failure_code AS "failureCode",
+      v.indexed_at AS "indexedAt", v.published_at AS "publishedAt",
+      v.revoked_at AS "revokedAt",
       v.created_at AS "createdAt"
      FROM public.documents d
      JOIN public.document_versions v ON v.document_id = d.id
@@ -210,6 +226,9 @@ export async function listDocumentVersions(
     ...row,
     effectiveFrom: row.effectiveFrom?.toISOString() ?? null,
     effectiveTo: row.effectiveTo?.toISOString() ?? null,
+    indexedAt: row.indexedAt?.toISOString() ?? null,
+    publishedAt: row.publishedAt?.toISOString() ?? null,
+    revokedAt: row.revokedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   }));
 }

@@ -245,6 +245,24 @@ test("staff imports an immutable private draft", async (t) => {
         });
         assert.equal(result.version, 1);
         assert.equal(result.status, "draft");
+        assert.deepEqual(
+          {
+            revision: result.revision,
+            pageCount: result.pageCount,
+            failureCode: result.failureCode,
+            indexedAt: result.indexedAt,
+            publishedAt: result.publishedAt,
+            revokedAt: result.revokedAt,
+          },
+          {
+            revision: 0,
+            pageCount: null,
+            failureCode: null,
+            indexedAt: null,
+            publishedAt: null,
+            revokedAt: null,
+          },
+        );
         assert.equal(
           result.sha256,
           createHash("sha256").update(bytes).digest("hex"),
@@ -252,6 +270,16 @@ test("staff imports an immutable private draft", async (t) => {
         assert.equal(result.byteLength, bytes.byteLength);
         assert.equal(result.createdAt, now.toISOString());
         assert.ok(!JSON.stringify(result).includes(storageRoot));
+        for (const internal of [
+          "storageKey",
+          "indexModel",
+          "indexDimensions",
+          "indexChunkCount",
+          "indexManifestSha256",
+          "publishedBy",
+          "revokedBy",
+        ])
+          assert.ok(!(internal in result));
         const objects = await readdir(storageRoot);
         assert.equal(objects.length, 1);
         assert.match(objects[0], /^[0-9a-f-]{36}\.bin$/);
@@ -446,8 +474,35 @@ test("documents route enforces the T03 session boundary", async (t) => {
       assert.equal(created.headers.get("cache-control"), "private, no-store");
       const createdBody = await created.json();
       assert.equal(createdBody.data.status, "draft");
+      assert.deepEqual(
+        {
+          revision: createdBody.data.revision,
+          pageCount: createdBody.data.pageCount,
+          failureCode: createdBody.data.failureCode,
+          indexedAt: createdBody.data.indexedAt,
+          publishedAt: createdBody.data.publishedAt,
+          revokedAt: createdBody.data.revokedAt,
+        },
+        {
+          revision: 0,
+          pageCount: null,
+          failureCode: null,
+          indexedAt: null,
+          publishedAt: null,
+          revokedAt: null,
+        },
+      );
       assert.ok(!JSON.stringify(createdBody).includes(storageRoot));
-      assert.ok(!("storageKey" in createdBody.data));
+      for (const internal of [
+        "storageKey",
+        "indexModel",
+        "indexDimensions",
+        "indexChunkCount",
+        "indexManifestSha256",
+        "publishedBy",
+        "revokedBy",
+      ])
+        assert.ok(!(internal in createdBody.data));
 
       const listed = await documentsGet(request("/api/documents", "staff"));
       assert.equal(listed.status, 200);
