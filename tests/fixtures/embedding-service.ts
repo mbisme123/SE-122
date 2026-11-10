@@ -60,7 +60,9 @@ export async function startTestEmbeddingService(): Promise<TestEmbeddingService>
     const scenario = currentScenario;
 
     if (scenario.type === "delay") {
-      await new Promise<void>((resolve) => setTimeout(resolve, scenario.delayMs));
+      await new Promise<void>((resolve) =>
+        setTimeout(resolve, scenario.delayMs),
+      );
     }
 
     if (scenario.type === "error") {
@@ -117,7 +119,9 @@ export async function startTestEmbeddingService(): Promise<TestEmbeddingService>
         JSON.stringify({
           model: parsedBody.model ?? "qwen3-embedding:0.6b",
           embeddings: inputs.map(() =>
-            Array.from({ length: 1024 }, (_, index) => (index === 0 ? null : 0)),
+            Array.from({ length: 1024 }, (_, index) =>
+              index === 0 ? null : 0,
+            ),
           ),
         }),
       );

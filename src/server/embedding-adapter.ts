@@ -43,7 +43,10 @@ export function createOllamaEmbeddingAdapter(
   return {
     modelId,
     dimensions,
-    async embed(texts: readonly string[], signal?: AbortSignal): Promise<number[][]> {
+    async embed(
+      texts: readonly string[],
+      signal?: AbortSignal,
+    ): Promise<number[][]> {
       if (texts.length === 0) {
         return [];
       }

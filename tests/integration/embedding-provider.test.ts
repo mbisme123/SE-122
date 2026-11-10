@@ -96,13 +96,16 @@ test("server-only embedding provider composition suite", async (t) => {
     assert.equal(provider.modelId, "qwen3-embedding:0.6b");
   });
 
-  await t.test("integrates with loopback fixture to generate embeddings", async () => {
-    const requestCount = service.getRequestCount();
-    const provider = getEmbeddingProvider({ OLLAMA_URL: service.url });
+  await t.test(
+    "integrates with loopback fixture to generate embeddings",
+    async () => {
+      const requestCount = service.getRequestCount();
+      const provider = getEmbeddingProvider({ OLLAMA_URL: service.url });
 
-    const vectors = await provider.embed(["Văn bản học vụ tích hợp"]);
-    assert.equal(vectors.length, 1);
-    assert.equal(vectors[0].length, 1024);
-    assert.equal(service.getRequestCount(), requestCount + 1);
-  });
+      const vectors = await provider.embed(["Văn bản học vụ tích hợp"]);
+      assert.equal(vectors.length, 1);
+      assert.equal(vectors[0].length, 1024);
+      assert.equal(service.getRequestCount(), requestCount + 1);
+    },
+  );
 });
