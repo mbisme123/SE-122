@@ -25,6 +25,7 @@
   "dependencies": {
     "next": "16.4.3",
     "openid-client": "6.8.8",
+    "pdfjs-dist": "6.3.289",
     "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
