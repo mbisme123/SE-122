@@ -24,6 +24,14 @@ không tự chuyển sang cloud hoặc model giả. Model embedding đã khóa l
 đối chiếu trước khi ghi Chroma. Cấu hình này đủ làm decision gate cho T05.3,
 nhưng chưa chứng minh Ollama/model đã được cài và chạy trên máy lab.
 
+T05.3 đã hoàn thành composition cho embedding: `EmbeddingProvider` và
+`createOllamaEmbeddingAdapter` là hợp đồng duy nhất, dùng Ollama
+`POST /api/embed` với `qwen3-embedding:0.6b` (1024 chiều). Provider chỉ chạy
+trên server, fail-closed khi thiếu `OLLAMA_URL`, và chỉ chấp nhận origin HTTP
+loopback không có credentials, query hay fragment. Lỗi dịch vụ, mạng, timeout,
+payload sai định dạng hoặc sai số chiều đều được chuẩn hóa thành
+`EMBEDDING_UNAVAILABLE`; không có fallback cloud hay embedding giả.
+
 Không chọn hoặc cho phép sử dụng dịch vụ trả phí bên ngoài trong bước này.
 Không đưa hồ sơ, điểm hoặc dữ liệu cá nhân thật vào Git, corpus, log hay ảnh chụp.
 
