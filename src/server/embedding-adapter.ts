@@ -37,6 +37,13 @@ export function createOllamaEmbeddingAdapter(
   const modelId = options.modelId ?? DEFAULT_MODEL;
   const dimensions = options.dimensions ?? DEFAULT_DIMENSIONS;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  if (
+    !Number.isFinite(timeoutMs) ||
+    timeoutMs <= 0 ||
+    timeoutMs > DEFAULT_TIMEOUT_MS
+  ) {
+    throw new RangeError("Embedding timeout must be between 1 and 15000 ms");
+  }
   const endpoint = options.endpoint.replace(/\/+$/, "");
   const embedUrl = `${endpoint}/api/embed`;
 

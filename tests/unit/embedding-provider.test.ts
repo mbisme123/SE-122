@@ -33,6 +33,22 @@ test("pure Ollama embedding adapter suite", async (t) => {
   });
 
   await t.test(
+    "rejects timeouts outside the 15-second availability budget",
+    () => {
+      for (const timeoutMs of [0, -1, 15_001, Number.NaN]) {
+        assert.throws(
+          () =>
+            createOllamaEmbeddingAdapter({
+              endpoint: service.url,
+              timeoutMs,
+            }),
+          /timeout/i,
+        );
+      }
+    },
+  );
+
+  await t.test(
     "empty text array returns empty array with zero network calls",
     async () => {
       const beforeCount = service.getRequestCount();
