@@ -98,7 +98,7 @@ Detailed execution plan: [T05.1 knowledge contract/schema](2026-11-06-t05-1-know
 
 Detailed execution plan: [T05.2 document extraction and deterministic chunking](2026-11-09-t05-2-document-extraction.md).
 
-**Completed 10/11/2026:** exact `pdfjs-dist@6.3.289` contract in `7ec5d67`, deterministic TXT normalization/chunking in `b955fe1`, page-aware offline PDF extraction/fixtures in `cff8d3b`, and binary fixture preservation in `ef96a93`; focused extraction 14/14 twice, unit 25/25, integration 47/47, typecheck/lint/format/build all passed. T05.3 is the next decision gate; T05 remains open.
+**Completed 10/11/2026:** exact `pdfjs-dist@6.3.289` contract in `7ec5d67`, deterministic TXT normalization/chunking in `b955fe1`, page-aware offline PDF extraction/fixtures in `cff8d3b`, binary fixture preservation in `ef96a93`, and final-review strict truncation/NFC-boundary coverage in `50f6b0d`; focused extraction 16/16, unit 27/27, integration 47/47, typecheck/lint/format/build all passed. T05.3 is the next decision gate; T05 remains open.
 
 **Files:**
 - Create: `src/server/document-extraction.ts`
@@ -122,7 +122,7 @@ Detailed execution plan: [T05.2 document extraction and deterministic chunking](
 - [x] **Step 5: Re-run the focused test.** Expected: all extraction cases PASS without network.
 - [x] **Step 6: Commit.**
 
-  Implemented as `7ec5d67 feat: define document extraction contract`, `b955fe1 feat: chunk UTF-8 documents deterministically`, `cff8d3b feat: extract page-aware PDF chunks`, and `ef96a93 fix: preserve PDF fixture bytes`.
+  Implemented as `7ec5d67 feat: define document extraction contract`, `b955fe1 feat: chunk UTF-8 documents deterministically`, `cff8d3b feat: extract page-aware PDF chunks`, `ef96a93 fix: preserve PDF fixture bytes`, and `50f6b0d fix: reject truncated PDF documents`.
 
 ### Task 3: Compose the approved embedding provider without a fake production fallback
 
