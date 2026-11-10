@@ -52,6 +52,7 @@ export class DocumentExtractionError extends Error {
 
 const MAX_CHUNK_CODE_POINTS = 1200;
 const CHUNK_OVERLAP_CODE_POINTS = 200;
+const PDF_EOF_MARKER = [0x25, 0x25, 0x45, 0x4f, 0x46] as const;
 
 function normalizeText(text: string): string {
   return text
@@ -94,10 +95,34 @@ function isPasswordError(error: unknown): boolean {
   );
 }
 
+function hasPdfEofMarker(bytes: Uint8Array): boolean {
+  let end = bytes.length - 1;
+  while (
+    end >= 0 &&
+    (bytes[end] === 0x00 ||
+      bytes[end] === 0x09 ||
+      bytes[end] === 0x0a ||
+      bytes[end] === 0x0c ||
+      bytes[end] === 0x0d ||
+      bytes[end] === 0x20)
+  ) {
+    end -= 1;
+  }
+
+  const start = end - PDF_EOF_MARKER.length + 1;
+  return (
+    start >= 0 &&
+    PDF_EOF_MARKER.every((expected, index) => bytes[start + index] === expected)
+  );
+}
+
 async function extractPdf(bytes: Uint8Array): Promise<ExtractedDocument> {
   let loadingTask: ReturnType<typeof getDocument> | undefined;
 
   try {
+    if (!hasPdfEofMarker(bytes)) {
+      throw new DocumentExtractionError("INVALID_PDF");
+    }
     loadingTask = getDocument({
       data: new Uint8Array(bytes),
       stopAtErrors: true,

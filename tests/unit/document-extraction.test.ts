@@ -121,6 +121,41 @@ test("TXT uses exact 1,200/200 code-point windows without splitting emoji", asyn
   assert.deepEqual(first!.slice(-200), second!.slice(0, 200));
 });
 
+test("TXT normalizes canonically equivalent Vietnamese text before chunk boundaries", async () => {
+  const prefix = "a".repeat(1199);
+  const composed = await extractDocument({
+    bytes: encoder.encode(`${prefix}ệz`),
+    mediaType: "text/plain",
+  });
+  const decomposed = await extractDocument({
+    bytes: encoder.encode(`${prefix}e\u0323\u0302z`),
+    mediaType: "text/plain",
+  });
+
+  assert.deepEqual(decomposed, composed);
+  assert.deepEqual(
+    composed.chunks.map(({ chunkIndex, text, sha256 }) => ({
+      chunkIndex,
+      length: Array.from(text).length,
+      sha256,
+    })),
+    [
+      {
+        chunkIndex: 0,
+        length: 1200,
+        sha256:
+          "2ea8fd7c5a4674bec472cbe721d788a540735932e0648f9c03c8a96e01616d42",
+      },
+      {
+        chunkIndex: 1,
+        length: 201,
+        sha256:
+          "1532d92885f70fdcf35cf69c3e3dcde62ae75b146c9e85ab01318f3dc6aa5fcf",
+      },
+    ],
+  );
+});
+
 test("TXT extraction is deterministic and leaves caller bytes unchanged", async () => {
   const bytes = encoder.encode("Tài liệu\r\nổn định 🙂");
   const snapshot = new Uint8Array(bytes);
@@ -258,6 +293,17 @@ test("PDF maps encrypted and malformed inputs to safe error codes", async () => 
   );
   await assertExtractionError(
     encoder.encode("%PDF-1.4\ntruncated"),
+    "application/pdf",
+    "INVALID_PDF",
+    "Document PDF is invalid",
+  );
+});
+
+test("PDF rejects an otherwise-valid document truncated before its EOF marker", async () => {
+  const complete = await readPdfFixture("two-page-text.pdf");
+
+  await assertExtractionError(
+    complete.slice(0, -6),
     "application/pdf",
     "INVALID_PDF",
     "Document PDF is invalid",
