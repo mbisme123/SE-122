@@ -126,6 +126,13 @@ Detailed execution plan: [T05.2 document extraction and deterministic chunking](
 
 ### Task 3: Compose the approved embedding provider without a fake production fallback
 
+Detailed execution plan: [T05.3 approved embedding provider](2026-11-10-t05-3-embedding-provider.md).
+
+**Completed 10/11/2026:** Ollama loopback adapter and server-only composition in
+`87a8d75`, `63d9880`, `2b9b5ed`, `f10a329`, `bb6fea4`, and `b900bc5`; focused
+provider 15/15, full unit 42/42, integration 55/55, typecheck/lint/format/build
+all passed. T05.4 is the next task; T05 remains open.
+
 **Files:**
 - Create: `src/server/embedding-adapter.ts`
 - Create: `src/server/embedding-provider.ts`
@@ -138,25 +145,27 @@ Detailed execution plan: [T05.2 document extraction and deterministic chunking](
 **Interfaces:**
 - Consumes: provider/model/protocol/secret-name/timeout/budget decision from T01. This task may not choose them.
 - Produces:
-  - `type EmbeddingProvider = { modelId: string; dimensions: number; embed(texts: readonly string[], signal: AbortSignal): Promise<number[][]> }`
+  - `type EmbeddingProvider = { readonly modelId: string; readonly dimensions: number; embed(texts: readonly string[], signal?: AbortSignal): Promise<number[][]> }`
   - `getEmbeddingProvider(): EmbeddingProvider`, server-only, with no `NEXT_PUBLIC_*` values and no fake/local fallback in application code.
   - Test fixture runs as a separate loopback service speaking the exact approved provider protocol; E2E points normal server configuration at it, so production code is unchanged.
 
-- [ ] **Step 1: Verify the T01 decision gate.** Confirm the exact provider contract and allowed budget are recorded. If absent, mark Task 3 blocked and stop T05 execution; do not add a generic arbitrary-URL adapter.
-- [ ] **Step 2: Add compile-only adapter/factory seams and the provider-specific test service.** Pure adapter and server-only factory initially throw typed `NOT_IMPLEMENTED`; start the fixture independently and prove its health endpoint before running behavioral tests.
-- [ ] **Step 3: Write failing provider tests.** Unit-test only the pure adapter: request/response mapping for the approved protocol, model/dimension validation, batches, 15-second abort, and 429/5xx/network/invalid-vector mapping to `EMBEDDING_UNAVAILABLE`. Integration-test the `server-only` composition: secret absent from errors/logs and missing config fails closed.
-- [ ] **Step 4: Run and confirm behavioral RED.**
+- [x] **Step 1: Verify the T01 decision gate.** Confirm the exact provider contract and allowed budget are recorded. If absent, mark Task 3 blocked and stop T05 execution; do not add a generic arbitrary-URL adapter.
+- [x] **Step 2: Add compile-only adapter/factory seams and the provider-specific test service.** Pure adapter and server-only factory initially throw typed `NOT_IMPLEMENTED`; start the fixture independently and prove its health endpoint before running behavioral tests.
+- [x] **Step 3: Write failing provider tests.** Unit-test only the pure adapter: request/response mapping for the approved protocol, model/dimension validation, batches, 15-second abort, and 429/5xx/network/invalid-vector mapping to `EMBEDDING_UNAVAILABLE`. Integration-test the `server-only` composition: secret absent from errors/logs and missing config fails closed.
+- [x] **Step 4: Run and confirm behavioral RED.**
 
   Run: `node --test tests/unit/embedding-provider.test.ts` then `node --conditions=react-server --env-file-if-exists=.env --test --test-concurrency=1 tests/integration/embedding-provider.test.ts`
 
   Expected: module/config load and fixture health PASS under their correct runners; behavioral assertions FAIL on `NOT_IMPLEMENTED`, not the `server-only` marker.
-- [ ] **Step 5: Implement only the approved adapter and server-only composition.** Pin its SDK only if smaller/safer than the documented HTTPS contract; record the exact package/version and environment variable names in the decision log.
-- [ ] **Step 6: Re-run focused tests.** Expected: PASS without paid/external calls.
-- [ ] **Step 7: Commit.**
+- [x] **Step 5: Implement only the approved adapter and server-only composition.** Pin its SDK only if smaller/safer than the documented HTTPS contract; record the exact package/version and environment variable names in the decision log.
+- [x] **Step 6: Re-run focused tests.** Expected: PASS without paid/external calls.
+- [x] **Step 7: Commit.**
 
   `git commit -m "feat: configure approved embedding provider"`
 
 ### Task 4: Index into real Chroma with bounded concurrency
+
+Detailed execution plan: [T05.4 Chroma indexing pipeline](2026-11-10-t05-4-chroma-indexing.md).
 
 **Files:**
 - Create: `src/server/vector-index.ts`
@@ -169,7 +178,7 @@ Detailed execution plan: [T05.2 document extraction and deterministic chunking](
 - Consumes: Task 2 chunks; Task 3 `EmbeddingProvider`; T04 private storage; `CHROMA_URL`.
 - Produces:
   - `indexDocumentVersion(ctx: RequestContext, versionId: string, services?: KnowledgeServices): Promise<DocumentVersionDto>`
-  - `type KnowledgeServices = { embeddings: EmbeddingProvider; vectors: VectorIndex; now(): Date }`; production composition uses Task 3, tests inject explicitly.
+  - `type KnowledgeServices = { pool: Pool; storage: DocumentStorage; embeddings: EmbeddingProvider; vectors: VectorIndex; extract: typeof extractDocument; permits: IndexingPermitPool; now(): Date }`; production composition uses T04/T05.2/T05.3/T05.4, tests inject explicitly.
   - `VectorIndex.upsert`, `query`, and best-effort `deleteByDocumentVersion`; Chroma IDs are the stable PostgreSQL chunk UUIDs.
 
 - [ ] **Step 1: Add a compile-only vector seam.** Create the exact interfaces with methods returning typed `NOT_IMPLEMENTED`; confirm Chroma `heartbeat()`/`version()` and migrations are green first.
@@ -186,6 +195,8 @@ Detailed execution plan: [T05.2 document extraction and deterministic chunking](
   `git commit -m "feat: index knowledge chunks in Chroma"`
 
 ### Task 5: Create new versions, publish, revoke, retrieve, and read safely
+
+Detailed execution plan: [T05.5 lifecycle and authorized access](2026-11-10-t05-5-lifecycle-access.md).
 
 **Files:**
 - Modify: `src/server/knowledge-base.ts`
@@ -209,6 +220,8 @@ Detailed execution plan: [T05.2 document extraction and deterministic chunking](
   `git commit -m "feat: publish revoke and authorize knowledge sources"`
 
 ### Task 6: Expose authenticated Route Handlers
+
+Detailed execution plan: [T05.6 protected knowledge routes](2026-11-10-t05-6-knowledge-routes.md).
 
 **Files:**
 - Create: `src/server/knowledge-next-adapter.ts`
@@ -236,6 +249,8 @@ Detailed execution plan: [T05.2 document extraction and deterministic chunking](
   `git commit -m "feat: expose protected knowledge lifecycle routes"`
 
 ### Task 7: Add source delivery, management UI, and end-to-end proof
+
+Detailed execution plan: [T05.7 management UI and live smoke](2026-11-10-t05-7-management-ui-smoke.md).
 
 **Files:**
 - Create: `src/app/api/sources/[id]/route.ts`

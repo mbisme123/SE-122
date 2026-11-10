@@ -13,11 +13,11 @@ Chỉ đánh dấu khi có kiểm chứng; tài liệu kế hoạch không đồ
 - [ ] T05 — Chroma, phát hành/thu hồi và xem nguồn đúng quyền ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-05-t05-knowledge-lifecycle.md)).
   - [x] T05.1 — Khóa hợp đồng/schema vòng đời tri thức sau khi T04 đạt ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-06-t05-1-knowledge-contract-schema.md)); migration/contract `a4c4a4d` + `655bd1c`, focused 6/6 + 20/20, integration 47/47, unit 11/11 và typecheck/lint/format/build đạt 09/11/2026.
   - [x] T05.2 — Trích xuất và chia đoạn PDF/TXT xác định ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-09-t05-2-document-extraction.md)); `pdfjs-dist@6.3.289`, commits `7ec5d67` + `b955fe1` + `cff8d3b` + `ef96a93` + `50f6b0d`, focused 16/16, unit 27/27, integration 47/47 và typecheck/lint/format/build đạt 10/11/2026.
-  - [ ] T05.3 — Nối provider embedding được T01 phê duyệt, không có fallback giả trong ứng dụng.
-  - [ ] T05.4 — Lập chỉ mục Chroma thật với giới hạn đồng thời/timeout.
-  - [ ] T05.5 — Tạo phiên bản kế tiếp, phát hành/thu hồi, truy xuất và đọc nguồn đúng quyền.
-  - [ ] T05.6 — Route Handlers có session/CSRF/Origin và lỗi an toàn.
-  - [ ] T05.7 — UI quản lý, E2E và smoke embedding thật có model/chi phí.
+  - [x] T05.3 — Ollama loopback `qwen3-embedding:0.6b`/1024 chiều, timeout tối đa 15 giây, lỗi an toàn và không có fallback giả; commits `87a8d75` + `63d9880` + `2b9b5ed` + `f10a329` + `bb6fea4` + `b900bc5`, focused 15/15, unit 42/42, integration 55/55 và typecheck/lint/format/build đạt 10/11/2026.
+  - [ ] T05.4 — Lập chỉ mục Chroma thật với giới hạn đồng thời/timeout ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-4-chroma-indexing.md)).
+  - [ ] T05.5 — Tạo phiên bản kế tiếp, phát hành/thu hồi, truy xuất và đọc nguồn đúng quyền ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-5-lifecycle-access.md)).
+  - [ ] T05.6 — Route Handlers có session/CSRF/Origin và lỗi an toàn ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-6-knowledge-routes.md)).
+  - [ ] T05.7 — UI quản lý, E2E và smoke embedding thật có model/chi phí ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-7-management-ui-smoke.md)).
 - [ ] T06 — Chat B0 nhiều lượt có nguồn và lịch sử riêng.
 - [ ] M1 — Demo chatbot xuyên suốt; test quyền, thiếu nguồn, lỗi dịch vụ và build đạt.
 
@@ -83,3 +83,4 @@ không triển khai tổng tín chỉ/học phần bắt buộc/chuẩn ngoại 
 | 06/11/2026 | Hoàn thành T04 | Migration 002, kho tệp UUID ngoài public, API session/role/Origin/CSRF và UI staff; integration 41/41, unit 11/11, E2E T04 desktop/mobile 2/2, typecheck/lint/format/build đạt | T05.1 là bước tiếp theo; trích xuất PDF, Chroma và phát hành/thu hồi chưa thuộc T04 |
 | 09/11/2026 | Hoàn thành T05.1 | Migration tiến 002b, ràng buộc 5 trạng thái, quyền runtime theo cột/chunk và DTO an toàn; `a4c4a4d` + `655bd1c`; focused 6/6 + 20/20, integration 47/47, unit 11/11, typecheck/lint/format/build đạt | T05 vẫn mở; T05.2 trích xuất/chia đoạn PDF/TXT là bước tiếp theo; chưa thêm parser, embedding, Chroma hay phát hành/thu hồi |
 | 10/11/2026 | Hoàn thành T05.2 | `pdfjs-dist@6.3.289`; TXT/PDF in-memory, NFC + Unicode whitespace, cửa sổ 1.200/200, trang/hash xác định, từ chối PDF bị cắt, corpus offline có checksum; `7ec5d67` + `b955fe1` + `cff8d3b` + `ef96a93` + `50f6b0d`; focused 16/16, unit 27/27, integration 47/47, typecheck/lint/format/build đạt | T05 vẫn mở; T05.3 là cổng quyết định provider embedding tiếp theo; chưa thêm database indexing, Chroma, route/UI hay phát hành/thu hồi |
+| 10/11/2026 | Hoàn thành T05.3 | Ollama loopback `qwen3-embedding:0.6b`, 1024 chiều, timeout tối đa 15 giây, lỗi `EMBEDDING_UNAVAILABLE`, không fallback giả; `87a8d75` + `63d9880` + `2b9b5ed` + `f10a329` + `bb6fea4` + `b900bc5`; focused 15/15, unit 42/42, integration 55/55, typecheck/lint/format/build đạt | T05 vẫn mở; T05.4 là bước tiếp theo; Chroma indexing, lifecycle/routes/UI và live smoke chưa triển khai |
