@@ -98,6 +98,8 @@ Detailed execution plan: [T05.1 knowledge contract/schema](2026-11-06-t05-1-know
 
 Detailed execution plan: [T05.2 document extraction and deterministic chunking](2026-11-09-t05-2-document-extraction.md).
 
+**Completed 10/11/2026:** exact `pdfjs-dist@6.3.289` contract in `7ec5d67`, deterministic TXT normalization/chunking in `b955fe1`, page-aware offline PDF extraction/fixtures in `cff8d3b`, and binary fixture preservation in `ef96a93`; focused extraction 14/14 twice, unit 25/25, integration 47/47, typecheck/lint/format/build all passed. T05.3 is the next decision gate; T05 remains open.
+
 **Files:**
 - Create: `src/server/document-extraction.ts`
 - Create: `tests/unit/document-extraction.test.ts`
@@ -109,18 +111,18 @@ Detailed execution plan: [T05.2 document extraction and deterministic chunking](
 - Consumes: a verified private-storage file from T04 and its declared media type.
 - Produces: `extractDocument(input: { bytes: Uint8Array; mediaType: "application/pdf" | "text/plain" }): Promise<{ pageCount: number | null; chunks: Array<{ chunkIndex: number; text: string; page: number | null; sha256: string }> }>`.
 
-- [ ] **Step 1: Add the compile-only extraction seam.** Create the exact exported signature above with a typed `NOT_IMPLEMENTED` result, then run `npm run typecheck` so imports/configuration are green.
-- [ ] **Step 2: Write failing extraction tests.** Cover UTF-8 TXT, a two-page text PDF, exact 200-page acceptance, 201-page rejection, encrypted rejection, image/no-text rejection, malformed PDF, stable chunk hashes/order, 1.200/200 boundaries, and no cross-page chunk.
-- [ ] **Step 3: Run and confirm behavioral RED.**
+- [x] **Step 1: Add the compile-only extraction seam.** Create the exact exported signature above with a typed `NOT_IMPLEMENTED` result, then run `npm run typecheck` so imports/configuration are green.
+- [x] **Step 2: Write failing extraction tests.** Cover UTF-8 TXT, a two-page text PDF, exact 200-page acceptance, 201-page rejection, encrypted rejection, image/no-text rejection, malformed PDF, stable chunk hashes/order, 1.200/200 boundaries, and no cross-page chunk.
+- [x] **Step 3: Run and confirm behavioral RED.**
 
   Run: `node --test tests/unit/document-extraction.test.ts`
 
   Expected: module loads and tests FAIL on `NOT_IMPLEMENTED`, not import/configuration.
-- [ ] **Step 4: Pin `pdfjs-dist@6.3.289` and implement extraction.** Use the PDF.js display API in Node with network/external resource loading disabled; treat password prompts, parser failures and empty normalized text as typed validation failures. No OCR or URL input.
-- [ ] **Step 5: Re-run the focused test.** Expected: all extraction cases PASS without network.
-- [ ] **Step 6: Commit.**
+- [x] **Step 4: Pin `pdfjs-dist@6.3.289` and implement extraction.** Use the PDF.js display API in Node with network/external resource loading disabled; treat password prompts, parser failures and empty normalized text as typed validation failures. No OCR or URL input.
+- [x] **Step 5: Re-run the focused test.** Expected: all extraction cases PASS without network.
+- [x] **Step 6: Commit.**
 
-  `git commit -m "feat: extract and chunk knowledge documents"`
+  Implemented as `7ec5d67 feat: define document extraction contract`, `b955fe1 feat: chunk UTF-8 documents deterministically`, `cff8d3b feat: extract page-aware PDF chunks`, and `ef96a93 fix: preserve PDF fixture bytes`.
 
 ### Task 3: Compose the approved embedding provider without a fake production fallback
 
