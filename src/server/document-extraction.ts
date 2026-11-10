@@ -1,4 +1,9 @@
 import { createHash } from "node:crypto";
+import {
+  getDocument,
+  PasswordException,
+  VerbosityLevel,
+} from "pdfjs-dist/legacy/build/pdf.mjs";
 
 /**
  * Deterministic, in-memory document extraction contract.
@@ -55,7 +60,11 @@ function normalizeText(text: string): string {
     .trim();
 }
 
-function chunkText(text: string, page: number | null): ExtractedChunk[] {
+function chunkText(
+  text: string,
+  page: number | null,
+  firstChunkIndex = 0,
+): ExtractedChunk[] {
   const codePoints = Array.from(text);
   const chunks: ExtractedChunk[] = [];
 
@@ -63,7 +72,7 @@ function chunkText(text: string, page: number | null): ExtractedChunk[] {
     const end = Math.min(start + MAX_CHUNK_CODE_POINTS, codePoints.length);
     const chunkText = codePoints.slice(start, end).join("");
     chunks.push({
-      chunkIndex: chunks.length,
+      chunkIndex: firstChunkIndex + chunks.length,
       text: chunkText,
       page,
       sha256: createHash("sha256").update(chunkText, "utf8").digest("hex"),
@@ -75,12 +84,87 @@ function chunkText(text: string, page: number | null): ExtractedChunk[] {
   return chunks;
 }
 
+function isPasswordError(error: unknown): boolean {
+  return (
+    error instanceof PasswordException ||
+    (typeof error === "object" &&
+      error !== null &&
+      "name" in error &&
+      error.name === "PasswordException")
+  );
+}
+
+async function extractPdf(bytes: Uint8Array): Promise<ExtractedDocument> {
+  let loadingTask: ReturnType<typeof getDocument> | undefined;
+
+  try {
+    loadingTask = getDocument({
+      data: new Uint8Array(bytes),
+      stopAtErrors: true,
+      useWorkerFetch: false,
+      useSystemFonts: false,
+      useWasm: false,
+      enableXfa: false,
+      verbosity: VerbosityLevel.ERRORS,
+    });
+    const document = await loadingTask.promise;
+    const { info } = await document.getMetadata();
+    const encryptFilterName = (info as { EncryptFilterName?: string | null })
+      .EncryptFilterName;
+    if (encryptFilterName) {
+      throw new DocumentExtractionError("ENCRYPTED_PDF");
+    }
+    if (document.numPages > 200) {
+      throw new DocumentExtractionError("PAGE_LIMIT_EXCEEDED");
+    }
+
+    const chunks: ExtractedChunk[] = [];
+    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+      const page = await document.getPage(pageNumber);
+      try {
+        const content = await page.getTextContent();
+        let source = "";
+        for (const item of content.items) {
+          if (!("str" in item)) continue;
+          source += item.str;
+          source += item.hasEOL ? "\n" : " ";
+        }
+        const normalized = normalizeText(source);
+        if (normalized.length > 0) {
+          chunks.push(...chunkText(normalized, pageNumber, chunks.length));
+        }
+      } finally {
+        page.cleanup();
+      }
+    }
+
+    if (chunks.length === 0) {
+      throw new DocumentExtractionError("NO_TEXT");
+    }
+    return { pageCount: document.numPages, chunks };
+  } catch (error) {
+    if (error instanceof DocumentExtractionError) throw error;
+    if (isPasswordError(error)) {
+      throw new DocumentExtractionError("ENCRYPTED_PDF");
+    }
+    throw new DocumentExtractionError("INVALID_PDF");
+  } finally {
+    if (loadingTask) {
+      try {
+        await loadingTask.destroy();
+      } catch {
+        // Cleanup must not replace the stable extraction result/error contract.
+      }
+    }
+  }
+}
+
 export async function extractDocument(input: {
   bytes: Uint8Array;
   mediaType: "application/pdf" | "text/plain";
 }): Promise<ExtractedDocument> {
   if (input.mediaType === "application/pdf") {
-    throw new Error("NOT_IMPLEMENTED");
+    return extractPdf(input.bytes);
   }
 
   let decoded: string;
