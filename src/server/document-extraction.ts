@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 /**
  * Deterministic, in-memory document extraction contract.
  *
@@ -43,10 +45,58 @@ export class DocumentExtractionError extends Error {
   }
 }
 
+const MAX_CHUNK_CODE_POINTS = 1200;
+const CHUNK_OVERLAP_CODE_POINTS = 200;
+
+function normalizeText(text: string): string {
+  return text
+    .normalize("NFC")
+    .replace(/\p{White_Space}+/gu, " ")
+    .trim();
+}
+
+function chunkText(text: string, page: number | null): ExtractedChunk[] {
+  const codePoints = Array.from(text);
+  const chunks: ExtractedChunk[] = [];
+
+  for (let start = 0; start < codePoints.length;) {
+    const end = Math.min(start + MAX_CHUNK_CODE_POINTS, codePoints.length);
+    const chunkText = codePoints.slice(start, end).join("");
+    chunks.push({
+      chunkIndex: chunks.length,
+      text: chunkText,
+      page,
+      sha256: createHash("sha256").update(chunkText, "utf8").digest("hex"),
+    });
+    if (end === codePoints.length) break;
+    start = end - CHUNK_OVERLAP_CODE_POINTS;
+  }
+
+  return chunks;
+}
+
 export async function extractDocument(input: {
   bytes: Uint8Array;
   mediaType: "application/pdf" | "text/plain";
 }): Promise<ExtractedDocument> {
-  void input;
-  throw new Error("NOT_IMPLEMENTED");
+  if (input.mediaType === "application/pdf") {
+    throw new Error("NOT_IMPLEMENTED");
+  }
+
+  let decoded: string;
+  try {
+    decoded = new TextDecoder("utf-8", { fatal: true }).decode(input.bytes);
+  } catch {
+    throw new DocumentExtractionError("INVALID_UTF8");
+  }
+
+  const normalized = normalizeText(decoded);
+  if (normalized.length === 0) {
+    throw new DocumentExtractionError("NO_TEXT");
+  }
+
+  return {
+    pageCount: null,
+    chunks: chunkText(normalized, null),
+  };
 }
