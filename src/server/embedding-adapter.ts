@@ -25,7 +25,6 @@ export type OllamaAdapterOptions = {
   readonly modelId?: string;
   readonly dimensions?: number;
   readonly timeoutMs?: number;
-  readonly fetch?: typeof fetch;
 };
 
 const DEFAULT_MODEL = "qwen3-embedding:0.6b";
@@ -40,7 +39,6 @@ export function createOllamaEmbeddingAdapter(
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const endpoint = options.endpoint.replace(/\/+$/, "");
   const embedUrl = `${endpoint}/api/embed`;
-  const fetchFn = options.fetch ?? globalThis.fetch;
 
   return {
     modelId,
@@ -57,7 +55,7 @@ export function createOllamaEmbeddingAdapter(
 
       let response: Response;
       try {
-        response = await fetchFn(embedUrl, {
+        response = await globalThis.fetch(embedUrl, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -68,11 +66,10 @@ export function createOllamaEmbeddingAdapter(
           }),
           signal: combinedSignal,
         });
-      } catch (cause) {
+      } catch {
         throw new EmbeddingError(
           "Embedding service request failed or timed out",
           "EMBEDDING_UNAVAILABLE",
-          { cause },
         );
       }
 
@@ -86,11 +83,10 @@ export function createOllamaEmbeddingAdapter(
       let data: unknown;
       try {
         data = await response.json();
-      } catch (cause) {
+      } catch {
         throw new EmbeddingError(
           "Invalid JSON received from embedding service",
           "EMBEDDING_UNAVAILABLE",
-          { cause },
         );
       }
 

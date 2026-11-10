@@ -27,7 +27,6 @@ test("pure Ollama embedding adapter suite", async (t) => {
   await t.test("initializes with default modelId and 1024 dimensions", () => {
     const adapter = createOllamaEmbeddingAdapter({
       endpoint: service.url,
-      fetch: service.fetch,
     });
     assert.equal(adapter.modelId, "qwen3-embedding:0.6b");
     assert.equal(adapter.dimensions, 1024);
@@ -37,7 +36,6 @@ test("pure Ollama embedding adapter suite", async (t) => {
     const beforeCount = service.getRequestCount();
     const adapter = createOllamaEmbeddingAdapter({
       endpoint: service.url,
-      fetch: service.fetch,
     });
     const result = await adapter.embed([]);
     assert.deepEqual(result, []);
@@ -47,7 +45,6 @@ test("pure Ollama embedding adapter suite", async (t) => {
   await t.test("embeds batch of texts with exact 1024-dimensional vectors", async () => {
     const adapter = createOllamaEmbeddingAdapter({
       endpoint: service.url,
-      fetch: service.fetch,
     });
     const texts = ["Xin chào Việt Nam", "Quy chế học vụ THPT"];
     const vectors = await adapter.embed(texts);
@@ -74,7 +71,6 @@ test("pure Ollama embedding adapter suite", async (t) => {
     });
     const adapter = createOllamaEmbeddingAdapter({
       endpoint: service.url,
-      fetch: service.fetch,
     });
 
     await assert.rejects(
@@ -97,7 +93,6 @@ test("pure Ollama embedding adapter suite", async (t) => {
     });
     const adapter = createOllamaEmbeddingAdapter({
       endpoint: service.url,
-      fetch: service.fetch,
     });
 
     await assert.rejects(
@@ -111,11 +106,10 @@ test("pure Ollama embedding adapter suite", async (t) => {
   });
 
   await t.test("maps network failure to safe EMBEDDING_UNAVAILABLE error", async () => {
-    // Port 1 is not the service port, triggering connection refused simulation
+    // Port 1 is not the service port, triggering a real connection refusal.
     const adapter = createOllamaEmbeddingAdapter({
       endpoint: "http://127.0.0.1:1",
       timeoutMs: 1000,
-      fetch: service.fetch,
     });
 
     await assert.rejects(
@@ -123,6 +117,7 @@ test("pure Ollama embedding adapter suite", async (t) => {
       (err: unknown) => {
         assert.ok(err instanceof EmbeddingError);
         assert.equal(err.code, "EMBEDDING_UNAVAILABLE");
+        assert.equal(err.cause, undefined);
         return true;
       },
     );
@@ -133,7 +128,6 @@ test("pure Ollama embedding adapter suite", async (t) => {
     const adapter = createOllamaEmbeddingAdapter({
       endpoint: service.url,
       timeoutMs: 50,
-      fetch: service.fetch,
     });
 
     await assert.rejects(
@@ -151,7 +145,6 @@ test("pure Ollama embedding adapter suite", async (t) => {
     const adapter = createOllamaEmbeddingAdapter({
       endpoint: service.url,
       timeoutMs: 5000,
-      fetch: service.fetch,
     });
 
     const controller = new AbortController();
@@ -171,7 +164,6 @@ test("pure Ollama embedding adapter suite", async (t) => {
     service.setScenario({ type: "count-mismatch" });
     const adapter = createOllamaEmbeddingAdapter({
       endpoint: service.url,
-      fetch: service.fetch,
     });
 
     await assert.rejects(
@@ -191,7 +183,6 @@ test("pure Ollama embedding adapter suite", async (t) => {
     });
     const adapter = createOllamaEmbeddingAdapter({
       endpoint: service.url,
-      fetch: service.fetch,
     });
 
     await assert.rejects(
@@ -208,11 +199,38 @@ test("pure Ollama embedding adapter suite", async (t) => {
     service.setScenario({ type: "invalid-json" });
     const adapter = createOllamaEmbeddingAdapter({
       endpoint: service.url,
-      fetch: service.fetch,
     });
 
     await assert.rejects(
       () => adapter.embed(["Text 1"]),
+      (err: unknown) => {
+        assert.ok(err instanceof EmbeddingError);
+        assert.equal(err.code, "EMBEDDING_UNAVAILABLE");
+        return true;
+      },
+    );
+  });
+
+  await t.test("maps HTTP 503 to safe EMBEDDING_UNAVAILABLE error", async () => {
+    service.setScenario({ type: "error", status: 503 });
+    const adapter = createOllamaEmbeddingAdapter({ endpoint: service.url });
+
+    await assert.rejects(
+      () => adapter.embed(["Test text"]),
+      (err: unknown) => {
+        assert.ok(err instanceof EmbeddingError);
+        assert.equal(err.code, "EMBEDDING_UNAVAILABLE");
+        return true;
+      },
+    );
+  });
+
+  await t.test("rejects non-numeric vector values as EMBEDDING_UNAVAILABLE", async () => {
+    service.setScenario({ type: "invalid-vector-value" });
+    const adapter = createOllamaEmbeddingAdapter({ endpoint: service.url });
+
+    await assert.rejects(
+      () => adapter.embed(["Test text"]),
       (err: unknown) => {
         assert.ok(err instanceof EmbeddingError);
         assert.equal(err.code, "EMBEDDING_UNAVAILABLE");

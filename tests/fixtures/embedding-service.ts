@@ -8,12 +8,12 @@ export type EmbeddingServiceScenario =
   | { type: "delay"; delayMs: number; dimensions?: number }
   | { type: "count-mismatch" }
   | { type: "dimension-mismatch"; actualDimensions: number }
+  | { type: "invalid-vector-value" }
   | { type: "invalid-json" };
 
 export type TestEmbeddingService = {
   readonly url: string;
   readonly port: number;
-  readonly fetch: typeof fetch;
   setScenario(scenario: EmbeddingServiceScenario): void;
   getRequestCount(): number;
   getLastRequestBody(): unknown;
@@ -111,6 +111,19 @@ export async function startTestEmbeddingService(): Promise<TestEmbeddingService>
       return;
     }
 
+    if (scenario.type === "invalid-vector-value") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          model: parsedBody.model ?? "qwen3-embedding:0.6b",
+          embeddings: inputs.map(() =>
+            Array.from({ length: 1024 }, (_, index) => (index === 0 ? null : 0)),
+          ),
+        }),
+      );
+      return;
+    }
+
     const dims =
       scenario.type === "success" || scenario.type === "delay"
         ? (scenario.dimensions ?? 1024)
@@ -133,137 +146,9 @@ export async function startTestEmbeddingService(): Promise<TestEmbeddingService>
   const port = address.port;
   const url = `http://127.0.0.1:${port}`;
 
-  const serviceFetch: typeof fetch = async (input, init) => {
-    requestCount++;
-    const urlString =
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.href
-          : input.url;
-    const reqUrl = new URL(urlString);
-
-    if (reqUrl.port && reqUrl.port !== String(port)) {
-      throw new TypeError("fetch failed", {
-        cause: new Error(`connect ECONNREFUSED ${reqUrl.hostname}:${reqUrl.port}`),
-      });
-    }
-
-    if (reqUrl.pathname !== "/api/embed") {
-      return new Response(JSON.stringify({ error: "not_found" }), {
-        status: 404,
-        headers: { "content-type": "application/json" },
-      });
-    }
-
-    const signal = init?.signal;
-    if (signal?.aborted) {
-      throw signal.reason ?? new DOMException("The operation was aborted", "AbortError");
-    }
-
-    const bodyStr = typeof init?.body === "string" ? init.body : "";
-    let parsedBody: Record<string, unknown> = {};
-    try {
-      parsedBody = bodyStr ? JSON.parse(bodyStr) : {};
-      lastRequestBody = parsedBody;
-    } catch {
-      lastRequestBody = bodyStr;
-    }
-
-    const scenario = currentScenario;
-
-    if (scenario.type === "delay") {
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(resolve, scenario.delayMs);
-        signal?.addEventListener(
-          "abort",
-          () => {
-            clearTimeout(timer);
-            reject(
-              signal.reason ??
-                new DOMException("The operation was aborted", "AbortError"),
-            );
-          },
-          { once: true },
-        );
-      });
-    }
-
-    if (scenario.type === "error") {
-      return new Response(
-        JSON.stringify(
-          scenario.body ?? { error: `simulated_error_${scenario.status}` },
-        ),
-        {
-          status: scenario.status,
-          headers: { "content-type": "application/json" },
-        },
-      );
-    }
-
-    if (scenario.type === "invalid-json") {
-      return new Response("malformed-json-response{", {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    }
-
-    const rawInput = parsedBody.input;
-    const inputs: string[] = Array.isArray(rawInput)
-      ? rawInput.map(String)
-      : typeof rawInput === "string"
-        ? [rawInput]
-        : [];
-
-    if (scenario.type === "count-mismatch") {
-      return new Response(
-        JSON.stringify({
-          model: parsedBody.model ?? "qwen3-embedding:0.6b",
-          embeddings: [deterministicVector("dummy", 1024)],
-        }),
-        {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        },
-      );
-    }
-
-    if (scenario.type === "dimension-mismatch") {
-      return new Response(
-        JSON.stringify({
-          model: parsedBody.model ?? "qwen3-embedding:0.6b",
-          embeddings: inputs.map((t) =>
-            deterministicVector(t, scenario.actualDimensions),
-          ),
-        }),
-        {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        },
-      );
-    }
-
-    const dims =
-      scenario.type === "success" || scenario.type === "delay"
-        ? (scenario.dimensions ?? 1024)
-        : 1024;
-
-    return new Response(
-      JSON.stringify({
-        model: parsedBody.model ?? "qwen3-embedding:0.6b",
-        embeddings: inputs.map((t) => deterministicVector(t, dims)),
-      }),
-      {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      },
-    );
-  };
-
   return {
     url,
     port,
-    fetch: serviceFetch,
     setScenario(scenario: EmbeddingServiceScenario) {
       currentScenario = scenario;
     },
