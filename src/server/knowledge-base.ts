@@ -6,6 +6,8 @@ import type {
   DocumentUploadInput,
   DocumentVersionDto,
   DocumentVersionStatus,
+  RetrievedChunk,
+  SourceFile,
 } from "../contracts/knowledge.ts";
 import type { DocumentStorage } from "./private-document-storage.ts";
 import { createFileDocumentStorage } from "./private-document-storage.ts";
@@ -238,10 +240,18 @@ export async function createDocumentVersion(
   if (!(ctx.now instanceof Date) || !Number.isFinite(ctx.now.getTime()))
     invalid();
   const value = validate(input);
-  const services = providedServices ?? productionServices();
-  const sha256 = createHash("sha256").update(value.bytes).digest("hex");
-  const storageKey = await services.storage.write(value.bytes);
+  const bytes = new Uint8Array(value.bytes);
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  let services: KnowledgeServices | DocumentDraftServices;
+  let storageKey: string;
+  try {
+    services = providedServices ?? productionServices();
+    storageKey = await services.storage.write(bytes);
+  } catch {
+    throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
+  }
   let client: PoolClient | undefined;
+  let commitUncertain = false;
   try {
     client = await services.pool.connect();
     await client.query("BEGIN");
@@ -315,15 +325,359 @@ export async function createDocumentVersion(
       revokedAt: null,
       createdAt: version.rows[0].createdAt.toISOString(),
     };
+    commitUncertain = true;
     await client.query("COMMIT");
+    commitUncertain = false;
     return result;
   } catch (error) {
-    if (client) await client.query("ROLLBACK");
-    await services.storage.remove(storageKey);
-    throw error;
+    if (client && !commitUncertain)
+      await client.query("ROLLBACK").catch(() => {});
+    if (!commitUncertain)
+      await services.storage.remove(storageKey).catch(() => {});
+    if (error instanceof KnowledgeError) throw error;
+    throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
+  } finally {
+    client?.release(commitUncertain);
+  }
+}
+
+export async function publishDocumentVersion(
+  ctx: RequestContext,
+  versionId: string,
+  expectedRevision: number,
+  providedServices?: KnowledgeServices | DocumentDraftServices,
+): Promise<DocumentVersionDto> {
+  if (ctx.actor.role !== "staff") throw new KnowledgeError("FORBIDDEN");
+  if (
+    typeof versionId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      versionId,
+    ) ||
+    !Number.isSafeInteger(expectedRevision) ||
+    expectedRevision < 0
+  ) {
+    throw new KnowledgeError("INVALID_DOCUMENT");
+  }
+  return transitionVersion(
+    ctx,
+    versionId,
+    expectedRevision,
+    "published",
+    providedServices,
+  );
+}
+
+export async function revokeDocumentVersion(
+  ctx: RequestContext,
+  versionId: string,
+  expectedRevision: number,
+  providedServices?: KnowledgeServices | DocumentDraftServices,
+): Promise<DocumentVersionDto> {
+  if (ctx.actor.role !== "staff") throw new KnowledgeError("FORBIDDEN");
+  if (
+    typeof versionId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      versionId,
+    ) ||
+    !Number.isSafeInteger(expectedRevision) ||
+    expectedRevision < 0
+  ) {
+    throw new KnowledgeError("INVALID_DOCUMENT");
+  }
+  return transitionVersion(
+    ctx,
+    versionId,
+    expectedRevision,
+    "revoked",
+    providedServices,
+  );
+}
+
+async function transitionVersion(
+  ctx: RequestContext,
+  versionId: string,
+  expectedRevision: number,
+  target: "published" | "revoked",
+  providedServices?: KnowledgeServices | DocumentDraftServices,
+): Promise<DocumentVersionDto> {
+  let services: KnowledgeServices | DocumentDraftServices;
+  try {
+    services = providedServices ?? productionKnowledgeServices();
+  } catch {
+    throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
+  }
+  const source = target === "published" ? "indexed" : "published";
+  function check(row: IndexRow | undefined): boolean {
+    if (!row) throw new KnowledgeError("NOT_FOUND");
+    if (row.status === target) {
+      if (
+        expectedRevision !== row.revision &&
+        expectedRevision !== row.revision - 1
+      )
+        throw new KnowledgeError("REVISION_CONFLICT");
+      return true;
+    }
+    if (row.status !== source) throw new KnowledgeError("INVALID_STATE");
+    if (row.revision !== expectedRevision)
+      throw new KnowledgeError("REVISION_CONFLICT");
+    return false;
+  }
+  let client: PoolClient | undefined;
+  let committed = false;
+  try {
+    const initial = (
+      await services.pool.query<IndexRow>(INDEX_SELECT, [versionId])
+    ).rows[0];
+    if (check(initial)) return indexDto(initial!);
+    if (target === "published") {
+      try {
+        const bytes = await services.storage.read(initial!.storageKey);
+        if (
+          bytes.byteLength !== initial!.byteLength ||
+          createHash("sha256").update(bytes).digest("hex") !== initial!.sha256
+        )
+          throw new Error();
+      } catch {
+        throw new KnowledgeError("SOURCE_INTEGRITY");
+      }
+    }
+    client = await services.pool.connect();
+    await client.query("BEGIN");
+    const current = (
+      await client.query<IndexRow>(INDEX_SELECT + " FOR UPDATE OF v", [
+        versionId,
+      ])
+    ).rows[0];
+    if (
+      !current ||
+      (current.status !== target &&
+        (current.status !== initial!.status ||
+          current.revision !== initial!.revision))
+    )
+      throw new KnowledgeError("REVISION_CONFLICT");
+    if (check(current)) {
+      await client.query("COMMIT");
+      committed = true;
+      return indexDto(current!);
+    }
+    if (
+      target === "published" &&
+      (current!.sha256 !== initial!.sha256 ||
+        current!.byteLength !== initial!.byteLength ||
+        current!.storageKey !== initial!.storageKey)
+    )
+      throw new KnowledgeError("REVISION_CONFLICT");
+    const now = (services as Partial<KnowledgeServices>).now?.() ?? new Date();
+    const actorColumn = target === "published" ? "published_by" : "revoked_by";
+    const timeColumn = target === "published" ? "published_at" : "revoked_at";
+    await client.query(
+      `UPDATE public.document_versions SET status=$2, revision=revision+1, ${actorColumn}=$3, ${timeColumn}=$4 WHERE id=$1`,
+      [versionId, target, ctx.actor.id, now],
+    );
+    const result = (await client.query<IndexRow>(INDEX_SELECT, [versionId]))
+      .rows[0];
+    await client.query("COMMIT");
+    committed = true;
+    client.release();
+    client = undefined;
+    if (target === "revoked") {
+      try {
+        await (
+          (services as Partial<KnowledgeServices>).vectors ?? getVectorIndex()
+        ).deleteByDocumentVersion(versionId, AbortSignal.timeout(15_000));
+      } catch {
+        /* Revoke is effective even if cleanup fails. */
+      }
+    }
+    return indexDto(result);
+  } catch (error) {
+    if (client && !committed) await client.query("ROLLBACK").catch(() => {});
+    if (error instanceof KnowledgeError) throw error;
+    throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
   } finally {
     client?.release();
   }
+}
+
+function allowedLevels(ctx: RequestContext): ("public" | "staff")[] {
+  if (
+    !ctx?.actor ||
+    !["staff", "student"].includes(ctx.actor.role) ||
+    !ctx.actor.id ||
+    !ctx.sessionBindingHash
+  )
+    throw new KnowledgeError("FORBIDDEN");
+  return ctx.actor.role === "staff" ? ["public", "staff"] : ["public"];
+}
+
+export async function retrieveSources(
+  ctx: RequestContext,
+  query: string,
+  referenceAt: Date,
+  providedServices?: KnowledgeServices,
+): Promise<RetrievedChunk[]> {
+  const levels = allowedLevels(ctx);
+  if (
+    typeof query !== "string" ||
+    !(referenceAt instanceof Date) ||
+    !Number.isFinite(referenceAt.getTime())
+  )
+    throw new KnowledgeError("INVALID_QUERY");
+  const normalized = query
+    .normalize("NFC")
+    .replace(/\p{White_Space}+/gu, " ")
+    .trim();
+  if (!normalized || Array.from(normalized).length > 2000)
+    throw new KnowledgeError("INVALID_QUERY");
+  try {
+    const services = providedServices ?? productionKnowledgeServices();
+    const signal = AbortSignal.timeout(15_000);
+    const embeddings = await waitForAbort(
+      () => services.embeddings.embed([normalized], signal),
+      signal,
+    );
+    if (
+      embeddings.length !== 1 ||
+      embeddings[0].length !== 1024 ||
+      embeddings[0].some((value) => !Number.isFinite(value))
+    )
+      throw new Error();
+    const vectorSignal = AbortSignal.timeout(15_000);
+    const candidates = await waitForAbort(
+      () =>
+        services.vectors.query(
+          { embedding: embeddings[0], limit: 60, accessLevels: levels },
+          vectorSignal,
+        ),
+      vectorSignal,
+    );
+    const valid = candidates
+      .slice(0, 60)
+      .filter(
+        (candidate) =>
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            candidate.chunkId,
+          ) && Number.isFinite(candidate.distance),
+      );
+    if (!valid.length) return [];
+    const rows = await services.pool.query<{
+      chunkId: string;
+      documentVersionId: string;
+      documentTitle: string;
+      text: string;
+      page: number | null;
+    }>(
+      `SELECT c.id AS "chunkId", c.document_version_id AS "documentVersionId", d.title AS "documentTitle", c.text, c.page
+      FROM public.chunks c JOIN public.document_versions v ON v.id=c.document_version_id JOIN public.documents d ON d.id=v.document_id
+      WHERE c.id=ANY($1::uuid[]) AND v.status='published' AND v.access_level=ANY($2::text[])
+        AND (v.effective_from IS NULL OR v.effective_from <= $3) AND (v.effective_to IS NULL OR $3 < v.effective_to)`,
+      [valid.map((item) => item.chunkId), levels, referenceAt],
+    );
+    const distances = new Map<string, number>();
+    for (const candidate of valid) {
+      const id = candidate.chunkId.toLowerCase();
+      distances.set(
+        id,
+        Math.min(distances.get(id) ?? Infinity, candidate.distance),
+      );
+    }
+    return rows.rows
+      .map((row) => ({
+        ...row,
+        score: Math.max(0, Math.min(1, 1 - distances.get(row.chunkId)!)),
+      }))
+      .sort(
+        (a, b) =>
+          b.score - a.score ||
+          (a.chunkId < b.chunkId ? -1 : a.chunkId > b.chunkId ? 1 : 0),
+      )
+      .slice(0, 6);
+  } catch {
+    throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
+  }
+}
+
+export async function readSource(
+  ctx: RequestContext,
+  versionId: string,
+  page?: number,
+  providedServices?: KnowledgeServices,
+): Promise<SourceFile> {
+  const levels = allowedLevels(ctx);
+  if (
+    typeof versionId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      versionId,
+    ) ||
+    (page !== undefined && (!Number.isSafeInteger(page) || page < 1)) ||
+    !(ctx.now instanceof Date) ||
+    !Number.isFinite(ctx.now.getTime())
+  )
+    throw new KnowledgeError("NOT_FOUND");
+  let services: KnowledgeServices;
+  try {
+    services = providedServices ?? productionKnowledgeServices();
+  } catch {
+    throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
+  }
+  let row: IndexRow | undefined;
+  try {
+    row = (await services.pool.query<IndexRow>(INDEX_SELECT, [versionId]))
+      .rows[0];
+  } catch {
+    throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
+  }
+  if (
+    !row ||
+    row.status !== "published" ||
+    !levels.includes(row.accessLevel) ||
+    (row.effectiveFrom && row.effectiveFrom > ctx.now) ||
+    (row.effectiveTo && row.effectiveTo <= ctx.now) ||
+    (page !== undefined &&
+      (row.mediaType !== "application/pdf" ||
+        row.pageCount === null ||
+        page > row.pageCount))
+  )
+    throw new KnowledgeError("NOT_FOUND");
+  let bytes: Uint8Array;
+  try {
+    bytes = await services.storage.read(row.storageKey);
+    if (
+      bytes.byteLength !== row.byteLength ||
+      createHash("sha256").update(bytes).digest("hex") !== row.sha256
+    )
+      throw new Error();
+  } catch {
+    throw new KnowledgeError("SOURCE_INTEGRITY");
+  }
+  let current: IndexRow | undefined;
+  try {
+    current = (await services.pool.query<IndexRow>(INDEX_SELECT, [versionId]))
+      .rows[0];
+  } catch {
+    throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
+  }
+  if (
+    !current ||
+    current.status !== "published" ||
+    current.revision !== row.revision ||
+    current.storageKey !== row.storageKey ||
+    current.sha256 !== row.sha256 ||
+    current.byteLength !== row.byteLength ||
+    !levels.includes(current.accessLevel) ||
+    (current.effectiveFrom && current.effectiveFrom > ctx.now) ||
+    (current.effectiveTo && current.effectiveTo <= ctx.now)
+  )
+    throw new KnowledgeError("NOT_FOUND");
+  return {
+    title: current.title,
+    mediaType:
+      current.mediaType === "text/plain"
+        ? "text/plain; charset=utf-8"
+        : "application/pdf",
+    bytes: new Uint8Array(bytes),
+    pageCount: current.pageCount,
+  };
 }
 
 export async function listDocumentVersions(
