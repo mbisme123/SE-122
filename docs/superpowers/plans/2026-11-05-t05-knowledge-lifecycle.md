@@ -198,6 +198,11 @@ Detailed execution plan: [T05.4 Chroma indexing pipeline](2026-11-10-t05-4-chrom
 
 Detailed execution plan: [T05.5 lifecycle and authorized access](2026-11-10-t05-5-lifecycle-access.md).
 
+Completion: focused lifecycle/retrieval 26/26, unit 44/44 and integration
+117/117; typecheck, lint, format and build passed on 11/11/2026. T05 remains
+open; T05.6 is next. Version allocation uses a transaction-scoped advisory lock
+as documented in the detailed plan.
+
 **Files:**
 - Modify: `src/server/knowledge-base.ts`
 - Test: `tests/integration/source-access.test.ts`

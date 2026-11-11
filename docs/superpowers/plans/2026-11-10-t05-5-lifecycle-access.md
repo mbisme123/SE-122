@@ -32,6 +32,13 @@
 
 ### Task 1: Create append-only document versions safely
 
+**Execution note:** The runtime role has `SELECT` and `INSERT`, but not
+`UPDATE`, on `documents`; PostgreSQL therefore does not permit its planned
+parent-row `FOR UPDATE`. Version allocation uses a transaction-scoped advisory
+lock keyed by document UUID. Concurrent application allocations serialize;
+direct writers must use the same lock, while the unique constraint prevents
+duplicate version numbers if they do not.
+
 **Files:**
 - Modify: `src/server/knowledge-base.ts`
 - Create: `tests/integration/knowledge-lifecycle.test.ts`
