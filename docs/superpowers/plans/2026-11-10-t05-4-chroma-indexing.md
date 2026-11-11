@@ -16,7 +16,7 @@
 - `CHROMA_URL` chỉ là HTTP loopback origin; `CHROMA_COLLECTION` mặc định `doan2-knowledge`; không hosted/cloud, credentials, query hoặc fragment.
 - Collection dùng HNSW cosine, `embeddingFunction: null`; ID vector chính là PostgreSQL chunk UUID.
 - Tối đa bốn pipeline/process; yêu cầu thứ năm trả `INDEX_CAPACITY` trước storage, extractor, DB client, embedding hoặc Chroma.
-- Embedding batch 32; mỗi request embedding/Chroma tối đa 15.000 ms; tổng sau advisory lock tối đa 40.000 ms.
+- Embedding batch 32; mỗi request embedding/Chroma tối đa 15.000 ms; các bước lập chỉ mục sau advisory lock dùng ngân sách 40.000 ms. Nếu xảy ra lỗi hoặc PostgreSQL không phản hồi, ưu tiên cố ghi trạng thái lỗi, dọn vector và giải phóng tài nguyên; các bước này có thể khiến tổng thời gian vượt 40.000 ms.
 - Không giữ PostgreSQL transaction khi đọc/parse tệp hoặc gọi network. Dedicated client giữ session advisory lock và luôn unlock/release trong `finally`.
 - Test dùng test database riêng, collection ngẫu nhiên riêng và chỉ xóa dữ liệu có ownership của run; không gọi Chroma `reset()`.
 - Build/unit test không gọi PostgreSQL, Chroma hoặc Ollama thật.
@@ -46,7 +46,7 @@
 
 - [ ] **Step 1: Add `chromadb@3.4.3` with the existing npm lockfile.** Verify package metadata still reports Node `>=20`, ESM types at `dist/chromadb.d.ts`, and no install-script expansion; do not upgrade Chroma server or its volume.
 - [ ] **Step 2: Create the compile-only vector seam.** Export the exact types and factories; methods throw `NOT_IMPLEMENTED`. `getVectorIndex` imports `server-only`, requires `CHROMA_URL`, defaults missing `CHROMA_COLLECTION` to `doan2-knowledge`, and rejects non-loopback/credentials/query/hash or collection names outside `^[a-z0-9][a-z0-9_-]{2,62}$`.
-- [ ] **Step 3: Add configuration and health integration tests.** Assert missing/unsafe env fails closed without echoing the URL; valid loopback constructs; `health()` returns finite heartbeat and exact server version; a client/server incompatibility aborts before collection creation.
+- [ ] **Step 3: Add configuration and health integration tests.** Assert missing/unsafe env fails closed without echoing the URL; valid loopback constructs; `health()` returns a finite heartbeat and the exact API-reported version. Chroma 1.5.3's Rust server currently reports the hard-coded API value `1.0.0`, so verify the pinned `chromadb/chroma:1.5.3` image at the deployment boundary rather than treating `/api/v2/version` as the image tag; an incompatible client/server operation must still abort before application data is written.
 - [ ] **Step 4: Run the focused test to verify behavioral RED.**
 
   Run: `docker compose up -d --wait chroma` then `node --conditions=react-server --env-file-if-exists=.env --test --test-concurrency=1 tests/integration/vector-index.test.ts`
@@ -132,7 +132,16 @@
 
 ## Completion Gate
 
-T05.4 is complete only when Chroma 1.5.3 and client 3.4.3 pass health/version,
+Execution decision: the 40-second budget bounds normal indexing work after the
+advisory lock. On failure, recording the failure and cleaning up take priority
+over a hard end-to-end deadline; they can take longer or fail if a dependency is
+unavailable. The caller must not assume a failure was persisted during a
+database outage. This decision does not weaken the individual network request
+timeouts or the requirement to release resources when dependencies respond.
+
+T05.4 is complete only when the deployment confirms Chroma image 1.5.3 and
+client 3.4.3 passes heartbeat plus the API-reported version check (`1.0.0` for
+the current Rust server),
 focused tests pass twice, the four-slot/lock/timeout probes prove resource cleanup,
 and no unit/build command calls real embedding or Chroma.
 

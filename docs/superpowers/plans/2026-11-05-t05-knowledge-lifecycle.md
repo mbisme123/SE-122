@@ -27,7 +27,7 @@
 - Moc hieu luc dung khoang nua mo: `effectiveFrom <= referenceAt` va `effectiveTo IS NULL OR referenceAt < effectiveTo`; moi thoi gian la UTC trong DB.
 - Moi mutation kiem session, role, exact Origin va CSRF gan phien. Moi response du lieu/tep dat `Cache-Control: private, no-store` va khong tra storage key, duong dan, stack trace hay metadata trai quyen.
 - Khong giu transaction PostgreSQL trong luc doc PDF, goi embedding hoac Chroma. Lay process permit truoc khi trich xuat, trich xuat xong moi lay DB lock; index dung `pg_try_advisory_lock` de tra `409 INDEX_BUSY` ngay neu trung phien ban, khong cho. Luon unlock/release client/permit trong `finally`.
-- Toi da bon pipeline index dong thoi trong mot tien trinh; yeu cau thu nam tra 429 truoc khi doc kho tep hay parse PDF. Embedding va tung request Chroma co timeout 15 giay, tong pipeline sau khi lay DB lock toi da 40 giay va dung `AbortSignal` khi adapter ho tro.
+- Toi da bon pipeline index dong thoi trong mot tien trinh; yeu cau thu nam tra 429 truoc khi doc kho tep hay parse PDF. Embedding va tung request Chroma co timeout 15 giay, cong viec index sau khi lay DB lock co ngan sach 40 giay va dung `AbortSignal` khi adapter ho tro. Khi loi, uu tien co gang ghi trang thai va don du lieu nen tong thoi gian co the vuot 40 giay; khong dam bao ghi duoc trang thai khi DB khong san sang.
 - Chroma collection test co ten rieng tung lan chay va chi xoa collection do; khong goi `reset()`. Test PostgreSQL chi xoa cac hang do chinh lan chay tao.
 - Route dynamic cua Next 16 phai `await params`; Server Component goi nghiep vu truc tiep thay vi fetch vong qua API.
 - Khong goi embedding/LLM that trong unit test, build hoac test mac dinh.
@@ -131,7 +131,7 @@ Detailed execution plan: [T05.3 approved embedding provider](2026-11-10-t05-3-em
 **Completed 10/11/2026:** Ollama loopback adapter and server-only composition in
 `87a8d75`, `63d9880`, `2b9b5ed`, `f10a329`, `bb6fea4`, and `b900bc5`; focused
 provider 15/15, full unit 42/42, integration 55/55, typecheck/lint/format/build
-all passed. T05.4 is the next task; T05 remains open.
+all passed. T05.4 is now complete; T05.5 is the next task and T05 remains open.
 
 **Files:**
 - Create: `src/server/embedding-adapter.ts`

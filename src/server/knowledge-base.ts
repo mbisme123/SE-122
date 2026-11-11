@@ -11,11 +11,51 @@ import type { DocumentStorage } from "./private-document-storage.ts";
 import { createFileDocumentStorage } from "./private-document-storage.ts";
 import { getPool } from "./db/pool.ts";
 import { requireRole } from "./identity-access.ts";
+import {
+  extractDocument,
+  DocumentExtractionError,
+} from "./document-extraction.ts";
+import {
+  getEmbeddingProvider,
+  type EmbeddingProvider,
+} from "./embedding-provider.ts";
+import { getVectorIndex, type VectorIndex } from "./vector-index.ts";
+import {
+  IndexingPermitPool,
+  productionIndexingPermits,
+} from "./indexing-permits.ts";
+import { KnowledgeError, type IndexFailureCode } from "./knowledge-errors.ts";
 
 export type DocumentDraftServices = {
   pool: Pool;
   storage: DocumentStorage;
 };
+
+export type KnowledgeServices = DocumentDraftServices & {
+  embeddings: EmbeddingProvider;
+  vectors: VectorIndex;
+  extract: typeof extractDocument;
+  permits: IndexingPermitPool;
+  now(): Date;
+};
+
+function productionKnowledgeServices(): KnowledgeServices {
+  return {
+    pool: getPool(),
+    get storage() {
+      return productionServices().storage;
+    },
+    get embeddings() {
+      return getEmbeddingProvider();
+    },
+    get vectors() {
+      return getVectorIndex();
+    },
+    extract: extractDocument,
+    permits: productionIndexingPermits,
+    now: () => new Date(),
+  };
+}
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const UTC_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
@@ -231,4 +271,372 @@ export async function listDocumentVersions(
     revokedAt: row.revokedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   }));
+}
+
+type IndexRow = {
+  documentId: string;
+  versionId: string;
+  title: string;
+  version: number;
+  status: DocumentVersionStatus;
+  accessLevel: "public" | "staff";
+  effectiveFrom: Date | null;
+  effectiveTo: Date | null;
+  sourceUrl: string;
+  originalFilename: string;
+  mediaType: "application/pdf" | "text/plain";
+  byteLength: number;
+  sha256: string;
+  storageKey: string;
+  revision: number;
+  pageCount: number | null;
+  failureCode: string | null;
+  indexedAt: Date | null;
+  publishedAt: Date | null;
+  revokedAt: Date | null;
+  createdAt: Date;
+};
+
+const INDEX_SELECT = `SELECT d.id AS "documentId", v.id AS "versionId", d.title,
+ v.version, v.status, v.access_level AS "accessLevel", v.effective_from AS "effectiveFrom",
+ v.effective_to AS "effectiveTo", v.source_url AS "sourceUrl", v.original_filename AS "originalFilename",
+ v.media_type AS "mediaType", v.byte_length AS "byteLength", v.sha256, v.storage_key AS "storageKey",
+ v.revision, v.page_count AS "pageCount", v.failure_code AS "failureCode", v.indexed_at AS "indexedAt",
+ v.published_at AS "publishedAt", v.revoked_at AS "revokedAt", v.created_at AS "createdAt"
+ FROM public.document_versions v JOIN public.documents d ON d.id = v.document_id WHERE v.id = $1`;
+
+function indexDto(row: IndexRow): DocumentVersionDto {
+  const { storageKey, ...safe } = row;
+  void storageKey;
+  return {
+    ...safe,
+    effectiveFrom: row.effectiveFrom?.toISOString() ?? null,
+    effectiveTo: row.effectiveTo?.toISOString() ?? null,
+    indexedAt: row.indexedAt?.toISOString() ?? null,
+    publishedAt: row.publishedAt?.toISOString() ?? null,
+    revokedAt: row.revokedAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+async function waitForAbort<T>(
+  operation: () => Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  if (signal.aborted) throw new Error("Index request timed out");
+  let onAbort: (() => void) | undefined;
+  try {
+    return await Promise.race([
+      operation(),
+      new Promise<never>((_, reject) => {
+        onAbort = () => reject(new Error("Index request timed out"));
+        signal.addEventListener("abort", onAbort, { once: true });
+        if (signal.aborted) onAbort();
+      }),
+    ]);
+  } finally {
+    if (onAbort) signal.removeEventListener("abort", onAbort);
+  }
+}
+
+export async function indexDocumentVersion(
+  ctx: RequestContext,
+  versionId: string,
+  providedServices?: KnowledgeServices,
+): Promise<DocumentVersionDto> {
+  if (ctx.actor.role !== "staff") throw new KnowledgeError("FORBIDDEN");
+  if (
+    typeof versionId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      versionId,
+    )
+  )
+    throw new KnowledgeError("INVALID_DOCUMENT");
+  const permits = providedServices?.permits ?? productionIndexingPermits;
+  const releasePermit = permits.tryAcquire();
+  if (!releasePermit) throw new KnowledgeError("INDEX_CAPACITY");
+  let client: PoolClient | undefined;
+  let locked = false;
+  let partial = false;
+  let commitUncertain = false;
+  let original: IndexRow | undefined;
+  let failure: IndexFailureCode | undefined;
+  let services: KnowledgeServices | undefined;
+  try {
+    services = providedServices ?? productionKnowledgeServices();
+    const found = await services.pool.query<IndexRow>(INDEX_SELECT, [
+      versionId,
+    ]);
+    original = found.rows[0];
+    if (!original) throw new KnowledgeError("NOT_FOUND");
+    if (["indexed", "published", "revoked"].includes(original.status))
+      return indexDto(original);
+    if (!["draft", "failed"].includes(original.status))
+      throw new KnowledgeError("INVALID_STATE");
+    let extracted: Awaited<ReturnType<typeof extractDocument>> | undefined;
+    let extractionError: unknown;
+    try {
+      const bytes = await services.storage.read(original.storageKey);
+      if (
+        bytes.byteLength !== original.byteLength ||
+        createHash("sha256").update(bytes).digest("hex") !== original.sha256
+      )
+        throw new Error();
+      failure = undefined;
+      extracted = await services.extract({
+        bytes,
+        mediaType: original.mediaType,
+      });
+    } catch (error) {
+      failure =
+        error instanceof DocumentExtractionError
+          ? error.code
+          : "SOURCE_INTEGRITY";
+      extractionError = error;
+    }
+    client = await services.pool.connect();
+    const lock = await client.query<{ locked: boolean }>(
+      "SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS locked",
+      [versionId],
+    );
+    if (!lock.rows[0]?.locked) throw new KnowledgeError("INDEX_BUSY");
+    locked = true;
+    const budget = AbortSignal.timeout(40_000);
+    const deadline = Date.now() + 40_000;
+    const setTransactionBudget = async () => {
+      const remaining = deadline - Date.now();
+      if (budget.aborted || remaining <= 0)
+        throw new Error("Index deadline exceeded");
+      await client!.query("SELECT set_config('statement_timeout', $1, true)", [
+        `${remaining}ms`,
+      ]);
+    };
+    const current = (await client.query<IndexRow>(INDEX_SELECT, [versionId]))
+      .rows[0];
+    if (
+      !current ||
+      current.revision !== original.revision ||
+      current.status !== original.status ||
+      current.sha256 !== original.sha256
+    )
+      throw new KnowledgeError("REVISION_CONFLICT");
+    if (!extracted) throw extractionError ?? new Error();
+    await client.query("BEGIN");
+    const chunks: Array<{
+      id: string;
+      chunkIndex: number;
+      text: string;
+      page: number | null;
+      sha256: string;
+    }> = [];
+    try {
+      await setTransactionBudget();
+      for (const chunk of extracted.chunks) {
+        await setTransactionBudget();
+        const result = await client.query<{ id: string }>(
+          `INSERT INTO public.chunks (document_version_id, chunk_index, text, page, sha256) VALUES ($1,$2,$3,$4,$5)
+          ON CONFLICT (document_version_id, chunk_index) DO UPDATE SET text = EXCLUDED.text, page = EXCLUDED.page, sha256 = EXCLUDED.sha256 RETURNING id`,
+          [versionId, chunk.chunkIndex, chunk.text, chunk.page, chunk.sha256],
+        );
+        chunks.push({ id: result.rows[0].id, ...chunk });
+      }
+      await setTransactionBudget();
+      await client.query(
+        "DELETE FROM public.chunks WHERE document_version_id = $1 AND chunk_index >= $2",
+        [versionId, chunks.length],
+      );
+      await setTransactionBudget();
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    }
+    const manifest = createHash("sha256")
+      .update(
+        JSON.stringify(
+          chunks.map(({ id, chunkIndex, sha256 }) => ({
+            id,
+            chunkIndex,
+            sha256,
+          })),
+        ),
+      )
+      .digest("hex");
+    for (let start = 0; start < chunks.length; start += 32) {
+      const batch = chunks.slice(start, start + 32);
+      failure = "EMBEDDING_UNAVAILABLE";
+      if (services.embeddings.dimensions !== 1024) throw new Error();
+      const embeddingSignal = AbortSignal.any([
+        budget,
+        AbortSignal.timeout(15_000),
+      ]);
+      const vectors = await waitForAbort(
+        () =>
+          services!.embeddings.embed(
+            batch.map((chunk) => chunk.text),
+            embeddingSignal,
+          ),
+        embeddingSignal,
+      );
+      if (
+        budget.aborted ||
+        vectors.length !== batch.length ||
+        vectors.some(
+          (vector) =>
+            vector.length !== 1024 ||
+            vector.some((value) => !Number.isFinite(value)),
+        )
+      )
+        throw new Error();
+      failure = "VECTOR_INDEX_UNAVAILABLE";
+      partial = true;
+      await services.vectors.upsert(
+        batch.map((chunk, i) => ({
+          chunkId: chunk.id,
+          documentVersionId: versionId,
+          accessLevel: original!.accessLevel,
+          chunkIndex: chunk.chunkIndex,
+          text: chunk.text,
+          page: chunk.page,
+          sha256: chunk.sha256,
+          embedding: vectors[i],
+        })),
+        budget,
+      );
+      if (budget.aborted) throw new Error();
+    }
+    failure = "INDEX_INTEGRITY";
+    await client.query("BEGIN");
+    try {
+      await setTransactionBudget();
+      const lockedRow = (
+        await client.query<IndexRow>(INDEX_SELECT + " FOR UPDATE OF v", [
+          versionId,
+        ])
+      ).rows[0];
+      if (
+        !lockedRow ||
+        lockedRow.revision !== original.revision ||
+        lockedRow.status !== original.status ||
+        lockedRow.sha256 !== original.sha256
+      )
+        throw new KnowledgeError("REVISION_CONFLICT");
+      await setTransactionBudget();
+      const actual = await client.query<{
+        id: string;
+        chunkIndex: number;
+        sha256: string;
+        text: string;
+        page: number | null;
+      }>(
+        `SELECT id, chunk_index AS "chunkIndex", sha256, text, page FROM public.chunks WHERE document_version_id = $1 ORDER BY chunk_index FOR UPDATE`,
+        [versionId],
+      );
+      if (
+        budget.aborted ||
+        !chunks.length ||
+        actual.rows.length !== chunks.length ||
+        actual.rows.some(
+          (row, index) =>
+            row.text !== chunks[index].text ||
+            row.page !== chunks[index].page ||
+            createHash("sha256").update(row.text, "utf8").digest("hex") !==
+              row.sha256,
+        ) ||
+        createHash("sha256")
+          .update(
+            JSON.stringify(
+              actual.rows.map(({ id, chunkIndex, sha256 }) => ({
+                id,
+                chunkIndex,
+                sha256,
+              })),
+            ),
+          )
+          .digest("hex") !== manifest
+      )
+        throw new Error();
+      await setTransactionBudget();
+      await client.query(
+        `UPDATE public.document_versions SET status='indexed', revision=revision+1, page_count=$2, index_model=$3, index_dimensions=$4, index_chunk_count=$5, index_manifest_sha256=$6, indexed_at=$7, failure_code=NULL WHERE id=$1`,
+        [
+          versionId,
+          extracted.pageCount,
+          services.embeddings.modelId,
+          services.embeddings.dimensions,
+          chunks.length,
+          manifest,
+          services.now(),
+        ],
+      );
+      await setTransactionBudget();
+      const result = (await client.query<IndexRow>(INDEX_SELECT, [versionId]))
+        .rows[0];
+      await setTransactionBudget();
+      commitUncertain = true;
+      await client.query("COMMIT");
+      commitUncertain = false;
+      return indexDto(result);
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    }
+  } catch (error) {
+    if (commitUncertain) throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
+    if (partial && services) {
+      try {
+        await services.vectors.deleteByDocumentVersion(
+          versionId,
+          AbortSignal.timeout(15_000),
+        );
+      } catch {
+        // Failure persistence must not be replaced by a cleanup error.
+      }
+    }
+    if (error instanceof KnowledgeError) throw error;
+    if (failure && original && services) {
+      let updated;
+      try {
+        updated = await (client ?? services.pool).query(
+          "UPDATE public.document_versions SET status='failed', revision=revision+1, failure_code=$2 WHERE id=$1 AND status=$3 AND revision=$4 AND sha256=$5",
+          [
+            versionId,
+            failure,
+            original.status,
+            original.revision,
+            original.sha256,
+          ],
+        );
+      } catch {
+        throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
+      }
+      if (!updated.rowCount) throw new KnowledgeError("REVISION_CONFLICT");
+      throw new KnowledgeError(
+        failure === "SOURCE_INTEGRITY"
+          ? "SOURCE_INTEGRITY"
+          : error instanceof DocumentExtractionError
+            ? "INVALID_DOCUMENT"
+            : "DEPENDENCY_UNAVAILABLE",
+      );
+    }
+    throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
+  } finally {
+    let destroyClient = commitUncertain;
+    if (client && locked) {
+      try {
+        const result = await client.query<{ unlocked: boolean }>(
+          "SELECT pg_advisory_unlock(hashtextextended($1, 0)) AS unlocked",
+          [versionId],
+        );
+        destroyClient ||= result.rows[0]?.unlocked !== true;
+      } catch {
+        destroyClient = true;
+      }
+    }
+    try {
+      client?.release(destroyClient);
+    } finally {
+      releasePermit();
+    }
+  }
 }

@@ -58,6 +58,10 @@ dùng Chroma server `1.5.3`, collection mặc định `doan2-knowledge`, HNSW co
 `embeddingFunction: null`; ứng dụng luôn truyền embedding 1024 chiều đã tạo.
 `CHROMA_URL` và `CHROMA_COLLECTION` chỉ được đọc trong composition server-only,
 chỉ chấp nhận HTTP loopback, không credentials/query/hash.
+`client.version()` ghi lại phiên bản do API báo, không dùng để suy ra Docker
+image: Rust server trong image `1.5.3` hiện trả hằng `1.0.0`. Image tag được
+xác minh tại biên triển khai; health chỉ yêu cầu heartbeat hữu hạn và version
+API là chuỗi hợp lệ trước khi thực hiện thao tác tương thích thật.
 Collection được `getOrCreateCollection`; nếu đã tồn tại thì adapter kiểm
 `configuration.hnsw.space === "cosine"` và fail-closed nếu không khớp.
 
@@ -105,8 +109,14 @@ rồi giữ session advisory lock cho đúng `versionId`. Không giữ transacti
 lúc gọi Ollama/Chroma. Một transaction ngắn upsert chunks bằng
 `(document_version_id, chunk_index)`, giữ UUID cũ và loại chunk thừa. Embedding
 theo batch 32; Chroma upsert theo giới hạn batch server. Toàn pipeline sau lock
-có budget 40 giây; mỗi request embedding/Chroma tối đa 15 giây. Chỉ transaction
+có budget 40 giây cho công việc index; mỗi request embedding/Chroma tối đa 15 giây.
+Khi xảy ra lỗi hoặc PostgreSQL không phản hồi, ưu tiên cố ghi trạng thái lỗi,
+dọn vector và giải phóng tài nguyên, nên tổng thời gian có thể vượt 40 giây.
+Không thể bảo đảm ghi được trạng thái lỗi khi database không sẵn sàng. Chỉ transaction
 cuối mới kiểm lại state/revision/checksum/manifest rồi chuyển `indexed`.
+Nếu kết nối mất trong `COMMIT` cuối và kết quả chưa thể xác định, giữ các vector
+để tránh xóa dữ liệu của một phiên bản có thể đã `indexed`; trả lỗi an toàn và
+kiểm tra trạng thái trong PostgreSQL khi kết nối hoạt động trở lại.
 Failure chuẩn hóa thành `failed` với code an toàn; permit, lock và client luôn
 được giải phóng trong `finally`.
 
