@@ -228,6 +228,10 @@ as documented in the detailed plan.
 
 Detailed execution plan: [T05.6 protected knowledge routes](2026-11-10-t05-6-knowledge-routes.md).
 
+Completion: staff mutation routes and shared HTTP boundary verified; focused
+T04/route/lifecycle 40/40, unit 44/44, integration 118/118, typecheck, lint,
+format and build passed on 11/11/2026. T05 remains open; T05.7 is next.
+
 **Files:**
 - Create: `src/server/knowledge-next-adapter.ts`
 - Create: `src/app/api/document-versions/[id]/indexing/route.ts`
