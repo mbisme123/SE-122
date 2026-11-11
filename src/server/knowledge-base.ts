@@ -61,7 +61,7 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const UTC_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 function invalid(): never {
-  throw new Error("Invalid document");
+  throw new KnowledgeError("INVALID_DOCUMENT");
 }
 
 function productionServices(): DocumentDraftServices {
@@ -192,6 +192,112 @@ export async function createDocument(
       versionId: version.rows[0].id,
       title: value.title,
       version: 1,
+      status: "draft",
+      accessLevel: value.accessLevel,
+      effectiveFrom: value.effectiveFrom?.toISOString() ?? null,
+      effectiveTo: value.effectiveTo?.toISOString() ?? null,
+      sourceUrl: value.sourceUrl,
+      originalFilename: value.originalFilename,
+      mediaType: value.mediaType,
+      byteLength: value.bytes.byteLength,
+      sha256,
+      revision: 0,
+      pageCount: null,
+      failureCode: null,
+      indexedAt: null,
+      publishedAt: null,
+      revokedAt: null,
+      createdAt: version.rows[0].createdAt.toISOString(),
+    };
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    if (client) await client.query("ROLLBACK");
+    await services.storage.remove(storageKey);
+    throw error;
+  } finally {
+    client?.release();
+  }
+}
+
+export async function createDocumentVersion(
+  ctx: RequestContext,
+  documentId: string,
+  input: DocumentUploadInput,
+  providedServices?: KnowledgeServices | DocumentDraftServices,
+): Promise<DocumentVersionDto> {
+  if (ctx.actor.role !== "staff") throw new KnowledgeError("FORBIDDEN");
+  if (
+    typeof documentId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      documentId,
+    )
+  ) {
+    throw new KnowledgeError("INVALID_DOCUMENT");
+  }
+  if (!(ctx.now instanceof Date) || !Number.isFinite(ctx.now.getTime()))
+    invalid();
+  const value = validate(input);
+  const services = providedServices ?? productionServices();
+  const sha256 = createHash("sha256").update(value.bytes).digest("hex");
+  const storageKey = await services.storage.write(value.bytes);
+  let client: PoolClient | undefined;
+  try {
+    client = await services.pool.connect();
+    await client.query("BEGIN");
+    await client.query(
+      "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+      [documentId],
+    );
+    const parent = await client.query<{ id: string; title: string }>(
+      "SELECT id, title FROM public.documents WHERE id = $1",
+      [documentId],
+    );
+    if (!parent.rows[0]) {
+      throw new KnowledgeError("NOT_FOUND");
+    }
+    if (parent.rows[0].title !== value.title) {
+      throw new KnowledgeError("INVALID_DOCUMENT");
+    }
+    const versionQuery = await client.query<{ nextVersion: number }>(
+      `SELECT COALESCE(MAX(version), 0) + 1 AS "nextVersion"
+       FROM public.document_versions
+       WHERE document_id = $1`,
+      [documentId],
+    );
+    const nextVersion = Number(versionQuery.rows[0]?.nextVersion ?? 1);
+    const version = await client.query<{
+      id: string;
+      createdAt: Date;
+    }>(
+      `INSERT INTO public.document_versions
+       (document_id, version, status, access_level, effective_from, effective_to,
+        source_url, original_filename, media_type, byte_length, sha256, storage_key,
+        created_by, created_at)
+       VALUES ($1, $2, 'draft', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+       RETURNING id, created_at AS "createdAt"`,
+      [
+        documentId,
+        nextVersion,
+        value.accessLevel,
+        value.effectiveFrom,
+        value.effectiveTo,
+        value.sourceUrl,
+        value.originalFilename,
+        value.mediaType,
+        value.bytes.byteLength,
+        sha256,
+        storageKey,
+        ctx.actor.id,
+        ctx.now,
+      ],
+    );
+    if (!version.rows[0]) throw new Error("Document version insert failed");
+    const result: DocumentVersionDto = {
+      documentId,
+      versionId: version.rows[0].id,
+      title: value.title,
+      version: nextVersion,
       status: "draft",
       accessLevel: value.accessLevel,
       effectiveFrom: value.effectiveFrom?.toISOString() ?? null,
