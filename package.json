@@ -23,6 +23,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "chromadb": "3.4.3",
     "next": "16.4.3",
     "openid-client": "6.8.8",
     "pdfjs-dist": "6.3.289",
