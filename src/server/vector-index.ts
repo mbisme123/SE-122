@@ -42,7 +42,7 @@ export function createChromaVectorIndex(options: {
     const url = new URL(options.origin);
     const timeout = AbortSignal.timeout(15_000);
     return new ChromaClient({
-      host: url.hostname.replace(/^\[|\]$/g, ""),
+      host: url.hostname,
       port: Number(url.port || 80),
       ssl: false,
       fetchOptions: {

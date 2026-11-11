@@ -159,6 +159,44 @@ test("Chroma health reports the server API version", async () => {
   assert.equal(health.serverVersion, "1.0.0");
 });
 
+test("Chroma health connects over IPv6 loopback", async (t) => {
+  const paths: string[] = [];
+  const server = createServer((request, response) => {
+    const path = request.url ?? "";
+    paths.push(path);
+    response.setHeader("content-type", "application/json");
+    response.end(
+      JSON.stringify(
+        path.includes("heartbeat") ? { "nanosecond heartbeat": 123 } : "1.0.0",
+      ),
+    );
+  });
+  server.listen(0, "::1");
+  try {
+    await once(server, "listening");
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      ["EAFNOSUPPORT", "EADDRNOTAVAIL"].includes(String(error.code))
+    ) {
+      t.skip("IPv6 loopback is unavailable on this host");
+      return;
+    }
+    throw error;
+  }
+  t.after(() => server.close());
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const index = getVectorIndex({ CHROMA_URL: `http://[::1]:${address.port}` });
+  assert.deepEqual(await index.health(), {
+    heartbeat: 123,
+    serverVersion: "1.0.0",
+  });
+  assert.equal(paths.length, 2);
+});
+
 test("vector operations use stable IDs, filters, and version-scoped deletion", async (t) => {
   const url = new URL(process.env.CHROMA_URL ?? "http://127.0.0.1:8000");
   const name = `test-${randomUUID()}`;
