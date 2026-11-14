@@ -1,0 +1,220 @@
+import { Client, Pool, escapeLiteral } from "pg";
+import { migrate } from "./migrate.ts";
+
+export function validateLabUrls(
+  adminUrl: string,
+  runtimeUrl: string,
+  database?: "doan2_lab" | "doan2_identity_test",
+): { admin: URL; runtime: URL } {
+  let admin: URL;
+  let runtime: URL;
+  try {
+    admin = new URL(adminUrl);
+    runtime = new URL(runtimeUrl);
+  } catch {
+    throw new Error("Invalid lab database URL");
+  }
+  const local = new Set(["127.0.0.1", "localhost", "[::1]"]);
+  for (const url of [admin, runtime]) {
+    if (
+      !["postgres:", "postgresql:"].includes(url.protocol) ||
+      !local.has(url.hostname) ||
+      url.search ||
+      url.hash
+    )
+      throw new Error(
+        "Lab database must use an explicit loopback PostgreSQL URL without query options",
+      );
+    if (!["/doan2_lab", "/doan2_identity_test"].includes(url.pathname))
+      throw new Error("Lab database name is not allowed");
+  }
+  if (
+    (database && admin.pathname !== `/${database}`) ||
+    admin.pathname !== runtime.pathname ||
+    admin.hostname !== runtime.hostname ||
+    (admin.port || "5432") !== (runtime.port || "5432")
+  )
+    throw new Error(
+      "Lab admin/runtime targets must match the required database",
+    );
+  if (
+    decodeURIComponent(runtime.username) !== "doan2_app" ||
+    admin.username === runtime.username ||
+    decodeURIComponent(runtime.password).length < 16
+  )
+    throw new Error(
+      "Use a separate doan2_app runtime role with a password of at least 16 characters",
+    );
+  return { admin, runtime };
+}
+
+export async function provisionLab(
+  adminUrl: string,
+  runtimeUrl: string,
+): Promise<void> {
+  const { runtime } = validateLabUrls(adminUrl, runtimeUrl);
+  const pool = new Pool({
+    connectionString: adminUrl,
+    connectionTimeoutMillis: 5000,
+  });
+  try {
+    await migrate(pool);
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(207619, 2)");
+      const exists = await client.query(
+        "SELECT 1 FROM pg_roles WHERE rolname = 'doan2_app'",
+      );
+      if (!exists.rowCount)
+        await client.query(
+          "CREATE ROLE doan2_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS",
+        );
+      const inherited = await client.query(
+        "SELECT 1 FROM pg_auth_members WHERE member = (SELECT oid FROM pg_roles WHERE rolname = 'doan2_app')",
+      );
+      if (inherited.rowCount)
+        throw new Error("The runtime role must not inherit other roles");
+      await client.query(
+        `ALTER ROLE doan2_app WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD ${escapeLiteral(decodeURIComponent(runtime.password))}`,
+      );
+      await client.query(
+        "REVOKE CREATE ON SCHEMA public FROM PUBLIC, doan2_app",
+      );
+      await client.query(
+        "REVOKE ALL ON public.users, public.auth_sessions, public.schema_migrations FROM doan2_app",
+      );
+      await client.query(
+        "REVOKE ALL ON public.documents, public.document_versions, public.chunks FROM doan2_app",
+      );
+      await client.query("GRANT USAGE ON SCHEMA public TO doan2_app");
+      await client.query("GRANT SELECT ON public.users TO doan2_app");
+      await client.query(
+        "GRANT INSERT (issuer, subject, display_name, created_at), UPDATE (display_name) ON public.users TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT, DELETE ON public.auth_sessions TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (token_hash, status, user_id, oidc_request, created_at, last_seen_at, expires_at, auth_claimed) ON public.auth_sessions TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.documents, public.document_versions TO doan2_app",
+      );
+      await client.query(
+        `GRANT UPDATE
+         (status, revision, page_count, index_model, index_dimensions,
+          index_chunk_count, index_manifest_sha256, indexed_at, published_by,
+          published_at, revoked_by, revoked_at, failure_code)
+         ON public.document_versions TO doan2_app`,
+      );
+      await client.query(
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON public.chunks TO doan2_app",
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  } finally {
+    await pool.end();
+  }
+}
+
+export async function main(): Promise<void> {
+  const args = process.argv.slice(2);
+  const test = args[0] === "--test";
+  const adminUrl =
+    process.env[
+      test ? "TEST_MIGRATION_DATABASE_URL" : "MIGRATION_DATABASE_URL"
+    ];
+  const runtimeUrl = process.env[test ? "TEST_DATABASE_URL" : "DATABASE_URL"];
+  if (!adminUrl || !runtimeUrl)
+    throw new Error("Configure the separate admin and runtime database URLs");
+  validateLabUrls(
+    adminUrl,
+    runtimeUrl,
+    test ? "doan2_identity_test" : "doan2_lab",
+  );
+  if (test) {
+    if (args.length !== 1) throw new Error("Usage: db:provision -- --test");
+    const labAdmin = process.env.MIGRATION_DATABASE_URL;
+    if (!labAdmin)
+      throw new Error(
+        "MIGRATION_DATABASE_URL is required to create the test database",
+      );
+    const labRuntime = new URL(runtimeUrl);
+    labRuntime.pathname = "/doan2_lab";
+    const { admin: source } = validateLabUrls(
+      labAdmin,
+      labRuntime.toString(),
+      "doan2_lab",
+    );
+    const destination = new URL(adminUrl);
+    if (
+      source.pathname !== "/doan2_lab" ||
+      source.host !== destination.host ||
+      source.username !== destination.username
+    )
+      throw new Error(
+        "Test creation must use the same loopback lab administrator",
+      );
+    const client = new Client({
+      connectionString: labAdmin,
+      connectionTimeoutMillis: 5000,
+    });
+    await client.connect();
+    try {
+      await client.query("SELECT pg_advisory_lock(207619, 3)");
+      const exists = await client.query(
+        "SELECT 1 FROM pg_database WHERE datname = 'doan2_identity_test'",
+      );
+      if (!exists.rowCount)
+        await client.query("CREATE DATABASE doan2_identity_test");
+    } finally {
+      await client.end();
+    }
+  } else if (args.length && !(args[0] === "--staff" && args.length === 3)) {
+    throw new Error(
+      "Usage: db:provision [-- --staff <exact-issuer> <exact-subject> | -- --test]",
+    );
+  }
+  await provisionLab(adminUrl, runtimeUrl);
+  if (args[0] === "--staff") {
+    const client = new Client({
+      connectionString: adminUrl,
+      connectionTimeoutMillis: 5000,
+    });
+    await client.connect();
+    try {
+      const updated = await client.query(
+        "UPDATE public.users SET role = 'staff' WHERE issuer = $1 AND subject = $2 AND active = true RETURNING id",
+        [args[1], args[2]],
+      );
+      if (updated.rowCount !== 1)
+        throw new Error(
+          "An exact active identity must log in before staff provisioning",
+        );
+    } finally {
+      await client.end();
+    }
+  }
+  console.log(
+    test
+      ? "Dedicated identity test database ready"
+      : "Identity lab provisioned",
+  );
+}
+
+if (import.meta.main) {
+  try {
+    await main();
+  } catch {
+    console.error(
+      "Identity lab provisioning failed; verify loopback URLs, role separation, credentials and exact existing identity",
+    );
+    process.exitCode = 1;
+  }
+}

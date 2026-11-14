@@ -1,0 +1,94 @@
+{
+  "realm": "doan2-lab",
+  "enabled": true,
+  "displayName": "DoAn2 · Tài khoản giả lập",
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "loginWithEmailAllowed": false,
+  "bruteForceProtected": true,
+  "requiredActions": [
+    {
+      "alias": "VERIFY_PROFILE",
+      "name": "Verify Profile",
+      "providerId": "VERIFY_PROFILE",
+      "enabled": false,
+      "defaultAction": false,
+      "priority": 50
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "doan2-web",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://127.0.0.1:3000/auth/callback"],
+      "webOrigins": ["http://127.0.0.1:3000"],
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "defaultClientScopes": ["profile"]
+    }
+  ],
+  "users": [
+    {
+      "id": "58e56aef-bf9e-464f-bf19-f85880452701",
+      "username": "student1",
+      "enabled": true,
+      "firstName": "Học sinh",
+      "lastName": "giả lập 1",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${LAB_STUDENT1_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "58e56aef-bf9e-464f-bf19-f85880452702",
+      "username": "student2",
+      "enabled": true,
+      "firstName": "Học sinh",
+      "lastName": "giả lập 2",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${LAB_STUDENT2_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "58e56aef-bf9e-464f-bf19-f85880452703",
+      "username": "staff1",
+      "enabled": true,
+      "firstName": "Cán bộ",
+      "lastName": "giả lập 1",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${LAB_STAFF1_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "58e56aef-bf9e-464f-bf19-f85880452704",
+      "username": "staff2",
+      "enabled": true,
+      "firstName": "Cán bộ",
+      "lastName": "giả lập 2",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${LAB_STAFF2_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

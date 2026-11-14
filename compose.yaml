@@ -1,0 +1,49 @@
+name: doan2-lab
+services:
+  postgres:
+    image: postgres:17.11-trixie
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Copy .env.example to .env first}
+      POSTGRES_USER: ${POSTGRES_USER:?Copy .env.example to .env first}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a local lab password}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.1@sha256:a78d6b79572168cb25886b80a8b5b8d4ed4390743e3eecb810538683e209dd6b
+    command: ["start-dev", "--import-realm"]
+    mem_limit: 2g
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/doan2_keycloak
+      KC_DB_USERNAME: doan2_keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Run npm run lab:keycloak first}
+      KC_HOSTNAME: http://127.0.0.1:8080
+      KC_BOOTSTRAP_ADMIN_USERNAME: lab-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Run npm run lab:keycloak first}
+      LAB_STUDENT1_PASSWORD: ${LAB_STUDENT1_PASSWORD:?Run npm run lab:keycloak first}
+      LAB_STUDENT2_PASSWORD: ${LAB_STUDENT2_PASSWORD:?Run npm run lab:keycloak first}
+      LAB_STAFF1_PASSWORD: ${LAB_STAFF1_PASSWORD:?Run npm run lab:keycloak first}
+      LAB_STAFF2_PASSWORD: ${LAB_STAFF2_PASSWORD:?Run npm run lab:keycloak first}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./lab/keycloak/doan2-lab-realm.json:/opt/keycloak/data/import/doan2-lab-realm.json:ro
+  chroma:
+    image: chromadb/chroma:1.5.3
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - chroma-data:/data
+volumes:
+  postgres-data:
+  chroma-data:

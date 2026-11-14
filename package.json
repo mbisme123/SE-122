@@ -1,0 +1,44 @@
+{
+  "name": "se-2",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0 <25"
+  },
+  "scripts": {
+    "dev": "next dev --webpack --hostname 127.0.0.1",
+    "build": "next build --webpack",
+    "start": "next start --hostname 127.0.0.1",
+    "typecheck": "next typegen && tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:migrate": "node --env-file-if-exists=.env scripts/migrate.ts",
+    "db:provision": "node --env-file-if-exists=.env scripts/provision-lab.ts",
+    "db:prune": "node --env-file-if-exists=.env scripts/prune-sessions.ts",
+    "lab:keycloak": "node --env-file-if-exists=.env scripts/setup-keycloak.ts"
+  },
+  "dependencies": {
+    "chromadb": "3.4.3",
+    "next": "16.4.3",
+    "openid-client": "6.8.8",
+    "pdfjs-dist": "6.3.289",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.3",
+    "@types/node": "24.19.2",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.4.3",
+    "prettier": "3.9.10",
+    "tailwindcss": "4.3.3",
+    "typescript": "6.0.3"
+  }
+}

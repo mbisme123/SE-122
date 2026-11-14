@@ -1,0 +1,20 @@
+node_modules/
+.next/
+out/
+coverage/
+playwright-report/
+test-results/
+.taste-skill/
+.data/
+*.tsbuildinfo
+.env*
+!.env.example
+npm-debug.log*
+
+# Keep the public SE-2 repository code-only.
+tests/
+docs/
+tasks/
+README*
+playwright.config.*
+data/corpus/originals/
