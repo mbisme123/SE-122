@@ -87,6 +87,9 @@ export async function provisionLab(
       await client.query(
         "REVOKE ALL ON public.documents, public.document_versions, public.chunks FROM doan2_app",
       );
+      await client.query(
+        "REVOKE ALL ON public.chat_conversations, public.chat_turns, public.chat_messages, public.chat_citations FROM doan2_app",
+      );
       await client.query("GRANT USAGE ON SCHEMA public TO doan2_app");
       await client.query("GRANT SELECT ON public.users TO doan2_app");
       await client.query(
@@ -110,6 +113,18 @@ export async function provisionLab(
       );
       await client.query(
         "GRANT SELECT, INSERT, UPDATE, DELETE ON public.chunks TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.chat_conversations, public.chat_turns, public.chat_messages, public.chat_citations TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (title, updated_at) ON public.chat_conversations TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (status, finished_at) ON public.chat_turns TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (status, content, model_id, config_key, input_tokens, output_tokens, latency_ms, error_code) ON public.chat_messages TO doan2_app",
       );
       await client.query("COMMIT");
     } catch (error) {
