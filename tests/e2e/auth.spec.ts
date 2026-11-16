@@ -1,6 +1,5 @@
 import { test, expect } from "@playwright/test";
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import { Client } from "pg";
 
 process.loadEnvFile(".env");
@@ -16,6 +15,7 @@ test("real Keycloak identities, database roles, CSRF, rotation, replay and logou
   });
   await admin.connect();
   const contexts = [];
+  const originalRoles = new Map<string, string>();
   try {
     for (const [index, username] of [
       "student1",
@@ -82,17 +82,11 @@ test("real Keycloak identities, database roles, CSRF, rotation, replay and logou
         `58e56aef-bf9e-464f-bf19-f8588045270${index + 1}`,
       );
       if (username.startsWith("staff")) {
-        execFileSync(
-          process.execPath,
-          [
-            "--env-file=.env",
-            "scripts/provision-lab.ts",
-            "--staff",
-            process.env.OIDC_ISSUER!,
-            row.rows[0].subject,
-          ],
-          { stdio: "ignore" },
-        );
+        // Restrict role changes to the dedicated E2E test database.
+        originalRoles.set(user.id, user.role);
+        await admin.query("UPDATE public.users SET role='staff' WHERE id=$1", [
+          user.id,
+        ]);
         expect(
           (await (await context.request.get("/api/me")).json()).data.role,
         ).toBe("staff");
@@ -213,6 +207,11 @@ test("real Keycloak identities, database roles, CSRF, rotation, replay and logou
     }
   } finally {
     for (const context of contexts) await context.close();
+    for (const [id, role] of originalRoles)
+      await admin.query("UPDATE public.users SET role=$2 WHERE id=$1", [
+        id,
+        role,
+      ]);
     await admin.end();
   }
 });

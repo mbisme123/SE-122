@@ -6,6 +6,8 @@ export type VectorRecord = {
   chunkId: string;
   documentVersionId: string;
   accessLevel: AccessLevel;
+  modelId: string;
+  dimensions: number;
   chunkIndex: number;
   text: string;
   page: number | null;
@@ -25,6 +27,8 @@ export type VectorIndex = {
       embedding: readonly number[];
       limit: number;
       accessLevels: readonly AccessLevel[];
+      modelId: string;
+      dimensions: number;
     },
     signal?: AbortSignal,
   ): Promise<VectorCandidate[]>;
@@ -98,6 +102,8 @@ export function createChromaVectorIndex(options: {
               !r.chunkId ||
               !r.documentVersionId ||
               !validEmbedding(r.embedding) ||
+              !r.modelId ||
+              r.dimensions !== r.embedding.length ||
               !["public", "staff"].includes(r.accessLevel) ||
               !Number.isSafeInteger(r.chunkIndex) ||
               r.chunkIndex < 0,
@@ -112,6 +118,8 @@ export function createChromaVectorIndex(options: {
           metadatas: records.map((r) => ({
             documentVersionId: r.documentVersionId,
             accessLevel: r.accessLevel,
+            modelId: r.modelId,
+            dimensions: r.dimensions,
             chunkIndex: r.chunkIndex,
             ...(r.page === null ? {} : { page: r.page }),
             sha256: r.sha256,
@@ -123,6 +131,8 @@ export function createChromaVectorIndex(options: {
       return guarded(async () => {
         if (
           !validEmbedding(input.embedding) ||
+          !input.modelId ||
+          input.dimensions !== input.embedding.length ||
           !Number.isSafeInteger(input.limit) ||
           input.limit < 1 ||
           input.limit > 60 ||
@@ -136,7 +146,13 @@ export function createChromaVectorIndex(options: {
         const result = await target.query({
           queryEmbeddings: [[...input.embedding]],
           nResults: input.limit,
-          where: { accessLevel: { $in: [...input.accessLevels] } },
+          where: {
+            $and: [
+              { accessLevel: { $in: [...input.accessLevels] } },
+              { modelId: { $eq: input.modelId } },
+              { dimensions: { $eq: input.dimensions } },
+            ],
+          },
           include: [IncludeEnum.distances],
         });
         const ids = result.ids?.[0];

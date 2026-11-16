@@ -22,7 +22,7 @@ và [decision log](../../research/decisions.md).
 **Bản v0.5 lịch sử bên dưới được giữ để truy vết; trạng thái và phần nghiệp vụ
 đại học chịu sửa đổi THPT ở trên.**
 
-**Phiên bản:** 0.5 — ngày 23/10/2026.  
+**Phiên bản:** 0.6 — cập nhật ngày 14/11/2026; bản 0.5 ngày 23/10/2026.
 **Trạng thái:** Dự thảo để rà soát; chưa triển khai phần mềm.  
 **Tên đề tài dự kiến:** Xây dựng và đánh giá khả năng chống tấn công Prompt Injection của hệ thống trợ lý học vụ sử dụng Retrieval-Augmented Generation.
 
@@ -59,10 +59,20 @@ Không bổ sung tính năng so sánh phiên bản quy chế dành cho người 
 
 - Nguồn học vụ lấy từ một trường, bằng tiếng Việt; chưa chọn trường và bộ quy chế cụ thể.
 - FE và REST API chạy trong cùng ứng dụng Next.js. Chroma là dịch vụ nội bộ riêng, được backend truy cập qua SDK hỗ trợ TypeScript; worker kiểm thử là tiến trình Node.js riêng dùng chung nghiệp vụ.
-- Một LLM qua API và một mô hình embedding cho giai đoạn đầu; chưa chọn nhà cung cấp cụ thể.
+- Embedding chuyển sang Gemini Developer API theo cập nhật ngày 14/11/2026 dưới đây; nhà cung cấp/model sinh câu trả lời T06 chưa được chốt trong phạm vi thay đổi này.
 - Đăng nhập qua OIDC; ứng dụng quản lý quyền trong PostgreSQL.
 - Quy mô dự kiến 1–2 người, đề xuất 14 tuần sau khi thêm quản lý sinh viên/điểm (tăng 2 tuần so với kế hoạch 12 tuần); 20–40 tài liệu công khai, 10–20 hồ sơ sinh viên giả lập và tài liệu nội bộ giả lập. Chưa có hạn nộp thực tế được xác nhận.
 - Môi trường bảo vệ đồ án là máy cá nhân hoặc máy chủ thử nghiệm, không phải dịch vụ học vụ chính thức.
+
+## Cập nhật ngày 14/11/2026: Gemini và giao diện
+
+Cập nhật này ưu tiên hơn các lựa chọn provider cũ khi có mâu thuẫn; phụ lục [THPT](2026-10-24-thpt-scope-addendum.md) tiếp tục có thẩm quyền về nghiệp vụ. Chi tiết yêu cầu, trạng thái và nghiệm thu nằm trong [SRS chuyển đổi](../../SRS-chuyen-doi-gemini-tailwind.md).
+
+- Chuyển embedding T05 từ Ollama sang Gemini Developer API. Model mặc định dự kiến `gemini-embedding-2`, vector 1.024 chiều, REST `batchEmbedContents`, timeout tối đa 15 giây; API key chỉ ở backend qua `GEMINI_API_KEY`. Có thể cấu hình `GEMINI_EMBEDDING_MODEL`; endpoint sản xuất cố định. Không thêm công tắc provider Ollama/Gemini. Sinh câu trả lời T06 chưa thuộc quyết định này.
+- Chunk khi lập chỉ mục và câu truy vấn khi tìm kiếm được gửi tới dịch vụ bên ngoài; cần xác nhận chính sách dữ liệu, đặc biệt với tài liệu `staff`, trước khi xử lý dữ liệu thật. Mạng, quota và chi phí là phụ thuộc vận hành mới.
+- Không trộn vector giữa các model; tạo collection/phiên bản phù hợp và index lại dữ liệu Ollama trước khi truy vấn bằng Gemini. Không tự xóa dữ liệu cũ.
+- Tailwind CSS là công cụ tạo kiểu chính qua PostCSS, không dùng CDN; tiếp tục bảo đảm giao diện responsive và HTML ngữ nghĩa.
+- **Trạng thái:** Tailwind đã có trong cấu hình dự án; mã embedding hiện vẫn dùng Ollama. Thiết kế Gemini là mục tiêu, chưa có bằng chứng hoàn tất hoặc smoke Gemini thật. Kết quả kiểm thử Ollama không chứng minh Gemini đạt.
 
 ## 2. Các phương án và lý do đề xuất
 
@@ -645,7 +655,7 @@ Khi không đọc được quyền hoặc kho dữ liệu, từ chối xử lý 
 | Backend | Route Handlers `.ts` trong cùng Next.js, Node.js runtime; module nghiệp vụ TypeScript phía máy chủ, không dùng Express riêng |
 | Dữ liệu | PostgreSQL, thư viện `pg`, truy vấn tham số hóa; `node-pg-migrate` quản lý schema, không bắt buộc ORM [S10, S12] |
 | Danh tính | `openid-client`, cookie API của Next.js và phiên opaque PostgreSQL theo mục 7.2; bí mật chỉ ở máy chủ |
-| RAG | SDK hỗ trợ TypeScript của Chroma qua dịch vụ nội bộ; embedding/LLM gọi bằng SDK có kiểu hoặc HTTPS với validation runtime |
+| RAG | Chroma qua dịch vụ nội bộ; embedding mục tiêu dùng Gemini Developer API qua HTTPS với validation runtime; nhà cung cấp sinh câu trả lời T06 chưa được chốt |
 | Tài liệu | Trích văn bản PDF bằng PDF.js ở Node.js, TXT UTF-8; cùng giới hạn file/trang của mục 6.1 |
 | Kiểm thử | TypeScript + `node:test`/`node:assert/strict` cho nghiệp vụ, Playwright cho UI/API Next.js, Promptfoo với provider `.ts`; `tsc` kiểm tra kiểu riêng [S11, S14] |
 | Triển khai lab | Next.js trên Node.js + worker Node.js riêng + PostgreSQL + Chroma; chưa chọn serverless, không static export ứng dụng có backend |

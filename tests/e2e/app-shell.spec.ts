@@ -1,5 +1,28 @@
 import { expect, test } from "@playwright/test";
 
+test("shell reflows at 375px and the equivalent width of 200% zoom", async ({
+  page,
+}) => {
+  for (const width of [375, 188]) {
+    await page.setViewportSize({ width, height: 812 });
+    await page.goto("/");
+    const overflow = await page.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      viewport: innerWidth,
+      offenders: [...document.querySelectorAll("*")]
+        .filter((el) => el.getBoundingClientRect().right > innerWidth + 1)
+        .slice(0, 10)
+        .map((el) => `${el.tagName}.${el.className}`),
+    }));
+    expect(overflow.width, JSON.stringify(overflow)).toBeLessThanOrEqual(
+      overflow.viewport,
+    );
+    await expect(
+      page.getByRole("heading", { name: "Trợ lý học vụ", exact: true }),
+    ).toBeVisible();
+  }
+});
+
 test("Vietnamese academic shell is usable and honest", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -69,7 +92,7 @@ test("source catalogue exposes provenance and research-only rules", async ({
     "nguồn lịch sử",
   );
   await expect(catalogue.locator('[id="MOET-22-2021"]')).toContainText(
-    "chưa xác minh toàn văn",
+    "Đã đối chiếu hồ sơ/PDF ký chính thức",
   );
   await expect(
     catalogue.getByRole("link", {
@@ -96,16 +119,19 @@ test("source catalogue exposes provenance and research-only rules", async ({
   await expect(rules.getByText(/Chỉ tham khảo · Chưa kích hoạt/)).toHaveCount(
     3,
   );
-  await expect(rules.getByText(/không quá 45 buổi/)).toBeVisible();
+  await expect(rules.getByText(/không quá 45 buổi/i)).toBeVisible();
+  await expect(rules.getByRole("link", { name: "MOET-22-2021" })).toHaveCount(
+    3,
+  );
   await expect(
-    rules.getByRole("link", { name: "MOET-GUIDANCE-2025" }),
-  ).toHaveCount(3);
+    rules.getByText(/Mức kết quả học tập cả năm từ Đạt trở lên/),
+  ).toBeVisible();
   await expect(
-    rules.getByText(/mức kết quả cả năm từ Đạt trở lên/),
-  ).toHaveCount(2);
-  await rules.getByRole("link", { name: "MOET-GUIDANCE-2025" }).first().click();
-  await expect(page).toHaveURL(/#MOET-GUIDANCE-2025$/);
-  await expect(catalogue.locator('[id="MOET-GUIDANCE-2025"]')).toBeInViewport();
+    rules.getByText(/Mức kết quả rèn luyện cả năm từ Đạt trở lên/),
+  ).toBeVisible();
+  await rules.getByRole("link", { name: "MOET-22-2021" }).first().click();
+  await expect(page).toHaveURL(/#MOET-22-2021$/);
+  await expect(catalogue.locator('[id="MOET-22-2021"]')).toBeInViewport();
   await expect(
     page.getByText(/không phải kênh tư vấn chính thức/),
   ).toBeVisible();

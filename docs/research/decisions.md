@@ -1,5 +1,13 @@
 # Quyết định nghiên cứu THPT
 
+## Cập nhật migration 14/11/2026 — quyết định hiện hành
+
+Embedding T05 chuyển sang Gemini Developer API REST `batchEmbedContents`, model mặc định `gemini-embedding-2`, 1.024 chiều, endpoint Google cố định và timeout tối đa 15 giây. LLM T06 không thuộc phạm vi quyết định này. Các quyết định Ollama embedding và ngân sách cloud 0 VND bên dưới là lịch sử, không còn là cấu hình embedding hiện hành.
+
+Document dùng `title: {title} | text: {content}` (title thiếu dùng `none`); query dùng `task: question answering | query: {content}`. Định dạng hoặc model khác yêu cầu index lại; không trộn không gian vector. Kích thước 1.024 nằm trong dải hỗ trợ nhưng không thuộc ba kích thước khuyến nghị; giữ để tương thích schema và phải đo chất lượng retrieval trước nghiệm thu.
+
+Chỉ tài liệu `public` được phép gửi trong lab; tài liệu `staff` bị chặn cho đến khi có phê duyệt được ghi nhận. Trước live smoke phải xác nhận tài khoản, điều khoản dữ liệu, quota và chi phí, dữ liệu/collection thử nghiệm riêng và phê duyệt vận hành; ghi số request, thời gian và chi phí/quota quan sát được, dừng khi gặp giới hạn hoặc chi phí ngoài ngân sách. Chưa có bằng chứng smoke hay re-index; không công bố migration hoàn tất.
+
 Ngày tham chiếu: **24/10/2026**. Bản nền có thể tái sử dụng:
 [academic-references.json](../../data/academic-references.json). Danh mục chỉ để
 tham khảo; chưa phải corpus nhập vào RAG hoặc quy tắc hoạt động.

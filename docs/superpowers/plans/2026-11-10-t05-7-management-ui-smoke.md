@@ -1,5 +1,19 @@
 # T05.7 Knowledge Management UI, Source Delivery and Live Smoke Plan
 
+> **Cập nhật 14/11/2026:** Kế hoạch Ollama bên dưới là lịch sử. Migration
+> Gemini hiện hành được mô tả trong [kế hoạch T01–T05](2026-11-14-t01-t05-gemini-tailwind-migration.md).
+> Live Gemini smoke và re-index chưa có bằng chứng; không coi T05.7 đã đóng.
+
+## Re-index và rollback Gemini
+
+Tạo collection Gemini mới, tách khỏi collection Ollama hiện có. Index lại
+chỉ tài liệu public lab được phép, xác minh toàn bộ metadata model và 1.024
+chiều cùng chất lượng retrieval trước khi chuyển query sang collection mới.
+Giữ collection cũ nguyên vẹn. Nếu rollback, triển khai lại phiên bản ứng dụng
+Ollama đã lưu cùng collection tương ứng theo quy trình vận hành đã phê duyệt;
+phiên bản Gemini không có runtime switch. Không trộn vector và
+không tự động xóa collection hoặc dữ liệu thật.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Hoàn thiện nguồn tải đúng quyền, UI cán bộ cho toàn bộ lifecycle, E2E desktop/mobile bằng fixture loopback và smoke thật Ollama/Chroma để đóng T05.
@@ -114,7 +128,7 @@
 **Interfaces:**
 - Produces: `npm run lab:knowledge-smoke -- --confirm-local-lab` and a sanitized JSON summary printed to stdout.
 
-- [ ] **Step 1: Implement fail-closed preflight only.** Require exact confirmation flag; require loopback `OLLAMA_URL`, `CHROMA_URL`, test DB URLs and private temporary storage; run migrations/health, verify embedding model/dimensions and Chroma client `3.4.3`/server `1.5.3` before mutation. Refuse production/default collection and non-test database names.
+- [ ] **Step 1: Implement fail-closed preflight only.** Require exact confirmation flag; require loopback `OLLAMA_URL`, `CHROMA_URL`, test DB URLs and private temporary storage; run migrations/health, verify embedding model/dimensions, Chroma client `3.4.3`, the deployment-pinned server image `1.5.3`, and record the API-reported version (`1.0.0` for the current Rust server) before mutation. Do not infer the image tag from `/api/v2/version`. Refuse production/default collection and non-test database names.
 - [ ] **Step 2: Add ownership-safe setup/cleanup.** Generate run UUID; create a test staff identity, temp storage root and collection `doan2-smoke-<uuid>`; every DB row/source title carries the run marker. In `finally`, delete only rows owned by that identity, the exact temp directory after resolved-path ownership checks, and the exact prefixed collection; never call reset/drop database/volume.
 - [ ] **Step 3: Run the real sequence.** Create synthetic TXT → index with real Ollama → publish → retrieve expected chunk → read exact bytes → revoke → assert retrieval/source unavailable. Record elapsed milliseconds and request outcomes, never text/vector/cookie/secret.
 - [ ] **Step 4: Print and document evidence.** Summary fields: date, run ID, Chroma client/server version, collection name, provider/model, dimensions, chunk count, publish/retrieve/revoke checks, elapsed time and `costVnd: 0`. Copy the successful sanitized summary into operations docs with machine-specific paths removed.

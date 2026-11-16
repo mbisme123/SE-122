@@ -84,6 +84,33 @@ test("staff imports TXT/PDF drafts while students remain denied", async ({
     await expect(
       page.getByRole("heading", { name: "Nhập tài liệu" }),
     ).toBeVisible();
+    await expect(
+      page.getByText(/lập chỉ mục gửi nội dung.*nhà cung cấp AI bên ngoài/i),
+    ).toBeVisible();
+    for (const label of [
+      "Tiêu đề",
+      "URL nguồn",
+      "Quyền xem sau khi phát hành",
+      "Hiệu lực từ (không bắt buộc)",
+      "Hiệu lực đến (không bắt buộc)",
+      "Tệp PDF hoặc TXT",
+    ])
+      await expect(page.getByLabel(label)).toBeVisible();
+    await page.getByLabel("Tiêu đề").focus();
+    const submit = page.getByRole("button", { name: "Tạo bản nháp" });
+    for (
+      let i = 0;
+      i < 50 && !(await submit.evaluate((el) => el === document.activeElement));
+      i++
+    )
+      await page.keyboard.press("Tab");
+    await expect(submit).toBeFocused();
+    expect(
+      await submit.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return style.outlineStyle !== "none" || style.boxShadow !== "none";
+      }),
+    ).toBe(true);
 
     const txtTitle = `Hướng dẫn thử nghiệm TXT · ${testInfo.project.name}`;
     const pdfTitle = `Hướng dẫn thử nghiệm PDF · ${testInfo.project.name}`;

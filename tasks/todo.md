@@ -4,6 +4,15 @@ Nguồn phạm vi/chi tiết: [kế hoạch](../docs/superpowers/plans/2026-10-2
 và [phụ lục THPT có thẩm quyền](../docs/superpowers/specs/2026-10-24-thpt-scope-addendum.md).
 Chỉ đánh dấu khi có kiểm chứng; tài liệu kế hoạch không đồng nghĩa chức năng hoàn thành.
 
+**Migration 14/11/2026:** Các dấu hoàn thành và số liệu Ollama bên dưới là
+lịch sử. Gemini: unit 52/52, integration 115/115 và E2E desktop/mobile 12/12;
+typecheck, lint, format và build đạt ngày 14/11/2026. Kiểm tra reflow dùng
+viewport 188px tương đương 375px ở 200%, chưa đo zoom thật của trình duyệt.
+Live smoke Gemini, re-index dữ liệu lab và phê duyệt gửi tài liệu
+staff vẫn chưa thực hiện; T05.7 và migration tổng thể còn mở.
+Bảng kết quả Gemini nằm tại `docs/test-cases/ket-qua-t01-t05.xlsx`; bản trước
+migration được giữ tại `docs/test-cases/ket-qua-t01-t05-lich-su-ollama.xlsx`.
+
 ## Tuần 1–4 — Nền tảng và hỏi đáp
 
 - [x] T01 — 22 nguồn/20 bản gốc với checksum/quyền; ba quy tắc lớp 10–11 xác minh cho mô phỏng; Ollama loopback và ngân sách 0 VND; pilot 80 lượt; mốc nội bộ 29/01/2027. Smoke model thật chuyển sang cổng T05.3/T05.7; hạn nộp bên ngoài chưa được xác nhận.
@@ -18,7 +27,7 @@ Chỉ đánh dấu khi có kiểm chứng; tài liệu kế hoạch không đồ
   - [x] T05.5 — Tạo phiên bản kế tiếp, phát hành/thu hồi, truy xuất và đọc nguồn đúng quyền ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-5-lifecycle-access.md)); focused 26/26, unit 44/44, integration 117/117, typecheck/lint/format/build đạt 11/11/2026.
   - [x] T05.6 — Bốn route staff có session/CSRF/Origin, giới hạn body và lỗi an toàn ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-6-knowledge-routes.md)); focused T04/route/lifecycle 40/40, unit 44/44, integration 118/118, typecheck/lint/format/build đạt 11/11/2026.
   - [ ] T05.7 — UI quản lý, E2E và smoke embedding thật có model/chi phí ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-7-management-ui-smoke.md)).
-- [ ] T06 — Chat B0 nhiều lượt có nguồn và lịch sử riêng.
+- [ ] T06 — Chat B0 nhiều lượt có nguồn và lịch sử riêng ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-16-t06-gemini-rag-chat.md)); Gemini free tier `gemini-3.1-flash-lite`, `store: false`, chỉ dữ liệu giả lập/tài liệu public.
 - [ ] M1 — Demo chatbot xuyên suốt; test quyền, thiếu nguồn, lỗi dịch vụ và build đạt.
 
 ## Tuần 5–6 — Quản lý sinh viên và điểm

@@ -14,6 +14,7 @@ import {
   indexDocumentVersion,
   publishDocumentVersion,
   revokeDocumentVersion,
+  readSource,
 } from "./knowledge-base.ts";
 import { KnowledgeError } from "./knowledge-errors.ts";
 import { SESSION_COOKIE } from "./next-adapter.ts";
@@ -261,6 +262,70 @@ export function documentRevocationsPost(request: NextRequest, id: string) {
   return mutation(request, id, async (ctx) =>
     revokeDocumentVersion(ctx, id, await revision(request)),
   );
+}
+
+export async function sourceGet(request: NextRequest, id: string) {
+  try {
+    const { ctx } = await authenticate(request);
+    if (!ctx)
+      return error(
+        401,
+        "UNAUTHENTICATED",
+        "Bạn chưa đăng nhập hoặc phiên đã hết hạn.",
+      );
+    if (!UUID.test(id))
+      return error(400, "INVALID_REQUEST", "Mã tài liệu không hợp lệ.");
+    const params = request.nextUrl.searchParams;
+    const pages = params.getAll("page");
+    if (
+      pages.length > 1 ||
+      (pages.length === 1 &&
+        (!/^[1-9]\d*$/.test(pages[0]) ||
+          !Number.isSafeInteger(Number(pages[0]))))
+    )
+      return error(400, "INVALID_REQUEST", "Trang tài liệu không hợp lệ.");
+    const source = await readSource(
+      ctx,
+      id,
+      pages.length ? Number(pages[0]) : undefined,
+    );
+    const extension = source.mediaType === "application/pdf" ? ".pdf" : ".txt";
+    const safe =
+      Array.from(
+        source.title
+          .normalize("NFC")
+          .replace(/[\u0000-\u001f\u007f/\\"<>:|?*]/g, " ")
+          .replace(/\s+/gu, " ")
+          .trim()
+          .replace(/^\.+|\.+$/g, ""),
+      )
+        .slice(0, 100)
+        .join("")
+        .trim() || "tai-lieu";
+    const fallback =
+      safe
+        .normalize("NFKD")
+        .replace(/[^\x20-\x7e]/g, "")
+        .replace(/[^a-zA-Z0-9 _-]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim() || "tai-lieu";
+    const encoded = encodeURIComponent(safe + extension).replace(
+      /['()*]/g,
+      (value) => `%${value.charCodeAt(0).toString(16).toUpperCase()}`,
+    );
+    return new Response(new Uint8Array(source.bytes).buffer, {
+      headers: {
+        ...noStore,
+        "Content-Type": source.mediaType,
+        "X-Content-Type-Options": "nosniff",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Content-Security-Policy": "sandbox",
+        "Content-Disposition": `inline; filename="${fallback}${extension}"; filename*=UTF-8''${encoded}`,
+      },
+    });
+  } catch (cause) {
+    return knowledgeFailure(cause);
+  }
 }
 
 function json(data: unknown, status = 200) {

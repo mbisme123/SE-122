@@ -5,7 +5,10 @@ coverage/
 playwright-report/
 test-results/
 .taste-skill/
+.agents/
+.superpowers/
 .data/
+docs/test-cases/*.xlsx.inspect.ndjson
 *.tsbuildinfo
 .env*
 !.env.example

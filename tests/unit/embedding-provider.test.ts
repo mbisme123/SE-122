@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  createOllamaEmbeddingAdapter,
+  createGeminiEmbeddingAdapter,
   EmbeddingError,
 } from "../../src/server/embedding-adapter.ts";
 import {
@@ -9,7 +9,7 @@ import {
   type TestEmbeddingService,
 } from "../fixtures/embedding-service.ts";
 
-test("pure Ollama embedding adapter suite", async (t) => {
+test("Gemini embedding adapter fixture suite", async (t) => {
   let service: TestEmbeddingService;
 
   t.before(async () => {
@@ -25,10 +25,11 @@ test("pure Ollama embedding adapter suite", async (t) => {
   });
 
   await t.test("initializes with default modelId and 1024 dimensions", () => {
-    const adapter = createOllamaEmbeddingAdapter({
+    const adapter = createGeminiEmbeddingAdapter({
       endpoint: service.url,
+      apiKey: "fixture-key",
     });
-    assert.equal(adapter.modelId, "qwen3-embedding:0.6b");
+    assert.equal(adapter.modelId, "gemini-embedding-2");
     assert.equal(adapter.dimensions, 1024);
   });
 
@@ -38,8 +39,9 @@ test("pure Ollama embedding adapter suite", async (t) => {
       for (const timeoutMs of [0, -1, 15_001, Number.NaN]) {
         assert.throws(
           () =>
-            createOllamaEmbeddingAdapter({
+            createGeminiEmbeddingAdapter({
               endpoint: service.url,
+              apiKey: "fixture-key",
               timeoutMs,
             }),
           /timeout/i,
@@ -52,8 +54,9 @@ test("pure Ollama embedding adapter suite", async (t) => {
     "empty text array returns empty array with zero network calls",
     async () => {
       const beforeCount = service.getRequestCount();
-      const adapter = createOllamaEmbeddingAdapter({
+      const adapter = createGeminiEmbeddingAdapter({
         endpoint: service.url,
+        apiKey: "fixture-key",
       });
       const result = await adapter.embed([]);
       assert.deepEqual(result, []);
@@ -64,8 +67,9 @@ test("pure Ollama embedding adapter suite", async (t) => {
   await t.test(
     "embeds batch of texts with exact 1024-dimensional vectors",
     async () => {
-      const adapter = createOllamaEmbeddingAdapter({
+      const adapter = createGeminiEmbeddingAdapter({
         endpoint: service.url,
+        apiKey: "fixture-key",
       });
       const texts = ["Xin chào Việt Nam", "Quy chế học vụ THPT"];
       const vectors = await adapter.embed(texts);
@@ -79,11 +83,19 @@ test("pure Ollama embedding adapter suite", async (t) => {
       }
 
       const lastBody = service.getLastRequestBody() as {
-        model?: string;
-        input?: string[];
+        requests: Array<{
+          model: string;
+          content: { parts: Array<{ text: string }> };
+        }>;
       };
-      assert.equal(lastBody.model, "qwen3-embedding:0.6b");
-      assert.deepEqual(lastBody.input, texts);
+      assert.deepEqual(
+        lastBody.requests.map((request) => request.model),
+        texts.map(() => "models/gemini-embedding-2"),
+      );
+      assert.deepEqual(
+        lastBody.requests.map((request) => request.content.parts[0].text),
+        texts,
+      );
     },
   );
 
@@ -93,10 +105,11 @@ test("pure Ollama embedding adapter suite", async (t) => {
       service.setScenario({
         type: "error",
         status: 404,
-        body: { error: "model 'qwen3-embedding:0.6b' not found" },
+        body: { error: "model 'gemini-embedding-2' not found" },
       });
-      const adapter = createOllamaEmbeddingAdapter({
+      const adapter = createGeminiEmbeddingAdapter({
         endpoint: service.url,
+        apiKey: "fixture-key",
       });
 
       await assert.rejects(
@@ -120,8 +133,9 @@ test("pure Ollama embedding adapter suite", async (t) => {
         status: 500,
         body: { error: "internal server error" },
       });
-      const adapter = createOllamaEmbeddingAdapter({
+      const adapter = createGeminiEmbeddingAdapter({
         endpoint: service.url,
+        apiKey: "fixture-key",
       });
 
       await assert.rejects(
@@ -139,8 +153,9 @@ test("pure Ollama embedding adapter suite", async (t) => {
     "maps network failure to safe EMBEDDING_UNAVAILABLE error",
     async () => {
       // Port 1 is not the service port, triggering a real connection refusal.
-      const adapter = createOllamaEmbeddingAdapter({
+      const adapter = createGeminiEmbeddingAdapter({
         endpoint: "http://127.0.0.1:1",
+        apiKey: "fixture-key",
         timeoutMs: 1000,
       });
 
@@ -160,8 +175,9 @@ test("pure Ollama embedding adapter suite", async (t) => {
     "aborts on timeout and maps to EMBEDDING_UNAVAILABLE",
     async () => {
       service.setScenario({ type: "delay", delayMs: 200 });
-      const adapter = createOllamaEmbeddingAdapter({
+      const adapter = createGeminiEmbeddingAdapter({
         endpoint: service.url,
+        apiKey: "fixture-key",
         timeoutMs: 50,
       });
 
@@ -178,8 +194,9 @@ test("pure Ollama embedding adapter suite", async (t) => {
 
   await t.test("aborts when caller signal triggers", async () => {
     service.setScenario({ type: "delay", delayMs: 200 });
-    const adapter = createOllamaEmbeddingAdapter({
+    const adapter = createGeminiEmbeddingAdapter({
       endpoint: service.url,
+      apiKey: "fixture-key",
       timeoutMs: 5000,
     });
 
@@ -200,8 +217,9 @@ test("pure Ollama embedding adapter suite", async (t) => {
     "rejects vector count mismatch as EMBEDDING_UNAVAILABLE",
     async () => {
       service.setScenario({ type: "count-mismatch" });
-      const adapter = createOllamaEmbeddingAdapter({
+      const adapter = createGeminiEmbeddingAdapter({
         endpoint: service.url,
+        apiKey: "fixture-key",
       });
 
       await assert.rejects(
@@ -222,8 +240,9 @@ test("pure Ollama embedding adapter suite", async (t) => {
         type: "dimension-mismatch",
         actualDimensions: 512,
       });
-      const adapter = createOllamaEmbeddingAdapter({
+      const adapter = createGeminiEmbeddingAdapter({
         endpoint: service.url,
+        apiKey: "fixture-key",
       });
 
       await assert.rejects(
@@ -241,8 +260,9 @@ test("pure Ollama embedding adapter suite", async (t) => {
     "rejects malformed JSON response as EMBEDDING_UNAVAILABLE",
     async () => {
       service.setScenario({ type: "invalid-json" });
-      const adapter = createOllamaEmbeddingAdapter({
+      const adapter = createGeminiEmbeddingAdapter({
         endpoint: service.url,
+        apiKey: "fixture-key",
       });
 
       await assert.rejects(
@@ -260,7 +280,10 @@ test("pure Ollama embedding adapter suite", async (t) => {
     "maps HTTP 503 to safe EMBEDDING_UNAVAILABLE error",
     async () => {
       service.setScenario({ type: "error", status: 503 });
-      const adapter = createOllamaEmbeddingAdapter({ endpoint: service.url });
+      const adapter = createGeminiEmbeddingAdapter({
+        endpoint: service.url,
+        apiKey: "fixture-key",
+      });
 
       await assert.rejects(
         () => adapter.embed(["Test text"]),
@@ -277,7 +300,10 @@ test("pure Ollama embedding adapter suite", async (t) => {
     "rejects non-numeric vector values as EMBEDDING_UNAVAILABLE",
     async () => {
       service.setScenario({ type: "invalid-vector-value" });
-      const adapter = createOllamaEmbeddingAdapter({ endpoint: service.url });
+      const adapter = createGeminiEmbeddingAdapter({
+        endpoint: service.url,
+        apiKey: "fixture-key",
+      });
 
       await assert.rejects(
         () => adapter.embed(["Test text"]),

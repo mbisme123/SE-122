@@ -7,11 +7,14 @@ export default function Home() {
         Đến nội dung chính
       </a>
       <header className="site-header">
-        <div className="workspace flex items-center justify-between gap-4">
+        <div className="workspace flex flex-wrap items-center justify-between gap-4">
           <p className="wordmark">
             DoAn2 <span>/ Học vụ THPT</span>
           </p>
-          <nav className="flex items-center gap-4" aria-label="Điều hướng">
+          <nav
+            className="flex flex-wrap items-center gap-4"
+            aria-label="Điều hướng"
+          >
             <span className="research-label">Bản nghiên cứu</span>
             <a className="source-link" href="/account">
               Tài khoản

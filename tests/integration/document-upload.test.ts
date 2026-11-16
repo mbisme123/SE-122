@@ -507,8 +507,13 @@ test("documents route enforces the T03 session boundary", async (t) => {
       const listed = await documentsGet(request("/api/documents", "staff"));
       assert.equal(listed.status, 200);
       const listBody = await listed.json();
-      assert.equal(listBody.data.length, 1);
-      assert.deepEqual(listBody.data[0], createdBody.data);
+      assert.deepEqual(
+        listBody.data.find(
+          (item: { versionId: string }) =>
+            item.versionId === createdBody.data.versionId,
+        ),
+        createdBody.data,
+      );
     });
 
     await t.test(

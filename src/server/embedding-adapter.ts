@@ -20,134 +20,102 @@ export type EmbeddingProvider = {
   embed(texts: readonly string[], signal?: AbortSignal): Promise<number[][]>;
 };
 
-export type OllamaAdapterOptions = {
+const DEFAULT_DIMENSIONS = 1024;
+const DEFAULT_TIMEOUT_MS = 15_000;
+
+export type GeminiAdapterOptions = {
   readonly endpoint: string;
+  readonly apiKey: string;
   readonly modelId?: string;
   readonly dimensions?: number;
   readonly timeoutMs?: number;
 };
 
-const DEFAULT_MODEL = "qwen3-embedding:0.6b";
-const DEFAULT_DIMENSIONS = 1024;
-const DEFAULT_TIMEOUT_MS = 15_000;
-
-export function createOllamaEmbeddingAdapter(
-  options: OllamaAdapterOptions,
+export function createGeminiEmbeddingAdapter(
+  options: GeminiAdapterOptions,
 ): EmbeddingProvider {
-  const modelId = options.modelId ?? DEFAULT_MODEL;
+  const modelId = options.modelId ?? "gemini-embedding-2";
   const dimensions = options.dimensions ?? DEFAULT_DIMENSIONS;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   if (
-    !Number.isFinite(timeoutMs) ||
-    timeoutMs <= 0 ||
+    !Number.isInteger(timeoutMs) ||
+    timeoutMs < 1 ||
     timeoutMs > DEFAULT_TIMEOUT_MS
   ) {
     throw new RangeError("Embedding timeout must be between 1 and 15000 ms");
   }
   const endpoint = options.endpoint.replace(/\/+$/, "");
-  const embedUrl = `${endpoint}/api/embed`;
+  const embedUrl = `${endpoint}/v1beta/models/${encodeURIComponent(modelId)}:batchEmbedContents`;
 
   return {
     modelId,
     dimensions,
-    async embed(
-      texts: readonly string[],
-      signal?: AbortSignal,
-    ): Promise<number[][]> {
-      if (texts.length === 0) {
-        return [];
-      }
-
+    async embed(texts, signal) {
+      if (texts.length === 0) return [];
+      if (texts.length > 100)
+        throw new EmbeddingError("Embedding batch exceeds limit");
       const timeoutSignal = AbortSignal.timeout(timeoutMs);
-      const combinedSignal = signal
-        ? AbortSignal.any([timeoutSignal, signal])
-        : timeoutSignal;
-
       let response: Response;
       try {
-        response = await globalThis.fetch(embedUrl, {
+        response = await fetch(embedUrl, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            "x-goog-api-key": options.apiKey,
           },
           body: JSON.stringify({
-            model: modelId,
-            input: texts,
+            requests: texts.map((text) => ({
+              model: `models/${modelId}`,
+              content: { parts: [{ text }] },
+              outputDimensionality: dimensions,
+            })),
           }),
-          signal: combinedSignal,
+          signal: signal
+            ? AbortSignal.any([timeoutSignal, signal])
+            : timeoutSignal,
         });
       } catch {
         throw new EmbeddingError(
           "Embedding service request failed or timed out",
-          "EMBEDDING_UNAVAILABLE",
         );
       }
-
-      if (!response.ok) {
+      if (!response.ok)
         throw new EmbeddingError(
           `Embedding service returned HTTP status ${response.status}`,
-          "EMBEDDING_UNAVAILABLE",
         );
-      }
-
       let data: unknown;
       try {
         data = await response.json();
       } catch {
         throw new EmbeddingError(
           "Invalid JSON received from embedding service",
-          "EMBEDDING_UNAVAILABLE",
         );
       }
-
       if (
         !data ||
         typeof data !== "object" ||
         !("embeddings" in data) ||
-        !Array.isArray((data as { embeddings: unknown }).embeddings)
+        !Array.isArray(data.embeddings) ||
+        data.embeddings.length !== texts.length
       ) {
-        throw new EmbeddingError(
-          "Embedding service response missing embeddings array",
-          "EMBEDDING_UNAVAILABLE",
-        );
+        throw new EmbeddingError("Invalid embedding response count");
       }
-
-      const rawEmbeddings = (data as { embeddings: unknown[] }).embeddings;
-      if (rawEmbeddings.length !== texts.length) {
-        throw new EmbeddingError(
-          `Embedding vector count mismatch: expected ${texts.length}, got ${rawEmbeddings.length}`,
-          "EMBEDDING_UNAVAILABLE",
-        );
-      }
-
-      const verifiedVectors: number[][] = new Array(rawEmbeddings.length);
-      for (let i = 0; i < rawEmbeddings.length; i++) {
-        const item = rawEmbeddings[i];
-        if (!Array.isArray(item)) {
-          throw new EmbeddingError(
-            "Embedding vector is not an array",
-            "EMBEDDING_UNAVAILABLE",
-          );
+      return data.embeddings.map((item: unknown) => {
+        if (
+          !item ||
+          typeof item !== "object" ||
+          !("values" in item) ||
+          !Array.isArray(item.values) ||
+          item.values.length !== dimensions ||
+          !item.values.every(
+            (value: unknown) =>
+              typeof value === "number" && Number.isFinite(value),
+          )
+        ) {
+          throw new EmbeddingError("Invalid embedding vector");
         }
-        if (item.length !== dimensions) {
-          throw new EmbeddingError(
-            `Embedding dimension mismatch: expected ${dimensions}, got ${item.length}`,
-            "EMBEDDING_UNAVAILABLE",
-          );
-        }
-        for (let j = 0; j < item.length; j++) {
-          const val = item[j];
-          if (typeof val !== "number" || !Number.isFinite(val)) {
-            throw new EmbeddingError(
-              "Embedding vector contains non-finite numeric value",
-              "EMBEDDING_UNAVAILABLE",
-            );
-          }
-        }
-        verifiedVectors[i] = item as number[];
-      }
-
-      return verifiedVectors;
+        return item.values as number[];
+      });
     },
   };
 }

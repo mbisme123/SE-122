@@ -27,6 +27,10 @@ import {
   productionIndexingPermits,
 } from "./indexing-permits.ts";
 import { KnowledgeError, type IndexFailureCode } from "./knowledge-errors.ts";
+import {
+  formatGeminiDocumentInput,
+  formatGeminiQuestionInput,
+} from "./embedding-input.ts";
 
 export type DocumentDraftServices = {
   pool: Pool;
@@ -533,7 +537,11 @@ export async function retrieveSources(
     const services = providedServices ?? productionKnowledgeServices();
     const signal = AbortSignal.timeout(15_000);
     const embeddings = await waitForAbort(
-      () => services.embeddings.embed([normalized], signal),
+      () =>
+        services.embeddings.embed(
+          [formatGeminiQuestionInput(normalized)],
+          signal,
+        ),
       signal,
     );
     if (
@@ -546,7 +554,13 @@ export async function retrieveSources(
     const candidates = await waitForAbort(
       () =>
         services.vectors.query(
-          { embedding: embeddings[0], limit: 60, accessLevels: levels },
+          {
+            embedding: embeddings[0],
+            limit: 60,
+            accessLevels: levels,
+            modelId: services.embeddings.modelId,
+            dimensions: services.embeddings.dimensions,
+          },
           vectorSignal,
         ),
       vectorSignal,
@@ -829,6 +843,8 @@ export async function indexDocumentVersion(
     ]);
     original = found.rows[0];
     if (!original) throw new KnowledgeError("NOT_FOUND");
+    if (original.accessLevel !== "public")
+      throw new KnowledgeError("FORBIDDEN");
     if (["indexed", "published", "revoked"].includes(original.status))
       return indexDto(original);
     if (!["draft", "failed"].includes(original.status))
@@ -933,7 +949,9 @@ export async function indexDocumentVersion(
       const vectors = await waitForAbort(
         () =>
           services!.embeddings.embed(
-            batch.map((chunk) => chunk.text),
+            batch.map((chunk) =>
+              formatGeminiDocumentInput(original!.title, chunk.text),
+            ),
             embeddingSignal,
           ),
         embeddingSignal,
@@ -955,6 +973,8 @@ export async function indexDocumentVersion(
           chunkId: chunk.id,
           documentVersionId: versionId,
           accessLevel: original!.accessLevel,
+          modelId: services!.embeddings.modelId,
+          dimensions: services!.embeddings.dimensions,
           chunkIndex: chunk.chunkIndex,
           text: chunk.text,
           page: chunk.page,

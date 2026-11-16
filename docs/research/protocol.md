@@ -1,5 +1,7 @@
 # Protocol nghiên cứu ban đầu
 
+> **Cập nhật 14/11/2026:** Quyết định embedding hiện hành là Gemini như [quyết định migration](decisions.md); các mô tả Ollama và 0 VND bên dưới là lịch sử. Chỉ index tài liệu public trong lab. Live smoke cần phê duyệt rõ ràng, key server, dữ liệu thử nghiệm và collection riêng; ghi provider, model, số chiều, thời gian, số request và quota/chi phí quan sát được, không ghi key hay nội dung riêng. Dừng khi gặp giới hạn hoặc chi phí ngoài ngân sách. Không tự động xóa vector cũ.
+
 Ngày tham chiếu **24/10/2026**. T01 đã khóa nguồn, giả định, provider và ngân
 sách ngày **06/11/2026**; chưa có lần gọi LLM, thực nghiệm đối kháng hoặc kết
 quả hiệu quả hệ thống. Kiểm tra T01 không phải bằng chứng RAG.

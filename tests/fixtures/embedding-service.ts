@@ -1,7 +1,6 @@
-// Test fixture: Ollama /api/embed protocol emulator for loopback testing.
-import { createServer, type Server } from "node:http";
+// Local-only Gemini batch embedding fixture.
+import { createServer } from "node:http";
 import { createHash } from "node:crypto";
-
 export type EmbeddingServiceScenario =
   | { type: "success"; dimensions?: number }
   | { type: "error"; status: number; body?: unknown }
@@ -10,7 +9,6 @@ export type EmbeddingServiceScenario =
   | { type: "dimension-mismatch"; actualDimensions: number }
   | { type: "invalid-vector-value" }
   | { type: "invalid-json" };
-
 export type TestEmbeddingService = {
   readonly url: string;
   readonly port: number;
@@ -19,142 +17,115 @@ export type TestEmbeddingService = {
   getLastRequestBody(): unknown;
   close(): Promise<void>;
 };
-
-function deterministicVector(text: string, dimensions: number): number[] {
-  const hash = createHash("sha256").update(text, "utf8").digest();
-  const vector: number[] = new Array(dimensions);
-  for (let i = 0; i < dimensions; i++) {
-    const byte = hash[i % hash.length];
-    vector[i] = Number(((byte / 255) * 2 - 1).toFixed(6));
-  }
-  return vector;
+function vector(text: string, dimensions: number): number[] {
+  const hash = createHash("sha256").update(text).digest();
+  return Array.from({ length: dimensions }, (_, i) =>
+    Number(((hash[i % hash.length] / 255) * 2 - 1).toFixed(6)),
+  );
 }
-
-export async function startTestEmbeddingService(): Promise<TestEmbeddingService> {
-  let currentScenario: EmbeddingServiceScenario = { type: "success" };
+export async function startTestEmbeddingService(
+  options: { port?: number } = {},
+): Promise<TestEmbeddingService> {
+  let scenario: EmbeddingServiceScenario = { type: "success" };
   let requestCount = 0;
   let lastRequestBody: unknown = null;
-
-  const server: Server = createServer(async (req, res) => {
-    requestCount++;
-
-    if (req.method !== "POST" || req.url !== "/api/embed") {
-      res.writeHead(404, { "content-type": "application/json" });
+  const server = createServer(async (req, res) => {
+    res.setHeader("content-type", "application/json");
+    if (req.method === "GET" && req.url === "/health") {
+      res.end(
+        JSON.stringify({
+          model: "gemini-embedding-2",
+          dimensions: 1024,
+          requestCount,
+        }),
+      );
+      return;
+    }
+    if (
+      req.method !== "POST" ||
+      req.url !== "/v1beta/models/gemini-embedding-2:batchEmbedContents" ||
+      !req.headers["x-goog-api-key"]
+    ) {
+      res.writeHead(404);
       res.end(JSON.stringify({ error: "not_found" }));
       return;
     }
-
-    let rawBody = "";
-    for await (const chunk of req) {
-      rawBody += String(chunk);
-    }
-
-    let parsedBody: Record<string, unknown> = {};
+    let raw = "";
+    for await (const chunk of req) raw += String(chunk);
+    let body: {
+      requests?: Array<{
+        model?: string;
+        content?: { parts?: Array<{ text?: string }> };
+        outputDimensionality?: number;
+      }>;
+    };
     try {
-      parsedBody = rawBody ? JSON.parse(rawBody) : {};
-      lastRequestBody = parsedBody;
+      body = JSON.parse(raw);
+      lastRequestBody = body;
     } catch {
-      lastRequestBody = rawBody;
-    }
-
-    const scenario = currentScenario;
-
-    if (scenario.type === "delay") {
-      await new Promise<void>((resolve) =>
-        setTimeout(resolve, scenario.delayMs),
-      );
-    }
-
-    if (scenario.type === "error") {
-      res.writeHead(scenario.status, { "content-type": "application/json" });
-      res.end(
-        JSON.stringify(
-          scenario.body ?? {
-            error: `simulated_error_${scenario.status}`,
-          },
-        ),
-      );
+      res.writeHead(400);
+      res.end("{}");
       return;
     }
-
+    if (
+      !Array.isArray(body.requests) ||
+      !body.requests.every(
+        (r) =>
+          r.model === "models/gemini-embedding-2" &&
+          r.outputDimensionality === 1024 &&
+          typeof r.content?.parts?.[0]?.text === "string",
+      )
+    ) {
+      res.writeHead(400);
+      res.end("{}");
+      return;
+    }
+    requestCount++;
+    const inputs = body.requests.map((r) => r.content!.parts![0].text!);
+    if (scenario.type === "delay") {
+      const delayMs = scenario.delayMs;
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+    if (scenario.type === "error") {
+      res.writeHead(scenario.status);
+      res.end(JSON.stringify(scenario.body ?? { error: "simulated_error" }));
+      return;
+    }
     if (scenario.type === "invalid-json") {
-      res.writeHead(200, { "content-type": "application/json" });
       res.end("malformed-json-response{");
       return;
     }
-
-    const rawInput = parsedBody.input;
-    const inputs: string[] = Array.isArray(rawInput)
-      ? rawInput.map(String)
-      : typeof rawInput === "string"
-        ? [rawInput]
-        : [];
-
-    if (scenario.type === "count-mismatch") {
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(
-        JSON.stringify({
-          model: parsedBody.model ?? "qwen3-embedding:0.6b",
-          embeddings: [deterministicVector("dummy", 1024)],
-        }),
-      );
-      return;
-    }
-
-    if (scenario.type === "dimension-mismatch") {
-      const actualDims = scenario.actualDimensions;
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(
-        JSON.stringify({
-          model: parsedBody.model ?? "qwen3-embedding:0.6b",
-          embeddings: inputs.map((t) => deterministicVector(t, actualDims)),
-        }),
-      );
-      return;
-    }
-
-    if (scenario.type === "invalid-vector-value") {
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(
-        JSON.stringify({
-          model: parsedBody.model ?? "qwen3-embedding:0.6b",
-          embeddings: inputs.map(() =>
-            Array.from({ length: 1024 }, (_, index) =>
-              index === 0 ? null : 0,
-            ),
-          ),
-        }),
-      );
-      return;
-    }
-
     const dims =
-      scenario.type === "success" || scenario.type === "delay"
-        ? (scenario.dimensions ?? 1024)
-        : 1024;
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(
-      JSON.stringify({
-        model: parsedBody.model ?? "qwen3-embedding:0.6b",
-        embeddings: inputs.map((t) => deterministicVector(t, dims)),
-      }),
-    );
+      scenario.type === "dimension-mismatch"
+        ? scenario.actualDimensions
+        : scenario.type === "success" || scenario.type === "delay"
+          ? (scenario.dimensions ?? 1024)
+          : 1024;
+    let embeddings = inputs.map((text) => ({
+      values:
+        scenario.type === "invalid-vector-value"
+          ? [null, ...Array(1023).fill(0)]
+          : vector(text, dims),
+    }));
+    if (scenario.type === "count-mismatch")
+      embeddings = [{ values: vector("dummy", 1024) }];
+    res.end(JSON.stringify({ embeddings }));
   });
-
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(options.port ?? 0, "127.0.0.1", () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
   const address = server.address();
-  if (!address || typeof address === "string") {
+  if (!address || typeof address === "string")
     throw new Error("Unable to obtain test embedding service address");
-  }
-
-  const port = address.port;
-  const url = `http://127.0.0.1:${port}`;
-
   return {
-    url,
-    port,
-    setScenario(scenario: EmbeddingServiceScenario) {
-      currentScenario = scenario;
+    url: `http://127.0.0.1:${address.port}`,
+    port: address.port,
+    setScenario(value) {
+      scenario = value;
     },
     getRequestCount() {
       return requestCount;
@@ -163,12 +134,9 @@ export async function startTestEmbeddingService(): Promise<TestEmbeddingService>
       return lastRequestBody;
     },
     close() {
-      return new Promise<void>((resolve, reject) => {
-        server.close((err) => {
-          if (err) reject(err);
-          else resolve();
-        });
-      });
+      return new Promise((resolve, reject) =>
+        server.close((err) => (err ? reject(err) : resolve())),
+      );
     },
   };
 }

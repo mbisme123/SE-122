@@ -320,8 +320,27 @@ test("knowledge mutations require staff, origin and CSRF before reading body", a
   const embedder = await startTestEmbeddingService();
   process.env.CHROMA_URL = chromaUrl.origin;
   process.env.CHROMA_COLLECTION = collection;
-  process.env.OLLAMA_URL = embedder.url;
+  const originalFetch = globalThis.fetch;
+  const originalKey = process.env.GEMINI_API_KEY;
+  const originalModel = process.env.GEMINI_EMBEDDING_MODEL;
+  process.env.GEMINI_API_KEY = "fixture-key";
+  process.env.GEMINI_EMBEDDING_MODEL = "gemini-embedding-2";
+  globalThis.fetch = ((input, init) => {
+    const url = String(input);
+    if (url.startsWith("https://generativelanguage.googleapis.com/")) {
+      return originalFetch(
+        url.replace("https://generativelanguage.googleapis.com", embedder.url),
+        init,
+      );
+    }
+    return originalFetch(input, init);
+  }) as typeof fetch;
   t.after(async () => {
+    globalThis.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = originalKey;
+    if (originalModel === undefined) delete process.env.GEMINI_EMBEDDING_MODEL;
+    else process.env.GEMINI_EMBEDDING_MODEL = originalModel;
     await chroma.deleteCollection({ name: collection }).catch(() => {});
     await embedder.close();
   });

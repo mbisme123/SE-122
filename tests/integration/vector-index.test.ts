@@ -54,6 +54,8 @@ test("incompatible Chroma API is rejected before collection creation", async (t)
         chunkId: randomUUID(),
         documentVersionId: randomUUID(),
         accessLevel: "public",
+        modelId: "gemini-embedding-2",
+        dimensions: 1024,
         chunkIndex: 0,
         text: "test",
         page: null,
@@ -118,6 +120,8 @@ test("existing non-cosine Chroma collection is never modified", async (t) => {
         chunkId: randomUUID(),
         documentVersionId: randomUUID(),
         accessLevel: "public",
+        modelId: "gemini-embedding-2",
+        dimensions: 1024,
         chunkIndex: 0,
         text: "test",
         page: null,
@@ -217,6 +221,8 @@ test("vector operations use stable IDs, filters, and version-scoped deletion", a
     chunkId: randomUUID(),
     documentVersionId: version,
     accessLevel: "public" as const,
+    modelId: "gemini-embedding-2",
+    dimensions: 1024,
     chunkIndex: 0,
     text: "one",
     page: null,
@@ -233,9 +239,21 @@ test("vector operations use stable IDs, filters, and version-scoped deletion", a
   await index.upsert([{ ...first, text: "updated" }]);
   const collection = await client.getCollection({ name });
   assert.equal(await collection.count(), 2);
+  const legacyId = randomUUID();
+  const otherModelId = randomUUID();
+  await collection.upsert({
+    ids: [legacyId, otherModelId],
+    embeddings: [embedding, embedding],
+    metadatas: [
+      { accessLevel: "public" },
+      { accessLevel: "public", modelId: "other-model", dimensions: 1024 },
+    ],
+  });
   const result = await index.query({
     embedding,
     limit: 10,
+    modelId: "gemini-embedding-2",
+    dimensions: 1024,
     accessLevels: ["public"],
   });
   assert.deepEqual(
@@ -243,21 +261,51 @@ test("vector operations use stable IDs, filters, and version-scoped deletion", a
     [first.chunkId],
   );
   assert.deepEqual(Object.keys(result[0]).sort(), ["chunkId", "distance"]);
+  await collection.delete({ ids: [legacyId, otherModelId] });
+  assert.deepEqual(
+    await index.query({
+      embedding,
+      limit: 10,
+      accessLevels: ["public"],
+      modelId: "ollama-old",
+      dimensions: 1024,
+    }),
+    [],
+  );
   await index.deleteByDocumentVersion(version);
   assert.equal(await collection.count(), 1);
   assert.equal(
-    (await index.query({ embedding, limit: 10, accessLevels: ["staff"] }))[0]
-      .chunkId,
+    (
+      await index.query({
+        embedding,
+        limit: 10,
+        modelId: "gemini-embedding-2",
+        dimensions: 1024,
+        accessLevels: ["staff"],
+      })
+    )[0].chunkId,
     second.chunkId,
   );
   await assert.rejects(index.upsert([]));
   await assert.rejects(index.upsert([{ ...first, embedding: [1] }]));
   await assert.rejects(
-    index.query({ embedding, limit: 0, accessLevels: ["public"] }),
+    index.query({
+      embedding,
+      limit: 0,
+      modelId: "gemini-embedding-2",
+      dimensions: 1024,
+      accessLevels: ["public"],
+    }),
   );
   await assert.rejects(
     index.query(
-      { embedding, limit: 1, accessLevels: ["public"] },
+      {
+        embedding,
+        limit: 1,
+        modelId: "gemini-embedding-2",
+        dimensions: 1024,
+        accessLevels: ["public"],
+      },
       AbortSignal.abort(),
     ),
     /VECTOR_INDEX_UNAVAILABLE/,

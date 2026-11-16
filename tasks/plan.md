@@ -2,6 +2,16 @@
 
 Kế hoạch chính: [Kế hoạch làm việc 14 tuần](../docs/superpowers/plans/2026-10-23-doan2-work-plan.md).
 
+Kế hoạch sửa lại T01–T05 sau khi thêm Tailwind và chuyển embedding từ Ollama
+sang Gemini: [T01–T05 Gemini và Tailwind](../docs/superpowers/plans/2026-11-14-t01-t05-gemini-tailwind-migration.md).
+
+Kế hoạch T06 đã duyệt dùng Gemini free tier `gemini-3.1-flash-lite`:
+[T06 Gemini RAG chat](../docs/superpowers/plans/2026-11-16-t06-gemini-rag-chat.md).
+
 Danh sách theo dõi: [todo.md](todo.md). Thứ tự phụ thuộc, tệp, giao diện, test và tiêu chí nghiệm thu nằm trong kế hoạch chính; không duy trì một bản kế hoạch thứ hai ở đây.
 
-Đề xuất 14 tuần, 1–2 người sau bổ sung module sinh viên/điểm; 25 tác vụ và 21 use case. T01–T04 và T05.1–T05.6 đã đạt; bước tiếp theo là T05.7 theo [bộ kế hoạch vòng đời tri thức](../docs/superpowers/plans/2026-11-05-t05-knowledge-lifecycle.md). Cần cập nhật lịch khi có hạn nộp/nhân lực thực tế.
+Đề xuất 14 tuần, 1–2 người sau bổ sung module sinh viên/điểm; 25 tác vụ và 21 use case. Bằng chứng Ollama cũ vẫn được giữ làm lịch sử, nhưng phần provider của T01 và T05.3–T05.7 phải mở lại cho Gemini. T02 đã có Tailwind và cần kiểm chứng lại; T03–T04 cần hồi quy theo kế hoạch migration. Cần cập nhật lịch khi có hạn nộp/nhân lực thực tế.
+
+Ngày 14/11/2026: unit 52/52, integration 115/115 và E2E desktop/mobile 12/12;
+typecheck, lint, format và build đạt. Live smoke và re-index lab chưa có bằng chứng, tài liệu staff vẫn bị
+chặn index; không coi T05.7 hay migration tổng thể đã nghiệm thu.

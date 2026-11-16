@@ -122,7 +122,7 @@ test("retrieval and source read recheck authoritative state, access and time", a
   ) {
     const draft = await createDocument(
       ctx("staff"),
-      input(access, from, to),
+      input("public", from, to),
       services,
     );
     const indexed = await indexDocumentVersion(
@@ -136,6 +136,12 @@ test("retrieval and source read recheck authoritative state, access and time", a
       indexed.revision,
       services,
     );
+    // Simulate a pre-migration staff version without sending staff data externally.
+    if (access === "staff")
+      await admin.query(
+        "UPDATE public.document_versions SET access_level='staff' WHERE id=$1",
+        [draft.versionId],
+      );
     const row = await pool.query<{ id: string }>(
       "SELECT id FROM public.chunks WHERE document_version_id=$1",
       [draft.versionId],
@@ -176,7 +182,9 @@ test("retrieval and source read recheck authoritative state, access and time", a
     now,
     services,
   );
-  assert.deepEqual(embeddingInput, ["hòa bình"]);
+  assert.deepEqual(embeddingInput, [
+    "task: question answering | query: hòa bình",
+  ]);
   assert.deepEqual(filters, ["public"]);
   assert.deepEqual(
     result.map((row) => row.chunkId),

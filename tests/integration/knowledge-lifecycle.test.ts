@@ -421,7 +421,7 @@ test("knowledge lifecycle: append-only document version allocation", async (t) =
     pool: runtime,
     storage,
     embeddings: {
-      modelId: "qwen3-embedding:0.6b",
+      modelId: "gemini-embedding-2",
       dimensions: 1024,
       async embed(texts) {
         return texts.map(() => new Array(1024).fill(0.1));
