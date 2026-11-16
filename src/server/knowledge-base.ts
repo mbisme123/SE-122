@@ -514,13 +514,19 @@ function allowedLevels(ctx: RequestContext): ("public" | "staff")[] {
   return ctx.actor.role === "staff" ? ["public", "staff"] : ["public"];
 }
 
+export type RetrievalPolicy = { externalPublicOnly?: boolean };
+
 export async function retrieveSources(
   ctx: RequestContext,
   query: string,
   referenceAt: Date,
   providedServices?: KnowledgeServices,
+  policy?: RetrievalPolicy,
 ): Promise<RetrievedChunk[]> {
-  const levels = allowedLevels(ctx);
+  const actorLevels = allowedLevels(ctx);
+  const levels: ("public" | "staff")[] = policy?.externalPublicOnly
+    ? ["public"]
+    : actorLevels;
   if (
     typeof query !== "string" ||
     !(referenceAt instanceof Date) ||
@@ -531,7 +537,7 @@ export async function retrieveSources(
     .normalize("NFC")
     .replace(/\p{White_Space}+/gu, " ")
     .trim();
-  if (!normalized || Array.from(normalized).length > 2000)
+  if (!normalized || Array.from(normalized).length > 4000)
     throw new KnowledgeError("INVALID_QUERY");
   try {
     const services = providedServices ?? productionKnowledgeServices();
@@ -578,10 +584,11 @@ export async function retrieveSources(
       chunkId: string;
       documentVersionId: string;
       documentTitle: string;
+      accessLevel: "public" | "staff";
       text: string;
       page: number | null;
     }>(
-      `SELECT c.id AS "chunkId", c.document_version_id AS "documentVersionId", d.title AS "documentTitle", c.text, c.page
+      `SELECT c.id AS "chunkId", c.document_version_id AS "documentVersionId", d.title AS "documentTitle", v.access_level AS "accessLevel", c.text, c.page
       FROM public.chunks c JOIN public.document_versions v ON v.id=c.document_version_id JOIN public.documents d ON d.id=v.document_id
       WHERE c.id=ANY($1::uuid[]) AND v.status='published' AND v.access_level=ANY($2::text[])
         AND (v.effective_from IS NULL OR v.effective_from <= $3) AND (v.effective_to IS NULL OR $3 < v.effective_to)`,

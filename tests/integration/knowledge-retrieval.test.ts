@@ -214,9 +214,38 @@ test("retrieval and source read recheck authoritative state, access and time", a
     ).length,
     0,
   );
+  const staffResults = await retrieveSources(ctx("staff"), "x", now, services);
+  assert.deepEqual(
+    staffResults.map((row) => row.accessLevel),
+    ["public", "staff"],
+  );
+  assert.deepEqual(filters, ["public", "staff"]);
   assert.equal(
-    (await retrieveSources(ctx("staff"), "x", now, services)).length,
+    (await retrieveSources(ctx("staff"), "😀".repeat(4000), now, services))
+      .length,
     2,
+  );
+  await assert.rejects(
+    retrieveSources(ctx("staff"), "😀".repeat(4001), now, services),
+    { code: "INVALID_QUERY" },
+  );
+  const publicResults = await retrieveSources(
+    ctx("staff"),
+    "query",
+    now,
+    services,
+    {
+      externalPublicOnly: true,
+    },
+  );
+  assert.deepEqual(filters, ["public"]);
+  assert.deepEqual(
+    publicResults.map((row) => row.accessLevel),
+    ["public"],
+  );
+  assert.deepEqual(
+    publicResults.map((row) => row.chunkId),
+    [pub.chunkId],
   );
   const source = await readSource(
     ctx("student"),
