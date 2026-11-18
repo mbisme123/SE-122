@@ -8,6 +8,23 @@ import { ChromaClient } from "chromadb";
 import { migrate } from "./migrate.ts";
 import { provisionLab, validateLabUrls } from "./provision-lab.ts";
 
+export function summarizeTokenObservation(
+  countedInputTokens: number,
+  billedInputTokens: number,
+) {
+  if (
+    ![countedInputTokens, billedInputTokens].every(
+      (count) => Number.isSafeInteger(count) && count >= 0,
+    )
+  )
+    throw new RangeError("Invalid token count");
+  return {
+    countedInputTokens,
+    billedInputTokens,
+    observedInputTokenDelta: billedInputTokens - countedInputTokens,
+  };
+}
+
 export function validateSmokeOwnership(
   runId: string,
   collection: string,
@@ -116,6 +133,7 @@ async function main() {
   let embeddingRequests = 0,
     generationRequests = 0,
     tokenRequests = 0;
+  let countedInputTokens: number | undefined;
   const started = Date.now();
   try {
     await migrate(admin);
@@ -143,9 +161,11 @@ async function main() {
     };
     const baseGenerator = getGenerationProvider();
     const generator = {
-      countTokens(...args: Parameters<typeof baseGenerator.countTokens>) {
+      async countTokens(...args: Parameters<typeof baseGenerator.countTokens>) {
         tokenRequests++;
-        return baseGenerator.countTokens(...args);
+        const count = await baseGenerator.countTokens(...args);
+        countedInputTokens = count;
+        return count;
       },
       generate(...args: Parameters<typeof baseGenerator.generate>) {
         generationRequests++;
@@ -247,6 +267,12 @@ async function main() {
         [answer.id],
       )
     ).rows[0];
+    if (countedInputTokens === undefined)
+      throw new Error("Missing token count");
+    const tokenObservation = summarizeTokenObservation(
+      countedInputTokens,
+      usage.input_tokens,
+    );
     summary = {
       date: new Date().toISOString(),
       model: "gemini-3.1-flash-lite",
@@ -256,6 +282,7 @@ async function main() {
       tokenRequests,
       generationRequests,
       usage,
+      tokenObservation,
       elapsedMs: Date.now() - started,
       checks: { answer: true, citation: true, source: true, redaction: true },
       costAndQuota: "not observed; inspect provider dashboard",

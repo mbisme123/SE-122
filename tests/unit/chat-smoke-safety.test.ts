@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   validateChatSmoke,
   validateSmokeOwnership,
+  summarizeTokenObservation,
 } from "../../scripts/smoke-chat.ts";
 
 test("chat smoke refuses unsafe configuration before network calls", () => {
@@ -63,4 +64,21 @@ test("chat smoke refuses unsafe configuration before network calls", () => {
   );
   assert.notEqual(run.status, 0);
   assert.match(run.stderr, /confirm-live-gemini/);
+});
+
+test("token observation preserves positive, zero and negative deltas and rejects invalid counts", () => {
+  for (const [counted, billed, delta] of [
+    [100, 120, 20],
+    [100, 100, 0],
+    [100, 90, -10],
+  ] as const)
+    assert.deepEqual(summarizeTokenObservation(counted, billed), {
+      countedInputTokens: counted,
+      billedInputTokens: billed,
+      observedInputTokenDelta: delta,
+    });
+  for (const invalid of [NaN, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, Infinity]) {
+    assert.throws(() => summarizeTokenObservation(invalid, 1));
+    assert.throws(() => summarizeTokenObservation(1, invalid));
+  }
 });
