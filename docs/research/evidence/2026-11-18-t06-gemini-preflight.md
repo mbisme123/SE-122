@@ -6,6 +6,6 @@
 - Billing/charge quan sát trên dashboard: `not observed`; người dùng xác nhận mục này không hiển thị. Không suy ra khoản charge thực tế bằng 0.
 - [Bảng giá Gemini chính thức](https://ai.google.dev/gemini-api/docs/pricing), đối chiếu ngày 18/11/2026: Free Tier của `gemini-3.1-flash-lite` ghi miễn phí đầu vào và đầu ra; `gemini-embedding-2` ghi miễn phí đầu vào văn bản. Đây là thông tin biểu giá, không phải bằng chứng hóa đơn project.
 - Ngân sách người dùng nêu: chỉ Free Tier, không đăng ký trả phí; dữ liệu cho phép: tổng hợp giả lập và nguồn public.
-- Smoke đo token mới: **chưa chạy**; counted/billed/delta, chi phí sau chạy và cleanup của lần đo mới đều `not observed`. Cổng đối chiếu billing/charge vẫn mở; không đánh dấu T06/M1 hoàn tất từ tài liệu này.
+- Sau preflight, người dùng chấp nhận Free level + chưa liên kết billing làm bằng chứng cho cổng chi phí. Lần đo mới và giới hạn bằng chứng được ghi riêng trong [smoke đo token](2026-11-18-t06-gemini-smoke.md); charge thực tế vẫn `not observed`.
 
 Lần smoke cũ ngày 18/11/2026 đã đạt answer/citation/source/redaction và cleanup; lần đó chưa đo `countTokens` so với input usage nên không dùng làm kết quả cho phép đo mới.

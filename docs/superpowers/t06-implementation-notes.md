@@ -17,3 +17,10 @@
 - `npm audit` đầy đủ vẫn báo 15 mục trong dependency phát triển (6 moderate, 9 high), gồm chuỗi `picomatch`/`micromatch`/`fast-glob` qua công cụ lint; `npm audit --omit=dev` không báo lỗ hổng. Không dùng `npm audit fix --force` hay hạ major ESLint/Next; cần đánh giá riêng các dependency phát triển.
 - Preflight smoke đo token: [bằng chứng 18/11](../research/evidence/2026-11-18-t06-gemini-preflight.md) ghi Free level và quota từ ảnh do người dùng cung cấp; mục charge không hiển thị nên `not observed`. Chưa chạy smoke đo delta mới; không đóng cổng chi phí hay T06/M1.
 - Sau vá Next.js 16.4.5: unit 61/61, integration 119/119, E2E đầy đủ 14/14, typecheck/lint/format/build đạt. Các giới hạn quota được cung cấp là ảnh chụp không có thời điểm xác thực; cần kiểm tra lại trước lần chạy mới.
+- Cập nhật sau chấp nhận của người dùng: Free level + chưa liên kết billing được chấp nhận làm bằng chứng cho cổng chi phí; charge dashboard vẫn `not observed`, không tuyên bố đã quan sát hóa đơn bằng 0. [Smoke đo token](../research/evidence/2026-11-18-t06-gemini-smoke.md) lúc 14:43:44 UTC đạt, 121 token đếm trước, 122 token đầu vào theo usage, delta +1, cleanup thành công. Giữ 7.680; một mẫu không chứng minh overhead cố định.
+
+## Kết luận sau kiểm tra cuối ngày 18/11/2026
+
+- T06 hoàn tất theo bằng chứng chi phí thay thế đã được người dùng chấp nhận. Quota sau smoke: 1/15 RPM, 123/250.000 TPM, 3/500 RPD; charge không hiển thị. Chi tiết và biểu giá nằm trong [bằng chứng smoke](../research/evidence/2026-11-18-t06-gemini-smoke.md).
+- Unit 61/61, integration 119/119, E2E 14/14, typecheck, lint, format và build đạt. Một lần build gặp EPERM khi tạo thư mục `.next/types/app/api`; chạy lại thành công, nguyên nhân chưa xác định.
+- Kiểm thử tự động bao phủ trả lời có nguồn, thiếu nguồn không gọi generation, lỗi provider, thu hồi nguồn và cô lập hai người dùng; M1 vẫn mở cho tới khi ghi nhận trình diễn riêng đủ các nhánh. Chất lượng ngữ nghĩa thuộc T15/B3.

@@ -118,8 +118,9 @@ Kiểu import `@/*` trỏ tới `src/*`; TypeScript bao phủ cả ứng dụng 
 đã có tại `/chat`, dùng Gemini free tier `gemini-3.1-flash-lite` với `store: false`,
 nguồn public và dữ liệu giả lập; xem [vận hành chat](docs/operations/t06-chat.md).
 Ngày 18/11/2026, Next.js được vá lên 16.4.5; audit production không còn advisory
-đã xác định. Cổng chi phí và phép đo chênh lệch token live vẫn mở vì dashboard
-không hiển thị charge; xem [bằng chứng preflight](docs/research/evidence/2026-11-18-t06-gemini-preflight.md).
+đã xác định. Smoke đo 121 token trước khi gửi và 122 token theo usage; giữ
+ngưỡng 7.680 token. Người dùng chấp nhận Free level và chưa liên kết billing
+làm bằng chứng chi phí; charge không hiển thị. Xem [bằng chứng smoke](docs/research/evidence/2026-11-18-t06-gemini-smoke.md).
 Chưa có hồ sơ học sinh hoặc quyết định học vụ. Vai trò chỉ gồm `student` (học sinh) và
 `staff` (cán bộ). Không dùng dữ liệu cá nhân thật. Đây là bản nghiên cứu,
 không phải kênh tư vấn chính thức của nhà trường.
