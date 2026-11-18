@@ -1,12 +1,16 @@
 # Quyết định nghiên cứu THPT
 
+## Cập nhật T06 — 18/11/2026
+
+Chat B0 dùng Gemini free tier `gemini-3.1-flash-lite`, Interactions API v1, `store: false`, không lưu trạng thái tại provider. Chỉ dùng câu hỏi giả lập và tài liệu public; dữ liệu free tier có thể được dùng để cải thiện sản phẩm. Smoke thật ngày 18/11/2026 đạt trả lời, trích dẫn, đọc nguồn và che sau thu hồi; 120 token vào, 73 token ra, 1.472 ms, dọn thành công. Chi phí/quota thực tế chưa được quan sát; chưa đánh dấu T06/M1 nghiệm thu. Mô tả Ollama, ngân sách và trạng thái chưa có LLM phía dưới là lịch sử.
+
 ## Cập nhật migration 14/11/2026 — quyết định hiện hành
 
 Embedding T05 chuyển sang Gemini Developer API REST `batchEmbedContents`, model mặc định `gemini-embedding-2`, 1.024 chiều, endpoint Google cố định và timeout tối đa 15 giây. LLM T06 không thuộc phạm vi quyết định này. Các quyết định Ollama embedding và ngân sách cloud 0 VND bên dưới là lịch sử, không còn là cấu hình embedding hiện hành.
 
 Document dùng `title: {title} | text: {content}` (title thiếu dùng `none`); query dùng `task: question answering | query: {content}`. Định dạng hoặc model khác yêu cầu index lại; không trộn không gian vector. Kích thước 1.024 nằm trong dải hỗ trợ nhưng không thuộc ba kích thước khuyến nghị; giữ để tương thích schema và phải đo chất lượng retrieval trước nghiệm thu.
 
-Chỉ tài liệu `public` được phép gửi trong lab; tài liệu `staff` bị chặn cho đến khi có phê duyệt được ghi nhận. Trước live smoke phải xác nhận tài khoản, điều khoản dữ liệu, quota và chi phí, dữ liệu/collection thử nghiệm riêng và phê duyệt vận hành; ghi số request, thời gian và chi phí/quota quan sát được, dừng khi gặp giới hạn hoặc chi phí ngoài ngân sách. Chưa có bằng chứng smoke hay re-index; không công bố migration hoàn tất.
+Chỉ tài liệu `public` được phép gửi trong lab; tài liệu `staff` bị chặn cho đến khi có phê duyệt được ghi nhận. Live smoke embedding đã đạt trên dữ liệu thử riêng ngày 16/11/2026; lab không có corpus tồn đọng cần re-index khi kiểm tra. Cần xác nhận quota và chi phí thực tế trên dashboard trước nghiệm thu.
 
 Ngày tham chiếu: **24/10/2026**. Bản nền có thể tái sử dụng:
 [academic-references.json](../../data/academic-references.json). Danh mục chỉ để

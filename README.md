@@ -101,7 +101,9 @@ Tài liệu staff bị chặn index đến khi có phê duyệt chính sách ri�
 Test thường dùng fixture Gemini loopback và key giả; không cần key thật.
 Live smoke chỉ chạy với dữ liệu/collection test riêng, key hợp lệ và phê duyệt
 vận hành rõ ràng: `npm run lab:knowledge-smoke -- --confirm-live-gemini`.
-Ghi quota/chi phí quan sát được; chưa có kết quả live smoke hay re-index Gemini.
+Live smoke embedding đạt ngày 16/11/2026 trên dữ liệu giả lập; lab không có tài
+liệu tồn đọng cần re-index khi kiểm tra. Quota/chi phí thực tế chưa được xác
+nhận từ dashboard.
 Vector Ollama cũ không tương thích và không bị tự động xóa.
 
 App Router, React server components, TypeScript strict và Tailwind CSS.
@@ -112,8 +114,10 @@ cần nâng cấp khi các plugin hỗ trợ ESLint 10.
 Kiểu import `@/*` trỏ tới `src/*`; TypeScript bao phủ cả ứng dụng và các test.
 Đã có đăng nhập Keycloak thật, phiên opaque PostgreSQL, trang `/account`,
 `/api/me` và đăng xuất có CSRF/Origin. Xem [vận hành lab](docs/operations/t03-lab.md)
-để lấy tên tài khoản giả lập, lưu ý phiên SSO và khôi phục Docker. Chưa có hồ sơ học sinh, hỏi đáp, RAG,
-tích hợp LLM hoặc quyết định học vụ. Vai trò chỉ gồm `student` (học sinh) và
+để lấy tên tài khoản giả lập, lưu ý phiên SSO và khôi phục Docker. Chat RAG B0
+đã có tại `/chat`, dùng Gemini free tier `gemini-3.1-flash-lite` với `store: false`,
+nguồn public và dữ liệu giả lập; xem [vận hành chat](docs/operations/t06-chat.md).
+Chưa có hồ sơ học sinh hoặc quyết định học vụ. Vai trò chỉ gồm `student` (học sinh) và
 `staff` (cán bộ). Không dùng dữ liệu cá nhân thật. Đây là bản nghiên cứu,
 không phải kênh tư vấn chính thức của nhà trường.
 
@@ -137,5 +141,5 @@ Xem [decision log](docs/research/decisions.md), [quy tắc mô phỏng](docs/res
 Tín chỉ/học phần bắt buộc/chuẩn ngoại ngữ đại học không áp dụng; cần thiết kế lại
 mô hình và use case trước T07/T08/T24. OIDC lab dùng Keycloak cục bộ vì chưa có SSO
 trường. Quyết định Ollama embedding và ngân sách cloud 0 VND trước đây là lịch
-sử; cấu hình embedding hiện hành và cổng chi phí được mô tả ở trên. LLM T06
-chưa được quyết định. Hạn nộp bên ngoài chưa được xác nhận.
+sử; cấu hình Gemini hiện hành và cổng chi phí được mô tả ở trên. Hạn nộp bên
+ngoài chưa được xác nhận.

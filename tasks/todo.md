@@ -27,7 +27,7 @@ migration được giữ tại `docs/test-cases/ket-qua-t01-t05-lich-su-ollama.x
   - [x] T05.5 — Tạo phiên bản kế tiếp, phát hành/thu hồi, truy xuất và đọc nguồn đúng quyền ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-5-lifecycle-access.md)); focused 26/26, unit 44/44, integration 117/117, typecheck/lint/format/build đạt 11/11/2026.
   - [x] T05.6 — Bốn route staff có session/CSRF/Origin, giới hạn body và lỗi an toàn ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-6-knowledge-routes.md)); focused T04/route/lifecycle 40/40, unit 44/44, integration 118/118, typecheck/lint/format/build đạt 11/11/2026.
   - [ ] T05.7 — UI quản lý, E2E và smoke embedding thật có model/chi phí ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-7-management-ui-smoke.md)).
-- [ ] T06 — Chat B0 nhiều lượt có nguồn và lịch sử riêng ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-16-t06-gemini-rag-chat.md)); Gemini free tier `gemini-3.1-flash-lite`, `store: false`, chỉ dữ liệu giả lập/tài liệu public.
+- [ ] T06 — Chat B0 nhiều lượt có nguồn và lịch sử riêng ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-16-t06-gemini-rag-chat.md)); Gemini free tier `gemini-3.1-flash-lite`, `store: false`, chỉ dữ liệu giả lập/tài liệu public. Smoke thật 18/11/2026 đạt answer/citation/source/redaction, cleanup; unit 60/60, integration 119/119, E2E 14/14, typecheck/lint/format/build đạt. Chưa xác nhận chi phí/quota và snapshot giá từ dashboard; Next.js cảnh báo lỗ hổng bảo mật cần nâng cấp riêng.
 - [ ] M1 — Demo chatbot xuyên suốt; test quyền, thiếu nguồn, lỗi dịch vụ và build đạt.
 
 ## Tuần 5–6 — Quản lý sinh viên và điểm
