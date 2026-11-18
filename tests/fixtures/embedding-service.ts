@@ -117,29 +117,36 @@ export async function startTestEmbeddingService(
         /* test markers may be plain text */
       }
       const id = Array.isArray(sources) ? sources[0]?.chunkId : undefined;
-      const answer = question.includes("[fixture:clarify]")
-        ? {
-            status: "needs_clarification",
-            content: "Vui lòng làm rõ câu hỏi.",
-            citationChunkIds: [],
-          }
-        : question.includes("[fixture:insufficient]")
+      const answer =
+        question.includes("[fixture:xss]") && id
           ? {
-              status: "insufficient_evidence",
-              content: "Không đủ căn cứ.",
-              citationChunkIds: [],
+              status: "answered",
+              content: "<img src=x onerror=alert(1)>",
+              citationChunkIds: [id],
             }
-          : id
+          : question.includes("[fixture:clarify]")
             ? {
-                status: "answered",
-                content: "Thông tin được trích từ tài liệu thử nghiệm.",
-                citationChunkIds: [id],
-              }
-            : {
-                status: "insufficient_evidence",
-                content: "Không đủ căn cứ.",
+                status: "needs_clarification",
+                content: "Vui lòng làm rõ câu hỏi.",
                 citationChunkIds: [],
-              };
+              }
+            : question.includes("[fixture:insufficient]")
+              ? {
+                  status: "insufficient_evidence",
+                  content: "Không đủ căn cứ.",
+                  citationChunkIds: [],
+                }
+              : id
+                ? {
+                    status: "answered",
+                    content: "Thông tin được trích từ tài liệu thử nghiệm.",
+                    citationChunkIds: [id],
+                  }
+                : {
+                    status: "insufficient_evidence",
+                    content: "Không đủ căn cứ.",
+                    citationChunkIds: [],
+                  };
       res.end(
         JSON.stringify({
           status: "completed",
