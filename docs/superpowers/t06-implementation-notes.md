@@ -7,3 +7,9 @@
 - Task 8: khi khởi động `next dev` cho E2E, Next.js cảnh báo phiên bản hiện tại có lỗ hổng đã biết và đề nghị nâng cấp bảo mật. Cần đánh giá/nâng cấp riêng; không tự thay phiên bản trong phạm vi T06. Lần chạy E2E đầu dừng do cảnh báo này, cần chạy lại.
 - Task 9: live smoke ngày 18/11/2026 lúc 10:04:37 UTC đạt answer/citation/source/redaction và cleanup; model `gemini-3.1-flash-lite`, 2 embedding request, 1 token count, 1 generation, 120 input token, 73 output token, độ trễ 1.472 ms. Chưa quan sát quota, mức phí hay snapshot bảng giá trong dashboard, do đó không khẳng định chi phí bằng 0 và chưa đánh dấu nghiệm thu T06/M1.
 - Rà soát cuối: bổ sung kiểm tra fail-closed cho số token không phải số nguyên hữu hạn/không âm và test đảm bảo nguồn staff không tới provider. Không thay thế đánh giá chất lượng ngữ nghĩa của câu trả lời.
+
+## Trạng thái đóng ghi chú — 18/11/2026
+
+- Giới hạn kép: `tests/integration/chat-route.test.ts` xác nhận JSON chứa 3.000 emoji vượt 8 KiB trả 413, `private, no-store`, không tạo turn/message và không gọi provider. Runbook đã nêu hai giới hạn độc lập.
+- Regression: `node --test tests/unit/gemini-generation-adapter.test.ts` đạt 7/7; nhóm `chat-history.test.ts`, `chat-answer.test.ts`, `chat-route.test.ts` đạt 3/3 trên PostgreSQL test.
+- Cursor micro giây, che nguồn thu hồi/hết hạn/staff, citation mất, prompt quá ngưỡng và chặn token sai đã có regression; giữ các ghi chú lịch sử phía trên.

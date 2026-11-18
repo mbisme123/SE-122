@@ -127,6 +127,41 @@ test("chat routes enforce session, origin, CSRF, ownership and bounded JSON", as
   assert.equal(created.status, 201);
   assert.equal(created.headers.get("cache-control"), "private, no-store");
   const data = await created.json();
+  const oversizedContent = "😀".repeat(3000);
+  const oversizedBody = JSON.stringify({ content: oversizedContent });
+  assert.ok(Array.from(oversizedContent).length <= 4000);
+  assert.ok(Buffer.byteLength(oversizedBody, "utf8") > 8192);
+  const originalFetch = globalThis.fetch;
+  let providerCalls = 0;
+  globalThis.fetch = async () => {
+    providerCalls++;
+    throw new Error("Unexpected provider call");
+  };
+  try {
+    const before = await admin.query(
+      "SELECT count(*)::int AS count FROM public.chat_turns WHERE conversation_id=$1",
+      [data.data.id],
+    );
+    const response = await adapter.conversationMessagesPost(
+      request("POST", oversizedBody, good),
+      data.data.id,
+    );
+    assert.equal(response.status, 413);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    const after = await admin.query(
+      "SELECT count(*)::int AS count FROM public.chat_turns WHERE conversation_id=$1",
+      [data.data.id],
+    );
+    const messages = await admin.query(
+      "SELECT count(*)::int AS count FROM public.chat_messages WHERE conversation_id=$1",
+      [data.data.id],
+    );
+    assert.equal(after.rows[0].count, before.rows[0].count);
+    assert.equal(messages.rows[0].count, 0);
+    assert.equal(providerCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
   assert.equal(
     (
       await adapter.conversationGet(
