@@ -1,5 +1,7 @@
 # Protocol nghiên cứu ban đầu
 
+> **Rà soát sau vá:** Next.js 16.4.5 đã qua E2E 14/14, unit 61/61, integration 119/119, typecheck/lint/format/build; audit production không còn advisory đã xác định. Quota Free level đã được người dùng cung cấp, nhưng charge không hiển thị và phép đo token live mới chưa chạy. T06/M1 tiếp tục để mở. Xem [preflight](evidence/2026-11-18-t06-gemini-preflight.md).
+
 > **Cập nhật 18/11/2026:** Chat B0 dùng Gemini free tier `gemini-3.1-flash-lite`, `store: false`; chỉ dùng câu hỏi giả lập và nguồn public. Smoke thật đạt answer/citation/source/redaction và cleanup, nhưng chưa ghi nhận quota/chi phí thực tế hoặc snapshot giá. Unit 60/60, integration 119/119, E2E 14/14; typecheck, lint, format và build đạt. Chưa có đánh giá chất lượng ngữ nghĩa hoặc kết quả nghiên cứu; T06/M1 chưa nghiệm thu. Các mô tả Ollama và trạng thái chưa gọi LLM bên dưới là lịch sử.
 
 > **Cập nhật 14/11/2026:** Quyết định embedding hiện hành là Gemini như [quyết định migration](decisions.md); các mô tả Ollama và 0 VND bên dưới là lịch sử. Chỉ index tài liệu public trong lab. Live smoke cần phê duyệt rõ ràng, key server, dữ liệu thử nghiệm và collection riêng; ghi provider, model, số chiều, thời gian, số request và quota/chi phí quan sát được, không ghi key hay nội dung riêng. Dừng khi gặp giới hạn hoặc chi phí ngoài ngân sách. Không tự động xóa vector cũ.

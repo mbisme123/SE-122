@@ -2,6 +2,8 @@
 
 ## Cập nhật T06 — 18/11/2026
 
+Sau rà soát ngày 18/11, Next.js đã cập nhật 16.4.5 để vá hai advisory production đã xác định; audit production còn 0, trong khi audit toàn bộ vẫn có cảnh báo ở dependency phát triển. Free level và quota do người dùng cung cấp được ghi trong [bằng chứng preflight](evidence/2026-11-18-t06-gemini-preflight.md); charge không hiển thị, phép đo token live mới và cổng chi phí vẫn mở.
+
 Chat B0 dùng Gemini free tier `gemini-3.1-flash-lite`, Interactions API v1, `store: false`, không lưu trạng thái tại provider. Chỉ dùng câu hỏi giả lập và tài liệu public; dữ liệu free tier có thể được dùng để cải thiện sản phẩm. Smoke thật ngày 18/11/2026 đạt trả lời, trích dẫn, đọc nguồn và che sau thu hồi; 120 token vào, 73 token ra, 1.472 ms, dọn thành công. Chi phí/quota thực tế chưa được quan sát; chưa đánh dấu T06/M1 nghiệm thu. Mô tả Ollama, ngân sách và trạng thái chưa có LLM phía dưới là lịch sử.
 
 ## Cập nhật migration 14/11/2026 — quyết định hiện hành
