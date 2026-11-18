@@ -97,6 +97,7 @@ export default defineConfig({
         ...process.env,
         GEMINI_API_KEY: "fixture-key",
         GEMINI_EMBEDDING_MODEL: "gemini-embedding-2",
+        GEMINI_GENERATION_MODEL: "gemini-3.1-flash-lite",
         NODE_OPTIONS: `--require "${resolve("tests/fixtures/gemini-e2e-interceptor.cjs").replaceAll("\\", "/")}"`,
       },
     },
