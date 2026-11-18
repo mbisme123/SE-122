@@ -183,6 +183,55 @@ test("no evidence persists a safe answer without calling generation", async (t) 
   );
   assert.equal(rejected.status, "error");
   assert.doesNotMatch(rejected.content, /Untrusted/);
+  let providerCalls = 0;
+  const staffSource = {
+    ...valid,
+    retrieve: async () => [{ ...source, accessLevel: "staff" as const }],
+    generator: {
+      countTokens: async () => {
+        providerCalls++;
+        return 1;
+      },
+      generate: async () => {
+        providerCalls++;
+        return valid.generator.generate();
+      },
+    },
+  };
+  assert.equal(
+    (
+      await answerQuestion(
+        ctx,
+        conversation.id,
+        { content: "Staff source" },
+        staffSource,
+      )
+    ).status,
+    "error",
+  );
+  assert.equal(providerCalls, 0);
+  const invalidCount = {
+    ...valid,
+    generator: {
+      countTokens: async () => NaN,
+      generate: async () => {
+        providerCalls++;
+        return valid.generator.generate();
+      },
+    },
+  };
+  assert.equal(
+    (
+      await answerQuestion(
+        ctx,
+        conversation.id,
+        { content: "Invalid count" },
+        invalidCount,
+      )
+    ).status,
+    "error",
+  );
+  assert.equal(providerCalls, 0);
   const hold = services.permits.acquire();
   const hold2 = services.permits.acquire();
   const hold3 = services.permits.acquire();

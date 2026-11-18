@@ -330,7 +330,11 @@ export async function answerQuestion(
           sources,
           maxOutputTokens: 1024,
         });
-        while ((await services.generator.countTokens(data())) > 7680) {
+        for (;;) {
+          const count = await services.generator.countTokens(data());
+          if (!Number.isSafeInteger(count) || count < 0)
+            throw new Error("invalid token count");
+          if (count <= 7680) break;
           if (history.length) history = history.slice(2);
           else if (sources.length > 1) sources = sources.slice(0, -1);
           else {
