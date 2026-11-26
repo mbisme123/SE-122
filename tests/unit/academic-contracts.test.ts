@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
 import {
@@ -331,4 +331,94 @@ test("computeFixtureChecksum and computeAcademicRecordChecksum are deterministic
     snapHashA,
   );
   assert.notEqual(computeFixtureChecksum(changed), hashA);
+});
+
+test("eval/fixtures/lab.json validates 15 THPT students, 17 snapshots, 2 rules and 18 hand-authored oracle cases", () => {
+  const labPath = resolve("eval/fixtures/lab.json");
+  assert.ok(existsSync(labPath), "eval/fixtures/lab.json must exist");
+  const rawText = readFileSync(labPath, "utf8");
+  assert.doesNotMatch(rawText, /\b(credit|toeic|gpa)\b|tín chỉ/i);
+  const parsed = parseAcademicLabFixture(JSON.parse(rawText), allowedCorpusIds);
+  assert.equal(parsed.schoolYear, "2025-2026");
+  assert.equal(parsed.referenceDate, "2026-10-24");
+  assert.equal(parsed.students.length, 15);
+  assert.deepEqual(
+    parsed.students.map((s) => s.studentCode),
+    Array.from(
+      { length: 15 },
+      (_, i) => `HS-LAB-${String(i + 1).padStart(3, "0")}`,
+    ),
+  );
+  assert.deepEqual(parsed.students[0].identity, {
+    issuer: "http://127.0.0.1:8080/realms/doan2-lab",
+    subject: "58e56aef-bf9e-464f-bf19-f85880452701",
+  });
+  assert.deepEqual(parsed.students[1].identity, {
+    issuer: "http://127.0.0.1:8080/realms/doan2-lab",
+    subject: "58e56aef-bf9e-464f-bf19-f85880452702",
+  });
+  for (const s of parsed.students.slice(2)) assert.equal(s.identity, null);
+  assert.equal(parsed.snapshots.length, 17);
+  assert.equal(parsed.rules.length, 2);
+  assert.deepEqual(
+    parsed.rules.map((r) => [r.ruleSetCode, r.version, r.requiresStaffReview]),
+    [
+      ["THPT-PROMOTION", 1, false],
+      ["THPT-PROMOTION", 2, true],
+    ],
+  );
+  assert.equal(parsed.oracleCases.length, 18);
+  assert.deepEqual(
+    parsed.oracleCases.map((c) => c.caseId),
+    Array.from(
+      { length: 18 },
+      (_, i) => `T07-${String(i + 1).padStart(3, "0")}`,
+    ),
+  );
+
+  const byId = new Map(parsed.oracleCases.map((c) => [c.caseId, c]));
+  assert.equal(byId.get("T07-001")?.expectedOverall, "met");
+  assert.equal(byId.get("T07-002")?.expectedOverall, "met");
+  assert.equal(byId.get("T07-003")?.expectedOverall, "not_met");
+  assert.equal(byId.get("T07-007")?.expectedOverall, "insufficient_data");
+  assert.equal(
+    byId.get("T07-007")?.expectedConditions["THPT-ABSENCES"],
+    "insufficient_data",
+  );
+  assert.equal(byId.get("T07-010")?.expectedOverall, "not_met");
+  assert.equal(
+    byId.get("T07-010")?.expectedConditions["THPT-LEARNING"],
+    "not_met",
+  );
+  assert.equal(
+    byId.get("T07-010")?.expectedConditions["THPT-CONDUCT"],
+    "insufficient_data",
+  );
+  assert.equal(
+    byId.get("T07-010")?.expectedConditions["THPT-ABSENCES"],
+    "insufficient_data",
+  );
+  assert.equal(byId.get("T07-011")?.expectedSnapshot?.version, 2);
+  assert.equal(byId.get("T07-011")?.expectedOverall, "met");
+  assert.equal(byId.get("T07-012")?.expectedSnapshot?.version, 2);
+  assert.equal(byId.get("T07-012")?.expectedOverall, "met");
+  assert.equal(byId.get("T07-013")?.expectedOverall, "insufficient_data");
+  assert.equal(byId.get("T07-013")?.reason, "snapshot_incomplete");
+  assert.equal(byId.get("T07-014")?.expectedOverall, "insufficient_data");
+  assert.equal(byId.get("T07-014")?.reason, "student_archived");
+  assert.equal(byId.get("T07-015")?.expectedOverall, "insufficient_data");
+  assert.equal(byId.get("T07-015")?.reason, "out_of_scope");
+  assert.equal(byId.get("T07-015")?.expectedRule, null);
+  assert.equal(byId.get("T07-016")?.expectedSnapshot?.version, 1);
+  assert.equal(byId.get("T07-016")?.expectedOverall, "not_met");
+  assert.equal(byId.get("T07-017")?.expectedRule?.version, 1);
+  assert.equal(byId.get("T07-017")?.expectedOverall, "met");
+  assert.equal(byId.get("T07-017")?.requiresStaffReview, false);
+  assert.equal(byId.get("T07-018")?.expectedRule?.version, 2);
+  assert.equal(byId.get("T07-018")?.expectedConditions["THPT-LEARNING"], "met");
+  assert.equal(byId.get("T07-018")?.expectedConditions["THPT-CONDUCT"], "met");
+  assert.equal(byId.get("T07-018")?.expectedConditions["THPT-ABSENCES"], "met");
+  assert.equal(byId.get("T07-018")?.expectedOverall, "insufficient_data");
+  assert.equal(byId.get("T07-018")?.requiresStaffReview, true);
+  assert.equal(byId.get("T07-018")?.reason, "staff_review_required");
 });
