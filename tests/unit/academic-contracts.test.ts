@@ -290,6 +290,39 @@ test("parseAcademicLabFixture rejects negative absences, duplicate student codes
     };
     assert.throws(() => parseAcademicLabFixture(raw, allowedCorpusIds));
   }
+  {
+    const raw = makeValidRawFixture();
+    raw.rules[0].effectiveFrom = "2026-02-30T00:00:00Z";
+    assert.throws(() => parseAcademicLabFixture(raw, allowedCorpusIds));
+  }
+  {
+    const raw = makeValidRawFixture();
+    raw.snapshots[0].asOf = "2026-05-30T24:00:00Z";
+    assert.throws(() => parseAcademicLabFixture(raw, allowedCorpusIds));
+  }
+  {
+    const raw = makeValidRawFixture();
+    raw.rules[0].maxAbsences = 2_147_483_648;
+    assert.throws(() => parseAcademicLabFixture(raw, allowedCorpusIds));
+  }
+  {
+    const raw = makeValidRawFixture();
+    raw.snapshots[0].version = 2_147_483_648;
+    assert.throws(() => parseAcademicLabFixture(raw, allowedCorpusIds));
+  }
+  {
+    const raw = makeValidRawFixture();
+    raw.snapshots.push({
+      ...raw.snapshots[0],
+      schoolYear: "2024-2025",
+    });
+    raw.oracleCases[0].expectedSnapshot = {
+      schoolYear: "2024-2025",
+      version: 1,
+      asOf: "2026-05-30T17:00:00+07:00",
+    };
+    assert.throws(() => parseAcademicLabFixture(raw, allowedCorpusIds));
+  }
 });
 
 test("computeFixtureChecksum and computeAcademicRecordChecksum are deterministic regardless of object key order", () => {

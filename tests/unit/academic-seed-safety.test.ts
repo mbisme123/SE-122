@@ -41,6 +41,7 @@ test("seedLab refuses unsafe targets and CLI defaults strictly to doan2_lab befo
         runtimeUrl,
         database: "doan2_identity_test",
       }),
+      /Lab database|loopback|target|doan2_app/i,
     );
   }
 
@@ -67,7 +68,9 @@ test("seedLab refuses unsafe targets and CLI defaults strictly to doan2_lab befo
       DATABASE_URL: validRuntime,
     },
   });
-  assert.notEqual(run.status, 0);
+  assert.equal(run.error, undefined);
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /Lab admin\/runtime targets must match/i);
   assert.doesNotMatch(run.stderr, /adminpass|runtimepass/);
 });
 

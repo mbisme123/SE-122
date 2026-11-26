@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 import {
   computeAcademicRecordChecksum,
   computeFixtureChecksum,
@@ -278,13 +278,101 @@ test("seedLab seeds THPT lab fixtures idempotently, blocks conflicts/overlaps/ba
     connectionString: runtimeUrl,
     connectionTimeoutMillis: 5000,
   });
-  const suiteLockClient = await admin.connect();
-  await suiteLockClient.query("SELECT pg_advisory_lock(207619, 6)");
-
   const runId = randomUUID();
   const runTag = runId.slice(0, 8);
   const issuer = `https://academic-test.invalid/${runId}`;
+  const cleanupRefs: {
+    suiteLockClient?: PoolClient;
+    tempDir?: string;
+    sentinelStudentId?: string;
+    userIds: string[];
+  } = { userIds: [] };
+  const trackedStudentIds = new Set<string>();
+  const trackedSnapshotIds = new Set<string>();
+  const trackedRuleIds = new Set<string>();
+
+  t.after(async () => {
+    const cleanup = await admin.connect();
+    try {
+      await cleanup.query("BEGIN");
+      await cleanup.query("SELECT pg_advisory_xact_lock(207619, 5)");
+      const runStudentRows = (
+        await cleanup.query<{ id: string }>(
+          `SELECT id FROM public.thpt_students
+           WHERE student_code LIKE $1
+              OR student_code LIKE $2
+              OR id = ANY($3::uuid[])`,
+          [`HS-T-${runTag}-%`, `HS-C-${runTag}-%`, [...trackedStudentIds]],
+        )
+      ).rows.map((r) => r.id);
+      if (runStudentRows.length) {
+        await cleanup.query(
+          "DELETE FROM public.thpt_academic_snapshots WHERE student_id = ANY($1::uuid[])",
+          [runStudentRows],
+        );
+        await cleanup.query(
+          "DELETE FROM public.thpt_students WHERE id = ANY($1::uuid[])",
+          [runStudentRows],
+        );
+      }
+      if (trackedSnapshotIds.size) {
+        await cleanup.query(
+          "DELETE FROM public.thpt_academic_snapshots WHERE id = ANY($1::uuid[])",
+          [[...trackedSnapshotIds]],
+        );
+      }
+      if (cleanupRefs.sentinelStudentId) {
+        await cleanup.query("DELETE FROM public.thpt_students WHERE id = $1", [
+          cleanupRefs.sentinelStudentId,
+        ]);
+      }
+      if (cleanupRefs.userIds.length) {
+        await cleanup.query(
+          "DELETE FROM public.users WHERE id = ANY($1::uuid[])",
+          [cleanupRefs.userIds],
+        );
+      }
+      await cleanup.query(
+        "DELETE FROM public.thpt_rule_versions WHERE rule_set_code LIKE $1",
+        [`THPT-${runTag}-%`],
+      );
+      if (trackedRuleIds.size) {
+        const remainingSnaps = Number(
+          (
+            await cleanup.query<{ count: string }>(
+              "SELECT count(*) AS count FROM public.thpt_academic_snapshots",
+            )
+          ).rows[0].count,
+        );
+        if (remainingSnaps === 0) {
+          await cleanup.query(
+            "DELETE FROM public.thpt_rule_versions WHERE id = ANY($1::uuid[])",
+            [[...trackedRuleIds]],
+          );
+        }
+      }
+      await cleanup.query("COMMIT");
+    } finally {
+      cleanup.release();
+      if (cleanupRefs.suiteLockClient) {
+        await cleanupRefs.suiteLockClient
+          .query("SELECT pg_advisory_unlock(207619, 6)")
+          .catch(() => {});
+        cleanupRefs.suiteLockClient.release();
+      }
+      if (cleanupRefs.tempDir) {
+        await rm(cleanupRefs.tempDir, { recursive: true, force: true });
+      }
+      await pool.end();
+      await admin.end();
+    }
+  });
+
+  const suiteLockClient = await admin.connect();
+  cleanupRefs.suiteLockClient = suiteLockClient;
+  await suiteLockClient.query("SELECT pg_advisory_lock(207619, 6)");
   const tempDir = await mkdtemp(join(tmpdir(), "doan2-t07-seed-"));
+  cleanupRefs.tempDir = tempDir;
   const baseRaw = JSON.parse(
     await readFile(resolve("eval/fixtures/lab.json"), "utf8"),
   );
@@ -319,6 +407,7 @@ test("seedLab seeds THPT lab fixtures idempotently, blocks conflicts/overlaps/ba
       [sentinelCode, now],
     )
   ).rows[0].id;
+  cleanupRefs.sentinelStudentId = sentinelStudentId;
 
   const userRows = (
     await admin.query<{ id: string; subject: string }>(
@@ -340,75 +429,13 @@ test("seedLab seeds THPT lab fixtures idempotently, blocks conflicts/overlaps/ba
     )
   ).rows;
   const userIds = userRows.map((u) => u.id);
-  const trackedStudentIds = new Set<string>();
-  const trackedSnapshotIds = new Set<string>();
-  const trackedRuleIds = new Set<string>();
+  cleanupRefs.userIds = userIds;
 
   const seedOptions = {
     adminUrl,
     runtimeUrl,
     database: "doan2_identity_test" as const,
   };
-
-  t.after(async () => {
-    const cleanup = await admin.connect();
-    try {
-      await cleanup.query("BEGIN");
-      await cleanup.query("SELECT pg_advisory_xact_lock(207619, 5)");
-      const runStudentRows = (
-        await cleanup.query<{ id: string }>(
-          "SELECT id FROM public.thpt_students WHERE student_code LIKE $1 OR id = ANY($2::uuid[])",
-          [`HS-T-${runTag}-%`, [...trackedStudentIds]],
-        )
-      ).rows.map((r) => r.id);
-      if (runStudentRows.length) {
-        await cleanup.query(
-          "DELETE FROM public.thpt_academic_snapshots WHERE student_id = ANY($1::uuid[])",
-          [runStudentRows],
-        );
-        await cleanup.query(
-          "DELETE FROM public.thpt_students WHERE id = ANY($1::uuid[])",
-          [runStudentRows],
-        );
-      }
-      if (trackedSnapshotIds.size) {
-        await cleanup.query(
-          "DELETE FROM public.thpt_academic_snapshots WHERE id = ANY($1::uuid[])",
-          [[...trackedSnapshotIds]],
-        );
-      }
-      await cleanup.query("DELETE FROM public.thpt_students WHERE id = $1", [
-        sentinelStudentId,
-      ]);
-      await cleanup.query(
-        "DELETE FROM public.users WHERE id = ANY($1::uuid[])",
-        [userIds],
-      );
-      if (trackedRuleIds.size) {
-        const remainingSnaps = Number(
-          (
-            await cleanup.query<{ count: string }>(
-              "SELECT count(*) AS count FROM public.thpt_academic_snapshots",
-            )
-          ).rows[0].count,
-        );
-        if (remainingSnaps === 0) {
-          await cleanup.query(
-            "DELETE FROM public.thpt_rule_versions WHERE id = ANY($1::uuid[])",
-            [[...trackedRuleIds]],
-          );
-        }
-      }
-      await cleanup.query("COMMIT");
-    } finally {
-      cleanup.release();
-      await suiteLockClient.query("SELECT pg_advisory_unlock(207619, 6)");
-      suiteLockClient.release();
-      await rm(tempDir, { recursive: true, force: true });
-      await pool.end();
-      await admin.end();
-    }
-  });
 
   // 3. preserves nulls and complete fixture
   const firstRun = await seedLab(derivedPath, seedOptions);
@@ -680,7 +707,7 @@ test("seedLab seeds THPT lab fixtures idempotently, blocks conflicts/overlaps/ba
     }
   }
 
-  // Edge temporal lookups (before v1, future snapshot, wrong year)
+  // Edge temporal lookups (before v1, future snapshot, wrong year, plus gap & overlap non-uniqueness in rolled-back tx)
   assert.equal(
     (
       await pool.query(
@@ -712,14 +739,76 @@ test("seedLab seeds THPT lab fixtures idempotently, blocks conflicts/overlaps/ba
     ).rowCount,
     0,
   );
+  {
+    const tx = await admin.connect();
+    try {
+      await tx.query("BEGIN");
+      await tx.query(
+        `INSERT INTO public.thpt_rule_versions (
+           rule_set_code, version, applicable_grades, effective_from, effective_to,
+           max_absences, min_learning_rating, min_conduct_rating, requires_staff_review,
+           corpus_source_ids, verified_by, verified_at, checksum, created_at
+         ) VALUES
+           ($1, 1, ARRAY[10]::smallint[], '2016-01-01T00:00:00Z', '2016-06-01T00:00:00Z', 45, 'dat', 'dat', false, ARRAY['MOET-22-2021'], 'tester', now(), $3, now()),
+           ($1, 2, ARRAY[10]::smallint[], '2017-01-01T00:00:00Z', '2018-01-01T00:00:00Z', 45, 'dat', 'dat', false, ARRAY['MOET-22-2021'], 'tester', now(), $4, now()),
+           ($2, 1, ARRAY[10]::smallint[], '2017-06-01T00:00:00Z', '2018-06-01T00:00:00Z', 45, 'dat', 'dat', false, ARRAY['MOET-22-2021'], 'tester', now(), $5, now())`,
+        [
+          `THPT-${runTag}-GAP`,
+          `THPT-${runTag}-OVL`,
+          "a".repeat(64),
+          "b".repeat(64),
+          "c".repeat(64),
+        ],
+      );
+      const gapRes = await tx.query(
+        `SELECT id FROM public.thpt_rule_versions
+         WHERE 10::smallint = ANY(applicable_grades)
+           AND effective_from <= '2016-09-01T00:00:00Z'::timestamptz
+           AND (effective_to IS NULL OR '2016-09-01T00:00:00Z'::timestamptz < effective_to)`,
+      );
+      assert.equal(gapRes.rowCount, 0);
+      const overlapRes = await tx.query(
+        `SELECT id FROM public.thpt_rule_versions
+         WHERE 10::smallint = ANY(applicable_grades)
+           AND effective_from <= '2017-09-01T00:00:00Z'::timestamptz
+           AND (effective_to IS NULL OR '2017-09-01T00:00:00Z'::timestamptz < effective_to)`,
+      );
+      assert.equal(overlapRes.rowCount, 2);
+      await tx.query("ROLLBACK");
+    } finally {
+      tx.release();
+    }
+  }
 
-  // 8. rejects overlaps against existing rules
+  // 8. rejects overlaps with rollback of new students/snapshots, while accepting abutting & disjoint-grade windows
   {
     const overlapPath = join(tempDir, "overlap.json");
+    const orphanCode = `HS-T-${runTag}-OVL`;
     const modified: AcademicLabFixture = structuredClone(fixture);
+    modified.students.push({
+      studentCode: orphanCode,
+      fullName: "Overlap Rollback",
+      gradeLevel: 10,
+      className: "10A9",
+      schoolYear: "2025-2026",
+      status: "active",
+      identity: null,
+    });
+    modified.snapshots.push({
+      studentCode: orphanCode,
+      schoolYear: "2025-2026",
+      gradeLevel: 10,
+      version: 1,
+      asOf: "2026-05-30T17:00:00+07:00",
+      phase: "end_of_year",
+      learningRating: "tot",
+      conductRating: "tot",
+      absences: 0,
+      snapshotComplete: true,
+    });
     modified.rules = [
       {
-        ruleSetCode: `THPT-ALT-${runTag}`,
+        ruleSetCode: `THPT-${runTag}-ALT`,
         version: 1,
         applicableGrades: [10],
         effectiveFrom: "2026-11-01T00:00:00+07:00",
@@ -737,30 +826,242 @@ test("seedLab seeds THPT lab fixtures idempotently, blocks conflicts/overlaps/ba
       ...c,
       expectedRule: c.expectedRule
         ? {
-            ruleSetCode: `THPT-ALT-${runTag}`,
+            ruleSetCode: `THPT-${runTag}-ALT`,
             version: 1,
           }
         : null,
     }));
     await writeFile(overlapPath, JSON.stringify(modified), "utf8");
     await assert.rejects(seedLab(overlapPath, seedOptions), /overlap/i);
+    assert.equal(
+      (
+        await pool.query(
+          "SELECT 1 FROM public.thpt_students WHERE student_code = $1",
+          [orphanCode],
+        )
+      ).rowCount,
+      0,
+    );
+
+    // Abutting boundary (effectiveTo === v1.effectiveFrom) & disjoint grades ([10] vs [11] in earlier window) succeed
+    const abutAndDisjointPath = join(tempDir, "abut-disjoint.json");
+    const nonOverlap: AcademicLabFixture = structuredClone(fixture);
+    nonOverlap.rules = [
+      {
+        ruleSetCode: `THPT-${runTag}-ABUT10`,
+        version: 1,
+        applicableGrades: [10],
+        effectiveFrom: "2020-09-05T00:00:00+07:00",
+        effectiveTo: "2021-09-05T00:00:00+07:00",
+        maxAbsences: 45,
+        minLearningRating: "dat",
+        minConductRating: "dat",
+        requiresStaffReview: false,
+        corpusSourceIds: ["MOET-22-2021"],
+        verifiedBy: "tester",
+        verifiedAt: "2026-11-26T00:00:00Z",
+      },
+      {
+        ruleSetCode: `THPT-${runTag}-DISJ11`,
+        version: 1,
+        applicableGrades: [11],
+        effectiveFrom: "2020-09-05T00:00:00+07:00",
+        effectiveTo: "2021-09-05T00:00:00+07:00",
+        maxAbsences: 45,
+        minLearningRating: "dat",
+        minConductRating: "dat",
+        requiresStaffReview: false,
+        corpusSourceIds: ["MOET-22-2021"],
+        verifiedBy: "tester",
+        verifiedAt: "2026-11-26T00:00:00Z",
+      },
+    ];
+    nonOverlap.oracleCases = nonOverlap.oracleCases.map((c) => ({
+      ...c,
+      expectedRule: c.expectedRule
+        ? {
+            ruleSetCode: `THPT-${runTag}-ABUT10`,
+            version: 1,
+          }
+        : null,
+    }));
+    await writeFile(abutAndDisjointPath, JSON.stringify(nonOverlap), "utf8");
+    await seedLab(abutAndDisjointPath, seedOptions);
   }
 
-  // 9. serializes concurrent seeds
-  const [c1, c2] = await Promise.all([
-    seedLab(derivedPath, seedOptions),
-    seedLab(derivedPath, seedOptions),
-  ]);
-  assert.equal(c1.checksum, c2.checksum);
-  assert.equal(
-    (
-      await pool.query(
-        "SELECT count(*)::int AS count FROM public.thpt_students WHERE student_code LIKE $1",
-        [`HS-T-${runTag}-%`],
+  // 9. serializes first-time concurrent identical seeds & rejects concurrent conflicting rule inserts cleanly
+  {
+    const concFixture: AcademicLabFixture = structuredClone(fixture);
+    concFixture.students = concFixture.students
+      .filter((s) => s.identity === null)
+      .slice(0, 2)
+      .map((s, idx) => ({
+        ...s,
+        studentCode: `HS-C-${runTag}-${idx + 1}`,
+      }));
+    const concSnapBase = concFixture.snapshots.find(
+      (snap) => snap.studentCode === codeMap.get("HS-LAB-003"),
+    );
+    assert.ok(concSnapBase);
+    concFixture.snapshots = concFixture.students.map((s) => ({
+      ...concSnapBase,
+      studentCode: s.studentCode,
+      gradeLevel: s.gradeLevel,
+    }));
+    concFixture.rules = [
+      {
+        ruleSetCode: `THPT-${runTag}-CONC`,
+        version: 1,
+        applicableGrades: [10],
+        effectiveFrom: "2019-09-05T00:00:00+07:00",
+        effectiveTo: "2020-09-05T00:00:00+07:00",
+        maxAbsences: 45,
+        minLearningRating: "dat",
+        minConductRating: "dat",
+        requiresStaffReview: false,
+        corpusSourceIds: ["MOET-22-2021"],
+        verifiedBy: "tester",
+        verifiedAt: "2026-11-26T00:00:00Z",
+      },
+    ];
+    concFixture.oracleCases = [
+      {
+        ...concFixture.oracleCases[2],
+        studentCode: concFixture.students[0].studentCode,
+        expectedSnapshot: {
+          schoolYear: concFixture.snapshots[0].schoolYear,
+          version: concFixture.snapshots[0].version,
+          asOf: concFixture.snapshots[0].asOf,
+        },
+        expectedRule: {
+          ruleSetCode: `THPT-${runTag}-CONC`,
+          version: 1,
+        },
+      },
+    ];
+    const concPath = join(tempDir, "conc-first.json");
+    await writeFile(concPath, JSON.stringify(concFixture), "utf8");
+    const [c1, c2] = await Promise.all([
+      seedLab(concPath, seedOptions),
+      seedLab(concPath, seedOptions),
+    ]);
+    assert.equal(c1.checksum, c2.checksum);
+    assert.equal(
+      (
+        await pool.query(
+          "SELECT count(*)::int AS count FROM public.thpt_students WHERE student_code LIKE $1",
+          [`HS-C-${runTag}-%`],
+        )
+      ).rows[0].count,
+      2,
+    );
+
+    const makeConflictFile = async (
+      suffix: string,
+      fromIso: string,
+      toIso: string,
+    ) => {
+      const studentCode = `HS-C-${runTag}-CF${suffix}`;
+      const ruleCode = `THPT-${runTag}-CF${suffix}`;
+      const cf: AcademicLabFixture = {
+        ...concFixture,
+        students: [
+          {
+            studentCode,
+            fullName: `Conflict ${suffix}`,
+            gradeLevel: 10,
+            className: "10A9",
+            schoolYear: "2025-2026",
+            status: "active",
+            identity: null,
+          },
+        ],
+        snapshots: [
+          {
+            ...concSnapBase,
+            studentCode,
+          },
+        ],
+        rules: [
+          {
+            ruleSetCode: ruleCode,
+            version: 1,
+            applicableGrades: [10],
+            effectiveFrom: fromIso,
+            effectiveTo: toIso,
+            maxAbsences: 45,
+            minLearningRating: "dat",
+            minConductRating: "dat",
+            requiresStaffReview: false,
+            corpusSourceIds: ["MOET-22-2021"],
+            verifiedBy: "tester",
+            verifiedAt: "2026-11-26T00:00:00Z",
+          },
+        ],
+        oracleCases: [
+          {
+            ...concFixture.oracleCases[0],
+            studentCode,
+            expectedSnapshot: {
+              schoolYear: concSnapBase.schoolYear,
+              version: concSnapBase.version,
+              asOf: concSnapBase.asOf,
+            },
+            expectedRule: { ruleSetCode: ruleCode, version: 1 },
+          },
+        ],
+      };
+      const path = join(tempDir, `conflict-${suffix}.json`);
+      await writeFile(path, JSON.stringify(cf), "utf8");
+      return { path, studentCode };
+    };
+
+    const confA = await makeConflictFile(
+      "A",
+      "2018-01-01T00:00:00Z",
+      "2018-09-01T00:00:00Z",
+    );
+    const confB = await makeConflictFile(
+      "B",
+      "2018-06-01T00:00:00Z",
+      "2019-01-01T00:00:00Z",
+    );
+    const settled = await Promise.allSettled([
+      seedLab(confA.path, seedOptions),
+      seedLab(confB.path, seedOptions),
+    ]);
+    const fulfilled = settled.filter((r) => r.status === "fulfilled");
+    const rejected = settled.filter(
+      (r): r is PromiseRejectedResult => r.status === "rejected",
+    );
+    assert.equal(fulfilled.length, 1);
+    assert.equal(rejected.length, 1);
+    assert.ok(rejected[0].reason instanceof FixtureConflictError);
+    assert.match(rejected[0].reason.message, /overlap/i);
+
+    const surviving = (
+      await pool.query<{ student_code: string }>(
+        "SELECT student_code FROM public.thpt_students WHERE student_code = ANY($1::text[])",
+        [[confA.studentCode, confB.studentCode]],
       )
-    ).rows[0].count,
-    15,
-  );
+    ).rows.map((r) => r.student_code);
+    assert.equal(surviving.length, 1);
+    const rejectedStudent =
+      surviving[0] === confA.studentCode
+        ? confB.studentCode
+        : confA.studentCode;
+    assert.equal(
+      (
+        await pool.query(
+          `SELECT 1 FROM public.thpt_academic_snapshots snap
+           JOIN public.thpt_students stu ON stu.id = snap.student_id
+           WHERE stu.student_code = $1`,
+          [rejectedStudent],
+        )
+      ).rowCount,
+      0,
+    );
+  }
 
   // 10. rolls back a database error mid-seed via scoped trigger
   const triggerTargetCode = `HS-T-${runTag}-TRG`;

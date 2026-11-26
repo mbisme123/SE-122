@@ -171,12 +171,16 @@ export async function verifyAcademicSchemaAndGrants(
 
   const grantRes = await client.query<{ ok: boolean }>(
     `SELECT (
+      has_schema_privilege('doan2_app', 'public', 'USAGE') AND
       has_table_privilege('doan2_app', 'public.thpt_students', 'SELECT') AND
       has_table_privilege('doan2_app', 'public.thpt_academic_snapshots', 'SELECT') AND
       has_table_privilege('doan2_app', 'public.thpt_rule_versions', 'SELECT') AND
       NOT has_table_privilege('doan2_app', 'public.thpt_students', 'INSERT, UPDATE, DELETE, TRUNCATE') AND
       NOT has_table_privilege('doan2_app', 'public.thpt_academic_snapshots', 'INSERT, UPDATE, DELETE, TRUNCATE') AND
-      NOT has_table_privilege('doan2_app', 'public.thpt_rule_versions', 'INSERT, UPDATE, DELETE, TRUNCATE')
+      NOT has_table_privilege('doan2_app', 'public.thpt_rule_versions', 'INSERT, UPDATE, DELETE, TRUNCATE') AND
+      NOT has_any_column_privilege('doan2_app', 'public.thpt_students', 'INSERT, UPDATE') AND
+      NOT has_any_column_privilege('doan2_app', 'public.thpt_academic_snapshots', 'INSERT, UPDATE') AND
+      NOT has_any_column_privilege('doan2_app', 'public.thpt_rule_versions', 'INSERT, UPDATE')
     ) AS ok`,
   );
   if (!grantRes.rows[0]?.ok) {
@@ -278,11 +282,16 @@ export async function seedLab(
     // 2. Seed students (no-op if identical, reject any conflict).
     const studentIdMap = new Map<string, string>();
     for (const student of fixture.students) {
-      const targetUserId = student.identity
-        ? (identityUserMap.get(
-            `${student.identity.issuer}\0${student.identity.subject}`,
-          ) ?? null)
-        : null;
+      let targetUserId: string | null = null;
+      if (student.identity) {
+        const resolved = identityUserMap.get(
+          `${student.identity.issuer}\0${student.identity.subject}`,
+        );
+        if (!resolved) {
+          throw new FixtureConflictError("Declared student identity missing");
+        }
+        targetUserId = resolved;
+      }
       const existing = await client.query<{
         id: string;
         student_code: string;
@@ -536,10 +545,7 @@ export async function seedLab(
   }
 }
 
-if (
-  process.argv[1] &&
-  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (import.meta.main) {
   try {
     const config = resolveCliSeedConfig(process.argv.slice(2), process.env);
     const result = await seedLab(config.filePath, {

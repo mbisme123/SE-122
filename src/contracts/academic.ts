@@ -172,14 +172,56 @@ function parseDateOnly(value: unknown, label: string): string {
   return value;
 }
 
-export function normalizeIsoTimestamp(value: unknown, label: string): string {
+const MAX_INT4 = 2_147_483_647;
+
+function parsePositiveInt4(value: unknown, label: string): number {
   if (
-    typeof value !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(
-      value,
-    )
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    value < 1 ||
+    value > MAX_INT4
   )
     throw new Error(`Invalid ${label}`);
+  return value;
+}
+
+export function normalizeIsoTimestamp(value: unknown, label: string): string {
+  if (typeof value !== "string") throw new Error(`Invalid ${label}`);
+  const match =
+    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?(?:Z|([+-])(\d{2}):(\d{2}))$/.exec(
+      value,
+    );
+  if (!match) throw new Error(`Invalid ${label}`);
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  if (
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 59
+  )
+    throw new Error(`Invalid ${label}`);
+  const utcCheck = new Date(
+    Date.UTC(year, month - 1, day, hour, minute, second),
+  );
+  if (
+    utcCheck.getUTCFullYear() !== year ||
+    utcCheck.getUTCMonth() !== month - 1 ||
+    utcCheck.getUTCDate() !== day
+  )
+    throw new Error(`Invalid ${label}`);
+  if (match[7]) {
+    const offHour = Number(match[8]);
+    const offMinute = Number(match[9]);
+    if (offHour > 23 || offMinute > 59) throw new Error(`Invalid ${label}`);
+  }
   const ms = Date.parse(value);
   if (!Number.isFinite(ms)) throw new Error(`Invalid ${label}`);
   return new Date(ms).toISOString();
@@ -254,13 +296,8 @@ export function parseAcademicLabFixture(
       "ruleSetCode",
       64,
     );
-    if (
-      typeof obj.version !== "number" ||
-      !Number.isSafeInteger(obj.version) ||
-      obj.version < 1
-    )
-      throw new Error("Invalid rule version");
-    const key = `${ruleSetCode}:${obj.version}`;
+    const version = parsePositiveInt4(obj.version, "rule version");
+    const key = `${ruleSetCode}:${version}`;
     if (ruleKeys.has(key)) throw new Error(`Duplicate rule version ${key}`);
     ruleKeys.add(key);
 
@@ -293,12 +330,7 @@ export function parseAcademicLabFixture(
     )
       throw new Error("Rule effectiveTo must be after effectiveFrom");
 
-    if (
-      typeof obj.maxAbsences !== "number" ||
-      !Number.isSafeInteger(obj.maxAbsences) ||
-      obj.maxAbsences < 1
-    )
-      throw new Error("Invalid rule maxAbsences");
+    const maxAbsences = parsePositiveInt4(obj.maxAbsences, "rule maxAbsences");
     if (obj.minLearningRating !== "dat" || obj.minConductRating !== "dat")
       throw new Error("Invalid rule minimum ratings");
     if (typeof obj.requiresStaffReview !== "boolean")
@@ -309,18 +341,18 @@ export function parseAcademicLabFixture(
       allowedCorpusIds,
       `rule ${key} corpusSourceIds`,
     );
-    if (obj.version === 1 && !corpusSourceIds.includes("MOET-22-2021"))
+    if (version === 1 && !corpusSourceIds.includes("MOET-22-2021"))
       throw new Error("Rule v1 must reference MOET-22-2021");
-    if (obj.version >= 2 && !corpusSourceIds.includes("MOET-89-2026"))
+    if (version >= 2 && !corpusSourceIds.includes("MOET-89-2026"))
       throw new Error("Rule v2 must reference MOET-89-2026");
 
     rules.push({
       ruleSetCode,
-      version: obj.version,
+      version,
       applicableGrades: grades,
       effectiveFrom,
       effectiveTo,
-      maxAbsences: obj.maxAbsences,
+      maxAbsences,
       minLearningRating: "dat",
       minConductRating: "dat",
       requiresStaffReview: obj.requiresStaffReview,
@@ -423,13 +455,8 @@ export function parseAcademicLabFixture(
       throw new Error(
         `Snapshot gradeLevel mismatch for student ${studentCode}`,
       );
-    if (
-      typeof obj.version !== "number" ||
-      !Number.isSafeInteger(obj.version) ||
-      obj.version < 1
-    )
-      throw new Error("Invalid snapshot version");
-    const snapKey = `${studentCode}\0${snapYear}\0${obj.version}`;
+    const version = parsePositiveInt4(obj.version, "snapshot version");
+    const snapKey = `${studentCode}\0${snapYear}\0${version}`;
     if (snapshotKeys.has(snapKey))
       throw new Error(`Duplicate snapshot version ${snapKey}`);
     snapshotKeys.add(snapKey);
@@ -447,7 +474,7 @@ export function parseAcademicLabFixture(
       studentCode,
       schoolYear: snapYear,
       gradeLevel,
-      version: obj.version,
+      version,
       asOf,
       phase: obj.phase as ThptSnapshotPhase,
       learningRating: parseRating(obj.learningRating, "learningRating"),
@@ -486,18 +513,20 @@ export function parseAcademicLabFixture(
         snapRef.schoolYear,
         "expectedSnapshot schoolYear",
       );
-      if (
-        typeof snapRef.version !== "number" ||
-        !Number.isSafeInteger(snapRef.version) ||
-        snapRef.version < 1
-      )
-        throw new Error("Invalid expectedSnapshot version");
+      if (snapYear !== caseYear)
+        throw new Error(
+          `Oracle case ${caseId} expectedSnapshot schoolYear mismatch`,
+        );
+      const snapVersion = parsePositiveInt4(
+        snapRef.version,
+        "expectedSnapshot version",
+      );
       const asOf = normalizeIsoTimestamp(snapRef.asOf, "expectedSnapshot asOf");
       const match = snapshots.find(
         (s) =>
           s.studentCode === studentCode &&
           s.schoolYear === snapYear &&
-          s.version === snapRef.version &&
+          s.version === snapVersion &&
           s.asOf === asOf,
       );
       if (!match)
@@ -506,7 +535,7 @@ export function parseAcademicLabFixture(
         );
       expectedSnapshot = {
         schoolYear: snapYear,
-        version: snapRef.version,
+        version: snapVersion,
         asOf,
       };
     }
@@ -519,18 +548,16 @@ export function parseAcademicLabFixture(
         "expectedRule ruleSetCode",
         64,
       );
-      if (
-        typeof ruleRef.version !== "number" ||
-        !Number.isSafeInteger(ruleRef.version) ||
-        ruleRef.version < 1
-      )
-        throw new Error("Invalid expectedRule version");
+      const ruleVersion = parsePositiveInt4(
+        ruleRef.version,
+        "expectedRule version",
+      );
       const match = rules.find(
-        (r) => r.ruleSetCode === code && r.version === ruleRef.version,
+        (r) => r.ruleSetCode === code && r.version === ruleVersion,
       );
       if (!match)
         throw new Error(`Oracle case ${caseId} references nonexistent rule`);
-      expectedRule = { ruleSetCode: code, version: ruleRef.version };
+      expectedRule = { ruleSetCode: code, version: ruleVersion };
     }
 
     const condObj = asObject(obj.expectedConditions, "expectedConditions");
