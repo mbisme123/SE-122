@@ -21,6 +21,8 @@ giao dịch, idempotency, cô lập phiên, xác nhận gửi/công bố và gi�
 Giữ mục tiêu thực nghiệm B0–B3, chia development/held-out, oracle và ghi chi phí;
 điều chỉnh nội dung fixture/rubric khi mô hình THPT được chốt.
 
+> **Cập nhật 26/11/2026 (đồng bộ T01/T07):** Mô tả `reference_only` bên dưới ghi nhận trạng thái ban đầu ngày 24/10/2026. Từ T01 (06/11/2026), ba quy tắc lớp 10–11 trong `data/academic-references.json` và `docs/research/academic-rules.md` đã được xác minh cho mô phỏng (`verified_for_simulation`) theo TT22/2021 và hướng dẫn Bộ GDĐT 11/11/2025 (hiệu lực nền 05/09/2021, chỉ áp dụng cho hồ sơ giả lập, không phải phê duyệt của trường). TT89/2026 có hiệu lực từ 01/12/2026 chưa được xác minh đầy đủ mọi ngoại lệ nên trong T07/T08 đóng vai trò cổng chặn `requires_staff_review = true`.
+
 ## Phạm vi tham khảo hiện tại
 
 [JSON nguồn/quy tắc](../../../data/academic-references.json) giữ tám hồ sơ khởi

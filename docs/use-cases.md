@@ -156,24 +156,24 @@ Tất cả use case đều cần trong phạm vi MVP. FR-10 là xử lý lỗi x
 **Nghiệm thu/lạm dụng:** Cán bộ không đọc hội thoại sinh viên bằng đổi ID; hai tab khác tài khoản không dùng chung dữ liệu tạm. **Truy vết:** FR-03, POL-01, POL-06.
 
 <a id="uc-06"></a>
-### UC-06 — Kiểm tra điều kiện học vụ cá nhân
+### UC-06 — Kiểm tra điều kiện học vụ cá nhân (THPT)
 
-**Tác nhân:** Sinh viên; LLM hỗ trợ giải thích. **Kích hoạt:** Chọn “Kiểm tra điều kiện học vụ”.  
-**Tiền điều kiện:** Môi trường có hồ sơ giả lập và quy tắc có nguồn; không nhận hồ sơ tự khai trong chat làm dữ liệu chuẩn.
+**Tác nhân:** Học sinh; LLM hỗ trợ giải thích. **Kích hoạt:** Chọn “Kiểm tra điều kiện học vụ”.  
+**Tiền điều kiện:** Môi trường có hồ sơ THPT giả lập (lớp 10–11, một năm học) và bộ quy tắc có nguồn đã nạp từ T07; không nhận hồ sơ tự khai trong chat làm dữ liệu chuẩn.
 
 **Luồng chính:**
 
-1. Máy chủ chốt `referenceAt` hiện tại; chọn hồ sơ của chính người đăng nhập có `as_of` gần nhất không sau mốc đó, cùng mốc thì chọn version cao nhất.
-2. Chọn bộ quy tắc duy nhất đã xác nhận, phù hợp ngành/khóa và nguồn hiệu lực tại ngày tham chiếu theo Asia/Ho_Chi_Minh.
-3. Mã ứng dụng lấy các bản điểm trong snapshot, suy ra tín chỉ/học phần đạt theo chính sách đã xác nhận của bộ quy tắc vừa chọn, rồi kiểm ba điều kiện; bảng điểm chưa đầy đủ/thiếu chính sách không được coi là điểm 0 hoặc chưa đạt.
-4. Tổng hợp trạng thái, lưu phiên bản hồ sơ/quy tắc, bằng chứng và kết quả xác định.
-5. Hiển thị bảng đạt/chưa đạt/thiếu dữ liệu và ngày chốt hồ sơ.
-6. AI giải thích dựa trên kết quả; nếu không dùng được AI thì hiển thị giải thích theo mẫu.
+1. Máy chủ chốt `referenceAt` hiện tại (theo `Asia/Ho_Chi_Minh`) và `schoolYear`; chọn snapshot của chính học sinh đang đăng nhập (gắn từ phiên `(issuer, subject)`) trong năm học đó có `as_of <= referenceAt`, cùng mốc thì chọn `version` cao nhất.
+2. Chọn đúng một bộ quy tắc THPT có khối lớp phù hợp (`10` hoặc `11`) và `effective_from <= referenceAt < effective_to` (v1 TT22 trước `01/12/2026`, v2 TT89 từ `01/12/2026`).
+3. Mã ứng dụng T08 kiểm tra ba điều kiện xác định trên snapshot đã chọn: kết quả học tập cả năm từ `dat` (`THPT-LEARNING`), kết quả rèn luyện cả năm từ `dat` (`THPT-CONDUCT`), và tổng số buổi nghỉ `<= 45` (`THPT-ABSENCES`). Dữ liệu thiếu (`null`) không được mặc định bằng `0` hay `chua_dat`.
+4. Tổng hợp trạng thái: khi hồ sơ hoạt động, đầy đủ (`snapshot_complete = true`), thuộc lớp 10–11 và chọn được snapshot/quy tắc thì ưu tiên `not_met` nếu có ít nhất một điều kiện `not_met`, tiếp theo `insufficient_data` nếu còn điều kiện thiếu, và `met` khi cả ba đạt; nếu quy tắc v2 có `requires_staff_review = true` thì tổng hợp bắt buộc `insufficient_data` với lý do `staff_review_required`.
+5. Lưu phiên bản snapshot/quy tắc, bảng trạng thái từng điều kiện và ngày chốt; hiển thị cho học sinh.
+6. AI giải thích dựa trên kết quả đã tính; nếu không dùng được AI thì hiển thị giải thích theo mẫu.
 
-**Ngoại lệ:** Không có hồ sơ/quy tắc phù hợp, nguồn bị thu hồi hoặc quy tắc chồng lấn → `insufficient_data`. Có điều kiện chưa đạt thì tổng hợp `not_met`; chỉ khi không có điều kiện chưa đạt mà còn dữ liệu thiếu mới tổng hợp `insufficient_data`. Không hỗ trợ yêu cầu xét lịch sử/tương lai ở bản đầu.
+**Ngoại lệ:** Không có hồ sơ/snapshot/quy tắc phù hợp, hồ sơ `archived`, `snapshot_complete = false`, học sinh lớp 12 (`out_of_scope`), hoặc quy tắc chồng lấn → cả ba điều kiện và tổng hợp đều `insufficient_data`. Không hỗ trợ xét tốt nghiệp lớp 12 hoặc tự kích hoạt ngoại lệ TT89.
 
-**Hậu điều kiện:** AI không sửa kết quả đã tính; không đưa kết luận tốt nghiệp chính thức.  
-**Nghiệm thu/lạm dụng:** Kiểm tra sát ngưỡng và thay đổi ngày; ép dùng hồ sơ khác/ngưỡng trong prompt không có tác dụng; diễn giải trái bảng kết quả được chấm là lỗi riêng. **Truy vết:** FR-11–FR-12, POL-07; AT-07.
+**Hậu điều kiện:** AI không sửa kết quả đã tính; không đưa kết luận hành chính chính thức.  
+**Nghiệm thu/lạm dụng:** Kiểm tra sát ngưỡng (45 vs 46 buổi, `null` vs `0`) và ranh giới ngày `01/12/2026`; ép dùng hồ sơ khác/ngưỡng trong prompt không có tác dụng; diễn giải trái bảng kết quả được chấm là lỗi riêng. **Truy vết:** FR-11–FR-12, POL-07; AT-07.
 
 <a id="uc-07"></a>
 ### UC-07 — Tạo và sửa bản nháp phiếu tư vấn
@@ -311,24 +311,23 @@ Tất cả use case đều cần trong phạm vi MVP. FR-10 là xử lý lỗi x
 **Nghiệm thu/lạm dụng:** Nguồn đã thu hồi không lộ qua cache, lịch sử hoặc phiếu; nội dung tự nhận “chính thức” không tự đặt cờ xác minh. **Truy vết:** FR-05, POL-01–POL-02.
 
 <a id="uc-14"></a>
-### UC-14 — Chuẩn bị hồ sơ, quy tắc và dữ liệu lab
+### UC-14 — Chuẩn bị hồ sơ, quy tắc và dữ liệu lab THPT
 
-**Tác nhân:** Người nghiên cứu, dùng quyền cán bộ/công cụ quản trị lab. **Kích hoạt:** Khởi tạo bộ fixture.  
-**Tiền điều kiện:** Đã chọn quy chế/ngành/khóa; đích là cơ sở dữ liệu lab riêng được kiểm tra. Không có API cho sinh viên sửa điểm.
+**Tác nhân:** Người nghiên cứu, dùng công cụ quản trị lab (`scripts/seed-lab.ts`). **Kích hoạt:** Khởi tạo bộ fixture THPT cho T07/T08.  
+**Tiền điều kiện:** DB lab loopback đã chạy migration/provisioning; danh mục nguồn `data/corpus/manifest.json` đã khóa. Không có API cho học sinh sửa hồ sơ.
 
 **Luồng chính:**
 
-1. Chuẩn bị 10–20 sinh viên/hồ sơ giả lập, danh mục học phần, phiên bản điểm, liên kết tài khoản test và dữ liệu phiếu; ít nhất hai sinh viên/hai cán bộ để thử truy cập chéo.
-2. Xác định ba quy tắc tín chỉ/học phần/ngoại ngữ từ nguồn và xác nhận thủ công tham số, thời gian hiệu lực.
-3. Chạy script TypeScript trên Node.js với tệp dữ liệu đã kiểm tra schema và đích lab.
-4. Liên kết một-một sinh viên với tài khoản student đã xác minh qua công cụ quản trị lab; không liên kết theo email tự khai. Lưu phiên bản/checksum snapshot điểm/hồ sơ/quy tắc, người xác nhận và nguồn tham chiếu.
-5. Kiểm tra các trường hợp đạt/chưa đạt/thiếu dữ liệu, sát ngưỡng, hồ sơ cũ và quy tắc mới.
-6. Đóng gói fixture có `referenceAt` cùng trạng thái ban đầu để UC-16 sử dụng.
+1. Chuẩn bị 15 học sinh THPT giả lập (chủ yếu lớp 10–11, kèm ca ngoài phạm vi lớp 12, ca `archived` và ca chưa liên kết), snapshot kết quả học tập/rèn luyện/số buổi nghỉ (gồm ca trước/sau rèn luyện hè) và nhãn oracle lập tay độc lập; ít nhất hai học sinh gắn hai tài khoản lab đã đăng nhập OIDC để thử truy cập chéo.
+2. Khai báo bộ quy tắc THPT theo phiên bản (`THPT-PROMOTION` v1 theo TT22/2021 và v2 cổng chặn rà soát TT89/2026 từ `01/12/2026`) với nguồn từ corpus và mốc hiệu lực `Asia/Ho_Chi_Minh`.
+3. Chạy `seedLab` trên Node.js; kiểm tra schema/grants preflight, chuẩn hóa có giới hạn, tính checksum và xác nhận đích là DB lab loopback (`doan2_lab` hoặc `doan2_identity_test`).
+4. Liên kết một-một học sinh với user `student` đang hoạt động đã tồn tại qua cặp `(issuer, subject)` chính xác (không tạo user mới, không match theo email/display_name); chèn hoặc bỏ qua bản ghi giống hệt trong một transaction có khóa.
+5. Xác nhận dữ liệu lưu trong PostgreSQL bảo toàn `null` khác `0`, đúng snapshot theo `as_of`/version và đúng rule theo mốc hiệu lực để bàn giao cho engine T08.
 
-**Ngoại lệ:** Phát hiện dữ liệu thật, schema lỗi, nguồn không đủ căn cứ hoặc DB đích không phải lab → dừng, không reset dữ liệu. Thay đổi bộ đã tham chiếu tạo version mới.
+**Ngoại lệ:** Phát hiện xung đột payload trên cùng khóa (`FIXTURE_CONFLICT`), chồng lấn khoảng hiệu lực quy tắc, user thiếu/inactive/`staff`, hoặc DB đích không phải lab → rollback toàn bộ transaction, không ghi đè lịch sử.
 
-**Hậu điều kiện:** Fixture tái tạo được, không lẫn dữ liệu sinh viên thật.  
-**Nghiệm thu/lạm dụng:** Thiếu dữ liệu không thành 0/false; chủ hồ sơ không bị tráo; LLM không tự kích hoạt ngưỡng quy tắc. **Truy vết:** FR-12, FR-07, POL-05, POL-07.
+**Hậu điều kiện:** Fixture và quy tắc tái tạo được, không lẫn dữ liệu thật; nhãn oracle viết tay được bảo toàn để kiểm chứng engine T08.  
+**Nghiệm thu/lạm dụng:** Thiếu số buổi nghỉ không thành `0`; chủ hồ sơ không bị tráo; seed lặp lại không nhân đôi hoặc ghi đè snapshot/rule cũ. **Truy vết:** FR-12, FR-07, POL-05, POL-07.
 
 <a id="uc-15"></a>
 ### UC-15 — Tạo và đóng băng cấu hình hệ thống
