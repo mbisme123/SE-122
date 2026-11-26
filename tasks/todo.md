@@ -19,16 +19,17 @@ migration được giữ tại `docs/test-cases/ket-qua-t01-t05-lich-su-ollama.x
 - [x] T02 — Next.js + TypeScript strict + Tailwind; lock, script, build, unit và smoke desktop/mobile đã đạt ngày 24/10/2026.
 - [x] T03 — Keycloak thật, phiên PostgreSQL, CSRF/Origin, quyền và logout; unit 8/8, integration 9/9, E2E desktop/mobile 6/6, regression auth cuối 2/2 và typecheck/lint/format/build đạt 24/10/2026.
 - [x] T04 — Nhập tài liệu nháp, metadata và kho tệp riêng.
-- [ ] T05 — Chroma, phát hành/thu hồi và xem nguồn đúng quyền ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-05-t05-knowledge-lifecycle.md)).
+- [x] T05 — Chroma, phát hành/thu hồi và xem nguồn đúng quyền ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-05-t05-knowledge-lifecycle.md)).
   - [x] T05.1 — Khóa hợp đồng/schema vòng đời tri thức sau khi T04 đạt ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-06-t05-1-knowledge-contract-schema.md)); migration/contract `a4c4a4d` + `655bd1c`, focused 6/6 + 20/20, integration 47/47, unit 11/11 và typecheck/lint/format/build đạt 09/11/2026.
   - [x] T05.2 — Trích xuất và chia đoạn PDF/TXT xác định ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-09-t05-2-document-extraction.md)); `pdfjs-dist@6.3.289`, commits `7ec5d67` + `b955fe1` + `cff8d3b` + `ef96a93` + `50f6b0d`, focused 16/16, unit 27/27, integration 47/47 và typecheck/lint/format/build đạt 10/11/2026.
-  - [x] T05.3 — Ollama loopback `qwen3-embedding:0.6b`/1024 chiều, timeout tối đa 15 giây, lỗi an toàn và không có fallback giả; commits `87a8d75` + `63d9880` + `2b9b5ed` + `f10a329` + `bb6fea4` + `b900bc5`, focused 15/15, unit 42/42, integration 55/55 và typecheck/lint/format/build đạt 10/11/2026.
+  - [x] T05.3 — Chuyển từ Ollama/Gemini sang OpenAI `text-embedding-3-small` / 1.024 chiều qua `https://api.shopaikey.com/v1/embeddings`, timeout tối đa 15 giây, lỗi an toàn và không có fallback giả.
   - [x] T05.4 — Lập chỉ mục Chroma thật với bốn permit, retry giữ UUID, kiểm manifest và xử lý lỗi an toàn ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-4-chroma-indexing.md)); focused 26/26 hai lần, unit 44/44, integration 91/91 và typecheck/lint/format/build đạt 11/11/2026. Khi lỗi, ưu tiên bảo toàn trạng thái nên thời gian xử lý có thể vượt ngân sách 40 giây.
   - [x] T05.5 — Tạo phiên bản kế tiếp, phát hành/thu hồi, truy xuất và đọc nguồn đúng quyền ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-5-lifecycle-access.md)); focused 26/26, unit 44/44, integration 117/117, typecheck/lint/format/build đạt 11/11/2026.
   - [x] T05.6 — Bốn route staff có session/CSRF/Origin, giới hạn body và lỗi an toàn ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-6-knowledge-routes.md)); focused T04/route/lifecycle 40/40, unit 44/44, integration 118/118, typecheck/lint/format/build đạt 11/11/2026.
-  - [ ] T05.7 — UI quản lý, E2E và smoke embedding thật có model/chi phí ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-7-management-ui-smoke.md)).
-- [ ] T06 — Chat B0 nhiều lượt có nguồn và lịch sử riêng ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-16-t06-gemini-rag-chat.md)); Gemini free tier `gemini-3.1-flash-lite`, `store: false`, chỉ dữ liệu giả lập/tài liệu public. Smoke thật 18/11/2026 đạt answer/citation/source/redaction, cleanup; unit 60/60, integration 119/119, E2E 14/14, typecheck/lint/format/build đạt. Chưa xác nhận chi phí/quota và snapshot giá từ dashboard; Next.js cảnh báo lỗ hổng bảo mật cần nâng cấp riêng.
-- [ ] M1 — Demo chatbot xuyên suốt; test quyền, thiếu nguồn, lỗi dịch vụ và build đạt.
+  - [x] T05.7 — UI quản lý, E2E và smoke embedding thật có model/chi phí ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-7-management-ui-smoke.md)); ngày 26/11/2026 [live smoke OpenAI](../docs/research/evidence/2026-11-26-t05-t06-openai-smoke.md) với `text-embedding-3-small` (1.024 chiều, $0.02/1M tokens, ngân sách $10) đạt `publish/retrieve/source/revoke` trong 1.381 ms và cleanup hoàn tất.
+- [x] T06 — Chat B0 nhiều lượt có nguồn và lịch sử riêng ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-16-t06-gemini-rag-chat.md)); ngày 26/11/2026 đã chuyển sang OpenAI `/v1/chat/completions` với model `gpt-6-luna` ($0.24/1M input, $0.90/1M output, ngân sách $10), `store: false`, chỉ dữ liệu giả lập/tài liệu public. [Live smoke OpenAI](../docs/research/evidence/2026-11-26-t05-t06-openai-smoke.md) đạt answer/citation/source/redaction và cleanup (218 counted / 177 billed input tokens, delta -41, 60 output tokens, 12.173 ms).
+  - [x] Đóng ghi chú T06 theo [kế hoạch ngày 18/11/2026](../docs/superpowers/plans/2026-11-18-t06-implementation-notes-closure.md): khóa giới hạn request, đo token overhead, ghi quota/giá và xử lý cảnh báo Next.js 16.4.5.
+- [ ] M1 — Demo chatbot xuyên suốt; kiểm thử tự động đã bao phủ quyền, thiếu nguồn, lỗi dịch vụ và build, nhưng chưa ghi nhận trình diễn riêng đủ các nhánh theo kế hoạch.
 
 ## Tuần 5–6 — Quản lý sinh viên và điểm
 
@@ -44,7 +45,7 @@ case đại học bị thay thế, phải thiết kế lại THPT trước T24 v
 T07/T08 bị chặn cho tới khi thiết kế lại THPT và xác minh quy tắc theo phụ lục;
 không triển khai tổng tín chỉ/học phần bắt buộc/chuẩn ngoại ngữ cũ.
 
-- [ ] T07 — Hồ sơ giả lập, ba quy tắc có nguồn và oracle độc lập.
+- [x] T07 — Hợp đồng THPT (`src/contracts/academic.ts`), migration `004-academic-thpt` với quyền chỉ đọc cho `doan2_app`, 15 học sinh giả lập / 17 snapshot / 2 phiên bản quy tắc `THPT-PROMOTION` (TT22 & TT89) / 18 ca oracle viết tay (`eval/fixtures/lab.json`) và `scripts/seed-lab.ts` (`npm run lab:seed`) ngày 26/11/2026; unit 70/70, integration 142/142, typecheck/lint/format/build đạt. (T07 chỉ kiểm chứng dữ liệu và chọn phiên bản quy tắc; engine đánh giá, API/UI và giải thích AI vẫn mở ở T08).
 - [ ] T08 — Kiểm tra học vụ xác định và giải thích AI.
 - [ ] T09 — Soạn/sửa nháp phiếu; lựa chọn nội dung chia sẻ.
 - [ ] T10 — Preview/xác nhận gửi, idempotency và transaction.
