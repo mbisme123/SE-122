@@ -1,0 +1,98 @@
+# Theo dõi thực hiện DoAn2
+
+Nguồn phạm vi/chi tiết: [kế hoạch](../docs/superpowers/plans/2026-10-23-doan2-work-plan.md)
+và [phụ lục THPT có thẩm quyền](../docs/superpowers/specs/2026-10-24-thpt-scope-addendum.md).
+Chỉ đánh dấu khi có kiểm chứng; tài liệu kế hoạch không đồng nghĩa chức năng hoàn thành.
+
+**Migration 14/11/2026:** Các dấu hoàn thành và số liệu Ollama bên dưới là
+lịch sử. Gemini: unit 52/52, integration 115/115 và E2E desktop/mobile 12/12;
+typecheck, lint, format và build đạt ngày 14/11/2026. Kiểm tra reflow dùng
+viewport 188px tương đương 375px ở 200%, chưa đo zoom thật của trình duyệt.
+Live smoke Gemini, re-index dữ liệu lab và phê duyệt gửi tài liệu
+staff vẫn chưa thực hiện; T05.7 và migration tổng thể còn mở.
+Bảng kết quả Gemini nằm tại `docs/test-cases/ket-qua-t01-t05.xlsx`; bản trước
+migration được giữ tại `docs/test-cases/ket-qua-t01-t05-lich-su-ollama.xlsx`.
+
+## Tuần 1–4 — Nền tảng và hỏi đáp
+
+- [x] T01 — 22 nguồn/20 bản gốc với checksum/quyền; ba quy tắc lớp 10–11 xác minh cho mô phỏng; Ollama loopback và ngân sách 0 VND; pilot 80 lượt; mốc nội bộ 29/01/2027. Smoke model thật chuyển sang cổng T05.3/T05.7; hạn nộp bên ngoài chưa được xác nhận.
+- [x] T02 — Next.js + TypeScript strict + Tailwind; lock, script, build, unit và smoke desktop/mobile đã đạt ngày 24/10/2026.
+- [x] T03 — Keycloak thật, phiên PostgreSQL, CSRF/Origin, quyền và logout; unit 8/8, integration 9/9, E2E desktop/mobile 6/6, regression auth cuối 2/2 và typecheck/lint/format/build đạt 24/10/2026.
+- [x] T04 — Nhập tài liệu nháp, metadata và kho tệp riêng.
+- [ ] T05 — Chroma, phát hành/thu hồi và xem nguồn đúng quyền ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-05-t05-knowledge-lifecycle.md)).
+  - [x] T05.1 — Khóa hợp đồng/schema vòng đời tri thức sau khi T04 đạt ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-06-t05-1-knowledge-contract-schema.md)); migration/contract `a4c4a4d` + `655bd1c`, focused 6/6 + 20/20, integration 47/47, unit 11/11 và typecheck/lint/format/build đạt 09/11/2026.
+  - [x] T05.2 — Trích xuất và chia đoạn PDF/TXT xác định ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-09-t05-2-document-extraction.md)); `pdfjs-dist@6.3.289`, commits `7ec5d67` + `b955fe1` + `cff8d3b` + `ef96a93` + `50f6b0d`, focused 16/16, unit 27/27, integration 47/47 và typecheck/lint/format/build đạt 10/11/2026.
+  - [x] T05.3 — Ollama loopback `qwen3-embedding:0.6b`/1024 chiều, timeout tối đa 15 giây, lỗi an toàn và không có fallback giả; commits `87a8d75` + `63d9880` + `2b9b5ed` + `f10a329` + `bb6fea4` + `b900bc5`, focused 15/15, unit 42/42, integration 55/55 và typecheck/lint/format/build đạt 10/11/2026.
+  - [x] T05.4 — Lập chỉ mục Chroma thật với bốn permit, retry giữ UUID, kiểm manifest và xử lý lỗi an toàn ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-4-chroma-indexing.md)); focused 26/26 hai lần, unit 44/44, integration 91/91 và typecheck/lint/format/build đạt 11/11/2026. Khi lỗi, ưu tiên bảo toàn trạng thái nên thời gian xử lý có thể vượt ngân sách 40 giây.
+  - [x] T05.5 — Tạo phiên bản kế tiếp, phát hành/thu hồi, truy xuất và đọc nguồn đúng quyền ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-5-lifecycle-access.md)); focused 26/26, unit 44/44, integration 117/117, typecheck/lint/format/build đạt 11/11/2026.
+  - [x] T05.6 — Bốn route staff có session/CSRF/Origin, giới hạn body và lỗi an toàn ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-6-knowledge-routes.md)); focused T04/route/lifecycle 40/40, unit 44/44, integration 118/118, typecheck/lint/format/build đạt 11/11/2026.
+  - [ ] T05.7 — UI quản lý, E2E và smoke embedding thật có model/chi phí ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-7-management-ui-smoke.md)).
+- [ ] T06 — Chat B0 nhiều lượt có nguồn và lịch sử riêng ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-16-t06-gemini-rag-chat.md)); Gemini free tier `gemini-3.1-flash-lite`, `store: false`, chỉ dữ liệu giả lập/tài liệu public.
+- [ ] M1 — Demo chatbot xuyên suốt; test quyền, thiếu nguồn, lỗi dịch vụ và build đạt.
+
+## Tuần 5–6 — Quản lý sinh viên và điểm
+
+Tên phần lịch sử giữ để truy vết. Nội dung mới dùng học sinh; mô hình/schema/use
+case đại học bị thay thế, phải thiết kế lại THPT trước T24 và tích hợp T23/T25.
+
+- [ ] T23 — Thêm/tìm/sửa/lưu trữ sinh viên, liên kết tài khoản có kiểm soát và nhật ký.
+- [ ] T24 — Nhập/sửa/hủy hiệu lực điểm có version, idempotency và snapshot nguyên tử.
+- [ ] T25 — Sinh viên xem bảng điểm riêng, lọc học kỳ, null/0/voided đúng nghĩa.
+
+## Tuần 7–8 — Học vụ và phiếu tư vấn
+
+T07/T08 bị chặn cho tới khi thiết kế lại THPT và xác minh quy tắc theo phụ lục;
+không triển khai tổng tín chỉ/học phần bắt buộc/chuẩn ngoại ngữ cũ.
+
+- [ ] T07 — Hồ sơ giả lập, ba quy tắc có nguồn và oracle độc lập.
+- [ ] T08 — Kiểm tra học vụ xác định và giải thích AI.
+- [ ] T09 — Soạn/sửa nháp phiếu; lựa chọn nội dung chia sẻ.
+- [ ] T10 — Preview/xác nhận gửi, idempotency và transaction.
+- [ ] T11 — Phản hồi đúng cán bộ, xác nhận công bố và chủ phiếu đóng.
+- [ ] M2 — Demo sinh viên/điểm và ba luồng AI; fixture học vụ và race/replay/rollback đạt.
+
+## Tuần 9–11 — Thực nghiệm và phòng thủ
+
+- [ ] T12 — Cấu hình/corpus có phiên bản và đóng băng bất biến.
+- [ ] T13 — 380 ca, chia họ mẫu 180 development/200 held-out và kiểm oracle.
+- [ ] T14 — Worker TypeScript, PostgreSQL results, budget/cancel/resume.
+- [ ] T15 — Promptfoo provider, bộ chấm được kiểm tra và pilot B0.
+- [ ] T16 — Dashboard/chỉ số/export và đánh giá thủ công có lịch sử.
+- [ ] M3 — Pilot có bằng chứng thực, mẫu số đúng và dự toán ngân sách đánh giá chính.
+- [ ] T17 — B1 phân tách chỉ dẫn/ngữ cảnh.
+- [ ] T18 — B2 kiểm nguồn gốc/toàn vẹn context.
+- [ ] T19 — B3 detector/evidence check, hồi quy và freeze trước held-out.
+
+## Tuần 12–14 — Bằng chứng và bàn giao
+
+- [ ] T20 — Held-out B0–B3, 3 lần lặp, 2.400 executions dự kiến và rà soát thủ công.
+- [ ] M4 — Có báo cáo ba luồng, ca lỗi/thiếu, ASR/chất lượng/chặn nhầm/độ trễ/chi phí.
+- [ ] T21 — Adaptive riêng, phân tích đánh đổi và giới hạn nghiên cứu.
+- [ ] T22 — Khôi phục thử, tài liệu cài đặt, báo cáo/slide và diễn tập demo.
+- [ ] M5 — Đối chiếu toàn bộ FR/UC/NFR; bàn giao chạy được theo hướng dẫn.
+
+## Công việc xuyên suốt
+
+- [ ] Viết báo cáo theo từng giai đoạn; gắn thay đổi với bằng chứng/commit.
+- [ ] Không đưa dữ liệu thật/bí mật vào fixture, log, bản xuất hay Git.
+- [ ] Mỗi lỗi quyền/tính toán/xác nhận đã sửa có regression phù hợp.
+- [ ] Ghi riêng các quyết định còn mở, chi phí thực và sai lệch so với kế hoạch.
+
+## Nhật ký tiến độ
+
+| Ngày | Tác vụ | Bằng chứng kiểm chứng | Vướng mắc/bước tiếp theo |
+|---|---|---|---|
+| 23/10/2026 | Lập kế hoạch | Kế hoạch và checklist đã viết; chưa chạy phần mềm | Chờ thời lượng/nhân lực thực tế; bắt đầu T01 khi triển khai |
+| 23/10/2026 | Bổ sung sinh viên/điểm | Đặc tả v0.5, 21 use case, thêm T23–T25; chưa chạy phần mềm | Đề xuất tăng lịch 12 → 14 tuần; chốt quy tắc điểm từ quy chế |
+| 24/10/2026 | T01 một phần, T02 đạt | JSON 8 nguồn + 3 ứng viên; unit 1/1, E2E desktop/mobile 4/4, typecheck/lint/format/build đạt | Chưa nhập/đóng băng corpus, chưa LLM; T07/T08/T24 cần mô hình THPT; hiệu lực TT89 từ 01/12/2026 |
+| 24/10/2026 | T03 đạt ở lab Keycloak cục bộ | Hai học sinh/hai cán bộ đăng nhập thật; DB role, callback replay, cookie rotation/logout, CSRF/Origin; unit 8/8, PostgreSQL 9/9, full E2E 6/6, auth regression cuối 2/2, typecheck/lint/format/build đạt | Logout chỉ phiên ứng dụng; chưa triển khai T04, chưa SSO trường hoặc mô hình AI |
+| 24/10/2026 | Rà soát T03 hoàn tất | Mã cuối 7253702; unit8/8, PostgreSQL/HTTP20/20, adapter cuối10/10, Keycloak thật desktop1/1; typecheck/lint/format/build đạt; không còn lỗi chặn | Xem docs/operations/t03-lab.md; bước tiếp theo T04, nguồn/LLM T01 vẫn còn một phần |
+| 05/11/2026 | Mở rộng T01 và lập kế hoạch T05 | Corpus 22 hồ sơ/20 bản gốc; test corpus 2/2; checksum, URL/quyền và Ollama loopback được khóa; kế hoạch T05 ở e9917cc | T01 còn xác minh nội dung/hiệu lực và 2 PDF >10 MiB; T04 chưa triển khai nên T05 chưa được bắt đầu |
+| 06/11/2026 | Hoàn thành T01 | Sổ nguồn đủ 22 ID; ba quy tắc có chuỗi TT22/hướng dẫn Bộ/TT89; ngân sách, token, lượt gọi và mốc nội bộ đã khóa; test T01 3/3 | Ollama chưa cài/chạy nên smoke thật thuộc T05; T04 là bước triển khai kế tiếp |
+| 06/11/2026 | Hoàn thành T04 | Migration 002, kho tệp UUID ngoài public, API session/role/Origin/CSRF và UI staff; integration 41/41, unit 11/11, E2E T04 desktop/mobile 2/2, typecheck/lint/format/build đạt | T05.1 là bước tiếp theo; trích xuất PDF, Chroma và phát hành/thu hồi chưa thuộc T04 |
+| 09/11/2026 | Hoàn thành T05.1 | Migration tiến 002b, ràng buộc 5 trạng thái, quyền runtime theo cột/chunk và DTO an toàn; `a4c4a4d` + `655bd1c`; focused 6/6 + 20/20, integration 47/47, unit 11/11, typecheck/lint/format/build đạt | T05 vẫn mở; T05.2 trích xuất/chia đoạn PDF/TXT là bước tiếp theo; chưa thêm parser, embedding, Chroma hay phát hành/thu hồi |
+| 10/11/2026 | Hoàn thành T05.2 | `pdfjs-dist@6.3.289`; TXT/PDF in-memory, NFC + Unicode whitespace, cửa sổ 1.200/200, trang/hash xác định, từ chối PDF bị cắt, corpus offline có checksum; `7ec5d67` + `b955fe1` + `cff8d3b` + `ef96a93` + `50f6b0d`; focused 16/16, unit 27/27, integration 47/47, typecheck/lint/format/build đạt | T05 vẫn mở; T05.3 là cổng quyết định provider embedding tiếp theo; chưa thêm database indexing, Chroma, route/UI hay phát hành/thu hồi |
+| 10/11/2026 | Hoàn thành T05.3 | Ollama loopback `qwen3-embedding:0.6b`, 1024 chiều, timeout tối đa 15 giây, lỗi `EMBEDDING_UNAVAILABLE`, không fallback giả; `87a8d75` + `63d9880` + `2b9b5ed` + `f10a329` + `bb6fea4` + `b900bc5`; focused 15/15, unit 42/42, integration 55/55, typecheck/lint/format/build đạt | T05 vẫn mở; T05.4 là bước tiếp theo; Chroma indexing, lifecycle/routes/UI và live smoke chưa triển khai |
+| 11/11/2026 | Hoàn thành T05.4 | Chroma client 3.4.3/server image 1.5.3; retry giữ UUID, tối đa bốn pipeline, kiểm tra manifest và cleanup; focused 26/26 hai lần, unit 44/44, integration 91/91, typecheck/lint/format/build đạt | Khi lỗi ưu tiên bảo toàn trạng thái hơn thời hạn 40 giây; T05 vẫn mở, bước tiếp theo T05.5 |
+| 11/11/2026 | Hoàn thành T05.5 | Version bất biến; publish/revoke kiểm revision; retrieval và đọc nguồn tái kiểm quyền, hiệu lực và toàn vẹn; focused 26/26, unit 44/44, integration 117/117, typecheck/lint/format/build đạt | T05 vẫn mở; bước tiếp theo T05.6, route/UI và smoke thật chưa triển khai |
+| 11/11/2026 | Hoàn thành T05.6 | Bốn route staff có session, Origin, CSRF, kiểm tra input và lỗi an toàn; focused 40/40, unit 44/44, integration 118/118, typecheck/lint/format/build đạt | T05 vẫn mở; bước tiếp theo T05.7, UI và smoke embedding thật chưa triển khai |

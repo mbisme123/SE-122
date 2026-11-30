@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+coverage/
+playwright-report/
+test-results/
+.taste-skill/
+.agents/
+.superpowers/
+docs/
+tasks/
+skills-lock.json
+package-lock.json
+next-env.d.ts

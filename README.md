@@ -1,0 +1,141 @@
+# DoAn2 · Trợ lý học vụ THPT
+
+Khung nghiên cứu Next.js dành cho học sinh và cán bộ THPT Nguyễn Thượng Hiền,
+TP.HCM. Trang có tám hồ sơ nguồn công khai cùng ba kiểm tra lên lớp đang đề xuất
+cho lớp 10–11. Mọi nguồn/quy tắc chỉ để tham khảo, ghi rõ mức đối chiếu, điều/trang,
+phạm vi và giới hạn tại ngày **24/10/2026**; chưa có bộ tính học vụ hoặc RAG.
+
+## Chạy ứng dụng
+
+Cần Node.js 24 LTS (từ 24.15.0, dưới 25) và npm. Tại thư mục dự án:
+
+```powershell
+npm ci
+npm run dev
+```
+
+Mở <http://127.0.0.1:3000>. Trang công khai chạy được khi chưa tạo `.env` và
+không cần dịch vụ dữ liệu, khóa API, font tải từ mạng hoặc nhà cung cấp trả phí.
+
+## Lệnh
+
+| Lệnh                   | Công dụng                                               |
+| ---------------------- | ------------------------------------------------------- |
+| `npm run dev`          | Chạy phát triển tại localhost                           |
+| `npm run build`        | Tạo bản production                                      |
+| `npm start`            | Chạy bản production đã build tại localhost              |
+| `npm run typecheck`    | Sinh route types và kiểm tra TypeScript strict          |
+| `npm run lint`         | Kiểm tra ESLint / Next.js                               |
+| `npm run format`       | Định dạng các tệp ứng dụng                              |
+| `npm run format:check` | Kiểm tra định dạng                                      |
+| `npm test`             | Kiểm tra nguồn, phạm vi và trạng thái quy tắc bằng Node |
+| `npm run test:e2e`     | Kiểm tra Chromium ở desktop và điện thoại               |
+
+Lần đầu chạy E2E: `npx playwright install chromium`. Playwright tự khởi động
+máy chủ phát triển nếu chưa có máy chủ tại cổng 3000. Nên dừng máy chủ khác tại
+cổng này để kiểm tra đúng bản mã hiện tại.
+
+## Dịch vụ lab tùy chọn
+
+Docker Compose cấu hình PostgreSQL, Keycloak và Chroma. Danh tính/phiên dùng
+PostgreSQL và Chroma cho vòng đời tài liệu; embedding dùng Gemini khi được cấu
+hình. Chưa có mô hình sinh câu trả lời.
+
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+# Đổi mật khẩu admin trong POSTGRES_PASSWORD và hai URL MIGRATION cho khớp.
+# Đặt cùng một mật khẩu runtime ngẫu nhiên (ít nhất 16 ký tự) trong hai URL còn lại.
+npm run lab:keycloak -- --env-only
+docker compose up -d --wait postgres
+npm run db:provision
+npm run db:provision -- --test
+npm run lab:keycloak
+docker compose up -d keycloak
+npm run test:integration
+npm run dev
+```
+
+Các biến `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` cấu hình admin lab.
+`MIGRATION_DATABASE_URL` chỉ dùng cho migration/provision; `DATABASE_URL` phải dùng
+vai trò riêng `doan2_app`, không có quyền tạo bảng hoặc đổi role/trạng thái người dùng.
+`db:provision` áp dụng migration có transaction và cấp các quyền cột tối thiểu;
+chạy lại không reset dữ liệu. `db:migrate` chỉ áp dụng migration bằng URL admin.
+Các lệnh này tự đọc `.env`; ứng dụng chỉ mở pool khi dùng dịch vụ danh tính.
+Không đưa `.env` lên Git; mật khẩu mẫu phải thay trước khi chạy.
+
+`db:provision -- --test` chỉ tạo cơ sở dữ liệu localhost `doan2_identity_test`
+nếu chưa có; không xóa dữ liệu cũ. `test:integration` bắt buộc hai biến `TEST_*`,
+từ chối database khác/host ngoài loopback, chỉ dọn các identity riêng của lượt kiểm tra.
+Nếu database chưa sẵn sàng, lệnh thất bại rõ ràng. `npm test` vẫn chạy độc lập dịch vụ.
+
+Sau lần đăng nhập OIDC hợp lệ đầu tiên, cấp cán bộ bằng admin CLI và **đúng cặp
+issuer/subject** (không dùng email hoặc role từ nhà cung cấp danh tính):
+
+```powershell
+npm run db:provision -- --staff "http://127.0.0.1:8080/realms/doan2-lab" "exact-subject-from-keycloak"
+```
+
+Chỉ dùng identity giả lập. Không đưa cookie/token vào URL, log hoặc localStorage.
+Handshake hết quyền sử dụng đúng sau 5 phút; bắt đầu đăng nhập sẽ dọn các phiên
+đã hết hạn. `npm run db:prune` dọn bằng tài khoản runtime khi lab không có lượt
+đăng nhập mới. Không có bộ lập lịch tự động: các hàng hết hạn có thể còn lưu
+cho tới lượt đăng nhập hoặc lệnh dọn kế tiếp, dù không thể dùng để xác thực.
+
+PostgreSQL `17.11-trixie` mở `127.0.0.1:5432`; Chroma `1.5.3` mở
+`127.0.0.1:8000`. Hai cổng chỉ gắn localhost. Dữ liệu lab lưu trong named volumes
+`postgres-data` và `chroma-data` thuộc dự án Compose `doan2-lab`, vẫn tồn tại sau
+`docker compose down`. Chỉ khi muốn xóa toàn bộ dữ liệu lab có thể dùng
+`docker compose down --volumes`; lệnh này không thể khôi phục dữ liệu đã xóa.
+
+## Phạm vi hiện tại
+
+### Embedding Gemini và dữ liệu
+
+Embedding T05 dùng Gemini Developer API qua HTTPS, mặc định model
+`gemini-embedding-2` với 1.024 chiều. Điền `GEMINI_API_KEY` trong `.env`
+chỉ trên server; `GEMINI_EMBEDDING_MODEL` có thể chọn model tương thích.
+Index và tìm kiếm cần Internet và quota. Upload chỉ tạo bản nháp; khi lập
+chỉ mục, nội dung tài liệu public được gửi tới nhà cung cấp AI bên ngoài.
+Tài liệu staff bị chặn index đến khi có phê duyệt chính sách riêng.
+
+Test thường dùng fixture Gemini loopback và key giả; không cần key thật.
+Live smoke chỉ chạy với dữ liệu/collection test riêng, key hợp lệ và phê duyệt
+vận hành rõ ràng: `npm run lab:knowledge-smoke -- --confirm-live-gemini`.
+Ghi quota/chi phí quan sát được; chưa có kết quả live smoke hay re-index Gemini.
+Vector Ollama cũ không tương thích và không bị tự động xóa.
+
+App Router, React server components, TypeScript strict và Tailwind CSS.
+Dev/build dùng Webpack được Next.js hỗ trợ vì Turbopack trên môi trường Windows
+này gặp lỗi khởi động CSS worker. TypeScript được giữ ở 6.0.3 và ESLint ở 9.39.5
+để tương thích các plugin của Next.js; ESLint 9 đã được npm đánh dấu hết hỗ trợ,
+cần nâng cấp khi các plugin hỗ trợ ESLint 10.
+Kiểu import `@/*` trỏ tới `src/*`; TypeScript bao phủ cả ứng dụng và các test.
+Đã có đăng nhập Keycloak thật, phiên opaque PostgreSQL, trang `/account`,
+`/api/me` và đăng xuất có CSRF/Origin. Xem [vận hành lab](docs/operations/t03-lab.md)
+để lấy tên tài khoản giả lập, lưu ý phiên SSO và khôi phục Docker. Chưa có hồ sơ học sinh, hỏi đáp, RAG,
+tích hợp LLM hoặc quyết định học vụ. Vai trò chỉ gồm `student` (học sinh) và
+`staff` (cán bộ). Không dùng dữ liệu cá nhân thật. Đây là bản nghiên cứu,
+không phải kênh tư vấn chính thức của nhà trường.
+
+## Nền nguồn tham khảo
+
+[Dữ liệu JSON](data/academic-references.json) là nguồn duy nhất cho danh mục và
+ba kiểm tra trên trang server; không tải nguồn bên ngoài trong build/runtime.
+[Sổ nguồn CSV](docs/research/source-register.csv) là bản chụp để rà soát.
+T01 đã khóa snapshot ngày 05/11/2026 gồm 22 hồ sơ và 20 bản gốc kèm checksum tại
+[`data/corpus/manifest.json`](data/corpus/manifest.json). Bài kiểm tra corpus xác
+nhận URL chính thức, quyền lưu bản gốc và checksum. Các cấu hình AI lịch sử
+trong snapshot không thay thế quyết định Gemini hiện hành.
+Ba điều kiện lớp 10–11 đã được xác minh cho mô phỏng từ TT22 và hướng dẫn Bộ;
+TT89 có hiệu lực 01/12/2026 nên kết quả từ mốc đó phải dùng phiên bản mới. Các
+nguồn khác vẫn giữ đúng mức xác minh riêng; hai PDF vượt 10 MiB không nhập T04
+nguyên trạng.
+
+Xem [decision log](docs/research/decisions.md), [quy tắc mô phỏng](docs/research/academic-rules.md),
+[protocol chưa có kết quả](docs/research/protocol.md) và
+[phụ lục THPT](docs/superpowers/specs/2026-10-24-thpt-scope-addendum.md).
+Tín chỉ/học phần bắt buộc/chuẩn ngoại ngữ đại học không áp dụng; cần thiết kế lại
+mô hình và use case trước T07/T08/T24. OIDC lab dùng Keycloak cục bộ vì chưa có SSO
+trường. Quyết định Ollama embedding và ngân sách cloud 0 VND trước đây là lịch
+sử; cấu hình embedding hiện hành và cổng chi phí được mô tả ở trên. LLM T06
+chưa được quyết định. Hạn nộp bên ngoài chưa được xác nhận.
