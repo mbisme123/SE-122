@@ -3,6 +3,7 @@ import * as identity from "../migrations/001-identity.ts";
 import * as claims from "../migrations/001b-identity-claims.ts";
 import * as knowledge from "../migrations/002-knowledge.ts";
 import * as knowledgeIndexing from "../migrations/002b-knowledge-indexing.ts";
+import * as chat from "../migrations/003-chat.ts";
 
 export async function migrate(pool: Pool): Promise<void> {
   const client = await pool.connect();
@@ -17,6 +18,7 @@ export async function migrate(pool: Pool): Promise<void> {
       claims,
       knowledge,
       knowledgeIndexing,
+      chat,
     ]) {
       const applied = await client.query(
         "SELECT 1 FROM public.schema_migrations WHERE version = $1",

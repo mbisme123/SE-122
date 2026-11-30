@@ -130,6 +130,60 @@ button:disabled {
   align-items: start;
 }
 
+.chat-warning {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-left: 4px solid var(--accent);
+  background: var(--surface);
+}
+.chat-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  gap: 16px;
+  align-items: start;
+}
+.chat-list,
+.chat-messages {
+  list-style: none;
+  margin: 16px 0;
+  padding: 0;
+}
+.chat-conversation {
+  width: 100%;
+  text-align: left;
+  padding: 10px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.chat-conversation[aria-current="page"] {
+  background: var(--background);
+  font-weight: 600;
+}
+.chat-message {
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.chat-message p {
+  white-space: pre-wrap;
+  color: var(--foreground);
+}
+.chat-status {
+  color: var(--muted);
+}
+.chat-main textarea {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font: inherit;
+  resize: vertical;
+}
+.chat-main textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .document-form {
   display: grid;
   gap: 8px;
@@ -377,6 +431,7 @@ footer {
   }
 
   .document-layout,
+  .chat-layout,
   .date-fields {
     grid-template-columns: 1fr;
   }

@@ -321,15 +321,17 @@ test("knowledge mutations require staff, origin and CSRF before reading body", a
   process.env.CHROMA_URL = chromaUrl.origin;
   process.env.CHROMA_COLLECTION = collection;
   const originalFetch = globalThis.fetch;
-  const originalKey = process.env.GEMINI_API_KEY;
-  const originalModel = process.env.GEMINI_EMBEDDING_MODEL;
-  process.env.GEMINI_API_KEY = "fixture-key";
-  process.env.GEMINI_EMBEDDING_MODEL = "gemini-embedding-2";
+  const originalBaseUrl = process.env.OPENAI_BASE_URL;
+  const originalKey = process.env.OPENAI_API_KEY;
+  const originalModel = process.env.OPENAI_EMBEDDING_MODEL;
+  process.env.OPENAI_BASE_URL = "https://api.shopaikey.com/v1";
+  process.env.OPENAI_API_KEY = "fixture-key";
+  process.env.OPENAI_EMBEDDING_MODEL = "text-embedding-3-small";
   globalThis.fetch = ((input, init) => {
     const url = String(input);
-    if (url.startsWith("https://generativelanguage.googleapis.com/")) {
+    if (url.startsWith("https://api.shopaikey.com/")) {
       return originalFetch(
-        url.replace("https://generativelanguage.googleapis.com", embedder.url),
+        url.replace("https://api.shopaikey.com", embedder.url),
         init,
       );
     }
@@ -337,10 +339,12 @@ test("knowledge mutations require staff, origin and CSRF before reading body", a
   }) as typeof fetch;
   t.after(async () => {
     globalThis.fetch = originalFetch;
-    if (originalKey === undefined) delete process.env.GEMINI_API_KEY;
-    else process.env.GEMINI_API_KEY = originalKey;
-    if (originalModel === undefined) delete process.env.GEMINI_EMBEDDING_MODEL;
-    else process.env.GEMINI_EMBEDDING_MODEL = originalModel;
+    if (originalBaseUrl === undefined) delete process.env.OPENAI_BASE_URL;
+    else process.env.OPENAI_BASE_URL = originalBaseUrl;
+    if (originalKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = originalKey;
+    if (originalModel === undefined) delete process.env.OPENAI_EMBEDDING_MODEL;
+    else process.env.OPENAI_EMBEDDING_MODEL = originalModel;
     await chroma.deleteCollection({ name: collection }).catch(() => {});
     await embedder.close();
   });

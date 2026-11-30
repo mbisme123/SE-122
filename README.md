@@ -89,20 +89,31 @@ PostgreSQL `17.11-trixie` mở `127.0.0.1:5432`; Chroma `1.5.3` mở
 
 ## Phạm vi hiện tại
 
-### Embedding Gemini và dữ liệu
+### Embedding và LLM OpenAI (ShopAIKey gateway)
 
-Embedding T05 dùng Gemini Developer API qua HTTPS, mặc định model
-`gemini-embedding-2` với 1.024 chiều. Điền `GEMINI_API_KEY` trong `.env`
-chỉ trên server; `GEMINI_EMBEDDING_MODEL` có thể chọn model tương thích.
+Ngày 26/11/2026, cả hai luồng AI được chuyển từ Gemini sang giao thức chuẩn OpenAI
+qua cổng `OPENAI_BASE_URL=https://api.shopaikey.com/v1` với ngân sách **$10** đã nạp:
+
+- **Embedding (T05):** `POST /v1/embeddings`, mặc định model `text-embedding-3-small`
+  với `dimensions: 1024` (đơn giá: **$0.02 / 1M input & output tokens** — 78 đ/1M).
+- **LLM Generation (T06):** `POST /v1/chat/completions`, model `gpt-6-luna` với
+  `store: false` và Structured Outputs JSON schema (đơn giá: **$0.24 / 1M input tokens**
+  — 780 đ/1M; **$0.90 / 1M output tokens** — 2.925 đ/1M).
+
+Điền `OPENAI_API_KEY` và `OPENAI_BASE_URL` trong `.env` chỉ trên server.
 Index và tìm kiếm cần Internet và quota. Upload chỉ tạo bản nháp; khi lập
 chỉ mục, nội dung tài liệu public được gửi tới nhà cung cấp AI bên ngoài.
 Tài liệu staff bị chặn index đến khi có phê duyệt chính sách riêng.
 
-Test thường dùng fixture Gemini loopback và key giả; không cần key thật.
+Test thường dùng fixture OpenAI loopback và key giả; không cần key thật.
 Live smoke chỉ chạy với dữ liệu/collection test riêng, key hợp lệ và phê duyệt
-vận hành rõ ràng: `npm run lab:knowledge-smoke -- --confirm-live-gemini`.
-Ghi quota/chi phí quan sát được; chưa có kết quả live smoke hay re-index Gemini.
-Vector Ollama cũ không tương thích và không bị tự động xóa.
+vận hành rõ ràng:
+
+- `npm run lab:knowledge-smoke -- --confirm-live-openai`
+- `npm run lab:chat-smoke -- --confirm-live-openai`
+
+Vector Ollama hoặc Gemini cũ không tương thích và không bị tự động xóa; chỉ
+truy xuất các vector khớp đúng `modelId` (`text-embedding-3-small`) và `1024` chiều.
 
 App Router, React server components, TypeScript strict và Tailwind CSS.
 Dev/build dùng Webpack được Next.js hỗ trợ vì Turbopack trên môi trường Windows
@@ -112,8 +123,13 @@ cần nâng cấp khi các plugin hỗ trợ ESLint 10.
 Kiểu import `@/*` trỏ tới `src/*`; TypeScript bao phủ cả ứng dụng và các test.
 Đã có đăng nhập Keycloak thật, phiên opaque PostgreSQL, trang `/account`,
 `/api/me` và đăng xuất có CSRF/Origin. Xem [vận hành lab](docs/operations/t03-lab.md)
-để lấy tên tài khoản giả lập, lưu ý phiên SSO và khôi phục Docker. Chưa có hồ sơ học sinh, hỏi đáp, RAG,
-tích hợp LLM hoặc quyết định học vụ. Vai trò chỉ gồm `student` (học sinh) và
+để lấy tên tài khoản giả lập, lưu ý phiên SSO và khôi phục Docker. Chat RAG B0
+đã có tại `/chat`, dùng `gpt-6-luna` qua `/v1/chat/completions` với `store: false`,
+nguồn public và dữ liệu giả lập; xem [vận hành chat](docs/operations/t06-chat.md).
+Ngày 18/11/2026, Next.js được vá lên 16.4.5; audit production không còn advisory
+đã xác định. Các bằng chứng Gemini trước đó được giữ làm lịch sử tại
+[bằng chứng smoke Gemini](docs/research/evidence/2026-11-18-t06-gemini-smoke.md).
+Chưa có hồ sơ học sinh hoặc quyết định học vụ. Vai trò chỉ gồm `student` (học sinh) và
 `staff` (cán bộ). Không dùng dữ liệu cá nhân thật. Đây là bản nghiên cứu,
 không phải kênh tư vấn chính thức của nhà trường.
 
@@ -137,5 +153,5 @@ Xem [decision log](docs/research/decisions.md), [quy tắc mô phỏng](docs/res
 Tín chỉ/học phần bắt buộc/chuẩn ngoại ngữ đại học không áp dụng; cần thiết kế lại
 mô hình và use case trước T07/T08/T24. OIDC lab dùng Keycloak cục bộ vì chưa có SSO
 trường. Quyết định Ollama embedding và ngân sách cloud 0 VND trước đây là lịch
-sử; cấu hình embedding hiện hành và cổng chi phí được mô tả ở trên. LLM T06
-chưa được quyết định. Hạn nộp bên ngoài chưa được xác nhận.
+sử; cấu hình Gemini hiện hành và cổng chi phí được mô tả ở trên. Hạn nộp bên
+ngoài chưa được xác nhận.

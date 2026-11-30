@@ -21,11 +21,12 @@
     "db:prune": "node --env-file-if-exists=.env scripts/prune-sessions.ts",
     "lab:keycloak": "node --env-file-if-exists=.env scripts/setup-keycloak.ts",
     "lab:knowledge-smoke": "node --conditions=react-server --env-file-if-exists=.env scripts/smoke-knowledge.ts",
+    "lab:chat-smoke": "node --conditions=react-server --env-file-if-exists=.env scripts/smoke-chat.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {
     "chromadb": "3.4.3",
-    "next": "16.4.3",
+    "next": "16.4.5",
     "openid-client": "6.8.8",
     "pdfjs-dist": "6.3.289",
     "pg": "8.23.1",
@@ -41,7 +42,7 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "eslint": "9.39.5",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.4.5",
     "prettier": "3.9.10",
     "tailwindcss": "4.3.3",
     "typescript": "6.0.3"

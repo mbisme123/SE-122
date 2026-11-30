@@ -302,13 +302,13 @@ test("indexes a draft with stable chunk IDs and bounded capacity", async (t) => 
       const oldEnv = {
         DATABASE_URL: process.env.DATABASE_URL,
         DOCUMENT_STORAGE_ROOT: process.env.DOCUMENT_STORAGE_ROOT,
-        GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+        OPENAI_API_KEY: process.env.OPENAI_API_KEY,
         CHROMA_URL: process.env.CHROMA_URL,
       };
       try {
         process.env.DATABASE_URL = runtimeUrl;
         delete process.env.DOCUMENT_STORAGE_ROOT;
-        delete process.env.GEMINI_API_KEY;
+        delete process.env.OPENAI_API_KEY;
         delete process.env.CHROMA_URL;
         await closePool();
         assert.equal(

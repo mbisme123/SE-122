@@ -43,6 +43,7 @@ export type RetrievedChunk = {
   chunkId: string;
   documentVersionId: string;
   documentTitle: string;
+  accessLevel: "public" | "staff";
   text: string;
   page: number | null;
   score: number;

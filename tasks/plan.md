@@ -7,6 +7,7 @@ sang Gemini: [T01–T05 Gemini và Tailwind](../docs/superpowers/plans/2026-11-1
 
 Kế hoạch T06 đã duyệt dùng Gemini free tier `gemini-3.1-flash-lite`:
 [T06 Gemini RAG chat](../docs/superpowers/plans/2026-11-16-t06-gemini-rag-chat.md).
+Ghi chú triển khai và giới hạn chưa đóng: [T06 implementation notes](../docs/superpowers/t06-implementation-notes.md).
 
 Danh sách theo dõi: [todo.md](todo.md). Thứ tự phụ thuộc, tệp, giao diện, test và tiêu chí nghiệm thu nằm trong kế hoạch chính; không duy trì một bản kế hoạch thứ hai ở đây.
 

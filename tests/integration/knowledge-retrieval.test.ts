@@ -214,9 +214,38 @@ test("retrieval and source read recheck authoritative state, access and time", a
     ).length,
     0,
   );
+  const staffResults = await retrieveSources(ctx("staff"), "x", now, services);
+  assert.deepEqual(
+    staffResults.map((row) => row.accessLevel),
+    ["public", "staff"],
+  );
+  assert.deepEqual(filters, ["public", "staff"]);
   assert.equal(
-    (await retrieveSources(ctx("staff"), "x", now, services)).length,
+    (await retrieveSources(ctx("staff"), "😀".repeat(4000), now, services))
+      .length,
     2,
+  );
+  await assert.rejects(
+    retrieveSources(ctx("staff"), "😀".repeat(4001), now, services),
+    { code: "INVALID_QUERY" },
+  );
+  const publicResults = await retrieveSources(
+    ctx("staff"),
+    "query",
+    now,
+    services,
+    {
+      externalPublicOnly: true,
+    },
+  );
+  assert.deepEqual(filters, ["public"]);
+  assert.deepEqual(
+    publicResults.map((row) => row.accessLevel),
+    ["public"],
+  );
+  assert.deepEqual(
+    publicResults.map((row) => row.chunkId),
+    [pub.chunkId],
   );
   const source = await readSource(
     ctx("student"),
@@ -382,6 +411,105 @@ test("retrieval and source read recheck authoritative state, access and time", a
     const rows = await retrieveSources(ctx("student"), "query", now, services);
     assert.equal(rows[0]?.score, 0.75);
   });
+
+  await t.test(
+    "duplicate candidates cannot duplicate citations or lower the best score",
+    async () => {
+      candidates = [
+        { chunkId: pub.chunkId, distance: 0.75 },
+        { chunkId: pub.chunkId.toUpperCase(), distance: 0.1 },
+        { chunkId: pub.chunkId, distance: 0.5 },
+      ];
+      const rows = await retrieveSources(
+        ctx("student"),
+        "query",
+        now,
+        services,
+      );
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].chunkId, pub.chunkId);
+      assert.equal(rows[0].score, 0.9);
+    },
+  );
+
+  await t.test(
+    "non-finite distances are excluded and finite scores stay within zero and one",
+    async () => {
+      for (const distance of [NaN, Infinity, -Infinity]) {
+        candidates = [{ chunkId: pub.chunkId, distance }];
+        assert.deepEqual(
+          await retrieveSources(ctx("student"), "query", now, services),
+          [],
+        );
+      }
+      for (const [distance, expected] of [
+        [-0.2, 1],
+        [2, 0],
+      ]) {
+        candidates = [{ chunkId: pub.chunkId, distance }];
+        const rows = await retrieveSources(
+          ctx("student"),
+          "query",
+          now,
+          services,
+        );
+        assert.equal(rows.length, 1);
+        assert.equal(rows[0].score, expected);
+      }
+    },
+  );
+
+  await t.test(
+    "retrieval never expands beyond sixty vector candidates",
+    async () => {
+      candidates = Array.from({ length: 60 }, () => ({
+        chunkId: randomUUID(),
+        distance: 0,
+      }));
+      candidates.push({ chunkId: pub.chunkId, distance: 0 });
+      assert.deepEqual(
+        await retrieveSources(ctx("student"), "query", now, services),
+        [],
+      );
+      candidates[59] = { chunkId: pub.chunkId, distance: 0 };
+      assert.deepEqual(
+        (await retrieveSources(ctx("student"), "query", now, services)).map(
+          (row) => row.chunkId,
+        ),
+        [pub.chunkId],
+      );
+    },
+  );
+
+  await t.test(
+    "a public candidate changed to staff during vector search is rechecked in PostgreSQL",
+    async () => {
+      const restricted = await publish("public", null, null);
+      const raced = {
+        ...services,
+        vectors: {
+          ...services.vectors,
+          async query() {
+            await admin.query(
+              "UPDATE public.document_versions SET access_level='staff' WHERE id=$1",
+              [restricted.published.versionId],
+            );
+            return [{ chunkId: restricted.chunkId, distance: 0 }];
+          },
+        },
+      };
+      assert.deepEqual(
+        await retrieveSources(ctx("student"), "query", now, raced),
+        [],
+      );
+      assert.deepEqual(
+        await retrieveSources(ctx("staff"), "query", now, raced, {
+          externalPublicOnly: true,
+        }),
+        [],
+      );
+    },
+  );
 
   await t.test(
     "revoked and unpublished sources are rejected before storage access",

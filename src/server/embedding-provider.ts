@@ -1,19 +1,21 @@
 import "server-only";
 import {
-  createGeminiEmbeddingAdapter,
+  createOpenAiEmbeddingAdapter,
+  validateOpenAiBaseUrl,
   type EmbeddingProvider,
 } from "./embedding-adapter.ts";
-export type { EmbeddingProvider };
+export { validateOpenAiBaseUrl, type EmbeddingProvider };
 
 export function getEmbeddingProvider(
   env: Record<string, string | undefined> = process.env,
 ): EmbeddingProvider {
-  const apiKey = env.GEMINI_API_KEY?.trim();
-  if (!apiKey) throw new Error("GEMINI_API_KEY is required");
-  return createGeminiEmbeddingAdapter({
-    endpoint: "https://generativelanguage.googleapis.com",
+  const apiKey = env.OPENAI_API_KEY?.trim();
+  if (!apiKey) throw new Error("OPENAI_API_KEY is required");
+  const endpoint = validateOpenAiBaseUrl(env.OPENAI_BASE_URL);
+  return createOpenAiEmbeddingAdapter({
+    endpoint,
     apiKey,
-    modelId: env.GEMINI_EMBEDDING_MODEL?.trim() || "gemini-embedding-2",
+    modelId: env.OPENAI_EMBEDDING_MODEL?.trim() || "text-embedding-3-small",
     dimensions: 1024,
   });
 }

@@ -16,6 +16,9 @@ export default function Home() {
             aria-label="Điều hướng"
           >
             <span className="research-label">Bản nghiên cứu</span>
+            <a className="source-link" href="/chat">
+              Hỏi đáp
+            </a>
             <a className="source-link" href="/account">
               Tài khoản
             </a>
@@ -30,10 +33,11 @@ export default function Home() {
         </div>
 
         <section className="panel" aria-labelledby="trang-thai">
-          <h2 id="trang-thai">Đang chuẩn bị nguồn tra cứu</h2>
+          <h2 id="trang-thai">Tra cứu tài liệu công khai</h2>
           <p>
             Tài liệu công khai đang được đối chiếu trước khi đưa vào tra cứu.
-            Chưa có chức năng hỏi đáp hoặc kết luận về điều kiện học vụ.
+            Hỏi đáp chỉ phục vụ nghiên cứu, không đưa ra kết luận về điều kiện
+            học vụ.
           </p>
           <p>
             Ngày tham chiếu: {references.referenceDate} (24/10/2026). Danh mục
