@@ -90,6 +90,9 @@ export async function provisionLab(
       await client.query(
         "REVOKE ALL ON public.chat_conversations, public.chat_turns, public.chat_messages, public.chat_citations FROM doan2_app",
       );
+      await client.query(
+        "REVOKE ALL ON public.thpt_students, public.thpt_academic_snapshots, public.thpt_rule_versions FROM doan2_app",
+      );
       await client.query("GRANT USAGE ON SCHEMA public TO doan2_app");
       await client.query("GRANT SELECT ON public.users TO doan2_app");
       await client.query(
@@ -125,6 +128,9 @@ export async function provisionLab(
       );
       await client.query(
         "GRANT UPDATE (status, content, model_id, config_key, input_tokens, output_tokens, latency_ms, error_code) ON public.chat_messages TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT ON public.thpt_students, public.thpt_academic_snapshots, public.thpt_rule_versions TO doan2_app",
       );
       await client.query("COMMIT");
     } catch (error) {

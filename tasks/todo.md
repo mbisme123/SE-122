@@ -44,7 +44,7 @@ case đại học bị thay thế, phải thiết kế lại THPT trước T24 v
 T07/T08 bị chặn cho tới khi thiết kế lại THPT và xác minh quy tắc theo phụ lục;
 không triển khai tổng tín chỉ/học phần bắt buộc/chuẩn ngoại ngữ cũ.
 
-- [ ] T07 — Hồ sơ giả lập, ba quy tắc có nguồn và oracle độc lập.
+- [x] T07 — Hợp đồng THPT (`src/contracts/academic.ts`), migration `004-academic-thpt` với quyền chỉ đọc cho `doan2_app`, 15 học sinh giả lập / 17 snapshot / 2 phiên bản quy tắc `THPT-PROMOTION` (TT22 & TT89) / 18 ca oracle viết tay (`eval/fixtures/lab.json`) và `scripts/seed-lab.ts` (`npm run lab:seed`) ngày 26/11/2026; T07 focused (`academic-contracts` 3/3, `academic-seed-safety` 2/2, `academic-fixtures` 3/3) và typecheck/lint/format/build đạt. (T07 chỉ kiểm chứng dữ liệu và chọn phiên bản quy tắc; engine đánh giá, API/UI và giải thích AI vẫn mở ở T08).
 - [ ] T08 — Kiểm tra học vụ xác định và giải thích AI.
 - [ ] T09 — Soạn/sửa nháp phiếu; lựa chọn nội dung chia sẻ.
 - [ ] T10 — Preview/xác nhận gửi, idempotency và transaction.

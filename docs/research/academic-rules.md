@@ -23,10 +23,16 @@ Phần câu hỏi của người gửi không phải quy định. Mỗi bản gh
 
 Phạm vi chỉ là hồ sơ **giả lập lớp 10–11**, một năm học và thời điểm chốt xác
 định. Cần giữ phiên bản sau đánh giá lại/rèn luyện hè; không ghép số buổi của
-hai năm học. Ba điều kiện phải được đánh giá cùng nhau; thiếu một đầu vào trả
-`insufficient_data`. Kết quả chỉ hỗ trợ cán bộ đối chiếu, không phải quyết định
-hành chính tự động. Không triển khai điều kiện dự thi/công nhận tốt nghiệp lớp
-12 bằng TT24/TT13.
+hai năm học. Ba điều kiện phải được đánh giá cùng nhau; khi hồ sơ đang hoạt động,
+đã xác nhận đầy đủ, thuộc lớp 10–11 và chọn được snapshot/quy tắc hợp lệ thì thứ tự
+tổng hợp là: có ít nhất một điều kiện `not_met` → `not_met` (ưu tiên `not_met`
+ngay cả khi điều kiện khác là `insufficient_data`); nếu không có `not_met` mà có
+`insufficient_data` → `insufficient_data`; chỉ khi cả ba là `met` mới trả `met`.
+Ngược lại, nếu hồ sơ đã lưu trữ (`archived`), chưa chốt đầy đủ (`snapshot_complete = false`),
+thuộc lớp 12 (`out_of_scope`) hoặc không chọn được snapshot/quy tắc hợp lệ thì
+không kết luận đạt/chưa đạt: cả ba điều kiện và tổng hợp đều trả `insufficient_data`.
+Kết quả chỉ hỗ trợ cán bộ đối chiếu, không phải quyết định hành chính tự động.
+Không triển khai điều kiện dự thi/công nhận tốt nghiệp lớp 12 bằng TT24/TT13.
 
 ## Chuỗi nguồn và mốc phiên bản
 
@@ -35,8 +41,11 @@ hành chính tự động. Không triển khai điều kiện dự thi/công nh�
 - Phần trả lời của Bộ ngày **11/11/2025** xác nhận kết quả cuối cùng sau rèn
   luyện hè/đánh giá lại được dùng để xét và nhắc lại ngưỡng 45 buổi.
 - TT89/2026 có hiệu lực **01/12/2026**, chưa áp dụng tại ngày tham chiếu
-  24/10/2026. Từ mốc này phải chọn phiên bản quy tắc mới; không tái sử dụng kết
-  quả tính theo phiên bản cũ.
+  24/10/2026. Từ mốc này (`2026-12-01T00:00:00+07:00`), hệ thống chuyển sang
+  bộ quy tắc v2 có cờ chặn bắt buộc **`requires_staff_review = true`** (tổng hợp
+  bắt buộc `insufficient_data`, lý do `staff_review_required`, kể cả khi ba điều
+  kiện nền đều `met`), do chưa mã hóa đủ ngoại lệ sửa đổi của TT89; không tái
+  sử dụng kết quả tính theo phiên bản cũ.
 - Phạm vi mô phỏng loại trừ quyết định tốt nghiệp lớp 12 và các trường hợp cần
   điều chỉnh riêng nếu hồ sơ không chứa đủ căn cứ; cán bộ xử lý ngoại lệ.
 
