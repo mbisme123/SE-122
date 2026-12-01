@@ -153,6 +153,33 @@ test("conversation history is private and paginates deterministically", async (t
     (await getSafeHistory(owner, created.id, { pool })).map((m) => m.content),
     ["Question", "Secret answer"],
   );
+  await t.test(
+    "a source not yet effective hides the whole answer until its start boundary",
+    async () => {
+      const starts = new Date(now.getTime() + 1);
+      await admin.query(
+        "UPDATE public.document_versions SET effective_from=$2 WHERE id=$1",
+        [version, starts],
+      );
+      const hidden = await getConversation(owner, created.id, { pool });
+      assert.equal(hidden.messages[0].content, "Question");
+      assert.equal(hidden.messages[1].redacted, true);
+      assert.deepEqual(hidden.messages[1].citations, []);
+      assert.ok(!JSON.stringify(hidden).includes("Secret answer"));
+      assert.deepEqual(await getSafeHistory(owner, created.id, { pool }), []);
+      const effective = await getConversation(
+        { ...owner, now: starts },
+        created.id,
+        { pool },
+      );
+      assert.equal(effective.messages[1].redacted, false);
+      assert.equal(effective.messages[1].content, "Secret answer");
+      await admin.query(
+        "UPDATE public.document_versions SET effective_from=NULL WHERE id=$1",
+        [version],
+      );
+    },
+  );
   for (const [access, status, expires] of [
     ["staff", "published", null],
     ["public", "published", now],
@@ -194,4 +221,36 @@ test("conversation history is private and paginates deterministically", async (t
   assert.equal(safeHistory.length, 20);
   assert.equal(safeHistory[0].content, "Q4");
   assert.equal(safeHistory.at(-1)?.content, "A13");
+  await t.test(
+    "recent failed and blocked turns never displace valid history pairs",
+    async () => {
+      for (const [n, status] of [
+        [14, "error"],
+        [15, "blocked"],
+      ] as const) {
+        const turn = (
+          await admin.query<{ id: string }>(
+            "INSERT INTO public.chat_turns (conversation_id,turn_number,status,started_at,finished_at) VALUES ($1,$2,$3,$4,$4) RETURNING id",
+            [created.id, n, status === "error" ? "error" : "completed", now],
+          )
+        ).rows[0].id;
+        await admin.query(
+          "INSERT INTO public.chat_messages (turn_id,conversation_id,role,content,created_at) VALUES ($1,$2,'user',$3,$4)",
+          [turn, created.id, `Rejected Q${n}`, now],
+        );
+        await admin.query(
+          "INSERT INTO public.chat_messages (turn_id,conversation_id,role,status,content,error_code,created_at) VALUES ($1,$2,'assistant',$3,$4,'GENERATION_FAILED',$5)",
+          [turn, created.id, status, `Rejected A${n}`, now],
+        );
+      }
+      assert.deepEqual(
+        await getSafeHistory(owner, created.id, { pool }),
+        safeHistory,
+      );
+      assert.equal(
+        (await getConversation(owner, created.id, { pool })).messages.length,
+        30,
+      );
+    },
+  );
 });

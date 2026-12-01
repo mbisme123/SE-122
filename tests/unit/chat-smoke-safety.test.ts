@@ -9,33 +9,43 @@ import {
 
 test("chat smoke refuses unsafe configuration before network calls", () => {
   const env = {
-    GEMINI_API_KEY: "fixture",
-    GEMINI_GENERATION_MODEL: "gemini-3.1-flash-lite",
+    OPENAI_BASE_URL: "https://api.shopaikey.com/v1",
+    OPENAI_API_KEY: "fixture",
+    OPENAI_GENERATION_MODEL: "gpt-6-luna",
+    OPENAI_EMBEDDING_MODEL: "text-embedding-3-small",
     TEST_MIGRATION_DATABASE_URL:
       "postgresql://doan2_lab:test@127.0.0.1:5432/doan2_identity_test",
     TEST_DATABASE_URL:
       "postgresql://doan2_app:long-enough-test-password@127.0.0.1:5432/doan2_identity_test",
     CHROMA_URL: "http://127.0.0.1:8000",
   };
-  assert.throws(() => validateChatSmoke([], env), /confirm-live-gemini/);
+  assert.throws(() => validateChatSmoke([], env), /confirm-live-openai/);
   assert.throws(
     () =>
-      validateChatSmoke(["--confirm-live-gemini"], {
+      validateChatSmoke(["--confirm-live-openai"], {
         ...env,
-        GEMINI_API_KEY: "",
+        OPENAI_API_KEY: "",
       }),
-    /GEMINI_API_KEY/,
+    /OPENAI_API_KEY/,
   );
   assert.throws(
     () =>
-      validateChatSmoke(["--confirm-live-gemini"], {
+      validateChatSmoke(["--confirm-live-openai"], {
         ...env,
-        GEMINI_GENERATION_MODEL: "other",
+        OPENAI_GENERATION_MODEL: "other",
       }),
     /model/i,
   );
+  assert.throws(
+    () =>
+      validateChatSmoke(["--confirm-live-openai"], {
+        ...env,
+        OPENAI_BASE_URL: "http://insecure.remote.invalid/v1",
+      }),
+    /OPENAI_BASE_URL/,
+  );
   assert.throws(() =>
-    validateChatSmoke(["--confirm-live-gemini"], {
+    validateChatSmoke(["--confirm-live-openai"], {
       ...env,
       TEST_DATABASE_URL:
         "postgresql://doan2_app:password@production.test:5432/doan2_identity_test",
@@ -52,7 +62,7 @@ test("chat smoke refuses unsafe configuration before network calls", () => {
     validateSmokeOwnership(runId, `doan2-chat-smoke-${runId}`, "public"),
   );
   assert.throws(() =>
-    validateChatSmoke(["--confirm-live-gemini"], {
+    validateChatSmoke(["--confirm-live-openai"], {
       ...env,
       CHROMA_URL: "http://production.test:8000",
     }),
@@ -63,7 +73,7 @@ test("chat smoke refuses unsafe configuration before network calls", () => {
     { encoding: "utf8", timeout: 5000 },
   );
   assert.notEqual(run.status, 0);
-  assert.match(run.stderr, /confirm-live-gemini/);
+  assert.match(run.stderr, /confirm-live-openai/);
 });
 
 test("token observation preserves positive, zero and negative deltas and rejects invalid counts", () => {

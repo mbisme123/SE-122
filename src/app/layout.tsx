@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -12,7 +13,31 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="vi">
-      <body>{children}</body>
+      <body>
+        <a className="skip-link" href="#noi-dung">
+          Đến nội dung chính
+        </a>
+        <header className="site-header">
+          <div className="workspace header-content">
+            <Link className="wordmark" href="/">
+              DoAn2 <span>/ Học vụ THPT</span>
+            </Link>
+            <nav className="site-navigation" aria-label="Điều hướng">
+              <span className="research-label">Bản nghiên cứu</span>
+              <a className="source-link" href="/academic">
+                Kiểm tra học vụ
+              </a>
+              <a className="source-link" href="/chat">
+                Hỏi đáp
+              </a>
+              <a className="source-link" href="/account">
+                Tài khoản
+              </a>
+            </nav>
+          </div>
+        </header>
+        {children}
+      </body>
     </html>
   );
 }

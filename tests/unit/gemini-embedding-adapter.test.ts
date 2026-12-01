@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  createGeminiEmbeddingAdapter,
+  createOpenAiEmbeddingAdapter,
   EmbeddingError,
 } from "../../src/server/embedding-adapter.ts";
 
@@ -13,8 +13,8 @@ test("rejects oversized batches before network access", async () => {
     throw new Error("unexpected");
   };
   try {
-    const adapter = createGeminiEmbeddingAdapter({
-      endpoint: "http://127.0.0.1:1234",
+    const adapter = createOpenAiEmbeddingAdapter({
+      endpoint: "http://127.0.0.1:1234/v1",
       apiKey: "fixture-key",
     });
     await assert.rejects(adapter.embed(Array(101).fill("text")), /batch/i);
@@ -24,18 +24,22 @@ test("rejects oversized batches before network access", async () => {
   }
 });
 
-test("Gemini batch request keeps the key in the header and validates vectors", async () => {
+test("OpenAI batch request keeps the key in the Authorization header and validates vectors", async () => {
   const original = globalThis.fetch;
   const requests: { url: string; init: RequestInit }[] = [];
   globalThis.fetch = async (url, init) => {
     requests.push({ url: String(url), init: init! });
     return Response.json({
-      embeddings: [{ values: [1, 2] }, { values: [3, 4] }],
+      object: "list",
+      data: [
+        { object: "embedding", index: 1, embedding: [3, 4] },
+        { object: "embedding", index: 0, embedding: [1, 2] },
+      ],
     });
   };
   try {
-    const adapter = createGeminiEmbeddingAdapter({
-      endpoint: "http://127.0.0.1:1234",
+    const adapter = createOpenAiEmbeddingAdapter({
+      endpoint: "http://127.0.0.1:1234/v1",
       apiKey: "fake-key+marker",
       dimensions: 2,
     });
@@ -45,38 +49,40 @@ test("Gemini batch request keeps the key in the header and validates vectors", a
       [1, 2],
       [3, 4],
     ]);
+    assert.equal(requests[0].url, "http://127.0.0.1:1234/v1/embeddings");
     assert.equal(
-      requests[0].url,
-      "http://127.0.0.1:1234/v1beta/models/gemini-embedding-2:batchEmbedContents",
-    );
-    assert.equal(
-      (requests[0].init.headers as Record<string, string>)["x-goog-api-key"],
-      "fake-key+marker",
+      (requests[0].init.headers as Record<string, string>)["Authorization"],
+      "Bearer fake-key+marker",
     );
     assert.deepEqual(JSON.parse(String(requests[0].init.body)), {
-      requests: ["first", "second"].map((text) => ({
-        model: "models/gemini-embedding-2",
-        content: { parts: [{ text }] },
-        outputDimensionality: 2,
-      })),
+      model: "text-embedding-3-small",
+      input: ["first", "second"],
+      dimensions: 2,
+      encoding_format: "float",
     });
   } finally {
     globalThis.fetch = original;
   }
 });
 
-test("Gemini adapter rejects malformed and unsafe responses without exposing upstream content", async () => {
+test("OpenAI adapter rejects malformed and unsafe responses without exposing upstream content", async () => {
   const original = globalThis.fetch;
   try {
     for (const response of [
       Response.json({ error: "fake-key+marker" }, { status: 403 }),
-      Response.json({ embeddings: [{ values: [1] }] }),
-      Response.json({ embeddings: [{ values: [1, null] }] }),
+      Response.json({ data: [{ embedding: [1] }] }),
+      Response.json({ data: [{ embedding: [1, null] }] }),
+      Response.json({
+        data: [
+          { index: 0, embedding: [1, 2] },
+          { index: 0, embedding: [3, 4] },
+        ],
+      }),
       new Response("bad json"),
     ]) {
       globalThis.fetch = async () => response;
-      const adapter = createGeminiEmbeddingAdapter({
-        endpoint: "http://127.0.0.1:1234",
+      const adapter = createOpenAiEmbeddingAdapter({
+        endpoint: "http://127.0.0.1:1234/v1",
         apiKey: "fake-key+marker",
         dimensions: 2,
       });
@@ -92,12 +98,12 @@ test("Gemini adapter rejects malformed and unsafe responses without exposing ups
   }
 });
 
-test("Gemini adapter enforces the timeout budget and maps request failures safely", async () => {
+test("OpenAI adapter enforces the timeout budget and maps request failures safely", async () => {
   for (const timeoutMs of [0, -1, 1.5, 15001, Number.NaN]) {
     assert.throws(
       () =>
-        createGeminiEmbeddingAdapter({
-          endpoint: "http://127.0.0.1",
+        createOpenAiEmbeddingAdapter({
+          endpoint: "http://127.0.0.1/v1",
           apiKey: "test",
           timeoutMs,
         }),
@@ -109,8 +115,8 @@ test("Gemini adapter enforces the timeout budget and maps request failures safel
     for (const status of [401, 403, 429, 500, 503]) {
       globalThis.fetch = async () =>
         new Response("private upstream message", { status });
-      const adapter = createGeminiEmbeddingAdapter({
-        endpoint: "http://127.0.0.1",
+      const adapter = createOpenAiEmbeddingAdapter({
+        endpoint: "http://127.0.0.1/v1",
         apiKey: "test",
       });
       await assert.rejects(
@@ -124,8 +130,8 @@ test("Gemini adapter enforces the timeout budget and maps request failures safel
     globalThis.fetch = async () => {
       throw new Error("private upstream message");
     };
-    const adapter = createGeminiEmbeddingAdapter({
-      endpoint: "http://127.0.0.1",
+    const adapter = createOpenAiEmbeddingAdapter({
+      endpoint: "http://127.0.0.1/v1",
       apiKey: "test",
     });
     await assert.rejects(

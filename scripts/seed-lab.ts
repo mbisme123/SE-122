@@ -64,6 +64,489 @@ export function resolveCliSeedConfig(
   };
 }
 
+type ExpectedAcademicFunction = {
+  name: string;
+  argTypes: string;
+  returnType: string;
+  language: string;
+  volatility: string;
+  body: string;
+};
+
+type ExpectedAcademicConstraint = {
+  tableName: "thpt_students" | "thpt_academic_snapshots" | "thpt_rule_versions";
+  type: "p" | "u" | "f" | "c";
+  definition: string;
+  referencedTable?: string;
+  delAction?: string;
+};
+
+type ExpectedAcademicIndex = {
+  tableName: "thpt_academic_snapshots" | "thpt_rule_versions";
+  indexName: string;
+  keyColumns: readonly string[];
+  indexDef: string;
+};
+
+const EXPECTED_ACADEMIC_FUNCTIONS: readonly ExpectedAcademicFunction[] = [
+  {
+    name: "thpt_school_year_valid",
+    argTypes: "text",
+    returnType: "boolean",
+    language: "sql",
+    volatility: "i",
+    body: "SELECT y IS NOT NULL AND y ~ '^\\d{4}-\\d{4}$' AND substring(y, 6, 4)::integer = substring(y, 1, 4)::integer + 1",
+  },
+  {
+    name: "thpt_grades_valid",
+    argTypes: "smallint[]",
+    returnType: "boolean",
+    language: "sql",
+    volatility: "i",
+    body: "SELECT g IS NOT NULL AND array_ndims(g) = 1 AND cardinality(g) BETWEEN 1 AND 2 AND array_position(g, NULL) IS NULL AND (g <@ ARRAY[10, 11]::smallint[]) AND (cardinality(g) = 1 OR g[1] <> g[2])",
+  },
+  {
+    name: "thpt_corpus_sources_valid",
+    argTypes: "text[]",
+    returnType: "boolean",
+    language: "sql",
+    volatility: "i",
+    body: "SELECT s IS NOT NULL AND array_ndims(s) = 1 AND cardinality(s) >= 1 AND array_position(s, NULL) IS NULL AND NOT EXISTS (SELECT 1 FROM unnest(s) AS elem WHERE length(btrim(elem)) = 0) AND (SELECT count(DISTINCT elem) FROM unnest(s) AS elem) = cardinality(s)",
+  },
+];
+
+const EXPECTED_ACADEMIC_CONSTRAINTS: readonly ExpectedAcademicConstraint[] = [
+  // thpt_students
+  {
+    tableName: "thpt_students",
+    type: "p",
+    definition: "PRIMARY KEY (id)",
+  },
+  {
+    tableName: "thpt_students",
+    type: "u",
+    definition: "UNIQUE (student_code)",
+  },
+  {
+    tableName: "thpt_students",
+    type: "c",
+    definition:
+      "CHECK ((length(student_code) >= 1 AND length(student_code) <= 32) AND student_code = btrim(student_code))",
+  },
+  {
+    tableName: "thpt_students",
+    type: "c",
+    definition:
+      "CHECK (length(btrim(full_name)) >= 1 AND length(btrim(full_name)) <= 200)",
+  },
+  {
+    tableName: "thpt_students",
+    type: "c",
+    definition: "CHECK (grade_level = ANY (ARRAY[10, 11, 12]))",
+  },
+  {
+    tableName: "thpt_students",
+    type: "c",
+    definition:
+      "CHECK (length(btrim(class_name)) >= 1 AND length(btrim(class_name)) <= 32)",
+  },
+  {
+    tableName: "thpt_students",
+    type: "c",
+    definition: "CHECK (thpt_school_year_valid(school_year))",
+  },
+  {
+    tableName: "thpt_students",
+    type: "c",
+    definition: "CHECK (status = ANY (ARRAY['active', 'archived']))",
+  },
+  {
+    tableName: "thpt_students",
+    type: "u",
+    definition: "UNIQUE (user_id)",
+  },
+  {
+    tableName: "thpt_students",
+    type: "f",
+    referencedTable: "users",
+    delAction: "r",
+    definition: "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT",
+  },
+  {
+    tableName: "thpt_students",
+    type: "c",
+    definition: "CHECK (revision >= 0)",
+  },
+  // thpt_academic_snapshots
+  {
+    tableName: "thpt_academic_snapshots",
+    type: "p",
+    definition: "PRIMARY KEY (id)",
+  },
+  {
+    tableName: "thpt_academic_snapshots",
+    type: "f",
+    referencedTable: "thpt_students",
+    delAction: "r",
+    definition:
+      "FOREIGN KEY (student_id) REFERENCES thpt_students(id) ON DELETE RESTRICT",
+  },
+  {
+    tableName: "thpt_academic_snapshots",
+    type: "c",
+    definition: "CHECK (thpt_school_year_valid(school_year))",
+  },
+  {
+    tableName: "thpt_academic_snapshots",
+    type: "c",
+    definition: "CHECK (grade_level = ANY (ARRAY[10, 11, 12]))",
+  },
+  {
+    tableName: "thpt_academic_snapshots",
+    type: "c",
+    definition: "CHECK (version >= 1)",
+  },
+  {
+    tableName: "thpt_academic_snapshots",
+    type: "c",
+    definition:
+      "CHECK (phase = ANY (ARRAY['end_of_year', 'after_reassessment_and_summer']))",
+  },
+  {
+    tableName: "thpt_academic_snapshots",
+    type: "c",
+    definition:
+      "CHECK (learning_rating IS NULL OR learning_rating = ANY (ARRAY['tot', 'kha', 'dat', 'chua_dat']))",
+  },
+  {
+    tableName: "thpt_academic_snapshots",
+    type: "c",
+    definition:
+      "CHECK (conduct_rating IS NULL OR conduct_rating = ANY (ARRAY['tot', 'kha', 'dat', 'chua_dat']))",
+  },
+  {
+    tableName: "thpt_academic_snapshots",
+    type: "c",
+    definition:
+      "CHECK (absences IS NULL OR (absences >= 0 AND absences <= 365))",
+  },
+  {
+    tableName: "thpt_academic_snapshots",
+    type: "c",
+    definition: "CHECK (checksum ~ '^[0-9a-f]{64}$')",
+  },
+  {
+    tableName: "thpt_academic_snapshots",
+    type: "u",
+    definition: "UNIQUE (student_id, school_year, version)",
+  },
+  // thpt_rule_versions
+  {
+    tableName: "thpt_rule_versions",
+    type: "p",
+    definition: "PRIMARY KEY (id)",
+  },
+  {
+    tableName: "thpt_rule_versions",
+    type: "c",
+    definition:
+      "CHECK (length(btrim(rule_set_code)) >= 1 AND length(btrim(rule_set_code)) <= 64)",
+  },
+  {
+    tableName: "thpt_rule_versions",
+    type: "c",
+    definition: "CHECK (version >= 1)",
+  },
+  {
+    tableName: "thpt_rule_versions",
+    type: "c",
+    definition: "CHECK (thpt_grades_valid(applicable_grades))",
+  },
+  {
+    tableName: "thpt_rule_versions",
+    type: "c",
+    definition: "CHECK (max_absences > 0)",
+  },
+  {
+    tableName: "thpt_rule_versions",
+    type: "c",
+    definition: "CHECK (min_learning_rating = 'dat')",
+  },
+  {
+    tableName: "thpt_rule_versions",
+    type: "c",
+    definition: "CHECK (min_conduct_rating = 'dat')",
+  },
+  {
+    tableName: "thpt_rule_versions",
+    type: "c",
+    definition: "CHECK (thpt_corpus_sources_valid(corpus_source_ids))",
+  },
+  {
+    tableName: "thpt_rule_versions",
+    type: "c",
+    definition:
+      "CHECK (length(btrim(verified_by)) >= 1 AND length(btrim(verified_by)) <= 120)",
+  },
+  {
+    tableName: "thpt_rule_versions",
+    type: "c",
+    definition: "CHECK (checksum ~ '^[0-9a-f]{64}$')",
+  },
+  {
+    tableName: "thpt_rule_versions",
+    type: "u",
+    definition: "UNIQUE (rule_set_code, version)",
+  },
+  {
+    tableName: "thpt_rule_versions",
+    type: "c",
+    definition: "CHECK (effective_to IS NULL OR effective_to > effective_from)",
+  },
+];
+
+const EXPECTED_ACADEMIC_INDEXES: readonly ExpectedAcademicIndex[] = [
+  {
+    tableName: "thpt_academic_snapshots",
+    indexName: "thpt_academic_snapshots_lookup_idx",
+    keyColumns: [
+      "student_id ASC",
+      "school_year ASC",
+      "as_of DESC",
+      "version DESC",
+    ],
+    indexDef:
+      "CREATE INDEX thpt_academic_snapshots_lookup_idx ON thpt_academic_snapshots USING btree (student_id, school_year, as_of DESC, version DESC)",
+  },
+  {
+    tableName: "thpt_rule_versions",
+    indexName: "thpt_rule_versions_effective_idx",
+    keyColumns: ["effective_from ASC", "effective_to ASC"],
+    indexDef:
+      "CREATE INDEX thpt_rule_versions_effective_idx ON thpt_rule_versions USING btree (effective_from, effective_to)",
+  },
+];
+
+function splitQuotedSegments(
+  sql: string,
+): Array<{ quoted: boolean; text: string }> {
+  const segments: Array<{ quoted: boolean; text: string }> = [];
+  let i = 0;
+  let plainStart = 0;
+  while (i < sql.length) {
+    if (sql[i] === "'") {
+      if (i > plainStart) {
+        segments.push({ quoted: false, text: sql.slice(plainStart, i) });
+      }
+      let end = i + 1;
+      while (end < sql.length) {
+        if (sql[end] === "'") {
+          if (sql[end + 1] === "'") {
+            end += 2;
+            continue;
+          }
+          end += 1;
+          break;
+        }
+        end += 1;
+      }
+      segments.push({ quoted: true, text: sql.slice(i, end) });
+      i = end;
+      plainStart = end;
+    } else {
+      i += 1;
+    }
+  }
+  if (plainStart < sql.length) {
+    segments.push({ quoted: false, text: sql.slice(plainStart) });
+  }
+  return segments;
+}
+
+function normalizeSqlWhitespace(sql: string): string {
+  const joined = splitQuotedSegments(sql)
+    .map((seg) =>
+      seg.quoted
+        ? seg.text
+        : seg.text
+            .replace(/\s+/g, " ")
+            .replace(/\s*,\s*/g, ", ")
+            .replace(/\(\s+/g, "(")
+            .replace(/\s+\)/g, ")")
+            .replace(/\[\s+/g, "[")
+            .replace(/\s+\]/g, "]")
+            .replace(/\bARRAY\s+\[/g, "ARRAY[")
+            .replace(/\bANY\s*\(/g, "ANY ("),
+    )
+    .join("");
+  return joined.trim();
+}
+
+function normalizeSqlBody(sql: string): string {
+  return normalizeSqlWhitespace(sql).replace(/;\s*$/, "").trim();
+}
+
+function unwrapRedundantCheckParens(expr: string): string {
+  let current = expr.trim();
+  for (;;) {
+    const pairs: Array<{ open: number; close: number }> = [];
+    const stack: number[] = [];
+    let i = 0;
+    while (i < current.length) {
+      if (current[i] === "'") {
+        i += 1;
+        while (i < current.length) {
+          if (current[i] === "'") {
+            if (current[i + 1] === "'") {
+              i += 2;
+              continue;
+            }
+            i += 1;
+            break;
+          }
+          i += 1;
+        }
+        continue;
+      }
+      if (current[i] === "(") {
+        stack.push(i);
+      } else if (current[i] === ")") {
+        const open = stack.pop();
+        if (open !== undefined) {
+          pairs.push({ open, close: i });
+        }
+      }
+      i += 1;
+    }
+
+    const toDelete = new Set<number>();
+    for (const { open, close } of pairs) {
+      if (open === 0 && close === current.length - 1) {
+        toDelete.add(open);
+        toDelete.add(close);
+        continue;
+      }
+      const before = current.slice(0, open);
+      if (
+        /[a-zA-Z0-9_]$/.test(before) ||
+        /\b(?:ANY|ALL|SOME|EXISTS|IN|NOT)\s*$/i.test(before)
+      ) {
+        continue;
+      }
+
+      // Check for top-level AND/OR inside this paren pair (outside quotes and deeper parens).
+      let depth = 0;
+      let hasTopLevelBoolOp = false;
+      let j = open + 1;
+      let chunkStart = j;
+      const checkChunk = (chunk: string) => {
+        if (/\b(?:AND|OR)\b/i.test(chunk)) {
+          hasTopLevelBoolOp = true;
+        }
+      };
+      while (j < close && !hasTopLevelBoolOp) {
+        const ch = current[j];
+        if (ch === "'") {
+          if (depth === 0 && j > chunkStart) {
+            checkChunk(current.slice(chunkStart, j));
+          }
+          j += 1;
+          while (j < close) {
+            if (current[j] === "'") {
+              if (current[j + 1] === "'") {
+                j += 2;
+                continue;
+              }
+              j += 1;
+              break;
+            }
+            j += 1;
+          }
+          chunkStart = j;
+          continue;
+        }
+        if (ch === "(") {
+          if (depth === 0 && j > chunkStart) {
+            checkChunk(current.slice(chunkStart, j));
+          }
+          depth += 1;
+        } else if (ch === ")") {
+          depth -= 1;
+          if (depth === 0) {
+            chunkStart = j + 1;
+          }
+        }
+        j += 1;
+      }
+      if (!hasTopLevelBoolOp && depth === 0 && close > chunkStart) {
+        checkChunk(current.slice(chunkStart, close));
+      }
+      if (!hasTopLevelBoolOp) {
+        toDelete.add(open);
+        toDelete.add(close);
+      }
+    }
+
+    if (toDelete.size === 0) break;
+    let rebuilt = "";
+    for (let k = 0; k < current.length; k += 1) {
+      if (!toDelete.has(k)) rebuilt += current[k];
+    }
+    const next = normalizeSqlWhitespace(rebuilt);
+    if (next === current) break;
+    current = next;
+  }
+  return current;
+}
+
+function normalizeConstraintDef(def: string): string {
+  const segments = splitQuotedSegments(def);
+  const transformed = segments
+    .map((seg, idx) => {
+      if (seg.quoted) return seg.text;
+      let s = seg.text;
+      if (idx > 0 && segments[idx - 1].quoted) {
+        s = s.replace(
+          /^\s*::(?:text|character varying|varchar|integer|int4|smallint|int2)(?:\[\])?\b/i,
+          "",
+        );
+      }
+      s = s
+        .replace(
+          /(\b\d+|\])\s*::(?:integer|int4|smallint|int2|text)(?:\[\])?\b/gi,
+          "$1",
+        )
+        .replace(
+          /\bpublic\.(?=(?:thpt_school_year_valid|thpt_grades_valid|thpt_corpus_sources_valid|users|thpt_students|thpt_academic_snapshots|thpt_rule_versions)\b)/g,
+          "",
+        );
+      return s;
+    })
+    .join("");
+
+  const normalized = normalizeSqlWhitespace(transformed);
+  if (/^CHECK\s*\(/i.test(normalized) && normalized.endsWith(")")) {
+    const openIdx = normalized.indexOf("(");
+    const inner = normalized.slice(openIdx + 1, -1);
+    return `CHECK (${unwrapRedundantCheckParens(inner)})`;
+  }
+  return normalized;
+}
+
+function normalizeIndexDef(def: string): string {
+  const cleaned = splitQuotedSegments(def)
+    .map((seg) =>
+      seg.quoted
+        ? seg.text
+        : seg.text.replace(
+            /\bON\s+public\.(?=(?:thpt_students|thpt_academic_snapshots|thpt_rule_versions)\b)/gi,
+            "ON ",
+          ),
+    )
+    .join("");
+  return normalizeSqlWhitespace(cleaned);
+}
+
 export async function verifyAcademicSchemaAndGrants(
   client: Pick<PoolClient, "query">,
   expectedDatabase: "doan2_lab" | "doan2_identity_test",
@@ -137,36 +620,189 @@ export async function verifyAcademicSchemaAndGrants(
     throw new Error("Preflight academic schema column mismatch");
   }
 
-  const conRes = await client.query<{ ok: boolean }>(
-    `SELECT (
-      (SELECT count(*) FROM pg_constraint c
-       JOIN pg_namespace n ON n.oid = c.connamespace
-       WHERE n.nspname = 'public' AND c.conname IN (
-         'thpt_students_student_code_key',
-         'thpt_students_user_id_key',
-         'thpt_students_user_id_fkey',
-         'thpt_academic_snapshots_student_id_fkey',
-         'thpt_academic_snapshots_student_id_school_year_version_key',
-         'thpt_rule_versions_rule_set_code_version_key',
-         'thpt_rule_versions_check'
-       )) = 7
-    ) AS ok`,
+  const fnRes = await client.query<{
+    name: string;
+    arg_types: string;
+    return_type: string;
+    language: string;
+    volatility: string;
+    body: string;
+  }>(
+    `SELECT
+       p.proname AS name,
+       oidvectortypes(p.proargtypes) AS arg_types,
+       pg_get_function_result(p.oid) AS return_type,
+       l.lanname AS language,
+       p.provolatile AS volatility,
+       p.prosrc AS body
+     FROM pg_proc p
+     JOIN pg_namespace n ON n.oid = p.pronamespace
+     JOIN pg_language l ON l.oid = p.prolang
+     WHERE n.nspname = 'public'
+       AND p.proname IN (
+         'thpt_school_year_valid',
+         'thpt_grades_valid',
+         'thpt_corpus_sources_valid'
+       )`,
   );
-  if (!conRes.rows[0]?.ok) {
-    throw new Error("Preflight academic constraint mismatch");
+  for (const expected of EXPECTED_ACADEMIC_FUNCTIONS) {
+    const matched = fnRes.rows.filter(
+      (row) =>
+        row.name === expected.name &&
+        row.arg_types === expected.argTypes &&
+        row.return_type === expected.returnType &&
+        row.language === expected.language &&
+        row.volatility === expected.volatility &&
+        normalizeSqlBody(row.body) === expected.body,
+    );
+    if (matched.length !== 1) {
+      throw new Error(
+        `Preflight academic helper function mismatch: ${expected.name}`,
+      );
+    }
   }
 
-  const idxRes = await client.query<{ ok: boolean }>(
-    `SELECT (
-      (SELECT count(*) FROM pg_indexes
-       WHERE schemaname = 'public' AND indexname IN (
-         'thpt_academic_snapshots_lookup_idx',
-         'thpt_rule_versions_effective_idx'
-       )) = 2
-    ) AS ok`,
+  const conRes = await client.query<{
+    table_name: string;
+    constraint_name: string;
+    constraint_type: string;
+    is_validated: boolean;
+    referenced_schema: string | null;
+    referenced_table: string | null;
+    del_action: string | null;
+    definition: string;
+    index_valid: boolean;
+  }>(
+    `SELECT
+       tbl.relname AS table_name,
+       c.conname AS constraint_name,
+       c.contype AS constraint_type,
+       c.convalidated AS is_validated,
+       ref_ns.nspname AS referenced_schema,
+       ref_tbl.relname AS referenced_table,
+       c.confdeltype AS del_action,
+       pg_get_constraintdef(c.oid) AS definition,
+       CASE
+         WHEN c.contype IN ('p', 'u') THEN COALESCE(idx.indisvalid AND idx.indisready AND idx.indislive, false)
+         ELSE true
+       END AS index_valid
+     FROM pg_constraint c
+     JOIN pg_namespace con_ns ON con_ns.oid = c.connamespace
+     JOIN pg_class tbl ON tbl.oid = c.conrelid
+     JOIN pg_namespace tbl_ns ON tbl_ns.oid = tbl.relnamespace
+     LEFT JOIN pg_class ref_tbl ON ref_tbl.oid = c.confrelid
+     LEFT JOIN pg_namespace ref_ns ON ref_ns.oid = ref_tbl.relnamespace
+     LEFT JOIN pg_index idx ON idx.indexrelid = c.conindid AND c.conindid <> 0
+     WHERE con_ns.nspname = 'public'
+       AND tbl_ns.nspname = 'public'
+       AND tbl.relname IN (
+         'thpt_students',
+         'thpt_academic_snapshots',
+         'thpt_rule_versions'
+       )
+       AND c.contype IN ('p', 'u', 'f', 'c')`,
   );
-  if (!idxRes.rows[0]?.ok) {
-    throw new Error("Preflight academic index mismatch");
+  for (const expected of EXPECTED_ACADEMIC_CONSTRAINTS) {
+    const matched = conRes.rows.some(
+      (row) =>
+        row.table_name === expected.tableName &&
+        row.constraint_type === expected.type &&
+        row.is_validated === true &&
+        row.index_valid === true &&
+        (expected.type !== "f" ||
+          (row.referenced_schema === "public" &&
+            row.referenced_table === expected.referencedTable &&
+            row.del_action === expected.delAction)) &&
+        normalizeConstraintDef(row.definition) === expected.definition,
+    );
+    if (!matched) {
+      throw new Error(
+        `Preflight academic constraint mismatch: ${expected.tableName} ${expected.definition}`,
+      );
+    }
+  }
+
+  const idxRes = await client.query<{
+    table_name: string;
+    index_name: string;
+    access_method: string;
+    is_unique: boolean;
+    is_valid: boolean;
+    is_ready: boolean;
+    is_live: boolean;
+    is_partial: boolean;
+    total_atts: number;
+    key_atts: number;
+    index_def: string;
+    key_columns: string[];
+  }>(
+    `SELECT
+       tbl.relname AS table_name,
+       idx.relname AS index_name,
+       am.amname AS access_method,
+       i.indisunique AS is_unique,
+       i.indisvalid AS is_valid,
+       i.indisready AS is_ready,
+       i.indislive AS is_live,
+       i.indpred IS NOT NULL AS is_partial,
+       i.indnatts AS total_atts,
+       i.indnkeyatts AS key_atts,
+       pg_get_indexdef(i.indexrelid) AS index_def,
+       ARRAY(
+         SELECT
+           CASE
+             WHEN att.attname IS NULL THEN pg_get_indexdef(i.indexrelid, gs.pos, true)
+             ELSE att.attname
+           END ||
+           CASE (i.indoption[gs.pos - 1] & 3)
+             WHEN 0 THEN ' ASC'
+             WHEN 3 THEN ' DESC'
+             WHEN 1 THEN ' DESC NULLS LAST'
+             WHEN 2 THEN ' ASC NULLS FIRST'
+           END
+         FROM generate_series(1, i.indnkeyatts) AS gs(pos)
+         LEFT JOIN pg_attribute att
+           ON att.attrelid = i.indrelid
+          AND att.attnum = i.indkey[gs.pos - 1]
+         ORDER BY gs.pos
+       ) AS key_columns
+     FROM pg_index i
+     JOIN pg_class idx ON idx.oid = i.indexrelid
+     JOIN pg_namespace idx_ns ON idx_ns.oid = idx.relnamespace
+     JOIN pg_class tbl ON tbl.oid = i.indrelid
+     JOIN pg_namespace tbl_ns ON tbl_ns.oid = tbl.relnamespace
+     JOIN pg_am am ON am.oid = idx.relam
+     WHERE idx_ns.nspname = 'public'
+       AND tbl_ns.nspname = 'public'
+       AND tbl.relname IN (
+         'thpt_students',
+         'thpt_academic_snapshots',
+         'thpt_rule_versions'
+       )`,
+  );
+  for (const expected of EXPECTED_ACADEMIC_INDEXES) {
+    const matched = idxRes.rows.some(
+      (row) =>
+        row.table_name === expected.tableName &&
+        row.index_name === expected.indexName &&
+        row.access_method === "btree" &&
+        row.is_unique === false &&
+        row.is_valid === true &&
+        row.is_ready === true &&
+        row.is_live === true &&
+        row.is_partial === false &&
+        Number(row.total_atts) === expected.keyColumns.length &&
+        Number(row.key_atts) === expected.keyColumns.length &&
+        Array.isArray(row.key_columns) &&
+        row.key_columns.length === expected.keyColumns.length &&
+        expected.keyColumns.every((col, idx) => row.key_columns[idx] === col) &&
+        normalizeIndexDef(row.index_def) === expected.indexDef,
+    );
+    if (!matched) {
+      throw new Error(
+        `Preflight academic index mismatch: ${expected.indexName}`,
+      );
+    }
   }
 
   const grantRes = await client.query<{ ok: boolean }>(
@@ -205,6 +841,36 @@ function windowsOverlap(
   bToMs: number,
 ): boolean {
   return aFromMs < bToMs && bFromMs < aToMs;
+}
+
+type RuleWindowCandidate = {
+  key: string;
+  grades: number[];
+  fromMs: number;
+  toMs: number;
+  label: string;
+};
+
+function findOverlappingRuleLabel(
+  rule: AcademicLabFixture["rules"][number],
+  candidates: readonly RuleWindowCandidate[],
+  skipKey: string | null,
+): string | null {
+  const ruleFromMs = Date.parse(rule.effectiveFrom);
+  const ruleToMs =
+    rule.effectiveTo === null ? Infinity : Date.parse(rule.effectiveTo);
+  for (const candidate of candidates) {
+    if (skipKey !== null && candidate.key === skipKey) continue;
+    if (!rule.applicableGrades.some((g) => candidate.grades.includes(g))) {
+      continue;
+    }
+    if (
+      windowsOverlap(ruleFromMs, ruleToMs, candidate.fromMs, candidate.toMs)
+    ) {
+      return candidate.label;
+    }
+  }
+  return null;
 }
 
 export async function seedLab(
@@ -446,6 +1112,15 @@ export async function seedLab(
     const existingRuleByKey = new Map(
       existingRules.map((r) => [`${r.rule_set_code}:${r.version}`, r]),
     );
+    const validatedRuleWindows: RuleWindowCandidate[] = existingRules.map(
+      (r) => ({
+        key: `${r.rule_set_code}:${r.version}`,
+        grades: r.applicable_grades.map((g) => Number(g)),
+        fromMs: r.effective_from.getTime(),
+        toMs: r.effective_to ? r.effective_to.getTime() : Infinity,
+        label: `existing ${r.rule_set_code}:v${r.version}`,
+      }),
+    );
     const rulesToInsert: Array<{
       rule: (typeof fixture.rules)[number];
       checksum: string;
@@ -480,27 +1155,29 @@ export async function seedLab(
         ) {
           throw new FixtureConflictError(`Conflicting rule version ${key}`);
         }
-      } else {
-        const ruleFromMs = Date.parse(rule.effectiveFrom);
-        const ruleToMs =
-          rule.effectiveTo === null ? Infinity : Date.parse(rule.effectiveTo);
-        for (const other of existingRules) {
-          const otherGrades = other.applicable_grades.map((g) => Number(g));
-          const sharesGrade = rule.applicableGrades.some((g) =>
-            otherGrades.includes(g),
-          );
-          if (!sharesGrade) continue;
-          const otherFromMs = other.effective_from.getTime();
-          const otherToMs = other.effective_to
-            ? other.effective_to.getTime()
-            : Infinity;
-          if (windowsOverlap(ruleFromMs, ruleToMs, otherFromMs, otherToMs)) {
-            throw new FixtureConflictError(
-              `Overlapping rule window with existing ${other.rule_set_code}:v${other.version}`,
-            );
-          }
-        }
+      }
+
+      const overlappingLabel = findOverlappingRuleLabel(
+        rule,
+        validatedRuleWindows,
+        existing ? key : null,
+      );
+      if (overlappingLabel !== null) {
+        throw new FixtureConflictError(
+          `Overlapping rule window with ${overlappingLabel}`,
+        );
+      }
+
+      if (!existing) {
         rulesToInsert.push({ rule, checksum: expectedChecksum });
+        validatedRuleWindows.push({
+          key,
+          grades: [...rule.applicableGrades],
+          fromMs: Date.parse(rule.effectiveFrom),
+          toMs:
+            rule.effectiveTo === null ? Infinity : Date.parse(rule.effectiveTo),
+          label: `${rule.ruleSetCode}:v${rule.version}`,
+        });
       }
     }
 

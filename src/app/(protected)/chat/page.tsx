@@ -36,7 +36,7 @@ export default async function ChatPage() {
   const data = await loadChat();
   if (data.status === "signed-out")
     return (
-      <main className="workspace">
+      <main id="noi-dung" className="workspace">
         <h1>Hỏi đáp học vụ</h1>
         <p>Cần đăng nhập để sử dụng hội thoại.</p>
         <Link className="source-link" href="/auth/login">
@@ -46,16 +46,21 @@ export default async function ChatPage() {
     );
   if (data.status === "error")
     return (
-      <main className="workspace">
+      <main id="noi-dung" className="workspace">
         <h1>Hỏi đáp học vụ</h1>
-        <p>Chưa thể tải hội thoại. Vui lòng thử lại sau.</p>
+        <section className="panel" role="alert">
+          <p>Chưa thể tải hội thoại. Vui lòng tải lại trang để thử lại.</p>
+          <a className="secondary-button" href="/chat">
+            Thử lại
+          </a>
+        </section>
         <Link className="source-link" href="/">
           Trang chủ
         </Link>
       </main>
     );
   return (
-    <main className="workspace">
+    <main id="noi-dung" className="workspace">
       <Link className="source-link" href="/">
         ← Trang chủ
       </Link>

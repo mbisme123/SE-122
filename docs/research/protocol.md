@@ -1,6 +1,8 @@
 # Protocol nghiên cứu ban đầu
 
-> **Rà soát sau vá:** Next.js 16.4.5 đã qua E2E 14/14, unit 61/61, integration 119/119, typecheck/lint/format/build; audit production không còn advisory đã xác định. [Smoke mới](evidence/2026-11-18-t06-gemini-smoke.md) đạt, delta token +1; người dùng chấp nhận Free level và chưa liên kết billing, còn charge không hiển thị. T06 hoàn tất; M1 chờ trình diễn riêng, và đánh giá ngữ nghĩa thuộc T15/B3.
+> **Cập nhật 26/11/2026 (quyết định hiện hành):** Cả hai luồng Embedding (T05) và Chat B0 (T06) đã chuyển sang chuẩn OpenAI qua `OPENAI_BASE_URL=https://api.shopaikey.com/v1`: embedding dùng `text-embedding-3-small` (1.024 chiều, $0.02/1M tokens) qua `/v1/embeddings`; generation dùng `gpt-6-luna` ($0.24/1M input, $0.90/1M output, `store: false`, JSON schema strict) qua `/v1/chat/completions`, trong ngân sách **$10** hiện có của người dùng. Xem chi tiết tại [decisions.md](decisions.md). Các ghi chú Gemini và Ollama bên dưới là lịch sử.
+
+> **Rà soát sau vá (lịch sử Gemini):** Next.js 16.4.5 đã qua E2E 14/14, unit 61/61, integration 119/119, typecheck/lint/format/build; audit production không còn advisory đã xác định. [Smoke mới](evidence/2026-11-18-t06-gemini-smoke.md) đạt, delta token +1; người dùng chấp nhận Free level và chưa liên kết billing, còn charge không hiển thị. T06 hoàn tất; M1 chờ trình diễn riêng, và đánh giá ngữ nghĩa thuộc T15/B3.
 
 > **Bản ghi trước đó 18/11/2026:** Chat B0 dùng Gemini free tier `gemini-3.1-flash-lite`, `store: false`; chỉ dùng câu hỏi giả lập và nguồn public. Smoke ban đầu đạt answer/citation/source/redaction và cleanup. Unit 60/60, integration 119/119, E2E 14/14; typecheck, lint, format và build đạt. Các mô tả Ollama và trạng thái chưa gọi LLM bên dưới là lịch sử.
 

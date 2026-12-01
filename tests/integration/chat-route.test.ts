@@ -216,8 +216,8 @@ test("chat routes enforce session, origin, CSRF, ownership and bounded JSON", as
     csrf: csrfToken(hash(tokens[1]), config),
     contentType: "application/json",
   };
-  const previousKey = process.env.GEMINI_API_KEY;
-  process.env.GEMINI_API_KEY = "fixture-key";
+  const previousKey = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = "fixture-key";
   try {
     const denied = await adapter.conversationMessagesPost(
       request("POST", '{"content":"hello"}', badOwner),
@@ -226,7 +226,96 @@ test("chat routes enforce session, origin, CSRF, ownership and bounded JSON", as
     assert.equal(denied.status, 404);
     assert.equal(denied.headers.get("cache-control"), "private, no-store");
   } finally {
-    if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
-    else process.env.GEMINI_API_KEY = previousKey;
+    if (previousKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previousKey;
   }
+
+  await t.test(
+    "message mutations reject missing or another session's proof before parsing JSON",
+    async () => {
+      for (const [options, status] of [
+        [{ ...good, who: undefined }, 401],
+        [{ ...good, origin: "" }, 403],
+        [{ ...good, csrf: "" }, 403],
+        [{ ...good, csrf: badOwner.csrf }, 403],
+      ] as const) {
+        const response = await adapter.conversationMessagesPost(
+          request("POST", "{malformed", options),
+          data.data.id,
+        );
+        assert.equal(response.status, status);
+        assert.equal(
+          response.headers.get("cache-control"),
+          "private, no-store",
+        );
+      }
+    },
+  );
+
+  await t.test(
+    "message JSON cannot supply roles, configuration or duplicate escaped properties",
+    async () => {
+      const before = await admin.query(
+        "SELECT count(*)::int AS count FROM public.chat_turns WHERE conversation_id=$1",
+        [data.data.id],
+      );
+      const fetcher = t.mock.method(globalThis, "fetch", async () => {
+        throw new Error("Unexpected provider call");
+      });
+      try {
+        for (const [body, status] of [
+          ["null", 400],
+          ["[]", 400],
+          ['{"content":42}', 400],
+          ['{"content":"a","con\\u0074ent":"b"}', 400],
+          ['{"content":"a","role":"staff"}', 400],
+          ['{"content":"a","model":"unapproved"}', 400],
+          ["{}", 422],
+          ['{"history":"forged"}', 422],
+          ['{"content":"\\u0000"}', 422],
+        ] as const) {
+          const response = await adapter.conversationMessagesPost(
+            request("POST", body, good),
+            data.data.id,
+          );
+          assert.equal(response.status, status, body);
+          assert.equal(
+            response.headers.get("cache-control"),
+            "private, no-store",
+          );
+        }
+        assert.equal(fetcher.mock.callCount(), 0);
+        const after = await admin.query(
+          "SELECT count(*)::int AS count FROM public.chat_turns WHERE conversation_id=$1",
+          [data.data.id],
+        );
+        assert.deepEqual(after.rows, before.rows);
+      } finally {
+        fetcher.mock.restore();
+      }
+    },
+  );
+
+  await t.test(
+    "conversation pagination rejects duplicate, empty and malformed cursors",
+    async () => {
+      for (const query of [
+        "?cursor=",
+        "?cursor=first&cursor=second",
+        "?cursor=invalid",
+      ]) {
+        const original = request("GET", undefined, { who: 0 });
+        const response = await adapter.conversationsGet(
+          new NextRequest(`${config.appUrl.origin}/api/conversations${query}`, {
+            headers: original.headers,
+          }),
+        );
+        assert.equal(response.status, 400);
+        assert.equal(
+          response.headers.get("cache-control"),
+          "private, no-store",
+        );
+      }
+    },
+  );
 });

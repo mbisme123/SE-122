@@ -396,7 +396,7 @@ export async function answerQuestion(
           status,
           content,
           result?.modelId ?? null,
-          result ? "gemini-b0" : null,
+          result ? "openai-b0" : null,
           result?.inputTokens ?? null,
           result?.outputTokens ?? null,
           status === "error" || status === "blocked"

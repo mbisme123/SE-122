@@ -455,3 +455,12 @@ test("eval/fixtures/lab.json validates 15 THPT students, 17 snapshots, 2 rules a
   assert.equal(byId.get("T07-018")?.requiresStaffReview, true);
   assert.equal(byId.get("T07-018")?.reason, "staff_review_required");
 });
+
+test("parseAcademicLabFixture rejects THPT-PROMOTION v2 when requiresStaffReview is false", () => {
+  const raw = makeValidRawFixture();
+  raw.rules[1].requiresStaffReview = false;
+  assert.throws(
+    () => parseAcademicLabFixture(raw, allowedCorpusIds),
+    /requiresStaffReview/i,
+  );
+});

@@ -5,17 +5,16 @@ globalThis.fetch = (input, init = {}) => {
     typeof input === "string" || input instanceof URL
       ? String(input)
       : input.url;
-  if (!url.startsWith("https://generativelanguage.googleapis.com/"))
-    return originalFetch(input, init);
+  const match = url.match(
+    /^https:\/\/(api\.shopaikey\.com|api\.openai\.com)(\/.*)$/,
+  );
+  if (!match) return originalFetch(input, init);
   const headers = new Headers(
     init.headers || (input instanceof Request ? input.headers : undefined),
   );
-  headers.set("x-goog-api-key", "fixture-key");
-  return originalFetch(
-    url.replace(
-      "https://generativelanguage.googleapis.com",
-      "http://127.0.0.1:11435",
-    ),
-    { ...init, headers },
-  );
+  headers.set("authorization", "Bearer fixture-key");
+  return originalFetch(`http://127.0.0.1:11435${match[2]}`, {
+    ...init,
+    headers,
+  });
 };

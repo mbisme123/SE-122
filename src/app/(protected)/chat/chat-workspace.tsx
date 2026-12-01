@@ -113,8 +113,8 @@ export default function ChatWorkspace({
     <>
       <p className="chat-warning">
         Chỉ dùng câu hỏi giả lập và tài liệu công khai. Không nhập thông tin cá
-        nhân hoặc bí mật; dữ liệu gửi tới Gemini free tier có thể được dùng để
-        cải thiện sản phẩm.
+        nhân hoặc bí mật; dữ liệu gửi tới nhà cung cấp AI bên ngoài chỉ phục vụ
+        môi trường nghiên cứu.
       </p>
       <div className="chat-layout">
         <aside className="panel" aria-label="Danh sách hội thoại">

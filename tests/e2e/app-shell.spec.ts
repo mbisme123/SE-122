@@ -1,5 +1,29 @@
 import { expect, test } from "@playwright/test";
 
+test("T02 keyboard users can skip navigation and open source details", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Đến nội dung chính" });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#noi-dung$/);
+  const main = page.getByRole("main");
+  await expect(main).toBeInViewport();
+  const details = page.locator("#THPT-NTH-01 details");
+  const summary = details.locator("summary");
+  await summary.focus();
+  await page.keyboard.press("Enter");
+  await expect(details).toHaveAttribute("open", "");
+  await expect(
+    details.getByRole("link", { name: "Tệp PDF · THPT-NTH-01" }),
+  ).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(details).not.toHaveAttribute("open");
+});
+
 test("shell reflows at 375px and the equivalent width of 200% zoom", async ({
   page,
 }) => {

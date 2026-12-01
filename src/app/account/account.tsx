@@ -54,17 +54,31 @@ export default function Account() {
         <>
           <h2>{user.displayName}</h2>
           <p>Vai trò: {user.role === "staff" ? "Cán bộ" : "Học sinh"}</p>
-          {user.role === "staff" ? (
-            <a className="source-link" href="/documents">
-              Quản lý tài liệu
+          <div className="action-group" aria-label="Thao tác tài khoản">
+            <a className="primary-button" href="/chat">
+              Hỏi đáp học vụ
             </a>
-          ) : null}
-          <button className="source-link" disabled={loading} onClick={logout}>
-            Đăng xuất
-          </button>
+            {user.role === "student" ? (
+              <a className="source-link" href="/academic">
+                Kiểm tra học vụ
+              </a>
+            ) : null}
+            {user.role === "staff" ? (
+              <a className="secondary-button" href="/documents">
+                Quản lý tài liệu
+              </a>
+            ) : null}
+            <button
+              className="secondary-button"
+              disabled={loading}
+              onClick={logout}
+            >
+              Đăng xuất
+            </button>
+          </div>
           <p>
-            Đăng xuất kết thúc phiên tại ứng dụng này. Phiên đăng nhập tại nhà
-            cung cấp có thể vẫn còn.
+            Đăng xuất kết thúc phiên tại ứng dụng này. Khi đăng nhập lại, bạn có
+            thể nhập tài khoản khác.
           </p>
         </>
       ) : !loading ? (
@@ -73,6 +87,10 @@ export default function Account() {
           <a className="source-link" href="/auth/login">
             Đăng nhập
           </a>
+          <p>
+            Nếu màn hình đăng nhập vẫn hiện tên tài khoản cũ, chọn “Restart
+            login” để nhập tài khoản khác.
+          </p>
         </>
       ) : null}
     </>

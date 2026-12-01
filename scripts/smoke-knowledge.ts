@@ -9,7 +9,10 @@ import { Pool } from "pg";
 import { migrate } from "./migrate.ts";
 import { provisionLab, validateLabUrls } from "./provision-lab.ts";
 import { createFileDocumentStorage } from "../src/server/private-document-storage.ts";
-import { getEmbeddingProvider } from "../src/server/embedding-provider.ts";
+import {
+  getEmbeddingProvider,
+  validateOpenAiBaseUrl,
+} from "../src/server/embedding-provider.ts";
 import { extractDocument } from "../src/server/document-extraction.ts";
 import { IndexingPermitPool } from "../src/server/indexing-permits.ts";
 import { getVectorIndex } from "../src/server/vector-index.ts";
@@ -28,10 +31,11 @@ import type { RequestContext } from "../src/contracts/identity.ts";
 const run = promisify(execFile);
 
 async function main() {
-  if (process.argv.length !== 3 || process.argv[2] !== "--confirm-live-gemini")
-    throw new Error("Requires --confirm-live-gemini");
-  if (!process.env.GEMINI_API_KEY?.trim())
-    throw new Error("GEMINI_API_KEY is required");
+  if (process.argv.length !== 3 || process.argv[2] !== "--confirm-live-openai")
+    throw new Error("Requires --confirm-live-openai");
+  if (!process.env.OPENAI_API_KEY?.trim())
+    throw new Error("OPENAI_API_KEY is required");
+  const baseUrl = validateOpenAiBaseUrl(process.env.OPENAI_BASE_URL);
   const startedAt = new Date();
   let requestCount = 0;
   const adminUrl = process.env.TEST_MIGRATION_DATABASE_URL;
@@ -55,7 +59,7 @@ async function main() {
     },
   };
   if (
-    embeddings.modelId !== "gemini-embedding-2" ||
+    embeddings.modelId !== "text-embedding-3-small" ||
     embeddings.dimensions !== 1024
   )
     throw new Error("Unexpected embedding model");
@@ -221,7 +225,8 @@ async function main() {
       chromaClientVersion: packageJson.version,
       chromaImage: image.trim(),
       chromaApiVersion: health.serverVersion,
-      provider: "gemini",
+      provider: "openai",
+      baseUrl,
       model: embeddings.modelId,
       dimensions: embeddings.dimensions,
       chunkCount: count,
@@ -280,7 +285,7 @@ async function main() {
 main().catch((error: unknown) => {
   console.error(
     error instanceof Error &&
-      ["Requires --confirm-live-gemini", "GEMINI_API_KEY is required"].includes(
+      ["Requires --confirm-live-openai", "OPENAI_API_KEY is required"].includes(
         error.message,
       )
       ? error.message

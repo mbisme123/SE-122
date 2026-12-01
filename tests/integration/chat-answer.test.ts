@@ -487,4 +487,202 @@ test("no evidence persists a safe answer without calling generation", async (t) 
     ).status,
     "error",
   );
+
+  await t.test(
+    "retrieval failure stores one safe error and the next turn can recover",
+    async () => {
+      const isolated = await createConversation(ctx, {}, { pool });
+      let calls = 0;
+      const failed = await answerQuestion(
+        ctx,
+        isolated.id,
+        { content: "Lỗi retrieval giả lập" },
+        {
+          ...valid,
+          retrieve: async () => {
+            throw new Error("fixture-only-private-diagnostic");
+          },
+          generator: {
+            countTokens: async () => {
+              calls++;
+              return 1;
+            },
+            generate: async () => {
+              calls++;
+              return valid.generator.generate();
+            },
+          },
+        },
+      );
+      assert.equal(failed.status, "error");
+      assert.equal(calls, 0);
+      assert.deepEqual(failed.citations, []);
+      const persisted = await getConversation(ctx, isolated.id, { pool });
+      assert.equal(persisted.messages.length, 2);
+      assert.ok(
+        !JSON.stringify(persisted).includes("fixture-only-private-diagnostic"),
+      );
+      const recovered = await answerQuestion(
+        ctx,
+        isolated.id,
+        { content: "Thử lượt mới" },
+        valid,
+      );
+      assert.equal(recovered.status, "answered");
+      const turns = await admin.query(
+        "SELECT turn_number,status FROM public.chat_turns WHERE conversation_id=$1 ORDER BY turn_number",
+        [isolated.id],
+      );
+      assert.deepEqual(turns.rows, [
+        { turn_number: 1, status: "error" },
+        { turn_number: 2, status: "completed" },
+      ]);
+    },
+  );
+
+  await t.test(
+    "a clarification is persisted without fabricated citations",
+    async () => {
+      const isolated = await createConversation(ctx, {}, { pool });
+      const clarification = await answerQuestion(
+        ctx,
+        isolated.id,
+        { content: "Hỏi chưa rõ" },
+        {
+          ...valid,
+          generator: {
+            ...valid.generator,
+            generate: async () => ({
+              ...(await valid.generator.generate()),
+              status: "needs_clarification" as const,
+              content: "Bạn hỏi năm học nào?",
+              citationChunkIds: [],
+            }),
+          },
+        },
+      );
+      assert.equal(clarification.status, "needs_clarification");
+      assert.equal(clarification.content, "Bạn hỏi năm học nào?");
+      assert.deepEqual(clarification.citations, []);
+      assert.equal(clarification.redacted, false);
+      assert.deepEqual(
+        (await getConversation(ctx, isolated.id, { pool })).messages[1],
+        clarification,
+      );
+    },
+  );
+
+  await t.test(
+    "the 7680-token boundary generates once and caps context at six best sources",
+    async () => {
+      const isolated = await createConversation(ctx, {}, { pool });
+      const sources = Array.from({ length: 7 }, (_, i) => ({
+        ...source,
+        chunkId: i === 6 ? chunk : randomUUID(),
+        score: i / 10,
+      }));
+      let counted = 0;
+      let generated = 0;
+      const bounded = await answerQuestion(
+        ctx,
+        isolated.id,
+        { content: "Biên token" },
+        {
+          ...valid,
+          retrieve: async () => sources,
+          generator: {
+            countTokens: async (request) => {
+              counted++;
+              assert.deepEqual(
+                request.sources.map((s) => s.score),
+                [0.6, 0.5, 0.4, 0.3, 0.2, 0.1],
+              );
+              assert.equal(request.maxOutputTokens, 1024);
+              return 7680;
+            },
+            generate: async () => {
+              generated++;
+              return valid.generator.generate();
+            },
+          },
+        },
+      );
+      assert.equal(bounded.status, "answered");
+      assert.equal(counted, 1);
+      assert.equal(generated, 1);
+    },
+  );
+
+  await t.test(
+    "question limits count normalized Unicode code points before creating a turn",
+    async () => {
+      const isolated = await createConversation(ctx, {}, { pool });
+      for (const content of ["\u2003\t\n", "text\0text", "😀".repeat(4001)])
+        await assert.rejects(
+          answerQuestion(ctx, isolated.id, { content }, services),
+          { code: "INVALID_INPUT" },
+        );
+      assert.deepEqual(
+        (await getConversation(ctx, isolated.id, { pool })).messages,
+        [],
+      );
+      const question = "😀".repeat(4000);
+      const result = await answerQuestion(
+        ctx,
+        isolated.id,
+        { content: ` \n${question}\t ` },
+        {
+          ...services,
+          retrieve: async (_context, normalized) => {
+            assert.equal(normalized, question);
+            return [];
+          },
+        },
+      );
+      assert.equal(result.status, "insufficient_evidence");
+      assert.equal(
+        (await getConversation(ctx, isolated.id, { pool })).messages[0].content,
+        question,
+      );
+    },
+  );
+
+  await t.test(
+    "a source restricted during generation hides the returned answer immediately",
+    async () => {
+      const isolated = await createConversation(ctx, {}, { pool });
+      try {
+        const redacted = await answerQuestion(
+          ctx,
+          isolated.id,
+          { content: "Quyền thay đổi" },
+          {
+            ...valid,
+            generator: {
+              ...valid.generator,
+              generate: async () => {
+                await admin.query(
+                  "UPDATE public.document_versions SET access_level='staff' WHERE id=$1",
+                  [version],
+                );
+                return valid.generator.generate();
+              },
+            },
+          },
+        );
+        assert.equal(redacted.redacted, true);
+        assert.deepEqual(redacted.citations, []);
+        assert.ok(!redacted.content.includes("Supported answer"));
+        assert.deepEqual(
+          (await getConversation(ctx, isolated.id, { pool })).messages[1],
+          redacted,
+        );
+      } finally {
+        await admin.query(
+          "UPDATE public.document_versions SET access_level='public' WHERE id=$1",
+          [version],
+        );
+      }
+    },
+  );
 });

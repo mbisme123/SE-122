@@ -889,6 +889,95 @@ test("seedLab seeds THPT lab fixtures idempotently, blocks conflicts/overlaps/ba
     await seedLab(abutAndDisjointPath, seedOptions);
   }
 
+  // 8b. rejects identical-fixture reseed when an overlapping rule was inserted directly in DB while standard rules exist
+  {
+    let injectedRuleId: string | undefined;
+    try {
+      const targetRule = fixture.rules[0];
+      const injectedRulePayload = {
+        ruleSetCode: `THPT-${runTag}-INJOVL`,
+        version: 1,
+        applicableGrades: [targetRule.applicableGrades[0]],
+        effectiveFrom: targetRule.effectiveFrom,
+        effectiveTo: targetRule.effectiveTo,
+        maxAbsences: targetRule.maxAbsences,
+        minLearningRating: targetRule.minLearningRating,
+        minConductRating: targetRule.minConductRating,
+        requiresStaffReview: targetRule.requiresStaffReview,
+        corpusSourceIds: targetRule.corpusSourceIds,
+        verifiedBy: targetRule.verifiedBy,
+        verifiedAt: targetRule.verifiedAt,
+      };
+      const injected = await admin.query<{ id: string }>(
+        `INSERT INTO public.thpt_rule_versions (
+           rule_set_code, version, applicable_grades, effective_from, effective_to,
+           max_absences, min_learning_rating, min_conduct_rating, requires_staff_review,
+           corpus_source_ids, verified_by, verified_at, checksum, created_at
+         ) VALUES ($1, $2, $3::smallint[], $4, $5, $6, $7, $8, $9, $10::text[], $11, $12, $13, now())
+         RETURNING id`,
+        [
+          injectedRulePayload.ruleSetCode,
+          injectedRulePayload.version,
+          injectedRulePayload.applicableGrades,
+          injectedRulePayload.effectiveFrom,
+          injectedRulePayload.effectiveTo,
+          injectedRulePayload.maxAbsences,
+          injectedRulePayload.minLearningRating,
+          injectedRulePayload.minConductRating,
+          injectedRulePayload.requiresStaffReview,
+          injectedRulePayload.corpusSourceIds,
+          injectedRulePayload.verifiedBy,
+          injectedRulePayload.verifiedAt,
+          computeAcademicRecordChecksum(injectedRulePayload),
+        ],
+      );
+      injectedRuleId = injected.rows[0].id;
+
+      const snapshotTables = async () => ({
+        students: (
+          await pool.query(
+            `SELECT id, student_code, full_name, grade_level, class_name, school_year, status, user_id, revision, created_at
+             FROM public.thpt_students ORDER BY id`,
+          )
+        ).rows,
+        snapshots: (
+          await pool.query(
+            `SELECT id, student_id, school_year, grade_level, version, as_of, phase, learning_rating, conduct_rating, absences, snapshot_complete, checksum, created_at
+             FROM public.thpt_academic_snapshots ORDER BY id`,
+          )
+        ).rows,
+        rules: (
+          await pool.query(
+            `SELECT id, rule_set_code, version, applicable_grades, effective_from, effective_to, max_absences, min_learning_rating, min_conduct_rating, requires_staff_review, corpus_source_ids, verified_by, verified_at, checksum, created_at
+             FROM public.thpt_rule_versions ORDER BY id`,
+          )
+        ).rows,
+      });
+
+      const before = await snapshotTables();
+      assert.equal(
+        before.rules.filter((r) => r.rule_set_code === "THPT-PROMOTION").length,
+        2,
+      );
+
+      await assert.rejects(seedLab(derivedPath, seedOptions), (err) => {
+        assert.ok(err instanceof FixtureConflictError);
+        assert.match(err.message, /overlap/i);
+        return true;
+      });
+
+      const after = await snapshotTables();
+      assert.deepEqual(after, before);
+    } finally {
+      if (injectedRuleId) {
+        await admin.query(
+          "DELETE FROM public.thpt_rule_versions WHERE id = $1",
+          [injectedRuleId],
+        );
+      }
+    }
+  }
+
   // 9. serializes first-time concurrent identical seeds & rejects concurrent conflicting rule inserts cleanly
   {
     const concFixture: AcademicLabFixture = structuredClone(fixture);
@@ -1126,56 +1215,148 @@ test("seedLab seeds THPT lab fixtures idempotently, blocks conflicts/overlaps/ba
   await t.test(
     "cleans only records created by a mini run while preserving sentinel and shared rules",
     async () => {
-      const miniTag = randomUUID().slice(0, 6);
-      const miniIssuer = `https://academic-mini.invalid/${runId}`;
-      const miniSubject = `mini-${miniTag}`;
-      const miniUser = (
-        await admin.query<{ id: string }>(
-          "INSERT INTO public.users (issuer, subject, display_name, role, active, created_at) VALUES ($1, $2, 'Mini', 'student', true, $3) RETURNING id",
-          [miniIssuer, miniSubject, now],
-        )
-      ).rows[0].id;
-      const { fixture: miniFixture } = buildDerivedFixture(
-        baseFixture,
-        `M${miniTag}`,
-        miniIssuer,
-        [miniSubject, subjects[1]],
-      );
-      miniFixture.students = [miniFixture.students[0]];
-      miniFixture.snapshots = [miniFixture.snapshots[0]];
-      miniFixture.oracleCases = [miniFixture.oracleCases[0]];
-      const miniPath = join(tempDir, "mini.json");
-      await writeFile(miniPath, JSON.stringify(miniFixture), "utf8");
+      const runMiniCleanupCase = async (
+        caseIndex: number,
+        throwAfterSeed: boolean,
+      ) => {
+        const miniTag = `${caseIndex}${randomUUID().slice(0, 5)}`;
+        const miniIssuer = `https://academic-mini.invalid/${runId}`;
+        const miniSubject = `mini-${miniTag}`;
+        const { fixture: miniFixture } = buildDerivedFixture(
+          baseFixture,
+          `M${miniTag}`,
+          miniIssuer,
+          [miniSubject, subjects[1]],
+        );
+        miniFixture.students = [miniFixture.students[0]];
+        miniFixture.snapshots = [miniFixture.snapshots[0]];
+        miniFixture.oracleCases = [miniFixture.oracleCases[0]];
+        const miniStudentCode = miniFixture.students[0].studentCode;
+        const miniSnapshotChecksum = computeAcademicRecordChecksum(
+          miniFixture.snapshots[0],
+        );
+        const miniPath = join(tempDir, `mini-${miniTag}.json`);
+        await writeFile(miniPath, JSON.stringify(miniFixture), "utf8");
 
-      try {
-        const miniRes = await seedLab(miniPath, seedOptions);
-        assert.equal(miniRes.studentCount, 1);
-        const miniStudents = (
-          await pool.query<{ id: string }>(
-            "SELECT id FROM public.thpt_students WHERE student_code = $1",
-            [miniFixture.students[0].studentCode],
+        const miniUser = (
+          await admin.query<{ id: string }>(
+            "INSERT INTO public.users (issuer, subject, display_name, role, active, created_at) VALUES ($1, $2, 'Mini', 'student', true, $3) RETURNING id",
+            [miniIssuer, miniSubject, now],
           )
-        ).rows.map((r) => r.id);
-        assert.equal(miniStudents.length, 1);
+        ).rows[0].id;
+        let miniStudentId: string | undefined;
 
-        const cl = await admin.connect();
-        try {
-          await cl.query("BEGIN");
-          await cl.query("SELECT pg_advisory_xact_lock(207619, 5)");
-          await cl.query(
-            "DELETE FROM public.thpt_academic_snapshots WHERE student_id = ANY($1::uuid[])",
-            [miniStudents],
-          );
-          await cl.query(
-            "DELETE FROM public.thpt_students WHERE id = ANY($1::uuid[])",
-            [miniStudents],
-          );
-          await cl.query("DELETE FROM public.users WHERE id = $1", [miniUser]);
-          await cl.query("COMMIT");
-        } finally {
-          cl.release();
+        const executeCase = async () => {
+          try {
+            const miniRes = await seedLab(miniPath, seedOptions);
+            assert.equal(miniRes.studentCount, 1);
+            if (throwAfterSeed) {
+              assert.fail("simulated post-seed assertion failure");
+            }
+            const miniStudents = (
+              await pool.query<{ id: string }>(
+                "SELECT id FROM public.thpt_students WHERE student_code = $1",
+                [miniStudentCode],
+              )
+            ).rows.map((r) => r.id);
+            assert.equal(miniStudents.length, 1);
+            miniStudentId = miniStudents[0];
+          } finally {
+            const cl = await admin.connect();
+            let rollbackFailed = false;
+            try {
+              await cl.query("BEGIN");
+              await cl.query("SELECT pg_advisory_xact_lock(207619, 5)");
+              const targetStudentIds = (
+                await cl.query<{ id: string }>(
+                  miniStudentId
+                    ? "SELECT id FROM public.thpt_students WHERE id = $1 OR student_code = $2"
+                    : "SELECT id FROM public.thpt_students WHERE student_code = $1",
+                  miniStudentId
+                    ? [miniStudentId, miniStudentCode]
+                    : [miniStudentCode],
+                )
+              ).rows.map((r) => r.id);
+              if (targetStudentIds.length) {
+                await cl.query(
+                  "DELETE FROM public.thpt_academic_snapshots WHERE student_id = ANY($1::uuid[])",
+                  [targetStudentIds],
+                );
+                await cl.query(
+                  "DELETE FROM public.thpt_students WHERE id = ANY($1::uuid[])",
+                  [targetStudentIds],
+                );
+              }
+              await cl.query("DELETE FROM public.users WHERE id = $1", [
+                miniUser,
+              ]);
+              await cl.query("COMMIT");
+            } catch (cleanupErr) {
+              await cl.query("ROLLBACK").catch(() => {
+                rollbackFailed = true;
+              });
+              throw cleanupErr;
+            } finally {
+              cl.release(rollbackFailed);
+            }
+          }
+        };
+
+        if (throwAfterSeed) {
+          let caught: unknown;
+          try {
+            await executeCase();
+          } catch (err) {
+            caught = err;
+          }
+          if (!(
+            caught instanceof assert.AssertionError &&
+            caught.message === "simulated post-seed assertion failure"
+          )) {
+            if (caught !== undefined) throw caught;
+            assert.fail("expected simulated post-seed assertion failure");
+          }
+        } else {
+          await executeCase();
         }
 
+        assert.equal(
+          (
+            await pool.query(
+              "SELECT 1 FROM public.thpt_students WHERE student_code = $1",
+              [miniStudentCode],
+            )
+          ).rowCount,
+          0,
+        );
+        assert.equal(
+          (
+            await pool.query(
+              "SELECT 1 FROM public.thpt_academic_snapshots WHERE checksum = $1",
+              [miniSnapshotChecksum],
+            )
+          ).rowCount,
+          0,
+        );
+        if (miniStudentId) {
+          assert.equal(
+            (
+              await pool.query(
+                "SELECT 1 FROM public.thpt_academic_snapshots WHERE student_id = $1",
+                [miniStudentId],
+              )
+            ).rowCount,
+            0,
+          );
+        }
+        assert.equal(
+          (
+            await admin.query("SELECT 1 FROM public.users WHERE id = $1", [
+              miniUser,
+            ])
+          ).rowCount,
+          0,
+        );
         assert.equal(
           (
             await pool.query(
@@ -1202,11 +1383,10 @@ test("seedLab seeds THPT lab fixtures idempotently, blocks conflicts/overlaps/ba
           ).rows[0].count,
           2,
         );
-      } finally {
-        await admin
-          .query("DELETE FROM public.users WHERE id = $1", [miniUser])
-          .catch(() => {});
-      }
+      };
+
+      await runMiniCleanupCase(1, false);
+      await runMiniCleanupCase(2, true);
     },
   );
 

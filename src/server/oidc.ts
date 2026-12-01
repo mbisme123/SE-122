@@ -72,6 +72,7 @@ export async function authorizationRequest(
     redirect_uri: config.callbackUrl,
     scope: "openid profile",
     response_type: "code",
+    prompt: "login",
     state: request.state,
     nonce: request.nonce,
     code_challenge: await oidc.calculatePKCECodeChallenge(request.codeVerifier),

@@ -92,12 +92,14 @@ export default defineConfig({
       url: "http://127.0.0.1:3000",
       reuseExistingServer: false,
       timeout: 60_000,
-      // Intercept the fixed Google host inside the test server process only.
+      // Intercept the configured OpenAI host inside the test server process only.
       env: {
         ...process.env,
-        GEMINI_API_KEY: "fixture-key",
-        GEMINI_EMBEDDING_MODEL: "gemini-embedding-2",
-        GEMINI_GENERATION_MODEL: "gemini-3.1-flash-lite",
+        OPENAI_BASE_URL: "https://api.shopaikey.com/v1",
+        OPENAI_API_KEY: "fixture-key",
+        OPENAI_EMBEDDING_MODEL: "text-embedding-3-small",
+        OPENAI_GENERATION_MODEL: "gpt-6-luna",
+        ACADEMIC_REFERENCE_AT: "2026-10-24T12:00:00+07:00",
         NODE_OPTIONS: `--require "${resolve("tests/fixtures/gemini-e2e-interceptor.cjs").replaceAll("\\", "/")}"`,
       },
     },

@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import test from "node:test";
-import { createGeminiGenerationAdapter } from "../../src/server/gemini-generation-adapter.ts";
+import {
+  buildGenerationPrompt,
+  createOpenAiGenerationAdapter,
+  estimateOpenAiPromptTokens,
+} from "../../src/server/gemini-generation-adapter.ts";
 
 const source = {
   chunkId: "source-1",
@@ -23,7 +27,7 @@ const input = {
 test("sends the specified REST requests to a loopback server", async (t) => {
   const requests: {
     path: string;
-    key: string | undefined;
+    auth: string | undefined;
     body: Record<string, unknown>;
   }[] = [];
   const server = createServer(async (req, res) => {
@@ -31,34 +35,27 @@ test("sends the specified REST requests to a loopback server", async (t) => {
     for await (const chunk of req) chunks.push(Buffer.from(chunk));
     requests.push({
       path: req.url ?? "",
-      key: req.headers["x-goog-api-key"] as string | undefined,
+      auth: req.headers.authorization,
       body: JSON.parse(Buffer.concat(chunks).toString()),
     });
     res.setHeader("content-type", "application/json");
-    if (req.url?.endsWith(":countTokens"))
-      res.end(JSON.stringify({ totalTokens: 17 }));
-    else
-      res.end(
-        JSON.stringify({
-          status: "completed",
-          steps: [
-            {
-              type: "model_output",
-              content: [
-                {
-                  type: "text",
-                  text: JSON.stringify({
-                    status: "answered",
-                    content: "Answer",
-                    citationChunkIds: ["source-1"],
-                  }),
-                },
-              ],
+    res.end(
+      JSON.stringify({
+        choices: [
+          {
+            finish_reason: "stop",
+            message: {
+              content: JSON.stringify({
+                status: "answered",
+                content: "Answer",
+                citationChunkIds: ["source-1"],
+              }),
             },
-          ],
-          usage: { total_input_tokens: 17, total_output_tokens: 4 },
-        }),
-      );
+          },
+        ],
+        usage: { prompt_tokens: 17, completion_tokens: 4 },
+      }),
+    );
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -70,90 +67,85 @@ test("sends the specified REST requests to a loopback server", async (t) => {
   );
   const address = server.address();
   assert.ok(address && typeof address !== "string");
-  const provider = createGeminiGenerationAdapter({
-    endpoint: `http://127.0.0.1:${address.port}`,
+  const provider = createOpenAiGenerationAdapter({
+    endpoint: `http://127.0.0.1:${address.port}/v1`,
     apiKey: "fixture-key",
   });
-  assert.equal(await provider.countTokens(input), 17);
+  const counted = await provider.countTokens(input);
+  assert.equal(
+    counted,
+    estimateOpenAiPromptTokens(buildGenerationPrompt(input)),
+  );
   assert.equal((await provider.generate(input)).content, "Answer");
   assert.deepEqual(
     requests.map((r) => r.path),
-    ["/v1beta/models/gemini-3.1-flash-lite:countTokens", "/v1/interactions"],
+    ["/v1/chat/completions"],
   );
   assert.ok(
     requests.every(
-      (r) => r.key === "fixture-key" && !r.path.includes("fixture-key"),
+      (r) => r.auth === "Bearer fixture-key" && !r.path.includes("fixture-key"),
     ),
   );
-  assert.equal(requests[1].body.store, false);
-  assert.equal("tools" in requests[1].body, false);
-  assert.equal("background" in requests[1].body, false);
-  assert.equal("previous_interaction_id" in requests[1].body, false);
+  assert.equal(requests[0].body.store, false);
+  assert.equal("tools" in requests[0].body, false);
+  assert.equal("background" in requests[0].body, false);
+  assert.equal("previous_interaction_id" in requests[0].body, false);
 });
 
 test("generation uses stateless structured requests and validates citations", async () => {
   const requests: {
     url: string;
     body: Record<string, unknown>;
-    key: string | null;
+    auth: string | null;
   }[] = [];
   const fetcher: typeof fetch = async (url, options) => {
     const body = JSON.parse(String(options?.body));
     requests.push({
       url: String(url),
       body,
-      key: new Headers(options?.headers).get("x-goog-api-key"),
+      auth: new Headers(options?.headers).get("authorization"),
     });
-    if (String(url).endsWith(":countTokens"))
-      return Response.json({ totalTokens: 42 });
     return Response.json({
-      status: "completed",
-      steps: [
+      choices: [
         {
-          type: "model_output",
-          content: [
-            {
-              type: "text",
-              text: JSON.stringify({
-                status: "answered",
-                content: "Answer",
-                citationChunkIds: ["source-1"],
-              }),
-            },
-          ],
+          finish_reason: "stop",
+          message: {
+            content: JSON.stringify({
+              status: "answered",
+              content: "Answer",
+              citationChunkIds: ["source-1"],
+            }),
+          },
         },
       ],
-      usage: { total_input_tokens: 42, total_output_tokens: 12 },
+      usage: { prompt_tokens: 42, completion_tokens: 12 },
     });
   };
-  const provider = createGeminiGenerationAdapter({
-    endpoint: "http://127.0.0.1:1234",
+  const provider = createOpenAiGenerationAdapter({
+    endpoint: "http://127.0.0.1:1234/v1",
     apiKey: "fixture",
     fetch: fetcher,
   });
-  assert.equal(await provider.countTokens(input), 42);
+  const counted = await provider.countTokens(input);
+  assert.ok(counted > 0);
   assert.deepEqual(await provider.generate(input), {
     status: "answered",
     content: "Answer",
     citationChunkIds: ["source-1"],
     inputTokens: 42,
     outputTokens: 12,
-    modelId: "gemini-3.1-flash-lite",
+    modelId: "gpt-6-luna",
   });
-  assert.equal(requests[1].body.store, false);
-  assert.equal(requests[1].body.model, "gemini-3.1-flash-lite");
-  assert.equal("previous_interaction_id" in requests[1].body, false);
-  assert.equal("tools" in requests[1].body, false);
+  assert.equal(requests[0].body.store, false);
+  assert.equal(requests[0].body.model, "gpt-6-luna");
+  assert.equal("previous_interaction_id" in requests[0].body, false);
+  assert.equal("tools" in requests[0].body, false);
+  assert.equal(requests[0].body.max_completion_tokens, 1024);
+  assert.equal(requests[0].auth, "Bearer fixture");
   assert.equal(
-    (requests[1].body.generation_config as { max_output_tokens: number })
-      .max_output_tokens,
-    1024,
-  );
-  assert.equal(requests[0].key, "fixture");
-  assert.equal(
-    (requests[0].body.contents as { parts: { text: string }[] }[])[0].parts[0]
-      .text,
-    requests[1].body.input,
+    (requests[0].body.messages as { role: string; content: string }[])[0]
+      .content,
+    buildGenerationPrompt(input),
   );
 });
 
@@ -162,35 +154,34 @@ test("rejects malformed and unsafe provider results without exposing provider te
     [new Response("secret", { status: 429 }), "GENERATION_RATE_LIMITED"],
     [new Response("secret", { status: 503 }), "GENERATION_UNAVAILABLE"],
     [
-      Response.json({ status: "incomplete", steps: [] }),
+      Response.json({
+        choices: [{ finish_reason: "length", message: { content: "{}" } }],
+        usage: { prompt_tokens: 1, completion_tokens: 1 },
+      }),
       "GENERATION_INVALID_RESPONSE",
     ],
     [
       Response.json({
-        status: "completed",
-        steps: [
+        choices: [
           {
-            type: "model_output",
-            content: [
-              {
-                type: "text",
-                text: JSON.stringify({
-                  status: "answered",
-                  content: "secret",
-                  citationChunkIds: ["wrong"],
-                }),
-              },
-            ],
+            finish_reason: "stop",
+            message: {
+              content: JSON.stringify({
+                status: "answered",
+                content: "secret",
+                citationChunkIds: ["wrong"],
+              }),
+            },
           },
         ],
-        usage: { total_input_tokens: 1, total_output_tokens: 1 },
+        usage: { prompt_tokens: 1, completion_tokens: 1 },
       }),
       "GENERATION_INVALID_RESPONSE",
     ],
   ];
   for (const [response, code] of cases) {
-    const provider = createGeminiGenerationAdapter({
-      endpoint: "http://127.0.0.1:1234",
+    const provider = createOpenAiGenerationAdapter({
+      endpoint: "http://127.0.0.1:1234/v1",
       apiKey: "secret",
       fetch: async () => response,
     });
@@ -202,35 +193,57 @@ test("rejects malformed and unsafe provider results without exposing provider te
   }
 });
 
-test("maps blocked output, aborts and malformed token counts safely", async () => {
-  const policyBlocked = createGeminiGenerationAdapter({
-    endpoint: "http://127.0.0.1:1234",
+test("maps blocked output, aborts and malformed inputs safely", async () => {
+  const policyBlocked = createOpenAiGenerationAdapter({
+    endpoint: "http://127.0.0.1:1234/v1",
     apiKey: "fixture",
     fetch: async () =>
       Response.json(
-        { error: { code: "safety", message: "private" } },
+        { error: { code: "content_filter", message: "private" } },
         { status: 400 },
       ),
   });
   await assert.rejects(policyBlocked.generate(input), {
     code: "GENERATION_BLOCKED",
   });
-  const blocked = createGeminiGenerationAdapter({
-    endpoint: "http://127.0.0.1:1234",
+  const blocked = createOpenAiGenerationAdapter({
+    endpoint: "http://127.0.0.1:1234/v1",
     apiKey: "fixture",
-    fetch: async () => Response.json({ status: "blocked" }),
+    fetch: async () =>
+      Response.json({
+        choices: [
+          { finish_reason: "content_filter", message: { content: null } },
+        ],
+      }),
   });
   await assert.rejects(blocked.generate(input), { code: "GENERATION_BLOCKED" });
-  const malformed = createGeminiGenerationAdapter({
-    endpoint: "http://127.0.0.1:1234",
+  const refusalBlocked = createOpenAiGenerationAdapter({
+    endpoint: "http://127.0.0.1:1234/v1",
     apiKey: "fixture",
-    fetch: async () => Response.json({ totalTokens: -1 }),
+    fetch: async () =>
+      Response.json({
+        choices: [
+          {
+            finish_reason: "stop",
+            message: { refusal: "Policy refusal", content: null },
+          },
+        ],
+      }),
   });
-  await assert.rejects(malformed.countTokens(input), {
-    code: "GENERATION_INVALID_RESPONSE",
+  await assert.rejects(refusalBlocked.generate(input), {
+    code: "GENERATION_BLOCKED",
   });
-  const timeout = createGeminiGenerationAdapter({
-    endpoint: "http://127.0.0.1:1234",
+  await assert.rejects(
+    blocked.countTokens(
+      { ...input, question: undefined as unknown as string },
+      undefined,
+    ),
+    {
+      code: "GENERATION_INVALID_RESPONSE",
+    },
+  );
+  const timeout = createOpenAiGenerationAdapter({
+    endpoint: "http://127.0.0.1:1234/v1",
     apiKey: "fixture",
     timeoutMs: 10,
     fetch: async (_url, options) =>
@@ -245,14 +258,14 @@ test("maps blocked output, aborts and malformed token counts safely", async () =
   });
 });
 
-test("never sends staff sources to the token counter", async () => {
+test("never accepts staff sources in the token counter", async () => {
   let calls = 0;
-  const provider = createGeminiGenerationAdapter({
-    endpoint: "http://127.0.0.1:1234",
+  const provider = createOpenAiGenerationAdapter({
+    endpoint: "http://127.0.0.1:1234/v1",
     apiKey: "fixture",
     fetch: async () => {
       calls++;
-      return Response.json({ totalTokens: 1 });
+      return Response.json({});
     },
   });
   await assert.rejects(
@@ -281,29 +294,42 @@ test("rejects invalid status, duplicate or empty citations and invalid usage", a
     },
   ];
   for (const payload of payloads) {
-    const provider = createGeminiGenerationAdapter({
-      endpoint: "http://127.0.0.1:1234",
+    const provider = createOpenAiGenerationAdapter({
+      endpoint: "http://127.0.0.1:1234/v1",
       apiKey: "fixture",
       fetch: async () =>
         Response.json({
-          status: "completed",
-          steps: [
+          choices: [
             {
-              type: "model_output",
-              content: [{ type: "text", text: JSON.stringify(payload) }],
+              finish_reason: "stop",
+              message: { content: JSON.stringify(payload) },
             },
           ],
-          usage: { total_input_tokens: 1, total_output_tokens: 1 },
+          usage: { prompt_tokens: 1, completion_tokens: 1 },
         }),
     });
     await assert.rejects(provider.generate(input), {
       code: "GENERATION_INVALID_RESPONSE",
     });
   }
-  const missingUsage = createGeminiGenerationAdapter({
-    endpoint: "http://127.0.0.1:1234",
+  const missingUsage = createOpenAiGenerationAdapter({
+    endpoint: "http://127.0.0.1:1234/v1",
     apiKey: "fixture",
-    fetch: async () => Response.json({ status: "completed", steps: [] }),
+    fetch: async () =>
+      Response.json({
+        choices: [
+          {
+            finish_reason: "stop",
+            message: {
+              content: JSON.stringify({
+                status: "answered",
+                content: "Answer",
+                citationChunkIds: ["source-1"],
+              }),
+            },
+          },
+        ],
+      }),
   });
   await assert.rejects(missingUsage.generate(input), {
     code: "GENERATION_INVALID_RESPONSE",
@@ -312,8 +338,8 @@ test("rejects invalid status, duplicate or empty citations and invalid usage", a
 
 test("caller abort cancels an in-flight request", async () => {
   const controller = new AbortController();
-  const provider = createGeminiGenerationAdapter({
-    endpoint: "http://127.0.0.1:1234",
+  const provider = createOpenAiGenerationAdapter({
+    endpoint: "http://127.0.0.1:1234/v1",
     apiKey: "fixture",
     fetch: async (_url, options) =>
       new Promise((_resolve, reject) =>

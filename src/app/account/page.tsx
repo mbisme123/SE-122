@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 export default function AccountPage() {
   return (
-    <main className="workspace">
+    <main id="noi-dung" className="workspace">
       <Link className="source-link" href="/">
         ← Trang chủ
       </Link>

@@ -706,8 +706,8 @@ export async function listDocumentVersions(
   providedServices?: DocumentDraftServices,
 ): Promise<DocumentVersionDto[]> {
   requireRole(ctx, "staff");
-  const services = providedServices ?? productionServices();
-  const { rows } = await services.pool.query<{
+  const pool = providedServices?.pool ?? getPool();
+  const { rows } = await pool.query<{
     documentId: string;
     versionId: string;
     title: string;

@@ -93,6 +93,9 @@ export async function provisionLab(
       await client.query(
         "REVOKE ALL ON public.thpt_students, public.thpt_academic_snapshots, public.thpt_rule_versions FROM doan2_app",
       );
+      await client.query(
+        "REVOKE ALL ON public.thpt_academic_checks, public.thpt_academic_check_citations FROM doan2_app",
+      );
       await client.query("GRANT USAGE ON SCHEMA public TO doan2_app");
       await client.query("GRANT SELECT ON public.users TO doan2_app");
       await client.query(
@@ -131,6 +134,12 @@ export async function provisionLab(
       );
       await client.query(
         "GRANT SELECT ON public.thpt_students, public.thpt_academic_snapshots, public.thpt_rule_versions TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.thpt_academic_checks, public.thpt_academic_check_citations TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (explanation, explanation_mode, explanation_model_id, input_tokens, output_tokens, latency_ms, ai_warning) ON public.thpt_academic_checks TO doan2_app",
       );
       await client.query("COMMIT");
     } catch (error) {

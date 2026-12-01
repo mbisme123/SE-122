@@ -181,3 +181,51 @@ test("T01 locks the source register, verified simulation rules and planning limi
     assert.equal(rule.decisionAuthority, "staff");
   }
 });
+
+test("T01 public catalogue and corpus agree on source identity and effective dates", () => {
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const references = JSON.parse(readFileSync(referencesPath, "utf8"));
+  for (const source of references.sources) {
+    const item = manifest.items.find(
+      (entry: { id: string }) => entry.id === source.id,
+    );
+    assert.ok(
+      item,
+      `${source.id}: public source must be traceable to the corpus`,
+    );
+    assert.equal(item.title, source.title, source.id);
+    assert.equal(item.effective.from, source.effectiveDate, source.id);
+    if (source.documentUrl)
+      assert.equal(item.officialUrl, source.documentUrl, source.id);
+    if (item.effective.status === "future")
+      assert.ok(item.effective.from > references.referenceDate, source.id);
+  }
+});
+
+test("T01 dated evidence uses real calendar dates and ordered effective intervals", () => {
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  for (const item of manifest.items) {
+    for (const date of [
+      item.documentDate,
+      item.publicationDate,
+      item.effective.from,
+      item.effective.until,
+    ].filter(Boolean)) {
+      assert.equal(
+        new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10),
+        date,
+        item.id,
+      );
+    }
+    if (item.effective.until) {
+      assert.ok(item.effective.from, `${item.id}: expiry needs a start date`);
+      assert.ok(item.effective.from < item.effective.until, item.id);
+    }
+    const retrieved = Date.parse(item.retrievedAt);
+    assert.ok(Number.isFinite(retrieved), item.id);
+    for (const date of [item.documentDate, item.publicationDate].filter(
+      Boolean,
+    ))
+      assert.ok(Date.parse(`${date}T00:00:00Z`) <= retrieved, item.id);
+  }
+});

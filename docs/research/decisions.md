@@ -1,6 +1,16 @@
 # Quyết định nghiên cứu THPT
 
-## Cập nhật T06 — 18/11/2026
+## Cập nhật chuyển đổi sang OpenAI — 26/11/2026 (quyết định hiện hành)
+
+Người dùng quyết định chuyển toàn bộ cả Embedding (T05) và LLM Generation (T06) từ Gemini sang giao thức chuẩn OpenAI thông qua cổng `OPENAI_BASE_URL=https://api.shopaikey.com/v1` và `OPENAI_API_KEY` (chỉ ở server):
+
+- **Embedding (T05):** `POST /v1/embeddings`, model mặc định `text-embedding-3-small`, `dimensions: 1024`, `encoding_format: "float"`, timeout tối đa 15 giây. Biểu giá đã xác nhận: **$0.02 / 1M input tokens** (78 đ/1M).
+- **LLM Generation (T06):** `POST /v1/chat/completions`, model được duyệt `gpt-6-luna`, `store: false`, `max_completion_tokens: 1024`, Structured Outputs (`response_format.type = "json_schema"`, `strict: true`), timeout tối đa 60 giây. Đếm token đầu vào trước khi gửi bằng bộ ước lượng cục bộ xác định (`estimateOpenAiPromptTokens`, ngưỡng 7.680 token) và ghi nhận token thực tế từ `usage.prompt_tokens` / `usage.completion_tokens`. Biểu giá đã xác nhận: **$0.24 / 1M input tokens** (780 đ/1M) và **$0.90 / 1M output tokens** (2.925 đ/1M).
+- **Ngân sách đã xác nhận:** Người dùng hiện có **$10** trong tài khoản. Giữ nguyên quy tắc chỉ gửi dữ liệu giả lập và tài liệu `public` ra nhà cung cấp bên ngoài; tài liệu `staff` tiếp tục fail-closed trước network call. Vector Chroma tiếp tục lọc đồng thời `accessLevel`, `modelId` và `dimensions` để không trộn với vector Ollama hay Gemini cũ.
+
+Các mục Gemini và Ollama bên dưới được giữ nguyên làm lịch sử truy vết.
+
+## Cập nhật T06 (lịch sử Gemini) — 18/11/2026
 
 Sau rà soát ngày 18/11, Next.js đã cập nhật 16.4.5 để vá hai advisory production đã xác định; audit production còn 0, trong khi audit toàn bộ vẫn có cảnh báo ở dependency phát triển. Người dùng chấp nhận Free level và chưa liên kết billing làm bằng chứng chi phí; charge vẫn không hiển thị. [Smoke đo token](evidence/2026-11-18-t06-gemini-smoke.md) ghi 121 token đếm trước, 122 token theo usage, delta +1 và cleanup thành công; giữ ngưỡng 7.680. T06 hoàn tất theo bằng chứng đã chấp nhận; M1 vẫn chờ trình diễn riêng.
 

@@ -335,6 +335,14 @@ export function parseAcademicLabFixture(
       throw new Error("Invalid rule minimum ratings");
     if (typeof obj.requiresStaffReview !== "boolean")
       throw new Error("Invalid rule requiresStaffReview");
+    if (
+      ruleSetCode === "THPT-PROMOTION" &&
+      version === 2 &&
+      obj.requiresStaffReview !== true
+    )
+      throw new Error(
+        "Rule THPT-PROMOTION v2 requires requiresStaffReview=true",
+      );
 
     const corpusSourceIds = parseCorpusIds(
       obj.corpusSourceIds,
@@ -650,4 +658,148 @@ export function computeFixtureChecksum(fixture: AcademicLabFixture): string {
   return createHash("sha256")
     .update(canonicalJson(fixture), "utf8")
     .digest("hex");
+}
+
+export type ThptConditionCode =
+  "THPT-LEARNING" | "THPT-CONDUCT" | "THPT-ABSENCES";
+
+export type AcademicCheckReason = AcademicOracleReason | "no_profile";
+
+export type ExplanationMode = "ai" | "template_fallback";
+
+export type AcademicAiWarningCode =
+  | "AI_EXPLANATION_UNAVAILABLE"
+  | "AI_EXPLANATION_BLOCKED"
+  | "AI_EXPLANATION_INCONSISTENT";
+
+export type AcademicWarningCode =
+  AcademicAiWarningCode | "STAFF_REVIEW_REQUIRED";
+
+export type AcademicStaleReason =
+  | "rule_changed"
+  | "snapshot_changed"
+  | "student_status_changed"
+  | "profile_link_changed"
+  | "record_changed";
+
+export interface AcademicConditionResultDto {
+  code: ThptConditionCode;
+  title: string;
+  status: ConditionStatus;
+  observedValue: ThptRating | number | null;
+  requiredValue: "dat" | number | null;
+  sourceIds: string[];
+}
+
+export interface AcademicExplanationCitationDto {
+  chunkId: string;
+  documentVersionId: string;
+  documentTitle: string;
+  page: number | null;
+}
+
+export interface AcademicCheckDto {
+  id: string;
+  referenceAt: string;
+  checkedAt: string;
+  schoolYear: string | null;
+  profileVersionId: string | null;
+  profileVersion: number | null;
+  profileAsOf: string | null;
+  ruleSetCode: string | null;
+  ruleVersion: number | null;
+  ruleVersionId: string | null;
+  overallStatus: ConditionStatus;
+  requiresStaffReview: boolean;
+  reason: AcademicCheckReason;
+  conditions: AcademicConditionResultDto[];
+  corpusSourceIds: string[];
+  explanation: string;
+  explanationMode: ExplanationMode;
+  explanationCitations: AcademicExplanationCitationDto[];
+  warnings: AcademicWarningCode[];
+}
+
+export interface OwnStudentSummaryDto {
+  studentCode: string;
+  fullName: string;
+  gradeLevel: ThptGradeLevel;
+  className: string;
+  schoolYear: string;
+  status: ThptStudentStatus;
+}
+
+export interface OwnAcademicSnapshotDto {
+  id: string;
+  schoolYear: string;
+  gradeLevel: ThptGradeLevel;
+  version: number;
+  asOf: string;
+  phase: ThptSnapshotPhase;
+  learningRating: ThptRating | null;
+  conductRating: ThptRating | null;
+  absences: number | null;
+  snapshotComplete: boolean;
+}
+
+export interface AcademicProfileDto {
+  linked: boolean;
+  referenceAt: string;
+  student: OwnStudentSummaryDto | null;
+  snapshot: OwnAcademicSnapshotDto | null;
+  latestCheck: AcademicCheckDto | null;
+  latestCheckStale: boolean;
+  latestCheckStaleReason: AcademicStaleReason | null;
+}
+
+export interface DeterministicEligibilityInput {
+  referenceAt: string;
+  linked: boolean;
+  student: {
+    gradeLevel: ThptGradeLevel;
+    schoolYear: string;
+    status: ThptStudentStatus;
+  } | null;
+  snapshot:
+    | (Omit<ThptSnapshotFixture, "studentCode"> & {
+        id?: string | null;
+        checksum?: string | null;
+      })
+    | null;
+  rule:
+    | (Omit<
+        ThptRuleVersionFixture,
+        | "applicableGrades"
+        | "effectiveFrom"
+        | "effectiveTo"
+        | "verifiedBy"
+        | "verifiedAt"
+        | "corpusSourceIds"
+      > & {
+        id?: string | null;
+        checksum?: string | null;
+        corpusSourceIds: readonly string[];
+      })
+    | null;
+  ambiguousRule?: boolean;
+}
+
+export interface DeterministicEligibilityOutcome {
+  referenceAt: string;
+  schoolYear: string | null;
+  profileVersionId: string | null;
+  profileVersion: number | null;
+  profileAsOf: string | null;
+  profileChecksum: string | null;
+  ruleVersionId: string | null;
+  ruleSetCode: string | null;
+  ruleVersion: number | null;
+  ruleChecksum: string | null;
+  maxAbsences: number | null;
+  overallStatus: ConditionStatus;
+  requiresStaffReview: boolean;
+  reason: AcademicCheckReason;
+  conditions: AcademicConditionResultDto[];
+  corpusSourceIds: string[];
+  warnings: AcademicWarningCode[];
 }

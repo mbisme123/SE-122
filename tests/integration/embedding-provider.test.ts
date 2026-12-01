@@ -2,52 +2,66 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { getEmbeddingProvider } from "../../src/server/embedding-provider.ts";
 
-test("Gemini composition requires a nonblank key", () => {
+test("OpenAI composition requires a nonblank key and safe base URL", () => {
   for (const key of [undefined, "", "   "])
     assert.throws(
-      () => getEmbeddingProvider({ GEMINI_API_KEY: key }),
-      /GEMINI_API_KEY/,
+      () => getEmbeddingProvider({ OPENAI_API_KEY: key }),
+      /OPENAI_API_KEY/,
+    );
+  for (const baseUrl of [
+    "http://remote.example.com/v1",
+    "https://user:pass@api.shopaikey.com/v1",
+    "https://api.shopaikey.com/v1?foo=bar",
+    "https://api.shopaikey.com/v2",
+  ])
+    assert.throws(
+      () =>
+        getEmbeddingProvider({
+          OPENAI_API_KEY: "fixture-key",
+          OPENAI_BASE_URL: baseUrl,
+        }),
+      /OPENAI_BASE_URL/,
     );
 });
 
-test("uses fixed production endpoint and preserves the key in the header", async () => {
+test("uses default shopaikey endpoint or configured OPENAI_BASE_URL and preserves Bearer key", async () => {
   const original = globalThis.fetch;
   let url = "";
-  let key = "";
+  let auth = "";
   globalThis.fetch = (async (input, init) => {
     url = String(input);
-    key = new Headers(init?.headers).get("x-goog-api-key") ?? "";
+    auth = new Headers(init?.headers).get("Authorization") ?? "";
     return new Response(
-      JSON.stringify({ embeddings: [{ values: Array(1024).fill(0) }] }),
+      JSON.stringify({
+        object: "list",
+        data: [{ index: 0, embedding: Array(1024).fill(0) }],
+      }),
     );
   }) as typeof fetch;
   try {
     const provider = getEmbeddingProvider({
-      GEMINI_API_KEY: "fake-key+special",
-      OLLAMA_URL: "http://example.com", // Proves the obsolete setting is ignored.
-      GEMINI_URL: "http://example.com",
+      OPENAI_API_KEY: "fake-key+special",
+      OLLAMA_URL: "http://example.com",
     });
-    assert.equal(provider.modelId, "gemini-embedding-2");
+    assert.equal(provider.modelId, "text-embedding-3-small");
     await provider.embed(["test"]);
-    assert.equal(
-      url,
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:batchEmbedContents",
-    );
-    assert.equal(key, "fake-key+special");
+    assert.equal(url, "https://api.shopaikey.com/v1/embeddings");
+    assert.equal(auth, "Bearer fake-key+special");
   } finally {
     globalThis.fetch = original;
   }
 });
 
-test("supports Gemini model override and sanitizes upstream errors", async () => {
+test("supports OpenAI model override and sanitizes upstream errors", async () => {
   const original = globalThis.fetch;
   globalThis.fetch = (async () => {
     throw new Error("fake-secret-marker");
   }) as typeof fetch;
   try {
     const provider = getEmbeddingProvider({
-      GEMINI_API_KEY: "fake-secret-marker",
-      GEMINI_EMBEDDING_MODEL: "custom-model",
+      OPENAI_API_KEY: "fake-secret-marker",
+      OPENAI_BASE_URL: "https://api.shopaikey.com/v1/",
+      OPENAI_EMBEDDING_MODEL: "custom-model",
     });
     assert.equal(provider.modelId, "custom-model");
     await assert.rejects(

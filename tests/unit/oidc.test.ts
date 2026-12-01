@@ -41,6 +41,52 @@ test("auth configuration refuses insecure remote URLs and session CSRF is bound"
   assert.equal(validCsrf("session-a", "", config), false);
 });
 
+test("CSRF rejects tampering, malformed tokens and a rotated server secret", () => {
+  const config = readAuthConfig(env);
+  const token = csrfToken("session-a", config);
+  const tampered = (token[0] === "A" ? "B" : "A") + token.slice(1);
+  for (const value of [
+    tampered,
+    token.slice(1),
+    token + "A",
+    "é".repeat(43),
+    "=".repeat(43),
+    ` ${token}`,
+    token + "\n",
+  ])
+    assert.equal(validCsrf("session-a", value, config), false);
+  assert.equal(
+    validCsrf(
+      "session-a",
+      token,
+      readAuthConfig({ ...env, AUTH_CSRF_SECRET: "b".repeat(64) }),
+    ),
+    false,
+  );
+  assert.equal(validCsrf("session-a", token, config), true);
+});
+
+test("HTTPS deployment derives its callback and rejects ambiguous auth configuration", () => {
+  const secure = {
+    ...env,
+    APP_URL: "https://app.example.test",
+    OIDC_ISSUER: "https://id.example.test/realms/school",
+    AUTH_ALLOW_LOOPBACK_HTTP: "false",
+  };
+  assert.equal(
+    readAuthConfig(secure).callbackUrl,
+    "https://app.example.test/auth/callback",
+  );
+  for (const override of [
+    { APP_URL: "https://app.example.test/?next=evil" },
+    { OIDC_ISSUER: "https://id.example.test/realms/school?override=evil" },
+    { OIDC_CLIENT_ID: "web client" },
+    { AUTH_CSRF_SECRET: "a".repeat(31) },
+    { AUTH_ALLOW_LOOPBACK_HTTP: "true" },
+  ])
+    assert.throws(() => readAuthConfig({ ...secure, ...override }));
+});
+
 test("Keycloak setup rejects driver URL overrides before opening a database", async () => {
   const previous = {
     admin: process.env.MIGRATION_DATABASE_URL,
@@ -62,6 +108,18 @@ test("Keycloak setup rejects driver URL overrides before opening a database", as
     else process.env.MIGRATION_DATABASE_URL = previous.admin;
     if (previous.runtime === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = previous.runtime;
+  }
+});
+
+test("login requests credentials again so an existing SSO session can switch accounts", async () => {
+  const provider = await testProvider();
+  try {
+    const config = readAuthConfig({ ...env, OIDC_ISSUER: provider.issuer });
+    const started = await authorizationRequest(config);
+    assert.equal(started.url.searchParams.get("prompt"), "login");
+    assert.equal(started.url.searchParams.has("login_hint"), false);
+  } finally {
+    await provider.close();
   }
 });
 

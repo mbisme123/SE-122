@@ -7,6 +7,7 @@ import { Pool } from "pg";
 import { ChromaClient } from "chromadb";
 import { migrate } from "./migrate.ts";
 import { provisionLab, validateLabUrls } from "./provision-lab.ts";
+import { validateOpenAiBaseUrl } from "../src/server/embedding-adapter.ts";
 
 export function summarizeTokenObservation(
   countedInputTokens: number,
@@ -44,18 +45,16 @@ export function validateChatSmoke(
   args: string[],
   env: Record<string, string | undefined>,
 ) {
-  if (args.length !== 1 || args[0] !== "--confirm-live-gemini")
-    throw new Error("Requires --confirm-live-gemini");
-  if (!env.GEMINI_API_KEY?.trim())
-    throw new Error("GEMINI_API_KEY is required");
-  if (
-    (env.GEMINI_GENERATION_MODEL?.trim() || "gemini-3.1-flash-lite") !==
-    "gemini-3.1-flash-lite"
-  )
+  if (args.length !== 1 || args[0] !== "--confirm-live-openai")
+    throw new Error("Requires --confirm-live-openai");
+  if (!env.OPENAI_API_KEY?.trim())
+    throw new Error("OPENAI_API_KEY is required");
+  const baseUrl = validateOpenAiBaseUrl(env.OPENAI_BASE_URL);
+  if ((env.OPENAI_GENERATION_MODEL?.trim() || "gpt-6-luna") !== "gpt-6-luna")
     throw new Error("Unexpected generation model");
   if (
-    (env.GEMINI_EMBEDDING_MODEL?.trim() || "gemini-embedding-2") !==
-    "gemini-embedding-2"
+    (env.OPENAI_EMBEDDING_MODEL?.trim() || "text-embedding-3-small") !==
+    "text-embedding-3-small"
   )
     throw new Error("Unexpected embedding model");
   if (!env.TEST_MIGRATION_DATABASE_URL || !env.TEST_DATABASE_URL)
@@ -80,11 +79,12 @@ export function validateChatSmoke(
     adminUrl: env.TEST_MIGRATION_DATABASE_URL,
     runtimeUrl: env.TEST_DATABASE_URL,
     url,
+    baseUrl,
   };
 }
 
 async function main() {
-  const { adminUrl, runtimeUrl, url } = validateChatSmoke(
+  const { adminUrl, runtimeUrl, url, baseUrl } = validateChatSmoke(
     process.argv.slice(2),
     process.env,
   );
@@ -275,8 +275,11 @@ async function main() {
     );
     summary = {
       date: new Date().toISOString(),
-      model: "gemini-3.1-flash-lite",
-      api: "v1",
+      provider: "openai",
+      baseUrl,
+      model: "gpt-6-luna",
+      embeddingModel: "text-embedding-3-small",
+      api: "v1/chat/completions",
       store: false,
       embeddingRequests,
       tokenRequests,
@@ -336,7 +339,7 @@ if (
   main().catch((error: unknown) => {
     const message =
       error instanceof Error &&
-      ["Requires --confirm-live-gemini", "GEMINI_API_KEY is required"].includes(
+      ["Requires --confirm-live-openai", "OPENAI_API_KEY is required"].includes(
         error.message,
       )
         ? error.message

@@ -105,6 +105,15 @@ test("real Keycloak identities, database roles, CSRF, rotation, replay and logou
       expect((await context.request.get(callbackUrl)).status()).toBe(400);
       const before = session.value;
       await page.goto("/auth/login?role=staff");
+      await page.getByRole("button", { name: "Restart login" }).click();
+      await expect(page.locator("#username")).toBeVisible();
+      await page.locator("#username").fill(username);
+      try {
+        await page.locator("#password").fill(password);
+      } catch {
+        throw new Error("Unable to fill local test credential");
+      }
+      await page.locator("#kc-login").click();
       await page.waitForURL("http://127.0.0.1:3000/account").catch(() => {
         throw new Error(
           "Keycloak reauthentication did not return to the account page",
@@ -204,6 +213,40 @@ test("real Keycloak identities, database roles, CSRF, rotation, replay and logou
           )
         ).rowCount,
       ).toBe(0);
+      if (index === 0) {
+        await page.goto("/account");
+        await page
+          .getByRole("link", { name: "Đăng nhập", exact: true })
+          .click();
+        await page.getByRole("button", { name: "Restart login" }).click();
+        await expect(page.locator("#username")).toBeEditable();
+        await page.locator("#username").fill("student2");
+        const otherPassword = process.env.LAB_STUDENT2_PASSWORD;
+        if (!otherPassword) throw new Error("Missing second lab credential");
+        try {
+          await page.locator("#password").fill(otherPassword);
+        } catch {
+          throw new Error("Unable to fill local test credential");
+        }
+        await page.locator("#kc-login").click();
+        await page.waitForURL("http://127.0.0.1:3000/account");
+        const switched = (await (await context.request.get("/api/me")).json())
+          .data;
+        expect(switched.id).not.toBe(user.id);
+        const switchedIdentity = await admin.query(
+          "SELECT subject FROM public.users WHERE id = $1",
+          [switched.id],
+        );
+        expect(switchedIdentity.rows[0].subject).toBe(
+          "58e56aef-bf9e-464f-bf19-f85880452702",
+        );
+        await page
+          .getByRole("button", { name: "Đăng xuất", exact: true })
+          .click();
+        await expect(
+          page.getByRole("link", { name: "Đăng nhập", exact: true }),
+        ).toBeVisible();
+      }
     }
   } finally {
     for (const context of contexts) await context.close();
