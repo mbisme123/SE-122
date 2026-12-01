@@ -373,6 +373,87 @@ test("T08 academic eligibility checks, role isolation, stale/null states, and AI
       await metPage.setViewportSize(originalViewport);
     }
 
+    // A new snapshot after opening the page must replace the displayed profile after POST.
+    const updatedSnapshot = {
+      studentCode: linkedFixtures[0].studentCode,
+      schoolYear: "2025-2026",
+      gradeLevel: linkedFixtures[0].gradeLevel,
+      version: 2,
+      asOf: "2026-06-01T10:00:00.000Z",
+      phase: "after_reassessment_and_summer" as const,
+      learningRating: linkedFixtures[0].learningRating,
+      conductRating: linkedFixtures[0].conductRating,
+      absences: 0,
+      snapshotComplete: true,
+    };
+    await admin.query(
+      `INSERT INTO public.thpt_academic_snapshots
+       (student_id, school_year, grade_level, version, as_of, phase,
+        learning_rating, conduct_rating, absences, snapshot_complete, checksum)
+       SELECT id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+       FROM public.thpt_students WHERE user_id = $1`,
+      [
+        actors.get("studentMet")!.id,
+        updatedSnapshot.schoolYear,
+        updatedSnapshot.gradeLevel,
+        updatedSnapshot.version,
+        updatedSnapshot.asOf,
+        updatedSnapshot.phase,
+        updatedSnapshot.learningRating,
+        updatedSnapshot.conductRating,
+        updatedSnapshot.absences,
+        updatedSnapshot.snapshotComplete,
+        computeAcademicRecordChecksum(updatedSnapshot),
+      ],
+    );
+    await metPage
+      .getByRole("button", { name: "Kiểm tra điều kiện học vụ" })
+      .click();
+    await expect(
+      metResults.locator("dd").getByText("v2", { exact: true }),
+    ).toBeVisible();
+    const profileRegion = metPage.getByRole("region", {
+      name: "Hồ sơ học sinh và snapshot hiện hành",
+    });
+    await expect(profileRegion.getByText("v2", { exact: true })).toBeVisible();
+    await expect(
+      profileRegion.getByText("Sau đánh giá lại và rèn luyện hè", {
+        exact: true,
+      }),
+    ).toBeVisible();
+
+    // A failed profile refresh after a committed check must not allow another POST.
+    const checksBeforeRefreshFailure = await admin.query<{ count: number }>(
+      "SELECT count(*)::integer AS count FROM public.thpt_academic_checks WHERE user_id = $1",
+      [actors.get("studentMet")!.id],
+    );
+    await metPage.route("**/api/me/academic-profile", (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: "DEPENDENCY_UNAVAILABLE" } },
+      }),
+    );
+    const metCheckButton = metPage.getByRole("button", {
+      name: "Kiểm tra điều kiện học vụ",
+    });
+    await metCheckButton.click();
+    await expect(
+      metPage.getByText(
+        /Kết quả kiểm tra đã được lưu nhưng chưa thể tải lại hồ sơ/,
+      ),
+    ).toBeVisible();
+    await expect(metCheckButton).toBeDisabled();
+    await metPage.unroute("**/api/me/academic-profile");
+    await metPage.getByRole("button", { name: "Làm mới hồ sơ" }).click();
+    await expect(metCheckButton).toBeEnabled();
+    const checksAfterRecovery = await admin.query<{ count: number }>(
+      "SELECT count(*)::integer AS count FROM public.thpt_academic_checks WHERE user_id = $1",
+      [actors.get("studentMet")!.id],
+    );
+    expect(checksAfterRecovery.rows[0].count).toBe(
+      checksBeforeRefreshFailure.rows[0].count + 1,
+    );
+
     // 4. studentNotMet runs eligibility check -> Chưa đạt điều kiện (46) + cross-student isolation
     const notMetPage = await notMetCtx.newPage();
     await notMetPage.goto("/academic");

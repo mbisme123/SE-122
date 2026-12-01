@@ -2,7 +2,6 @@
 
 import { useRef, useState } from "react";
 import type {
-  AcademicCheckDto,
   AcademicCheckReason,
   AcademicConditionResultDto,
   AcademicProfileDto,
@@ -126,6 +125,15 @@ function formatRequiredValue(condition: AcademicConditionResultDto): string {
   return `Từ ${RATING_LABELS[condition.requiredValue as ThptRating] ?? String(condition.requiredValue)} trở lên`;
 }
 
+async function loadAcademicProfile(): Promise<AcademicProfileDto> {
+  const response = await fetch("/api/me/academic-profile", {
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error(String(response.status));
+  const payload = (await response.json()) as { data: AcademicProfileDto };
+  return payload.data;
+}
+
 export default function AcademicWorkspace({
   initialProfile,
   csrf,
@@ -145,6 +153,7 @@ export default function AcademicWorkspace({
     setBusy(true);
     setError("");
     setStatusNotice("Đang kiểm tra điều kiện học vụ và tạo giải thích…");
+    let checkSaved = false;
     try {
       const response = await fetch("/api/me/eligibility-checks", {
         method: "POST",
@@ -185,22 +194,22 @@ export default function AcademicWorkspace({
         return;
       }
 
-      const payload = (await response.json()) as { data: AcademicCheckDto };
-      setProfile((prev) => ({
-        ...prev,
-        latestCheck: payload.data,
-        latestCheckStale: false,
-        latestCheckStaleReason: null,
-      }));
+      checkSaved = true;
+      // Re-read the snapshot and staleness together; they may change during AI generation.
+      setProfile(await loadAcademicProfile());
       setUncertain(false);
       setStatusNotice("Đã cập nhật kết quả kiểm tra điều kiện học vụ.");
     } catch {
       setUncertain(true);
       setError(
-        "Mất kết nối hoặc chưa nhận được phản hồi từ máy chủ. Hệ thống không tự động gửi lại — vui lòng tải lại trang hoặc làm mới hồ sơ để kiểm tra trạng thái.",
+        checkSaved
+          ? "Kết quả kiểm tra đã được lưu nhưng chưa thể tải lại hồ sơ mới nhất. Vui lòng làm mới hồ sơ hoặc tải lại trang; hệ thống không tự động gửi lại lượt kiểm tra."
+          : "Mất kết nối hoặc chưa nhận được phản hồi từ máy chủ. Hệ thống không tự động gửi lại — vui lòng tải lại trang hoặc làm mới hồ sơ để kiểm tra trạng thái.",
       );
       setStatusNotice(
-        "Chưa xác định được kết quả kiểm tra do lỗi mạng. Vui lòng tải lại trang.",
+        checkSaved
+          ? "Đã lưu kết quả kiểm tra. Chưa tải được hồ sơ mới nhất."
+          : "Chưa xác định được kết quả kiểm tra do lỗi mạng. Vui lòng tải lại trang.",
       );
     } finally {
       setBusy(false);
@@ -214,14 +223,7 @@ export default function AcademicWorkspace({
     setError("");
     setStatusNotice("Đang tải lại hồ sơ học vụ…");
     try {
-      const response = await fetch("/api/me/academic-profile", {
-        cache: "no-store",
-      });
-      if (!response.ok) {
-        throw new Error(String(response.status));
-      }
-      const payload = (await response.json()) as { data: AcademicProfileDto };
-      setProfile(payload.data);
+      setProfile(await loadAcademicProfile());
       setUncertain(false);
       setStatusNotice("Đã làm mới hồ sơ học vụ.");
     } catch {

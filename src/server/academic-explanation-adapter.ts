@@ -332,7 +332,8 @@ function getClauseBefore(text: string, index: number): string {
 }
 
 function isClauseNegated(clauseBefore: string): boolean {
-  return /(?:^|\s)(?:không|chưa|chẳng|không\s+thể|chưa\s+thể|không\s+phải|chưa\s+phải|không\s+đồng\s+nghĩa|không\s+có\s+nghĩa|not|never|cannot|can't|isn't|is\s+not|aren't|are\s+not|does\s+not\s+mean|neither|nor)\b/u.test(
+  // A negation must qualify this claim, rather than an earlier action.
+  return /(?:^|\s)(?:không|chưa|chẳng|không\s+thể|chưa\s+thể|không\s+phải|chưa\s+phải|không\s+đồng\s+nghĩa|không\s+có\s+nghĩa|not|never|cannot|can't|isn't|is\s+not|aren't|are\s+not|does\s+not\s+mean|neither|nor)(?:\s+(?:là|rằng|đã|been|being))?\s*$/u.test(
     clauseBefore,
   );
 }
@@ -347,17 +348,28 @@ function hasUnnegatedMatch(text: string, pattern: RegExp): boolean {
 }
 
 const THRESHOLD_PREFIX_RE =
-  /(?:quá|vượt(?:\s+mức)?|tối\s+đa(?:\s+(?:là|:))?|ngưỡng(?:\s+(?:tối\s+đa|quy\s+định|cho\s+phép))?(?:\s+(?:là|:))?|không\s+quá|giới\s+hạn(?:\s+(?:là|:))?|<=|≤|max(?:imum)?(?:\s+of)?|up\s+to|exceed(?:ing)?|at\s+most)\s*$/u;
+  /(?:quá|vượt(?:\s+mức)?|tối\s+đa(?:\s+là|\s*:)?|ngưỡng(?:\s+(?:tối\s+đa|quy\s+định|cho\s+phép))?(?:\s+là|\s*:)?|không\s+quá|giới\s+hạn(?:\s+là|\s*:)?|<=|≤|max(?:imum)?(?:\s+of)?|up\s+to|exceed(?:ing)?|at\s+most)\s*$/u;
 
 function isThresholdPrefix(text: string, numberStartIndex: number): boolean {
-  const clause = getClauseBefore(text, numberStartIndex);
-  return THRESHOLD_PREFIX_RE.test(clause);
+  // Keep the colon in labels such as "Ngưỡng tối đa: 45 buổi".
+  return THRESHOLD_PREFIX_RE.test(text.slice(0, numberStartIndex));
 }
 
 function checkAbsenceConsistency(
   normalizedText: string,
   observedAbsences: number | null,
+  maxAbsences: number | null,
 ): boolean {
+  for (const match of normalizedText.matchAll(
+    /(\d+)\s*(?:buổi|absences)\b/gu,
+  )) {
+    if (
+      isThresholdPrefix(normalizedText, match.index) &&
+      Number(match[1]) !== maxAbsences
+    ) {
+      return false;
+    }
+  }
   const patterns: RegExp[] = [
     /(\d+)\s*(?:buổi\s*nghỉ(?:\s*học)?|buổi\s*vắng|absences)\b/gu,
     /(?:nghỉ(?:\s+học)?|vắng(?:\s+mặt)?)\s+(\d+)\s*buổi\b/gu,
@@ -497,7 +509,13 @@ export function verifyExplanationConsistency(
     typeof absenceCondition?.observedValue === "number"
       ? absenceCondition.observedValue
       : null;
-  if (!checkAbsenceConsistency(combinedText, observedAbsences)) {
+  if (
+    !checkAbsenceConsistency(
+      combinedText,
+      observedAbsences,
+      outcome.maxAbsences,
+    )
+  ) {
     return false;
   }
 

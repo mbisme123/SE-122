@@ -973,6 +973,30 @@ test("verifyExplanationConsistency enforces status, citations, disclaimers, abse
     );
   }
 
+  // A negation of another action must not hide a contradictory conclusion.
+  for (const summary of [
+    "Học sinh không cần bổ sung dữ liệu và đủ điều kiện lên lớp.",
+    "Học sinh chưa nộp giấy tờ nhưng đủ điều kiện lên lớp.",
+    "The student does not need more documents and is eligible for promotion.",
+  ]) {
+    assert.equal(
+      verifyExplanationConsistency(
+        notMetAbs46Outcome,
+        {
+          declaredOverallStatus: "not_met",
+          declaredRequiresStaffReview: false,
+          declaredReason: "condition_not_met",
+          conditionNotes: makeNotes(notMetAbs46Outcome),
+          summary,
+          citedChunkIds: [],
+        },
+        [],
+      ),
+      false,
+      summary,
+    );
+  }
+
   // v2 3-met allows "ba điều kiện nền đều đạt" without promotion claim
   assert.equal(
     verifyExplanationConsistency(
@@ -1082,6 +1106,34 @@ test("verifyExplanationConsistency enforces status, citations, disclaimers, abse
     ),
     true,
   );
+
+  // Thresholds must match the rule, independently of the observed absence count.
+  for (const [summary, expected] of [
+    ["Ngưỡng tối đa là 99 buổi nghỉ học.", false],
+    ["Ngưỡng tối đa là 99 buổi.", false],
+    ["Ngưỡng tối đa: 99 buổi nghỉ học.", false],
+    ["Ngưỡng tối đa là 45 buổi nghỉ học.", true],
+    ["Ngưỡng tối đa: 45 buổi nghỉ học.", true],
+    ["Nghỉ không quá 45 buổi.", true],
+    ["Học sinh nghỉ 46 buổi, vượt ngưỡng tối đa 45 buổi.", true],
+  ] as const) {
+    assert.equal(
+      verifyExplanationConsistency(
+        notMetAbs46Outcome,
+        {
+          declaredOverallStatus: "not_met",
+          declaredRequiresStaffReview: false,
+          declaredReason: "condition_not_met",
+          conditionNotes: makeNotes(notMetAbs46Outcome),
+          summary,
+          citedChunkIds: [],
+        },
+        [],
+      ),
+      expected,
+      summary,
+    );
+  }
 
   // Contradictions in VN/EN/NFD and official school approval claims rejected
   for (const bad of [
