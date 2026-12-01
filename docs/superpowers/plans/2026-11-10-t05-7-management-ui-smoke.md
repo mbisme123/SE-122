@@ -1,5 +1,7 @@
 # T05.7 Knowledge Management UI, Source Delivery and Live Smoke Plan
 
+> **Đối chiếu 01/12/2026:** Provider hiện hành là OpenAI-compatible từ quyết định 26/11; mô tả Ollama/Gemini và checkbox triển khai bên dưới là lịch sử. [Bổ sung nghiệm thu](2026-12-01-t05-t06-acceptance-closure.md) và [bằng chứng mới](../../research/evidence/2026-12-01-t05-t06-acceptance.md) là nguồn trạng thái hiện hành: E2E bấm lặp/mất phản hồi/lỗi phụ thuộc, cleanup sau lỗi sau-index và smoke live trên tài nguyên test riêng. Không khẳng định chi phí bằng 0; phí/quota dashboard mới chưa được quan sát.
+
 > **Cập nhật 14/11/2026:** Kế hoạch Ollama bên dưới là lịch sử. Migration
 > Gemini hiện hành được mô tả trong [kế hoạch T01–T05](2026-11-14-t01-t05-gemini-tailwind-migration.md).
 > Live Gemini smoke và re-index chưa có bằng chứng; không coi T05.7 đã đóng.

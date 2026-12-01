@@ -5,9 +5,11 @@ Kế hoạch chính: [Kế hoạch làm việc 14 tuần](../docs/superpowers/pl
 Kế hoạch sửa lại T01–T05 sau khi thêm Tailwind và chuyển embedding từ Ollama
 sang Gemini: [T01–T05 Gemini và Tailwind](../docs/superpowers/plans/2026-11-14-t01-t05-gemini-tailwind-migration.md).
 
-Kế hoạch T06 đã duyệt dùng Gemini free tier `gemini-3.1-flash-lite`:
+Kế hoạch T06 gốc dùng Gemini được giữ làm lịch sử:
 [T06 Gemini RAG chat](../docs/superpowers/plans/2026-11-16-t06-gemini-rag-chat.md).
-Ghi chú triển khai và giới hạn chưa đóng: [T06 implementation notes](../docs/superpowers/t06-implementation-notes.md).
+Cấu hình hiện hành từ 26/11/2026 là OpenAI-compatible, `text-embedding-3-small` và `gpt-6-luna`, `store: false`, theo [quyết định nghiên cứu](../docs/research/decisions.md).
+Ghi chú triển khai: [T06 implementation notes](../docs/superpowers/t06-implementation-notes.md).
+Bổ sung nghiệm thu 01/12/2026: [kế hoạch](../docs/superpowers/plans/2026-12-01-t05-t06-acceptance-closure.md), [bằng chứng T05.7/T06 và demo tự động M1](../docs/research/evidence/2026-12-01-t05-t06-acceptance.md).
 
 Kế hoạch T07 (hồ sơ học sinh THPT giả lập, quy tắc có phiên bản TT22/TT89 và oracle độc lập):
 [T07 THPT academic fixtures](../docs/superpowers/plans/2026-11-26-t07-thpt-academic-fixtures.md).
@@ -17,9 +19,11 @@ Kế hoạch T08 (kiểm tra ba điều kiện học vụ THPT xác định, lư
 
 Danh sách theo dõi: [todo.md](todo.md). Thứ tự phụ thuộc, tệp, giao diện, test và tiêu chí nghiệm thu nằm trong kế hoạch chính; không duy trì một bản kế hoạch thứ hai ở đây.
 
-Đề xuất 14 tuần, 1–2 người sau bổ sung module sinh viên/điểm; 25 tác vụ và 21 use case. Bằng chứng Ollama cũ vẫn được giữ làm lịch sử, nhưng phần provider của T01 và T05.3–T05.7 phải mở lại cho Gemini. T02 đã có Tailwind và cần kiểm chứng lại; T03–T04 cần hồi quy theo kế hoạch migration. Cần cập nhật lịch khi có hạn nộp/nhân lực thực tế.
+Ngày 01/12/2026: T05.7/T06 đạt nghiệm thu kỹ thuật lab theo [bằng chứng bổ sung](../docs/research/evidence/2026-12-01-t05-t06-acceptance.md): chống bấm lặp/mất phản hồi, cleanup sau lỗi sau-index, lỗi generation an toàn; smoke gateway thật đạt trên tài nguyên test riêng. Cổng cuối: unit 92/92, integration 152/152, E2E 20/20, typecheck/lint/format/build đạt. M1 tự động đã có biên bản; M1 tổng thể vẫn chờ buổi trình diễn trực tiếp. Phí/quota dashboard mới và phí lượt live lỗi chưa quan sát; không tuyên bố hóa đơn bằng 0. Bước triển khai tiếp theo là T09.
 
-Ngày 14/11/2026: unit 52/52, integration 115/115 và E2E desktop/mobile 12/12;
+Đề xuất 14 tuần, 1–2 người sau bổ sung module học sinh/điểm; 25 tác vụ và 21 use case. Bằng chứng Ollama/Gemini được giữ làm lịch sử; việc chuyển sang OpenAI và trạng thái nghiệm thu hiện hành nằm ở các liên kết trên và `todo.md`. Cần cập nhật lịch khi có hạn nộp/nhân lực thực tế.
+
+Lịch sử ngày 14/11/2026: unit 52/52, integration 115/115 và E2E desktop/mobile 12/12;
 typecheck, lint, format và build đạt. Live smoke và re-index lab chưa có bằng chứng, tài liệu staff vẫn bị
 chặn index; không coi T05.7 hay migration tổng thể đã nghiệm thu.
 

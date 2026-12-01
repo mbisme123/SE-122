@@ -8,6 +8,7 @@ import { ChromaClient } from "chromadb";
 import { migrate } from "./migrate.ts";
 import { provisionLab, validateLabUrls } from "./provision-lab.ts";
 import { validateOpenAiBaseUrl } from "../src/server/embedding-adapter.ts";
+import { GenerationError } from "../src/server/gemini-generation-adapter.ts";
 
 export function summarizeTokenObservation(
   countedInputTokens: number,
@@ -130,6 +131,10 @@ async function main() {
     ownsCollection = false,
     ownsUser = false;
   let summary: Record<string, unknown> | undefined;
+  let failedSummary: Record<string, unknown> | undefined;
+  let stage = "setup";
+  let generationErrorCode: string | null = null;
+  let answerStatus: string | null = null;
   let embeddingRequests = 0,
     generationRequests = 0,
     tokenRequests = 0;
@@ -167,9 +172,15 @@ async function main() {
         countedInputTokens = count;
         return count;
       },
-      generate(...args: Parameters<typeof baseGenerator.generate>) {
+      async generate(...args: Parameters<typeof baseGenerator.generate>) {
         generationRequests++;
-        return baseGenerator.generate(...args);
+        try {
+          return await baseGenerator.generate(...args);
+        } catch (error) {
+          generationErrorCode =
+            error instanceof GenerationError ? error.code : "INTERNAL_ERROR";
+          throw error;
+        }
       },
     };
     const now = new Date();
@@ -213,6 +224,7 @@ async function main() {
       },
       services,
     );
+    stage = "indexing";
     const indexed = await knowledge.indexDocumentVersion(
       ctx,
       draft.versionId,
@@ -225,6 +237,7 @@ async function main() {
       services,
     );
     const conversation = await chat.createConversation(ctx, {}, { pool });
+    stage = "generation";
     const answer = await chat.answerQuestion(
       ctx,
       conversation.id,
@@ -238,11 +251,13 @@ async function main() {
         now: () => new Date(),
       },
     );
+    answerStatus = answer.status;
     if (
       answer.status !== "answered" ||
       !answer.citations.some((c) => c.documentVersionId === published.versionId)
     )
       throw new Error("Live answer lacks expected citation");
+    stage = "source_and_revocation";
     await knowledge.readSource(ctx, published.versionId, undefined, services);
     await knowledge.revokeDocumentVersion(
       ctx,
@@ -275,6 +290,8 @@ async function main() {
     );
     summary = {
       date: new Date().toISOString(),
+      runId,
+      collection,
       provider: "openai",
       baseUrl,
       model: "gpt-6-luna",
@@ -290,6 +307,22 @@ async function main() {
       checks: { answer: true, citation: true, source: true, redaction: true },
       costAndQuota: "not observed; inspect provider dashboard",
     };
+  } catch (error) {
+    failedSummary = {
+      date: new Date().toISOString(),
+      runId,
+      collection,
+      outcome: "failed",
+      stage,
+      answerStatus,
+      generationErrorCode,
+      embeddingRequests,
+      tokenRequests,
+      generationRequests,
+      elapsedMs: Date.now() - started,
+      costAndQuota: "not observed; inspect provider dashboard",
+    };
+    throw error;
   } finally {
     const errors: unknown[] = [];
     const cleanup = async (fn: () => Promise<unknown>) => {
@@ -329,6 +362,8 @@ async function main() {
     await cleanup(() => pool.end());
     await cleanup(() => admin.end());
     if (errors.length) throw new Error("Smoke cleanup incomplete");
+    if (failedSummary)
+      console.log(JSON.stringify({ ...failedSummary, cleanup: true }));
   }
   console.log(JSON.stringify({ ...summary, cleanup: true }));
 }

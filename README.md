@@ -1,9 +1,9 @@
 # DoAn2 · Trợ lý học vụ THPT
 
-Khung nghiên cứu Next.js dành cho học sinh và cán bộ THPT Nguyễn Thượng Hiền,
-TP.HCM. Trang có tám hồ sơ nguồn công khai cùng ba kiểm tra lên lớp đang đề xuất
-cho lớp 10–11. Mọi nguồn/quy tắc chỉ để tham khảo, ghi rõ mức đối chiếu, điều/trang,
-phạm vi và giới hạn tại ngày **24/10/2026**; chưa có bộ tính học vụ hoặc RAG.
+Ứng dụng nghiên cứu Next.js dành cho học sinh và cán bộ THPT Nguyễn Thượng Hiền,
+TP.HCM. Đã có đăng nhập, quản lý tài liệu, chat RAG có nguồn và kiểm tra ba điều
+kiện học vụ lớp 10–11 trên dữ liệu giả lập. Kết quả chỉ để tham khảo, không phải
+quyết định lên lớp chính thức. Phiếu tư vấn T09–T11 chưa triển khai.
 
 ## Chạy ứng dụng
 
@@ -38,8 +38,8 @@ cổng này để kiểm tra đúng bản mã hiện tại.
 ## Dịch vụ lab tùy chọn
 
 Docker Compose cấu hình PostgreSQL, Keycloak và Chroma. Danh tính/phiên dùng
-PostgreSQL và Chroma cho vòng đời tài liệu; embedding dùng Gemini khi được cấu
-hình. Chưa có mô hình sinh câu trả lời.
+PostgreSQL và Chroma cho vòng đời tài liệu; embedding và sinh câu trả lời dùng
+giao thức OpenAI qua gateway được cấu hình phía server.
 
 ```powershell
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
@@ -110,6 +110,7 @@ Live smoke chỉ chạy với dữ liệu/collection test riêng, key hợp lệ
 vận hành rõ ràng:
 
 - `npm run lab:knowledge-smoke -- --confirm-live-openai`
+- `npm run lab:knowledge-smoke -- --confirm-live-openai --fail-after-index` — cố ý lỗi sau index, exit 1; chỉ đạt mục kiểm chứng cleanup nếu JSON ghi `outcome=controlled_failure_after_index` và `cleanup=true`.
 - `npm run lab:chat-smoke -- --confirm-live-openai`
 
 Vector Ollama hoặc Gemini cũ không tương thích và không bị tự động xóa; chỉ
@@ -146,7 +147,7 @@ ba kiểm tra trên trang server; không tải nguồn bên ngoài trong build/r
 T01 đã khóa snapshot ngày 05/11/2026 gồm 22 hồ sơ và 20 bản gốc kèm checksum tại
 [`data/corpus/manifest.json`](data/corpus/manifest.json). Bài kiểm tra corpus xác
 nhận URL chính thức, quyền lưu bản gốc và checksum. Các cấu hình AI lịch sử
-trong snapshot không thay thế quyết định Gemini hiện hành.
+trong snapshot không thay thế quyết định OpenAI hiện hành.
 Ba điều kiện lớp 10–11 đã được xác minh cho mô phỏng từ TT22 và hướng dẫn Bộ;
 TT89 có hiệu lực 01/12/2026 nên kết quả từ mốc đó phải dùng phiên bản mới. Các
 nguồn khác vẫn giữ đúng mức xác minh riêng; hai PDF vượt 10 MiB không nhập T04
@@ -155,8 +156,12 @@ nguyên trạng.
 Xem [decision log](docs/research/decisions.md), [quy tắc mô phỏng](docs/research/academic-rules.md),
 [protocol chưa có kết quả](docs/research/protocol.md) và
 [phụ lục THPT](docs/superpowers/specs/2026-10-24-thpt-scope-addendum.md).
-Tín chỉ/học phần bắt buộc/chuẩn ngoại ngữ đại học không áp dụng; cần thiết kế lại
-mô hình và use case trước T07/T08/T24. OIDC lab dùng Keycloak cục bộ vì chưa có SSO
+Tín chỉ/học phần bắt buộc/chuẩn ngoại ngữ đại học không áp dụng. T07/T08 dùng
+mô hình THPT; T24 cần thiết kế riêng. OIDC lab dùng Keycloak cục bộ vì chưa có SSO
 trường. Quyết định Ollama embedding và ngân sách cloud 0 VND trước đây là lịch
-sử; cấu hình Gemini hiện hành và cổng chi phí được mô tả ở trên. Hạn nộp bên
+sử; cấu hình OpenAI hiện hành và cổng chi phí được mô tả ở trên. Hạn nộp bên
 ngoài chưa được xác nhận.
+
+Xem [bằng chứng nghiệm thu bổ sung T05.7/T06](docs/research/evidence/2026-12-01-t05-t06-acceptance.md)
+và [vận hành tri thức](docs/operations/t05-knowledge.md). Demo M1 tự động và buổi
+trình diễn trực tiếp được theo dõi riêng tại [checklist](tasks/todo.md).

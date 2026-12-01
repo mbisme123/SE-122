@@ -1,5 +1,9 @@
 # Quyết định nghiên cứu THPT
 
+## Bổ sung bằng chứng nghiệm thu — 01/12/2026
+
+[Bằng chứng T05.7/T06](evidence/2026-12-01-t05-t06-acceptance.md) tách rõ regression AI fixture khỏi smoke gateway thật; lưu cả lượt lỗi và lượt thành công, kiểm chứng cleanup sau khi đã index và giữ nguyên tài nguyên đối chứng. Không thay model, prompt budget hoặc chính sách dữ liệu; không gửi tài liệu staff. Phí/quota dashboard mới chưa được quan sát; dùng giá/ngân sách đã ghi ngày 26/11 để ước tính, không ghi đó là hóa đơn. M1 tự động không thay thế buổi demo có người dùng xác nhận.
+
 ## Cập nhật chuyển đổi sang OpenAI — 26/11/2026 (quyết định hiện hành)
 
 Người dùng quyết định chuyển toàn bộ cả Embedding (T05) và LLM Generation (T06) từ Gemini sang giao thức chuẩn OpenAI thông qua cổng `OPENAI_BASE_URL=https://api.shopaikey.com/v1` và `OPENAI_API_KEY` (chỉ ở server):

@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { createHash } from "node:crypto";
 export type EmbeddingServiceScenario =
   | { type: "success"; dimensions?: number }
+  | { type: "generation-error" }
   | { type: "error"; status: number; body?: unknown }
   | { type: "delay"; delayMs: number; dimensions?: number }
   | { type: "count-mismatch" }
@@ -236,6 +237,27 @@ export async function startTestEmbeddingService(
         /* test markers may be plain text */
       }
       const id = Array.isArray(sources) ? sources[0]?.chunkId : undefined;
+      if (
+        scenario.type === "generation-error" ||
+        question.includes("[fixture:error]")
+      ) {
+        res.writeHead(503);
+        res.end(JSON.stringify({ error: "fixture_provider_unavailable" }));
+        return;
+      }
+      if (question.includes("[fixture:blocked]")) {
+        res.end(
+          JSON.stringify({
+            choices: [
+              {
+                finish_reason: "content_filter",
+                message: { role: "assistant", content: null },
+              },
+            ],
+          }),
+        );
+        return;
+      }
       const answer =
         question.includes("[fixture:xss]") && id
           ? {

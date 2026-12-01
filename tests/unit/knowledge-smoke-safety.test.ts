@@ -20,19 +20,22 @@ test("live OpenAI smoke requires exact confirmation and a key", () => {
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /Requires --confirm-live-openai/);
   }
-  const missing = spawnSync(
-    process.execPath,
-    [
-      "--conditions=react-server",
-      "scripts/smoke-knowledge.ts",
-      "--confirm-live-openai",
-    ],
-    {
-      encoding: "utf8",
-      timeout: 5000,
-      env: { ...process.env, OPENAI_API_KEY: "" },
-    },
-  );
-  assert.notEqual(missing.status, 0);
-  assert.match(missing.stderr, /OPENAI_API_KEY is required/);
+  for (const extra of [[], ["--fail-after-index"]]) {
+    const missing = spawnSync(
+      process.execPath,
+      [
+        "--conditions=react-server",
+        "scripts/smoke-knowledge.ts",
+        "--confirm-live-openai",
+        ...extra,
+      ],
+      {
+        encoding: "utf8",
+        timeout: 5000,
+        env: { ...process.env, OPENAI_API_KEY: "" },
+      },
+    );
+    assert.notEqual(missing.status, 0);
+    assert.match(missing.stderr, /OPENAI_API_KEY is required/);
+  }
 });

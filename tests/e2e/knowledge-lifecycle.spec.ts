@@ -109,14 +109,123 @@ test("staff manages versions and published source follows access and revocation"
       await (await request.get("http://127.0.0.1:11435/health")).json()
     ).requestCount;
     expect(before).toBe(beforeUpload);
+    await expect(
+      versionCard.getByRole("button", { name: "Phát hành" }),
+    ).toHaveCount(0);
+    const revisionBefore = (
+      await admin.query<{ revision: number }>(
+        "SELECT revision FROM public.document_versions WHERE id=$1",
+        [version.versionId],
+      )
+    ).rows[0].revision;
+
+    // A dependency failure leaves the draft unchanged and the UI can recover.
+    await page.route(
+      `**/api/document-versions/${version.versionId}/indexing`,
+      (route) =>
+        route.fulfill({
+          status: 503,
+          json: { error: { code: "DEPENDENCY_UNAVAILABLE" } },
+        }),
+    );
     await versionCard.getByRole("button", { name: "Lập chỉ mục" }).click();
+    await expect(
+      page.getByText(
+        "Chưa thể hoàn tất yêu cầu. Vui lòng kiểm tra và thử lại.",
+      ),
+    ).toBeVisible();
+    expect(
+      (
+        await admin.query(
+          "SELECT revision FROM public.document_versions WHERE id=$1",
+          [version.versionId],
+        )
+      ).rows[0].revision,
+    ).toBe(revisionBefore);
+    await page.unroute(
+      `**/api/document-versions/${version.versionId}/indexing`,
+    );
+    await page.reload();
+
+    // Hold the actual request while two clicks arrive; only one mutation may run.
+    let releaseIndex!: () => void;
+    const heldIndex = new Promise<void>((resolve) => {
+      releaseIndex = resolve;
+    });
+    let indexRequests = 0;
+    await page.route(
+      `**/api/document-versions/${version.versionId}/indexing`,
+      async (route) => {
+        indexRequests++;
+        await heldIndex;
+        await route.continue();
+      },
+    );
+    const indexButton = versionCard.getByRole("button", {
+      name: "Lập chỉ mục",
+    });
+    await expect
+      .poll(() =>
+        indexButton.evaluate((button) =>
+          Object.keys(button).some((key) => key.startsWith("__reactProps")),
+        ),
+      )
+      .toBe(true);
+    await indexButton.dblclick();
+    try {
+      await expect.poll(() => indexRequests).toBe(1);
+      await expect(indexButton).toBeDisabled();
+    } finally {
+      releaseIndex();
+    }
     await expect(versionCard).toContainText("Đã lập chỉ mục");
+    await page.unroute(
+      `**/api/document-versions/${version.versionId}/indexing`,
+    );
+    expect(indexRequests).toBe(1);
     expect(
       (await (await request.get("http://127.0.0.1:11435/health")).json())
         .requestCount,
     ).toBeGreaterThan(before);
+    const indexedRevision = (
+      await admin.query(
+        "SELECT revision FROM public.document_versions WHERE id=$1",
+        [version.versionId],
+      )
+    ).rows[0].revision;
+    let publishRequests = 0;
+    // The server commits publication, but the browser loses its response.
+    await page.route(
+      `**/api/document-versions/${version.versionId}/publications`,
+      async (route) => {
+        publishRequests++;
+        const response = await route.fetch();
+        expect(response.status()).toBe(200);
+        await route.abort("failed");
+      },
+    );
     await versionCard.getByRole("button", { name: "Phát hành" }).click();
     await expect(versionCard).toContainText("Đã phát hành");
+    await expect(
+      page.getByText(
+        "Chưa thể hoàn tất yêu cầu. Vui lòng kiểm tra và thử lại.",
+      ),
+    ).toBeVisible();
+    await expect(
+      versionCard.getByRole("button", { name: "Phát hành" }),
+    ).toHaveCount(0);
+    expect(publishRequests).toBe(1);
+    expect(
+      (
+        await admin.query(
+          "SELECT revision FROM public.document_versions WHERE id=$1",
+          [version.versionId],
+        )
+      ).rows[0].revision,
+    ).toBe(indexedRevision + 1);
+    await page.unroute(
+      `**/api/document-versions/${version.versionId}/publications`,
+    );
     expect(
       (await student.request.get(`/api/sources/${version.versionId}`)).status(),
     ).toBe(200);

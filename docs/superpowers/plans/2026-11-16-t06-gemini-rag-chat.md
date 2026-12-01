@@ -1,5 +1,7 @@
 # T06 Gemini RAG Chat Implementation Plan
 
+> **Đối chiếu 01/12/2026:** Kế hoạch Gemini bên dưới là lịch sử. Provider được chuyển sang OpenAI-compatible ngày 26/11, dùng `gpt-6-luna`, `store: false`; giá/ngân sách theo quyết định đã ghi nhận, không còn cổng Gemini free-tier. [Bằng chứng bổ sung](../../research/evidence/2026-12-01-t05-t06-acceptance.md) ghi regression, lỗi provider, live smoke và giới hạn phí chưa quan sát. T06 kỹ thuật và M1 trình diễn trực tiếp được theo dõi riêng tại `tasks/todo.md`; không suy trạng thái hiện tại từ checkbox triển khai lịch sử bên dưới.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Xây chat RAG B0 nhiều lượt bằng Gemini free tier, có nguồn mở được, lịch sử riêng từng người dùng và trạng thái lỗi/thiếu căn cứ an toàn.

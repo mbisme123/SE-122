@@ -4,12 +4,14 @@ Nguồn phạm vi/chi tiết: [kế hoạch](../docs/superpowers/plans/2026-10-2
 và [phụ lục THPT có thẩm quyền](../docs/superpowers/specs/2026-10-24-thpt-scope-addendum.md).
 Chỉ đánh dấu khi có kiểm chứng; tài liệu kế hoạch không đồng nghĩa chức năng hoàn thành.
 
+**Đối chiếu hiện hành 01/12/2026:** T05/T06 dùng OpenAI-compatible theo quyết định 26/11 (`text-embedding-3-small`/1024 và `gpt-6-luna`, `store: false`). [Bằng chứng bổ sung](../docs/research/evidence/2026-12-01-t05-t06-acceptance.md) tách smoke live, regression fixture và demo M1. Các số liệu Ollama/Gemini dưới đây là lịch sử. Phí/quota dashboard mới chưa quan sát; không coi chi phí ước tính là phí đã thanh toán. Không đưa dấu hoàn thành kỹ thuật của từng tác vụ thay cho xác nhận demo M1.
+
 **Migration 14/11/2026:** Các dấu hoàn thành và số liệu Ollama bên dưới là
 lịch sử. Gemini: unit 52/52, integration 115/115 và E2E desktop/mobile 12/12;
 typecheck, lint, format và build đạt ngày 14/11/2026. Kiểm tra reflow dùng
 viewport 188px tương đương 375px ở 200%, chưa đo zoom thật của trình duyệt.
-Live smoke Gemini, re-index dữ liệu lab và phê duyệt gửi tài liệu
-staff vẫn chưa thực hiện; T05.7 và migration tổng thể còn mở.
+Ở mốc 14/11, live smoke Gemini, re-index dữ liệu lab và phê duyệt gửi tài liệu
+staff chưa thực hiện; T05.7 và migration tổng thể khi đó còn mở.
 Bảng kết quả Gemini nằm tại `docs/test-cases/ket-qua-t01-t05.xlsx`; bản trước
 migration được giữ tại `docs/test-cases/ket-qua-t01-t05-lich-su-ollama.xlsx`.
 
@@ -19,16 +21,18 @@ migration được giữ tại `docs/test-cases/ket-qua-t01-t05-lich-su-ollama.x
 - [x] T02 — Next.js + TypeScript strict + Tailwind; lock, script, build, unit và smoke desktop/mobile đã đạt ngày 24/10/2026.
 - [x] T03 — Keycloak thật, phiên PostgreSQL, CSRF/Origin, quyền và logout; unit 8/8, integration 9/9, E2E desktop/mobile 6/6, regression auth cuối 2/2 và typecheck/lint/format/build đạt 24/10/2026.
 - [x] T04 — Nhập tài liệu nháp, metadata và kho tệp riêng.
-- [ ] T05 — Chroma, phát hành/thu hồi và xem nguồn đúng quyền ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-05-t05-knowledge-lifecycle.md)).
+- [x] T05 — Chroma, phát hành/thu hồi và xem nguồn đúng quyền; nghiệm thu kỹ thuật lab ngày 01/12/2026 ([bằng chứng hiện hành](../docs/research/evidence/2026-12-01-t05-t06-acceptance.md), [kế hoạch gốc](../docs/superpowers/plans/2026-11-05-t05-knowledge-lifecycle.md)).
   - [x] T05.1 — Khóa hợp đồng/schema vòng đời tri thức sau khi T04 đạt ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-06-t05-1-knowledge-contract-schema.md)); migration/contract `a4c4a4d` + `655bd1c`, focused 6/6 + 20/20, integration 47/47, unit 11/11 và typecheck/lint/format/build đạt 09/11/2026.
   - [x] T05.2 — Trích xuất và chia đoạn PDF/TXT xác định ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-09-t05-2-document-extraction.md)); `pdfjs-dist@6.3.289`, commits `7ec5d67` + `b955fe1` + `cff8d3b` + `ef96a93` + `50f6b0d`, focused 16/16, unit 27/27, integration 47/47 và typecheck/lint/format/build đạt 10/11/2026.
   - [x] T05.3 — Ollama loopback `qwen3-embedding:0.6b`/1024 chiều, timeout tối đa 15 giây, lỗi an toàn và không có fallback giả; commits `87a8d75` + `63d9880` + `2b9b5ed` + `f10a329` + `bb6fea4` + `b900bc5`, focused 15/15, unit 42/42, integration 55/55 và typecheck/lint/format/build đạt 10/11/2026.
   - [x] T05.4 — Lập chỉ mục Chroma thật với bốn permit, retry giữ UUID, kiểm manifest và xử lý lỗi an toàn ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-4-chroma-indexing.md)); focused 26/26 hai lần, unit 44/44, integration 91/91 và typecheck/lint/format/build đạt 11/11/2026. Khi lỗi, ưu tiên bảo toàn trạng thái nên thời gian xử lý có thể vượt ngân sách 40 giây.
   - [x] T05.5 — Tạo phiên bản kế tiếp, phát hành/thu hồi, truy xuất và đọc nguồn đúng quyền ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-5-lifecycle-access.md)); focused 26/26, unit 44/44, integration 117/117, typecheck/lint/format/build đạt 11/11/2026.
   - [x] T05.6 — Bốn route staff có session/CSRF/Origin, giới hạn body và lỗi an toàn ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-6-knowledge-routes.md)); focused T04/route/lifecycle 40/40, unit 44/44, integration 118/118, typecheck/lint/format/build đạt 11/11/2026.
-  - [ ] T05.7 — UI quản lý, E2E và smoke embedding thật có model/chi phí ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-10-t05-7-management-ui-smoke.md)).
-- [ ] T06 — Chat B0 nhiều lượt có nguồn và lịch sử riêng ([kế hoạch chi tiết](../docs/superpowers/plans/2026-11-16-t06-gemini-rag-chat.md)); Gemini free tier `gemini-3.1-flash-lite`, `store: false`, chỉ dữ liệu giả lập/tài liệu public. Smoke thật 18/11/2026 đạt answer/citation/source/redaction, cleanup; unit 60/60, integration 119/119, E2E 14/14, typecheck/lint/format/build đạt. Chưa xác nhận chi phí/quota và snapshot giá từ dashboard; Next.js cảnh báo lỗ hổng bảo mật cần nâng cấp riêng.
-- [ ] M1 — Demo chatbot xuyên suốt; test quyền, thiếu nguồn, lỗi dịch vụ và build đạt.
+  - [x] T05.7 — UI quản lý, chống bấm lặp, mất phản hồi sau commit, phục hồi sau lỗi phụ thuộc; live smoke `text-embedding-3-small`/1024 đạt publish/retrieve/source/revoke, cleanup sau lỗi cố ý sau index được xác minh trên DB/Chroma/storage và giữ nguyên sentinel. Giá/ngân sách đã ghi ngày 26/11; phí/quota dashboard mới chưa quan sát, không tuyên bố 0 chi phí ([bằng chứng 01/12](../docs/research/evidence/2026-12-01-t05-t06-acceptance.md), [kế hoạch gốc](../docs/superpowers/plans/2026-11-10-t05-7-management-ui-smoke.md)).
+- [x] T06 — Nghiệm thu kỹ thuật chat B0 nhiều lượt, lịch sử riêng, nguồn public, `gpt-6-luna`/OpenAI-compatible, `store: false`; live smoke 01/12 đạt answer/citation/source/redaction/cleanup, 176 input / 57 output, delta -42, giữ ngưỡng 7.680. Lưu cả lượt smoke lỗi đầu; phí lượt lỗi chưa xác định. Regression cuối: unit 92/92, integration 152/152, E2E desktop/mobile 20/20, typecheck/lint/format/build đạt ([bằng chứng](../docs/research/evidence/2026-12-01-t05-t06-acceptance.md)). Không lấy dấu này thay xác nhận M1 hay đối soát hóa đơn.
+- [ ] M1 — Demo chatbot xuyên suốt; trạng thái độc lập với hoàn tất kỹ thuật T05/T06.
+  - [x] Demo tự động qua browser desktop/mobile: thiếu nguồn, trả lời/citation/source, hỏi tiếp, cô lập hai người dùng, provider503/safety block và thu hồi; integration chặn nguồn staff trước provider. Có biên bản trong [bằng chứng 01/12](../docs/research/evidence/2026-12-01-t05-t06-acceptance.md).
+  - [ ] Buổi trình diễn trực tiếp có người dùng xác nhận; chưa có ngày/người xác nhận, không ghi nhận thay bằng fixture.
 
 ## Tuần 5–6 — Quản lý sinh viên và điểm
 
