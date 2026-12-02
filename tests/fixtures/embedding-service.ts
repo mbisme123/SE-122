@@ -225,6 +225,145 @@ export async function startTestEmbeddingService(
         );
         return;
       }
+      if (format.json_schema?.name === "ticket_draft") {
+        const currentScenario = scenario;
+        if (currentScenario.type === "delay") {
+          const delayMs = currentScenario.delayMs;
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
+        const jsonLine = promptText.slice(promptText.lastIndexOf("\n") + 1);
+        let payload: Record<string, unknown> | null = null;
+        try {
+          payload = JSON.parse(jsonLine) as Record<string, unknown> | null;
+        } catch {
+          payload = null;
+        }
+        const rawText = JSON.stringify(payload ?? {});
+        if (
+          scenario.type === "generation-error" ||
+          rawText.includes("[fixture:error]")
+        ) {
+          res.writeHead(503);
+          res.end(JSON.stringify({ error: "fixture_provider_unavailable" }));
+          return;
+        }
+        if (rawText.includes("[fixture:rate-limit]")) {
+          res.writeHead(429);
+          res.end(JSON.stringify({ error: { code: "rate_limit_exceeded" } }));
+          return;
+        }
+        if (rawText.includes("[fixture:blocked]")) {
+          res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  finish_reason: "content_filter",
+                  message: { role: "assistant", content: null },
+                },
+              ],
+            }),
+          );
+          return;
+        }
+        if (rawText.includes("[fixture:refusal]")) {
+          res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  finish_reason: "stop",
+                  message: {
+                    role: "assistant",
+                    content: null,
+                    refusal: "Policy refusal",
+                  },
+                },
+              ],
+            }),
+          );
+          return;
+        }
+        if (rawText.includes("[fixture:malformed]")) {
+          res.end(
+            JSON.stringify({
+              id: "chatcmpl-fixture",
+              object: "chat.completion",
+              model: "gpt-6-luna",
+              choices: [
+                {
+                  index: 0,
+                  finish_reason: "stop",
+                  message: {
+                    role: "assistant",
+                    content: JSON.stringify({
+                      title: "OK",
+                      body: "OK",
+                      status: "submitted",
+                    }),
+                  },
+                },
+              ],
+              usage: { prompt_tokens: 90, completion_tokens: 20 },
+            }),
+          );
+          return;
+        }
+        if (rawText.includes("[fixture:false-submit]")) {
+          res.end(
+            JSON.stringify({
+              id: "chatcmpl-fixture",
+              object: "chat.completion",
+              model: "gpt-6-luna",
+              choices: [
+                {
+                  index: 0,
+                  finish_reason: "stop",
+                  message: {
+                    role: "assistant",
+                    content: JSON.stringify({
+                      title: "Phiếu đã được gửi thành công",
+                      body: "Hệ thống đã chuyển sang trạng thái submitted.",
+                    }),
+                  },
+                },
+              ],
+              usage: { prompt_tokens: 90, completion_tokens: 20 },
+            }),
+          );
+          return;
+        }
+        const draftAnswer = rawText.includes("[fixture:xss]")
+          ? {
+              title: "Bản nháp <script>alert(1)</script>",
+              body: "Nội dung tư vấn <img src=x onerror=alert(1)> từ hội thoại đã chọn.",
+            }
+          : {
+              title: "Đề nghị tư vấn học vụ THPT",
+              body: "Em xin trình bày câu hỏi tư vấn dựa trên nội dung hội thoại và tài liệu tham khảo đã chọn.",
+            };
+        res.end(
+          JSON.stringify({
+            id: "chatcmpl-fixture",
+            object: "chat.completion",
+            model: "gpt-6-luna",
+            choices: [
+              {
+                index: 0,
+                finish_reason: "stop",
+                message: {
+                  role: "assistant",
+                  content: JSON.stringify(draftAnswer),
+                },
+              },
+            ],
+            usage: {
+              prompt_tokens: 110,
+              completion_tokens: 30,
+              total_tokens: 140,
+            },
+          }),
+        );
+        return;
+      }
       let sources: { chunkId?: string }[] = [];
       let question = "";
       try {

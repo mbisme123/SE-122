@@ -30,6 +30,9 @@ export default function RootLayout({
               <a className="source-link" href="/chat">
                 Hỏi đáp
               </a>
+              <a className="source-link" href="/tickets">
+                Phiếu tư vấn
+              </a>
               <a className="source-link" href="/account">
                 Tài khoản
               </a>

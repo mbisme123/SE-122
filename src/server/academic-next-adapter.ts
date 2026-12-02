@@ -9,6 +9,7 @@ import {
 import { AcademicError } from "./academic-errors.ts";
 import { readAuthConfig, validCsrf, type AuthConfig } from "./auth-config.ts";
 import { resolveSession } from "./identity-access.ts";
+import { hasDuplicateJsonKeys } from "./json-request.ts";
 import { SESSION_COOKIE } from "./next-adapter.ts";
 
 const MAX_BODY_BYTES = 1024;
@@ -78,94 +79,6 @@ async function authenticateStudent(
     throw new RequestError(403, "FORBIDDEN", "Bạn không có quyền truy cập.");
   }
   return { ctx, config };
-}
-
-function hasDuplicateJsonKeys(raw: string): boolean {
-  let i = 0;
-  const skipWs = () => {
-    while (i < raw.length && /\s/.test(raw[i]!)) i++;
-  };
-  const readStringSlice = (): string => {
-    const start = i;
-    i++;
-    while (i < raw.length) {
-      const ch = raw[i]!;
-      if (ch === "\\") {
-        i += 2;
-        continue;
-      }
-      if (ch === '"') {
-        i++;
-        return raw.slice(start, i);
-      }
-      i++;
-    }
-    return raw.slice(start, i);
-  };
-  const visitValue = (): boolean => {
-    skipWs();
-    const ch = raw[i];
-    if (ch === "{") {
-      i++;
-      skipWs();
-      if (raw[i] === "}") {
-        i++;
-        return false;
-      }
-      const keys = new Set<string>();
-      while (i < raw.length) {
-        skipWs();
-        const key = JSON.parse(readStringSlice()) as string;
-        if (keys.has(key)) return true;
-        keys.add(key);
-        skipWs();
-        i++;
-        if (visitValue()) return true;
-        skipWs();
-        if (raw[i] === ",") {
-          i++;
-          continue;
-        }
-        if (raw[i] === "}") {
-          i++;
-          return false;
-        }
-        return false;
-      }
-      return false;
-    }
-    if (ch === "[") {
-      i++;
-      skipWs();
-      if (raw[i] === "]") {
-        i++;
-        return false;
-      }
-      while (i < raw.length) {
-        if (visitValue()) return true;
-        skipWs();
-        if (raw[i] === ",") {
-          i++;
-          continue;
-        }
-        if (raw[i] === "]") {
-          i++;
-          return false;
-        }
-        return false;
-      }
-      return false;
-    }
-    if (ch === '"') {
-      readStringSlice();
-      return false;
-    }
-    while (i < raw.length && !/[\s,\]\}]/.test(raw[i]!)) {
-      i++;
-    }
-    return false;
-  };
-  return visitValue();
 }
 
 async function readStrictEmptyBody(request: NextRequest): Promise<void> {

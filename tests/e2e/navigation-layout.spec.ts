@@ -36,6 +36,29 @@ test("account actions stay separated and navigation reflows for both roles", asy
             height: rect.height,
           };
         });
+        const navItems = [
+          ...document.querySelectorAll(".site-navigation a"),
+        ].map((element) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            x: rect.x,
+            y: rect.y,
+            right: rect.right,
+            bottom: rect.bottom,
+            height: rect.height,
+          };
+        });
+        const navSeparated = navItems.every((rect, index) =>
+          navItems
+            .slice(index + 1)
+            .every(
+              (next) =>
+                next.x >= rect.right + 8 ||
+                next.y >= rect.bottom + 8 ||
+                rect.x >= next.right + 8 ||
+                rect.y >= next.bottom + 8,
+            ),
+        );
         return {
           overflow: document.documentElement.scrollWidth > innerWidth,
           targets: rects.every((rect) => rect.height >= 44),
@@ -50,12 +73,17 @@ test("account actions stay separated and navigation reflows for both roles", asy
                   rect.y >= next.bottom + 8,
               ),
           ),
+          navTargets:
+            navItems.length >= 4 && navItems.every((r) => r.height >= 44),
+          navSeparated,
         };
       });
       expect(geometry).toEqual({
         overflow: false,
         targets: true,
         separated: true,
+        navTargets: true,
+        navSeparated: true,
       });
       await expect(
         page.getByRole("navigation", { name: "Điều hướng", exact: true }),

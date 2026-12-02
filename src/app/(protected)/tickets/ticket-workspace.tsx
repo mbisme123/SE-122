@@ -1,0 +1,1190 @@
+"use client";
+
+import { useRef, useState } from "react";
+import type {
+  ConversationDto,
+  ConversationPageDto,
+  ConversationSummaryDto,
+} from "../../../contracts/chat.ts";
+import {
+  TICKET_BODY_MAX_CODE_POINTS,
+  TICKET_MAX_SELECTED_MESSAGES,
+  TICKET_MAX_SOURCE_REFS,
+  TICKET_TITLE_MAX_CODE_POINTS,
+  type SelectablePublicSourceDto,
+  type TicketDraftMode,
+  type TicketDto,
+  type TicketListPageDto,
+  type TicketSourceRefDto,
+  type TicketStatus,
+} from "../../../contracts/tickets.ts";
+
+type PickerSourceItem = {
+  documentVersionId: string;
+  documentTitle: string;
+  version: number | null;
+};
+
+const STATUS_LABELS: Record<TicketStatus, string> = {
+  draft: "Bản nháp (chưa gửi)",
+  submitted: "Đã gửi",
+  answered: "Đã phản hồi",
+  closed: "Đã đóng",
+};
+
+const DRAFT_MODE_LABELS: Record<TicketDraftMode, string> = {
+  manual: "Soạn thủ công",
+  ai_assisted: "Có gợi ý AI",
+};
+
+const CONFIRMED_CLIENT_ERROR_STATUSES = new Set([
+  400, 401, 403, 404, 409, 422, 429,
+]);
+
+const HCM_FORMATTER = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Ho_Chi_Minh",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+function formatTime(iso: string): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return iso;
+  const parts = Object.fromEntries(
+    HCM_FORMATTER.formatToParts(date).map((p) => [p.type, p.value]),
+  );
+  return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}:${parts.second} (GMT+7)`;
+}
+
+function countCp(value: string): number {
+  return Array.from(value).length;
+}
+
+function formatPickerSourceLabel(src: PickerSourceItem): string {
+  return src.version === null
+    ? src.documentTitle
+    : `${src.documentTitle} (v${src.version})`;
+}
+
+export default function TicketWorkspace({
+  initialTickets,
+  initialConversations,
+  initialSources,
+  csrf,
+}: {
+  initialTickets: TicketListPageDto;
+  initialConversations: ConversationPageDto;
+  initialSources: SelectablePublicSourceDto[];
+  csrf: string;
+}) {
+  const [ticketPage, setTicketPage] =
+    useState<TicketListPageDto>(initialTickets);
+  const [statusFilter, setStatusFilter] = useState<TicketStatus | "all">("all");
+  const [listBusy, setListBusy] = useState(false);
+  const [listError, setListError] = useState("");
+  const [selectedTicket, setSelectedTicket] = useState<TicketDto | null>(null);
+
+  // Create form state
+  const [titleInput, setTitleInput] = useState("");
+  const [bodyInput, setBodyInput] = useState("");
+  const [conversations, setConversations] = useState<ConversationSummaryDto[]>(
+    initialConversations.items,
+  );
+  const [convCursor, setConvCursor] = useState<string | null>(
+    initialConversations.nextCursor,
+  );
+  const [activeConversation, setActiveConversation] =
+    useState<ConversationDto | null>(null);
+  const [selectedMessageIds, setSelectedMessageIds] = useState<string[]>([]);
+  const [knownSources, setKnownSources] =
+    useState<PickerSourceItem[]>(initialSources);
+  const [selectedSourceIds, setSelectedSourceIds] = useState<string[]>([]);
+
+  const [createBusy, setCreateBusy] = useState(false);
+  const [createStatus, setCreateStatus] = useState("");
+  const [createError, setCreateError] = useState("");
+  const [createUncertain, setCreateUncertain] = useState(false);
+
+  // Detail & edit state
+  const [detailBusy, setDetailBusy] = useState(false);
+  const [detailError, setDetailError] = useState("");
+  const [editBusy, setEditBusy] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editBody, setEditBody] = useState("");
+  const [editSourceIds, setEditSourceIds] = useState<string[]>([]);
+  const [editSourcesChanged, setEditSourcesChanged] = useState(false);
+  const [editNotice, setEditNotice] = useState("");
+  const [editError, setEditError] = useState("");
+  const [editUncertain, setEditUncertain] = useState(false);
+  const [conflictLatest, setConflictLatest] = useState<TicketDto | null>(null);
+
+  const selectedTicketIdRef = useRef<string | null>(null);
+  const listSeqRef = useRef(0);
+  const listAbortRef = useRef<AbortController | null>(null);
+  const detailSeqRef = useRef(0);
+  const detailAbortRef = useRef<AbortController | null>(null);
+  const statusBannerRef = useRef<HTMLDivElement>(null);
+  const conflictRef = useRef<HTMLDivElement>(null);
+  const editorTitleRef = useRef<HTMLInputElement>(null);
+  const detailHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  const titleCp = countCp(titleInput);
+  const bodyCp = countCp(bodyInput);
+  const editTitleCp = countCp(editTitle);
+  const editBodyCp = countCp(editBody);
+
+  function setSelectedTicketSynced(ticket: TicketDto | null) {
+    selectedTicketIdRef.current = ticket?.id ?? null;
+    setSelectedTicket(ticket);
+  }
+
+  function mergePickerSources(incoming: PickerSourceItem[]) {
+    if (incoming.length === 0) return;
+    setKnownSources((prev) => {
+      const byId = new Map<string, PickerSourceItem>();
+      for (const item of prev) {
+        byId.set(item.documentVersionId, item);
+      }
+      let changed = false;
+      for (const item of incoming) {
+        const existing = byId.get(item.documentVersionId);
+        if (!existing) {
+          byId.set(item.documentVersionId, item);
+          changed = true;
+        } else if (existing.version === null && item.version !== null) {
+          byId.set(item.documentVersionId, item);
+          changed = true;
+        }
+      }
+      return changed ? Array.from(byId.values()) : prev;
+    });
+  }
+
+  function mergeTicketRefsIntoPicker(refs: readonly TicketSourceRefDto[]) {
+    const readable: PickerSourceItem[] = [];
+    for (const ref of refs) {
+      if (!ref.redacted && ref.documentVersionId !== null) {
+        readable.push({
+          documentVersionId: ref.documentVersionId,
+          documentTitle: ref.documentTitle,
+          version: ref.version,
+        });
+      }
+    }
+    mergePickerSources(readable);
+  }
+
+  async function refreshTicketList(
+    page = ticketPage.pagination.page,
+    filter: TicketStatus | "all" = statusFilter,
+    options?: { throwOnError?: boolean },
+  ) {
+    const seq = ++listSeqRef.current;
+    listAbortRef.current?.abort();
+    const controller = new AbortController();
+    listAbortRef.current = controller;
+
+    setListBusy(true);
+    setListError("");
+    const query = new URLSearchParams({
+      page: String(page),
+      pageSize: String(ticketPage.pagination.pageSize || 20),
+    });
+    if (filter !== "all") query.set("status", filter);
+
+    try {
+      const res = await fetch(`/api/tickets?${query.toString()}`, {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error(`HTTP_${res.status}`);
+      const json = (await res.json()) as {
+        data?: TicketListPageDto["items"];
+        pagination?: TicketListPageDto["pagination"];
+      };
+      if (!Array.isArray(json?.data) || !json?.pagination) {
+        throw new Error("INVALID_LIST_RESPONSE");
+      }
+      if (seq !== listSeqRef.current) return;
+      setTicketPage({ items: json.data, pagination: json.pagination });
+    } catch (error) {
+      if (controller.signal.aborted || seq !== listSeqRef.current) {
+        if (options?.throwOnError && !controller.signal.aborted) throw error;
+        return;
+      }
+      setListError("Chưa thể tải danh sách phiếu. Vui lòng thử lại.");
+      if (options?.throwOnError) throw error;
+    } finally {
+      if (seq === listSeqRef.current) {
+        setListBusy(false);
+      }
+    }
+  }
+
+  async function openTicketDetail(ticketId: string) {
+    const seq = ++detailSeqRef.current;
+    detailAbortRef.current?.abort();
+    const controller = new AbortController();
+    detailAbortRef.current = controller;
+
+    setDetailBusy(true);
+    setDetailError("");
+    setEditError("");
+    setEditNotice("");
+    setConflictLatest(null);
+    setEditUncertain(false);
+    try {
+      const res = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}`, {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error(`HTTP_${res.status}`);
+      const json = (await res.json()) as { data?: TicketDto };
+      if (!json?.data?.id) throw new Error("INVALID_DETAIL_RESPONSE");
+      if (seq !== detailSeqRef.current) return;
+      const ticket = json.data;
+      mergeTicketRefsIntoPicker(ticket.sourceRefs);
+      setSelectedTicketSynced(ticket);
+      setEditTitle(ticket.title);
+      setEditBody(ticket.body);
+      setEditSourcesChanged(false);
+      setEditSourceIds(
+        ticket.sourceRefs
+          .filter((s) => !s.redacted && s.documentVersionId !== null)
+          .map((s) => s.documentVersionId as string),
+      );
+    } catch {
+      if (controller.signal.aborted || seq !== detailSeqRef.current) return;
+      setDetailError("Chưa thể tải chi tiết phiếu. Vui lòng thử lại.");
+    } finally {
+      if (seq === detailSeqRef.current) {
+        setDetailBusy(false);
+      }
+    }
+  }
+
+  async function loadMoreConversations() {
+    if (!convCursor) return;
+    setCreateError("");
+    try {
+      const res = await fetch(
+        `/api/conversations?cursor=${encodeURIComponent(convCursor)}`,
+        { cache: "no-store" },
+      );
+      if (!res.ok) throw new Error();
+      const json = (await res.json()) as { data: ConversationPageDto };
+      setConversations((prev) => [...prev, ...json.data.items]);
+      setConvCursor(json.data.nextCursor);
+    } catch {
+      setCreateError("Chưa thể tải thêm danh sách hội thoại.");
+    }
+  }
+
+  async function selectConversation(convId: string) {
+    setCreateError("");
+    try {
+      const res = await fetch(
+        `/api/conversations/${encodeURIComponent(convId)}`,
+        { cache: "no-store" },
+      );
+      if (!res.ok) throw new Error();
+      const json = (await res.json()) as { data: ConversationDto };
+      setActiveConversation(json.data);
+
+      const extra: PickerSourceItem[] = [];
+      for (const msg of json.data.messages) {
+        if (msg.redacted) continue;
+        for (const cit of msg.citations) {
+          extra.push({
+            documentVersionId: cit.documentVersionId,
+            documentTitle: cit.documentTitle,
+            version: null,
+          });
+        }
+      }
+      mergePickerSources(extra);
+    } catch {
+      setCreateError("Chưa thể tải nội dung hội thoại đã chọn.");
+    }
+  }
+
+  function toggleMessageSelection(msgId: string) {
+    setSelectedMessageIds((prev) => {
+      if (prev.includes(msgId)) return prev.filter((id) => id !== msgId);
+      if (prev.length >= TICKET_MAX_SELECTED_MESSAGES) return prev;
+      return [...prev, msgId];
+    });
+  }
+
+  function toggleCreateSource(versionId: string) {
+    setSelectedSourceIds((prev) => {
+      if (prev.includes(versionId))
+        return prev.filter((id) => id !== versionId);
+      if (prev.length >= TICKET_MAX_SOURCE_REFS) return prev;
+      return [...prev, versionId];
+    });
+  }
+
+  function toggleEditSource(versionId: string) {
+    setEditSourcesChanged(true);
+    setEditSourceIds((prev) => {
+      if (prev.includes(versionId))
+        return prev.filter((id) => id !== versionId);
+      if (prev.length >= TICKET_MAX_SOURCE_REFS) return prev;
+      return [...prev, versionId];
+    });
+  }
+
+  async function submitCreate(useAi: boolean) {
+    if (createBusy || createUncertain) return;
+    setCreateError("");
+    setCreateStatus("");
+
+    if (!useAi) {
+      if (titleCp < 1 || titleCp > TICKET_TITLE_MAX_CODE_POINTS) {
+        setCreateError(
+          `Tiêu đề phải có từ 1 đến ${TICKET_TITLE_MAX_CODE_POINTS} ký tự.`,
+        );
+        return;
+      }
+      if (bodyCp < 1 || bodyCp > TICKET_BODY_MAX_CODE_POINTS) {
+        setCreateError(
+          `Nội dung phải có từ 1 đến ${TICKET_BODY_MAX_CODE_POINTS} ký tự.`,
+        );
+        return;
+      }
+    } else if (
+      titleCp === 0 &&
+      bodyCp === 0 &&
+      selectedMessageIds.length === 0
+    ) {
+      setCreateError(
+        "Cần nhập gợi ý tiêu đề/nội dung hoặc chọn ít nhất một lượt hội thoại khi dùng AI.",
+      );
+      return;
+    }
+
+    const startDetailSeq = detailSeqRef.current;
+    setCreateBusy(true);
+    setCreateStatus(
+      useAi
+        ? "Đang nhờ AI soạn bản nháp riêng tư…"
+        : "Đang lưu bản nháp phiếu…",
+    );
+
+    const payload: Record<string, unknown> = {
+      useAi,
+      sourceRefs: selectedSourceIds,
+    };
+    if (titleInput.trim().length > 0) payload.title = titleInput;
+    if (bodyInput.trim().length > 0) payload.body = bodyInput;
+    if (useAi && selectedMessageIds.length > 0) {
+      payload.selectedMessageIds = selectedMessageIds;
+    }
+
+    let confirmedOutcome = false;
+    try {
+      const res = await fetch("/api/tickets", {
+        method: "POST",
+        cache: "no-store",
+        headers: {
+          "content-type": "application/json",
+          "x-csrf-token": csrf,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => null)) as {
+          error?: { code?: string };
+        } | null;
+        const code = errJson?.error?.code;
+        if (
+          typeof code === "string" ||
+          CONFIRMED_CLIENT_ERROR_STATUSES.has(res.status)
+        ) {
+          confirmedOutcome = true;
+        } else {
+          throw new Error(`UNCERTAIN_HTTP_${res.status}`);
+        }
+        if (code === "AI_DRAFT_BLOCKED") {
+          setCreateError(
+            "Nội dung gợi ý AI bị bộ lọc an toàn chặn. Bạn có thể giữ nội dung đã nhập và bấm Lưu nháp thủ công.",
+          );
+        } else if (
+          code === "AI_DRAFT_UNAVAILABLE" ||
+          code === "TICKET_CAPACITY"
+        ) {
+          setCreateError(
+            "Dịch vụ AI soạn nháp tạm thời không khả dụng. Bạn vẫn có thể điền biểu mẫu và bấm Lưu nháp thủ công.",
+          );
+        } else if (code === "TICKET_BUSY") {
+          setCreateError("Đang có một yêu cầu tạo nháp khác đang xử lý.");
+        } else {
+          setCreateError(
+            "Dữ liệu nháp hoặc tài liệu/lượt chat đã chọn không hợp lệ.",
+          );
+        }
+        setCreateStatus("");
+        return;
+      }
+
+      const json = (await res.json()) as { data?: TicketDto };
+      if (!json?.data?.id) {
+        throw new Error("TRUNCATED_CREATE_RESPONSE");
+      }
+      confirmedOutcome = true;
+      const created = json.data;
+      mergeTicketRefsIntoPicker(created.sourceRefs);
+
+      setTitleInput("");
+      setBodyInput("");
+      setSelectedMessageIds([]);
+      setSelectedSourceIds([]);
+
+      if (detailSeqRef.current === startDetailSeq) {
+        detailSeqRef.current += 1;
+        detailAbortRef.current?.abort();
+        setSelectedTicketSynced(created);
+        setEditTitle(created.title);
+        setEditBody(created.body);
+        setEditSourcesChanged(false);
+        setEditSourceIds(
+          created.sourceRefs
+            .filter((s) => !s.redacted && s.documentVersionId !== null)
+            .map((s) => s.documentVersionId as string),
+        );
+        setDetailError("");
+        setConflictLatest(null);
+        setEditUncertain(false);
+        setCreateStatus(
+          "Đã tạo bản nháp (trạng thái draft). Chỉ mình bạn xem được cho tới khi xác nhận gửi.",
+        );
+        requestAnimationFrame(() => editorTitleRef.current?.focus());
+      } else {
+        setCreateStatus("Đã tạo bản nháp mới trong danh sách.");
+      }
+
+      await refreshTicketList(1, statusFilter);
+    } catch {
+      if (!confirmedOutcome) {
+        setCreateUncertain(true);
+        setCreateStatus("");
+        setCreateError(
+          "Chưa xác định được yêu cầu lưu phiếu đã hoàn tất hay chưa. Hãy tải lại danh sách phiếu trước khi thử lại.",
+        );
+      }
+    } finally {
+      setCreateBusy(false);
+      statusBannerRef.current?.focus();
+    }
+  }
+
+  async function saveEdit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedTicket || editBusy || editUncertain) return;
+    setEditError("");
+    setEditNotice("");
+
+    if (editTitleCp < 1 || editTitleCp > TICKET_TITLE_MAX_CODE_POINTS) {
+      setEditError(
+        `Tiêu đề phải có từ 1 đến ${TICKET_TITLE_MAX_CODE_POINTS} ký tự.`,
+      );
+      return;
+    }
+    if (editBodyCp < 1 || editBodyCp > TICKET_BODY_MAX_CODE_POINTS) {
+      setEditError(
+        `Nội dung phải có từ 1 đến ${TICKET_BODY_MAX_CODE_POINTS} ký tự.`,
+      );
+      return;
+    }
+
+    const editSeq = detailSeqRef.current;
+    const editingId = selectedTicket.id;
+    const expectedRevision = selectedTicket.revision;
+    const isStillActiveEditor = () =>
+      detailSeqRef.current === editSeq &&
+      selectedTicketIdRef.current === editingId;
+
+    setEditBusy(true);
+    let confirmedOutcome = false;
+
+    try {
+      const res = await fetch(`/api/tickets/${encodeURIComponent(editingId)}`, {
+        method: "PATCH",
+        cache: "no-store",
+        headers: {
+          "content-type": "application/json",
+          "x-csrf-token": csrf,
+        },
+        body: JSON.stringify({
+          expectedRevision,
+          title: editTitle,
+          body: editBody,
+          ...(editSourcesChanged ? { sourceRefs: editSourceIds } : {}),
+        }),
+      });
+
+      if (res.status === 409) {
+        confirmedOutcome = true;
+        if (!isStillActiveEditor()) return;
+        setEditError(
+          "Phiếu đã thay đổi trên máy chủ (xung đột phiên bản 409). Nội dung bạn đang sửa vẫn được giữ nguyên bên dưới.",
+        );
+        const latestRes = await fetch(
+          `/api/tickets/${encodeURIComponent(editingId)}`,
+          { cache: "no-store" },
+        ).catch(() => null);
+        if (latestRes?.ok) {
+          const latestJson = (await latestRes.json().catch(() => null)) as {
+            data?: TicketDto;
+          } | null;
+          if (latestJson?.data?.id && isStillActiveEditor()) {
+            mergeTicketRefsIntoPicker(latestJson.data.sourceRefs);
+            setConflictLatest(latestJson.data);
+            void refreshTicketList(ticketPage.pagination.page, statusFilter);
+            requestAnimationFrame(() => conflictRef.current?.focus());
+          }
+        }
+        return;
+      }
+
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => null)) as {
+          error?: { code?: string };
+        } | null;
+        if (
+          typeof errJson?.error?.code === "string" ||
+          CONFIRMED_CLIENT_ERROR_STATUSES.has(res.status)
+        ) {
+          confirmedOutcome = true;
+        } else {
+          throw new Error(`UNCERTAIN_HTTP_${res.status}`);
+        }
+        if (isStillActiveEditor()) {
+          setEditError(
+            "Không thể lưu chỉnh sửa. Kiểm tra lại dữ liệu hoặc nguồn.",
+          );
+        }
+        return;
+      }
+
+      const json = (await res.json()) as { data?: TicketDto };
+      if (!json?.data?.id) {
+        throw new Error("TRUNCATED_PATCH_RESPONSE");
+      }
+      confirmedOutcome = true;
+      const updated = json.data;
+      mergeTicketRefsIntoPicker(updated.sourceRefs);
+
+      if (isStillActiveEditor()) {
+        setSelectedTicketSynced(updated);
+        setEditTitle(updated.title);
+        setEditBody(updated.body);
+        setEditSourcesChanged(false);
+        setEditSourceIds(
+          updated.sourceRefs
+            .filter((s) => !s.redacted && s.documentVersionId !== null)
+            .map((s) => s.documentVersionId as string),
+        );
+        setConflictLatest(null);
+        setEditNotice(`Đã lưu chỉnh sửa (phiên bản v${updated.revision}).`);
+      }
+
+      await refreshTicketList(ticketPage.pagination.page, statusFilter);
+    } catch {
+      if (!confirmedOutcome && isStillActiveEditor()) {
+        setEditUncertain(true);
+        setEditError(
+          "Chưa xác định được kết quả lưu chỉnh sửa. Vui lòng tải lại chi tiết phiếu trước khi lưu tiếp.",
+        );
+      }
+    } finally {
+      setEditBusy(false);
+    }
+  }
+
+  function restoreFocusAfterConflict(target: TicketDto) {
+    requestAnimationFrame(() => {
+      if (target.status === "draft" && !target.contentRedacted) {
+        editorTitleRef.current?.focus();
+      } else {
+        detailHeadingRef.current?.focus();
+      }
+    });
+  }
+
+  function applyConflictReloadFromServer() {
+    if (!conflictLatest) return;
+    const latest = conflictLatest;
+    mergeTicketRefsIntoPicker(latest.sourceRefs);
+    setSelectedTicketSynced(latest);
+    setEditTitle(latest.title);
+    setEditBody(latest.body);
+    setEditSourcesChanged(false);
+    setEditSourceIds(
+      latest.sourceRefs
+        .filter((s) => !s.redacted && s.documentVersionId !== null)
+        .map((s) => s.documentVersionId as string),
+    );
+    setConflictLatest(null);
+    setEditError("");
+    setEditNotice(`Đã tải bản máy chủ (v${latest.revision}).`);
+    restoreFocusAfterConflict(latest);
+  }
+
+  function applyConflictKeepLocalEdits() {
+    if (!conflictLatest) return;
+    const latest = conflictLatest;
+    mergeTicketRefsIntoPicker(latest.sourceRefs);
+    setSelectedTicketSynced(latest);
+    setConflictLatest(null);
+    setEditError("");
+    setEditNotice(
+      `Đã cập nhật mốc phiên bản lên v${latest.revision} và giữ nguyên nội dung bạn đang sửa. Bấm Lưu chỉnh sửa để xác nhận ghi.`,
+    );
+    restoreFocusAfterConflict(latest);
+  }
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(
+      ticketPage.pagination.totalItems /
+        Math.max(1, ticketPage.pagination.pageSize),
+    ),
+  );
+
+  return (
+    <div className="ticket-workspace">
+      <p className="ticket-banner">
+        Bản nháp phiếu luôn ở chế độ riêng tư (draft) cho tới khi bạn xem trước
+        và xác nhận gửi. Hệ thống chỉ dùng các lượt hội thoại và tài liệu công
+        khai bạn chủ động chọn; không tự động đính kèm toàn bộ lịch sử chat hoặc
+        hồ sơ học vụ.
+      </p>
+
+      <div
+        ref={statusBannerRef}
+        tabIndex={-1}
+        role="status"
+        aria-live="polite"
+        className="ticket-status-region"
+      >
+        {createStatus}
+      </div>
+
+      <section className="panel" aria-labelledby="ticket-create-heading">
+        <h2 id="ticket-create-heading">Soạn bản nháp phiếu mới</h2>
+
+        <div className="ticket-form">
+          <div className="ticket-field">
+            <label htmlFor="ticket-create-title">Tiêu đề phiếu</label>
+            <input
+              id="ticket-create-title"
+              type="text"
+              value={titleInput}
+              onChange={(e) => setTitleInput(e.target.value)}
+              disabled={createBusy || createUncertain}
+              aria-describedby="ticket-create-title-help"
+              aria-invalid={titleCp > TICKET_TITLE_MAX_CODE_POINTS}
+            />
+            <p id="ticket-create-title-help" className="ticket-help">
+              {titleCp} / {TICKET_TITLE_MAX_CODE_POINTS} ký tự (khi soạn thủ
+              công bắt buộc nhập).
+            </p>
+          </div>
+
+          <div className="ticket-field">
+            <label htmlFor="ticket-create-body">Nội dung / tình huống</label>
+            <textarea
+              id="ticket-create-body"
+              rows={5}
+              value={bodyInput}
+              onChange={(e) => setBodyInput(e.target.value)}
+              disabled={createBusy || createUncertain}
+              aria-describedby="ticket-create-body-help"
+              aria-invalid={bodyCp > TICKET_BODY_MAX_CODE_POINTS}
+            />
+            <p id="ticket-create-body-help" className="ticket-help">
+              {bodyCp} / {TICKET_BODY_MAX_CODE_POINTS} ký tự.
+            </p>
+          </div>
+
+          <fieldset className="ticket-fieldset">
+            <legend>
+              Chọn lượt hội thoại để AI tham khảo (tối đa{" "}
+              {TICKET_MAX_SELECTED_MESSAGES} lượt · đã chọn{" "}
+              {selectedMessageIds.length} / {TICKET_MAX_SELECTED_MESSAGES})
+            </legend>
+            {conversations.length === 0 ? (
+              <p className="ticket-help">
+                Bạn chưa có hội thoại nào. Bạn vẫn có thể soạn phiếu thủ công
+                hoặc nhờ AI từ gợi ý tiêu đề/nội dung.
+              </p>
+            ) : (
+              <>
+                <div className="ticket-conv-picker">
+                  {conversations.map((conv) => (
+                    <button
+                      key={conv.id}
+                      type="button"
+                      className="secondary-button"
+                      aria-pressed={activeConversation?.id === conv.id}
+                      onClick={() => selectConversation(conv.id)}
+                    >
+                      {conv.title}
+                    </button>
+                  ))}
+                  {convCursor ? (
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={loadMoreConversations}
+                    >
+                      Tải thêm hội thoại
+                    </button>
+                  ) : null}
+                </div>
+                {activeConversation ? (
+                  <ul className="ticket-checkbox-list">
+                    {activeConversation.messages.map((msg) => {
+                      const disabled =
+                        msg.redacted ||
+                        msg.status === "blocked" ||
+                        msg.status === "error";
+                      const checked = selectedMessageIds.includes(msg.id);
+                      const atMax =
+                        !checked &&
+                        selectedMessageIds.length >=
+                          TICKET_MAX_SELECTED_MESSAGES;
+                      return (
+                        <li key={msg.id}>
+                          <label className="ticket-checkbox-label">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={disabled || atMax || createBusy}
+                              onChange={() => toggleMessageSelection(msg.id)}
+                            />
+                            <span>
+                              <strong>
+                                {msg.role === "user" ? "Bạn" : "Trợ lý"}
+                              </strong>
+                              {disabled
+                                ? " (Không thể chọn vì nguồn đã ẩn hoặc bị chặn/lỗi)"
+                                : ""}
+                              : {msg.content}
+                            </span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
+              </>
+            )}
+          </fieldset>
+
+          <fieldset className="ticket-fieldset">
+            <legend>
+              Tài liệu công khai đính kèm (tối đa {TICKET_MAX_SOURCE_REFS} nguồn
+              · đã chọn {selectedSourceIds.length} / {TICKET_MAX_SOURCE_REFS})
+            </legend>
+            {knownSources.length === 0 ? (
+              <p className="ticket-help">
+                Chưa có tài liệu công khai đã phát hành nào khả dụng để đính
+                kèm.
+              </p>
+            ) : (
+              <ul className="ticket-checkbox-list">
+                {knownSources.map((src) => {
+                  const checked = selectedSourceIds.includes(
+                    src.documentVersionId,
+                  );
+                  const atMax =
+                    !checked &&
+                    selectedSourceIds.length >= TICKET_MAX_SOURCE_REFS;
+                  return (
+                    <li key={src.documentVersionId}>
+                      <label className="ticket-checkbox-label">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={atMax || createBusy}
+                          onChange={() =>
+                            toggleCreateSource(src.documentVersionId)
+                          }
+                        />
+                        <span>{formatPickerSourceLabel(src)}</span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </fieldset>
+
+          {createError ? (
+            <p role="alert" className="ticket-error">
+              {createError}
+            </p>
+          ) : null}
+
+          <div className="ticket-actions">
+            <button
+              type="button"
+              className="primary-button"
+              disabled={createBusy || createUncertain}
+              onClick={() => submitCreate(false)}
+            >
+              Lưu nháp thủ công
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={createBusy || createUncertain}
+              onClick={() => submitCreate(true)}
+            >
+              Tạo nháp với gợi ý AI
+            </button>
+            {createUncertain ? (
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={listBusy}
+                onClick={async () => {
+                  setStatusFilter("all");
+                  try {
+                    await refreshTicketList(1, "all", { throwOnError: true });
+                    setCreateUncertain(false);
+                    setCreateError("");
+                    setCreateStatus("Đã tải lại danh sách phiếu mới nhất.");
+                  } catch {
+                    setCreateError(
+                      "Chưa thể tải lại danh sách phiếu để đối chiếu. Vui lòng thử lại.",
+                    );
+                  }
+                }}
+              >
+                Tải lại danh sách phiếu
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </section>
+
+      <div className="ticket-layout">
+        <section className="panel" aria-labelledby="ticket-list-heading">
+          <div className="section-heading">
+            <h2 id="ticket-list-heading">
+              Danh sách phiếu ({ticketPage.pagination.totalItems})
+            </h2>
+            <label
+              htmlFor="ticket-status-filter"
+              className="ticket-inline-label"
+            >
+              Trạng thái
+              <select
+                id="ticket-status-filter"
+                value={statusFilter}
+                onChange={(e) => {
+                  const next = e.target.value as TicketStatus | "all";
+                  setStatusFilter(next);
+                  void refreshTicketList(1, next);
+                }}
+              >
+                <option value="all">Tất cả</option>
+                <option value="draft">Bản nháp</option>
+                <option value="submitted">Đã gửi</option>
+                <option value="answered">Đã phản hồi</option>
+                <option value="closed">Đã đóng</option>
+              </select>
+            </label>
+          </div>
+
+          {listBusy ? <p role="status">Đang tải danh sách phiếu…</p> : null}
+          {listError ? (
+            <div role="alert" className="ticket-error">
+              <p>{listError}</p>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() =>
+                  void refreshTicketList(
+                    ticketPage.pagination.page,
+                    statusFilter,
+                  )
+                }
+              >
+                Thử tải lại danh sách
+              </button>
+            </div>
+          ) : null}
+
+          {ticketPage.items.length === 0 ? (
+            <p>Chưa có phiếu nào.</p>
+          ) : (
+            <ul className="ticket-list">
+              {ticketPage.items.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="ticket-item-button"
+                    aria-current={
+                      selectedTicket?.id === item.id ? "true" : undefined
+                    }
+                    onClick={() => openTicketDetail(item.id)}
+                  >
+                    <span className="ticket-item-title">{item.title}</span>
+                    <span className="ticket-item-meta">
+                      {STATUS_LABELS[item.status]} ·{" "}
+                      {DRAFT_MODE_LABELS[item.draftMode]} · v{item.revision} ·{" "}
+                      {formatTime(item.updatedAt)}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {totalPages > 1 ? (
+            <div className="ticket-actions">
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={listBusy || ticketPage.pagination.page <= 1}
+                onClick={() =>
+                  void refreshTicketList(
+                    ticketPage.pagination.page - 1,
+                    statusFilter,
+                  )
+                }
+              >
+                Trang trước
+              </button>
+              <span>
+                Trang {ticketPage.pagination.page} / {totalPages}
+              </span>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={listBusy || ticketPage.pagination.page >= totalPages}
+                onClick={() =>
+                  void refreshTicketList(
+                    ticketPage.pagination.page + 1,
+                    statusFilter,
+                  )
+                }
+              >
+                Trang sau
+              </button>
+            </div>
+          ) : null}
+        </section>
+
+        <section className="panel" aria-labelledby="ticket-detail-heading">
+          <h2 id="ticket-detail-heading" ref={detailHeadingRef} tabIndex={-1}>
+            Chi tiết & chỉnh sửa bản nháp
+          </h2>
+          {detailBusy ? <p role="status">Đang tải chi tiết phiếu…</p> : null}
+          {detailError ? (
+            <p role="alert" className="ticket-error">
+              {detailError}
+            </p>
+          ) : null}
+          {!selectedTicket ? (
+            <p>Chọn một phiếu từ danh sách để xem hoặc chỉnh sửa.</p>
+          ) : (
+            <>
+              <p className="ticket-meta-line">
+                Trạng thái:{" "}
+                <strong>{STATUS_LABELS[selectedTicket.status]}</strong> · Phiên
+                bản hiện tại: <strong>v{selectedTicket.revision}</strong> ·{" "}
+                {DRAFT_MODE_LABELS[selectedTicket.draftMode]}
+              </p>
+
+              {selectedTicket.contentRedacted ? (
+                <p role="alert" className="ticket-error">
+                  {selectedTicket.body}
+                </p>
+              ) : null}
+
+              {conflictLatest ? (
+                <div
+                  ref={conflictRef}
+                  tabIndex={-1}
+                  role="alert"
+                  className="ticket-conflict-box"
+                >
+                  <p>
+                    Máy chủ đang ở phiên bản{" "}
+                    <strong>v{conflictLatest.revision}</strong> (tiêu đề: “
+                    {conflictLatest.title}”).
+                  </p>
+                  <div className="ticket-actions">
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={applyConflictReloadFromServer}
+                    >
+                      Tải bản mới từ máy chủ (bỏ thay đổi cục bộ)
+                    </button>
+                    <button
+                      type="button"
+                      className="primary-button"
+                      onClick={applyConflictKeepLocalEdits}
+                    >
+                      Giữ nội dung đang sửa để áp dụng lên phiên bản mới
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              {selectedTicket.status === "draft" &&
+              !selectedTicket.contentRedacted ? (
+                <form className="ticket-form" onSubmit={saveEdit}>
+                  <div className="ticket-field">
+                    <label htmlFor="ticket-edit-title">Tiêu đề bản nháp</label>
+                    <input
+                      ref={editorTitleRef}
+                      id="ticket-edit-title"
+                      type="text"
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      disabled={editBusy || editUncertain}
+                      aria-describedby="ticket-edit-title-help"
+                      aria-invalid={editTitleCp > TICKET_TITLE_MAX_CODE_POINTS}
+                    />
+                    <p id="ticket-edit-title-help" className="ticket-help">
+                      {editTitleCp} / {TICKET_TITLE_MAX_CODE_POINTS} ký tự.
+                    </p>
+                  </div>
+
+                  <div className="ticket-field">
+                    <label htmlFor="ticket-edit-body">Nội dung bản nháp</label>
+                    <textarea
+                      id="ticket-edit-body"
+                      rows={6}
+                      value={editBody}
+                      onChange={(e) => setEditBody(e.target.value)}
+                      disabled={editBusy || editUncertain}
+                      aria-describedby="ticket-edit-body-help"
+                      aria-invalid={editBodyCp > TICKET_BODY_MAX_CODE_POINTS}
+                    />
+                    <p id="ticket-edit-body-help" className="ticket-help">
+                      {editBodyCp} / {TICKET_BODY_MAX_CODE_POINTS} ký tự.
+                    </p>
+                  </div>
+
+                  {knownSources.length > 0 ? (
+                    <fieldset className="ticket-fieldset">
+                      <legend>
+                        Nguồn đính kèm ({editSourceIds.length} /{" "}
+                        {TICKET_MAX_SOURCE_REFS})
+                      </legend>
+                      <ul className="ticket-checkbox-list">
+                        {knownSources.map((src) => {
+                          const checked = editSourceIds.includes(
+                            src.documentVersionId,
+                          );
+                          const atMax =
+                            !checked &&
+                            editSourceIds.length >= TICKET_MAX_SOURCE_REFS;
+                          return (
+                            <li key={src.documentVersionId}>
+                              <label className="ticket-checkbox-label">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  disabled={atMax || editBusy || editUncertain}
+                                  onChange={() =>
+                                    toggleEditSource(src.documentVersionId)
+                                  }
+                                />
+                                <span>{formatPickerSourceLabel(src)}</span>
+                              </label>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </fieldset>
+                  ) : null}
+
+                  {editError ? (
+                    <p role="alert" className="ticket-error">
+                      {editError}
+                    </p>
+                  ) : null}
+                  {editNotice ? (
+                    <p role="status" className="ticket-help">
+                      {editNotice}
+                    </p>
+                  ) : null}
+
+                  <div className="ticket-actions">
+                    <button
+                      type="submit"
+                      className="primary-button"
+                      disabled={editBusy || editUncertain}
+                    >
+                      Lưu chỉnh sửa (v{selectedTicket.revision})
+                    </button>
+                    {editUncertain ? (
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => openTicketDetail(selectedTicket.id)}
+                      >
+                        Tải lại chi tiết phiếu
+                      </button>
+                    ) : null}
+                  </div>
+                </form>
+              ) : !selectedTicket.contentRedacted ? (
+                <>
+                  <h3>{selectedTicket.title}</h3>
+                  <p className="ticket-body-preview">{selectedTicket.body}</p>
+                </>
+              ) : null}
+
+              {selectedTicket.sourceRefs.length > 0 ? (
+                <div className="ticket-subsection">
+                  <h3>Tài liệu đính kèm</h3>
+                  <ul className="ticket-simple-list">
+                    {selectedTicket.sourceRefs.map((ref, idx) => (
+                      <li key={`${ref.documentVersionId ?? "redacted"}-${idx}`}>
+                        {ref.redacted
+                          ? ref.documentTitle
+                          : ref.version === null
+                            ? ref.documentTitle
+                            : `${ref.documentTitle} (v${ref.version})`}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              <div className="ticket-subsection">
+                <h3>Lịch sử sự kiện</h3>
+                <ul className="ticket-simple-list">
+                  {selectedTicket.events.map((ev) => (
+                    <li key={ev.id}>
+                      {ev.action} · v{ev.ticketRevision} ·{" "}
+                      {formatTime(ev.createdAt)}
+                      {ev.content !== null ? ` — ${ev.content}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

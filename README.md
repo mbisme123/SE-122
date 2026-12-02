@@ -3,7 +3,8 @@
 Ứng dụng nghiên cứu Next.js dành cho học sinh và cán bộ THPT Nguyễn Thượng Hiền,
 TP.HCM. Đã có đăng nhập, quản lý tài liệu, chat RAG có nguồn và kiểm tra ba điều
 kiện học vụ lớp 10–11 trên dữ liệu giả lập. Kết quả chỉ để tham khảo, không phải
-quyết định lên lớp chính thức. Phiếu tư vấn T09–T11 chưa triển khai.
+quyết định lên lớp chính thức. Đã có soạn/sửa nháp phiếu tư vấn nội bộ riêng tư T09
+(`/tickets`, `/api/tickets`); quy trình xem trước/gửi/phản hồi/đóng phiếu T10–T11 chưa triển khai.
 
 ## Chạy ứng dụng
 
@@ -132,6 +133,10 @@ Kiểm tra điều kiện học vụ THPT lớp 10–11 (T07/T08) đã có tại
 dữ liệu giả lập (`npm run lab:seed`), dùng `config_key = "openai-academic-explanation-v1"`
 (chưa phải cấu hình B0–B3 đóng băng ở T12); xem [vận hành học vụ T08](docs/operations/t08-academic.md)
 và `ACADEMIC_REFERENCE_AT`.
+Soạn/sửa nháp phiếu tư vấn nội bộ riêng tư (T09) đã có tại `/tickets` và
+`/api/tickets`, `/api/tickets/:id`, sử dụng `config_key = "openai-ticket-draft-v1"`
+cho gợi ý AI tùy chọn từ các lượt chat và tài liệu công khai được chủ tài khoản chọn;
+xem [vận hành phiếu T09](docs/operations/t09-tickets.md).
 Ngày 18/11/2026, Next.js được vá lên 16.4.5; audit production không còn advisory
 đã xác định. Các bằng chứng Gemini trước đó được giữ làm lịch sử tại
 [bằng chứng smoke Gemini](docs/research/evidence/2026-11-18-t06-gemini-smoke.md).
