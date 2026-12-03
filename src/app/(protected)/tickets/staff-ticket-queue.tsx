@@ -532,7 +532,7 @@ export default function StaffTicketQueue({
             body: replyBody,
             sourceRefs: replySourceIds,
             composerGeneration: composerGen,
-            ...(activeReplyDraftId ? { replyDraftId: activeReplyDraftId } : {}),
+            replyDraftId: activeReplyDraftId,
           }),
         },
       );

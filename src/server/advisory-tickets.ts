@@ -3373,17 +3373,12 @@ export async function previewReply(
       )
     ).rows.map((r) => r.documentVersionId);
 
-    const replyDraftDeps = parsed.replyDraftId
-      ? await loadReplyDraftProvenance(
-          client,
-          parsed.replyDraftId,
-          ticketRow,
-          ctx,
-        )
-      : // A composer without replyDraftId still inherits both legacy and post-008b session draft dependencies.
-        (
-          await client.query<{ documentVersionId: string }>(
-            `SELECT DISTINCT dep_id AS "documentVersionId"
+    let replyDraftDeps: string[] = [];
+    if (parsed.replyDraftId === undefined) {
+      // Preview clients predating explicit manual mode still inherit session provenance.
+      replyDraftDeps = (
+        await client.query<{ documentVersionId: string }>(
+          `SELECT DISTINCT dep_id AS "documentVersionId"
              FROM (
                SELECT document_version_id AS dep_id
                FROM public.ticket_reply_draft_dependencies
@@ -3401,9 +3396,17 @@ export async function previewReply(
                  AND d.expected_revision = $4
              ) combined
              ORDER BY "documentVersionId" ASC`,
-            [ticketRow.id, actorId, ctx.sessionBindingHash, ticketRow.revision],
-          )
-        ).rows.map((r) => r.documentVersionId);
+          [ticketRow.id, actorId, ctx.sessionBindingHash, ticketRow.revision],
+        )
+      ).rows.map((r) => r.documentVersionId);
+    } else if (parsed.replyDraftId !== null) {
+      replyDraftDeps = await loadReplyDraftProvenance(
+        client,
+        parsed.replyDraftId,
+        ticketRow,
+        ctx,
+      );
+    }
     const allDepIds = [
       ...new Set([...parsed.sourceRefs, ...replyDraftDeps, ...ticketDepIds]),
     ];

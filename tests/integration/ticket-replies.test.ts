@@ -901,6 +901,72 @@ test("T11 advisory ticket replies, confirmation provenance, closure, DB guards a
     [pubDoc1.versionId, pubDoc2.versionId].sort(),
   );
 
+  await t.test(
+    "a fresh manual reply ignores other AI drafts but preserves their provenance",
+    async () => {
+      await admin.query(
+        `UPDATE public.document_versions SET status = 'revoked', revoked_by = $1, revoked_at = $2 WHERE id = $3`,
+        [staffDefault, currentNow, pubDoc2.versionId],
+      );
+      try {
+        const manualInput = {
+          expectedRevision: 2,
+          body: "Phản hồi mới viết thủ công.",
+          sourceRefs: [],
+        };
+        const manualPreview = await previewReply(
+          ctxStaffDef,
+          draft1.id,
+          { ...manualInput, replyDraftId: null },
+          makeServices(),
+        );
+        assert.equal(manualPreview.body, manualInput.body);
+        assert.deepEqual(manualPreview.sourceRefs, []);
+        await assert.rejects(
+          () =>
+            previewReply(ctxStaffDef, draft1.id, manualInput, makeServices()),
+          { code: "INVALID_INPUT" },
+        );
+        await assert.rejects(
+          () =>
+            previewReply(
+              ctxStaffDef,
+              draft1.id,
+              {
+                ...manualInput,
+                replyDraftId: inheritedReplyDraft.replyDraftId,
+              },
+              makeServices(),
+            ),
+          { code: "INVALID_INPUT" },
+        );
+        await assert.rejects(
+          () =>
+            previewReply(
+              ctxStaffDef,
+              draft1.id,
+              {
+                ...manualInput,
+                replyDraftId: null,
+                sourceRefs: [pubDoc2.versionId],
+              },
+              makeServices(),
+            ),
+          { code: "INVALID_INPUT" },
+        );
+        assert.deepEqual(
+          await readDraftProvenance(inheritedReplyDraft.replyDraftId!),
+          [pubDoc1.versionId, pubDoc2.versionId].sort(),
+        );
+      } finally {
+        await admin.query(
+          `UPDATE public.document_versions SET status = 'published', revoked_by = NULL, revoked_at = NULL WHERE id = $1`,
+          [pubDoc2.versionId],
+        );
+      }
+    },
+  );
+
   // Staff selects pubDoc1 explicitly, while pubDoc2 is included by immutable AI provenance.
   const replyPreview = await previewReply(
     ctxStaffDef,

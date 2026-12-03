@@ -182,7 +182,8 @@ export type ReplyPreviewInput = {
   expectedRevision: number;
   body: string;
   sourceRefs: string[];
-  replyDraftId?: string;
+  // null starts a manual reply. Omission preserves legacy session provenance.
+  replyDraftId?: string | null;
   composerGeneration?: number;
 };
 
@@ -605,8 +606,8 @@ export function parseReplyPreviewInput(raw: unknown): ReplyPreviewInput {
   const body = normalizeTicketBody(raw.body);
   const sourceRefs = normalizeUuidList(raw.sourceRefs, TICKET_MAX_SOURCE_REFS);
   const replyDraftId =
-    raw.replyDraftId === undefined
-      ? undefined
+    raw.replyDraftId === undefined || raw.replyDraftId === null
+      ? raw.replyDraftId
       : normalizeUuidList([raw.replyDraftId], 1)[0];
   const composerGeneration = raw.composerGeneration;
   if (

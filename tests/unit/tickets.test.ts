@@ -671,6 +671,15 @@ test("T11 headroom constants, reply/closure parsers and canonical snapshot valid
   assert.throws(() =>
     parseReplyPreviewInput({ expectedRevision: 2, body: "No citations" }),
   );
+  assert.equal(
+    parseReplyPreviewInput({
+      expectedRevision: 2,
+      body: "Phản hồi thủ công mới",
+      sourceRefs: [],
+      replyDraftId: null,
+    }).replyDraftId,
+    null,
+  );
   assert.deepEqual(
     parseReplyPreviewInput({
       expectedRevision: 2,

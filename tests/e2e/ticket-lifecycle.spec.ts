@@ -401,7 +401,31 @@ test("T11 full ticket lifecycle: staff AI/manual reply, preview/publish idempote
     await expect(pageStaff.locator("main script")).toHaveCount(0);
     expect(staffDialogFired).toBe(false);
 
+    // A revoked AI source must not block a new reply written after clearing the composer.
+    await admin.query(
+      `UPDATE public.document_versions SET status = 'revoked', revoked_by = $1, revoked_at = $2 WHERE id = $3`,
+      [defaultStaff.id, new Date(), docMain.verId],
+    );
+    try {
+      await pageStaff
+        .getByRole("button", { name: "Xóa nháp AI để soạn thủ công" })
+        .click();
+      const manualBody = `Phản hồi mới viết thủ công ${runTag}.`;
+      await pageStaff.locator("#staff-reply-body").fill(manualBody);
+      await previewReplyBtn.click();
+      await expect(confirmPublishBtn).toBeEnabled();
+      await expect(previewHeading).toBeVisible();
+    } finally {
+      await admin.query(
+        `UPDATE public.document_versions SET status = 'published', revoked_by = NULL, revoked_at = NULL WHERE id = $1`,
+        [docMain.verId],
+      );
+    }
+
     // Normal AI draft + manual refinement.
+    await pageStaff
+      .getByRole("checkbox", { name: new RegExp(docMainTitle) })
+      .check();
     await pageStaff.locator("#staff-reply-body").fill("Gợi ý chuẩn");
     await aiReplyBtn.click();
     await expect(pageStaff.locator("#staff-reply-body")).toHaveValue(
