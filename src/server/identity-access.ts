@@ -6,6 +6,7 @@ import type {
   VerifiedIdentity,
 } from "../contracts/identity.ts";
 import { getPool } from "./db/pool.ts";
+import { connectBeforeDeadline } from "./db/deadline.ts";
 
 const MINUTE = 60_000;
 const hash = (token: string) =>
@@ -146,6 +147,64 @@ export async function resolveSession(
   return rows[0]
     ? { actor: rows[0], sessionBindingHash, requestId: randomUUID(), now }
     : null;
+}
+
+export async function verifySessionReadOnly(
+  token: string,
+  now: Date,
+): Promise<RequestContext | null> {
+  validNow(now);
+  if (!validToken(token)) return null;
+  const sessionBindingHash = hash(token);
+  const { rows } = await getPool().query<{ id: string; role: Role }>(
+    `SELECT u.id, u.role
+     FROM public.auth_sessions s JOIN public.users u ON u.id = s.user_id
+     WHERE s.token_hash = $1 AND s.status = 'authenticated' AND u.active
+       AND s.created_at <= $2 AND s.expires_at > $2
+       AND s.last_seen_at > $2 - interval '30 minutes'`,
+    [sessionBindingHash, now],
+  );
+  return rows[0]
+    ? { actor: rows[0], sessionBindingHash, requestId: randomUUID(), now }
+    : null;
+}
+
+export async function touchSessionNonBlocking(
+  sessionBindingHash: string,
+  now: Date,
+): Promise<void> {
+  const client = await connectBeforeDeadline(
+    getPool(),
+    AbortSignal.timeout(500),
+  ).catch(() => undefined);
+  if (!client) return;
+  let inTx = false;
+  let destroy = false;
+  try {
+    await client.query("BEGIN");
+    inTx = true;
+    await client.query("SET LOCAL statement_timeout = '500ms'");
+    await client.query(
+      `UPDATE public.auth_sessions
+       SET last_seen_at = GREATEST(last_seen_at, $2)
+       WHERE token_hash = (
+         SELECT token_hash FROM public.auth_sessions
+         WHERE token_hash = $1 AND status = 'authenticated'
+           AND expires_at > $2 AND last_seen_at > $2 - interval '30 minutes'
+         FOR UPDATE SKIP LOCKED
+       )`,
+      [sessionBindingHash, now],
+    );
+    await client.query("COMMIT");
+  } catch {
+    if (inTx) {
+      await client.query("ROLLBACK").catch(() => {
+        destroy = true;
+      });
+    }
+  } finally {
+    client.release(destroy);
+  }
 }
 
 export async function getCurrentUser(

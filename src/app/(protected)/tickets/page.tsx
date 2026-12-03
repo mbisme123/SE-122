@@ -2,6 +2,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import {
   listSelectablePublicSources,
+  listSelectableReplySources,
   listTickets,
 } from "../../../server/advisory-tickets.ts";
 import { csrfToken, readAuthConfig } from "../../../server/auth-config.ts";
@@ -80,8 +81,17 @@ export default async function TicketsPage() {
 
   if (ctx.actor.role === "staff") {
     let staffQueue: Awaited<ReturnType<typeof listTickets>>;
+    let initialReplySources: Awaited<
+      ReturnType<typeof listSelectableReplySources>
+    >;
+    let csrf: string;
     try {
-      staffQueue = await listTickets(ctx, { page: 1, pageSize: 20 });
+      const config = readAuthConfig();
+      [staffQueue, initialReplySources] = await Promise.all([
+        listTickets(ctx, { page: 1, pageSize: 20 }),
+        listSelectableReplySources(ctx),
+      ]);
+      csrf = csrfToken(ctx.sessionBindingHash, config);
     } catch {
       return (
         <TicketsShellMessage heading="Chưa thể tải hàng đợi phiếu">
@@ -104,11 +114,15 @@ export default async function TicketsPage() {
         <div className="page-heading">
           <h1>Phiếu tư vấn được phân công</h1>
           <p>
-            Cán bộ chỉ xem các phiếu đã gửi được phân công cho mình; bản nháp
-            của học sinh luôn được giữ riêng tư.
+            Cán bộ chỉ xem các phiếu đã gửi được phân công cho mình, soạn hoặc
+            nhờ AI gợi ý phản hồi từ nguồn công khai và xác nhận công bố.
           </p>
         </div>
-        <StaffTicketQueue initialTickets={staffQueue} />
+        <StaffTicketQueue
+          initialTickets={staffQueue}
+          initialSources={initialReplySources}
+          csrf={csrf}
+        />
       </main>
     );
   }

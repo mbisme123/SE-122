@@ -1,0 +1,10 @@
+/** Allowed application-level dependencies; access is through a public module API. */
+export const moduleDependencies = {
+  identity: [],
+  knowledge: ["identity"],
+  chat: ["identity", "knowledge"],
+  academic: ["identity", "knowledge"],
+  tickets: ["identity", "knowledge", "chat"],
+} as const satisfies Record<string, readonly string[]>;
+
+export type ModuleName = keyof typeof moduleDependencies;

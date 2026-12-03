@@ -10,18 +10,23 @@ import type {
   SourceFile,
 } from "../contracts/knowledge.ts";
 import type { DocumentStorage } from "./private-document-storage.ts";
-import { createFileDocumentStorage } from "./private-document-storage.ts";
+import {
+  createDocumentDraftServices as productionServices,
+  createKnowledgeServices as productionKnowledgeServices,
+  getVectorIndex,
+} from "./composition/knowledge.ts";
 import { getPool } from "./db/pool.ts";
+import {
+  connectBeforeDeadline,
+  setDeadlineStatementTimeout,
+} from "./db/deadline.ts";
 import { requireRole } from "./identity-access.ts";
 import {
   extractDocument,
   DocumentExtractionError,
 } from "./document-extraction.ts";
-import {
-  getEmbeddingProvider,
-  type EmbeddingProvider,
-} from "./embedding-provider.ts";
-import { getVectorIndex, type VectorIndex } from "./vector-index.ts";
+import type { EmbeddingProvider } from "./embedding-provider.ts";
+import type { VectorIndex } from "./vector-index.ts";
 import {
   IndexingPermitPool,
   productionIndexingPermits,
@@ -45,35 +50,11 @@ export type KnowledgeServices = DocumentDraftServices & {
   now(): Date;
 };
 
-function productionKnowledgeServices(): KnowledgeServices {
-  return {
-    pool: getPool(),
-    get storage() {
-      return productionServices().storage;
-    },
-    get embeddings() {
-      return getEmbeddingProvider();
-    },
-    get vectors() {
-      return getVectorIndex();
-    },
-    extract: extractDocument,
-    permits: productionIndexingPermits,
-    now: () => new Date(),
-  };
-}
-
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const UTC_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 function invalid(): never {
   throw new KnowledgeError("INVALID_DOCUMENT");
-}
-
-function productionServices(): DocumentDraftServices {
-  const root = process.env.DOCUMENT_STORAGE_ROOT;
-  if (!root) throw new Error("DOCUMENT_STORAGE_ROOT is required");
-  return { pool: getPool(), storage: createFileDocumentStorage(root) };
 }
 
 function instant(value: string | null): Date | null {
@@ -514,7 +495,11 @@ function allowedLevels(ctx: RequestContext): ("public" | "staff")[] {
   return ctx.actor.role === "staff" ? ["public", "staff"] : ["public"];
 }
 
-export type RetrievalPolicy = { externalPublicOnly?: boolean };
+export type RetrievalPolicy = {
+  externalPublicOnly?: boolean;
+  signal?: AbortSignal;
+  deadlineAt?: number;
+};
 
 export async function retrieveSources(
   ctx: RequestContext,
@@ -541,7 +526,10 @@ export async function retrieveSources(
     throw new KnowledgeError("INVALID_QUERY");
   try {
     const services = providedServices ?? productionKnowledgeServices();
-    const signal = AbortSignal.timeout(15_000);
+    const timeoutSignal = AbortSignal.timeout(15_000);
+    const signal = policy?.signal
+      ? AbortSignal.any([policy.signal, timeoutSignal])
+      : timeoutSignal;
     const embeddings = await waitForAbort(
       () =>
         services.embeddings.embed(
@@ -556,7 +544,10 @@ export async function retrieveSources(
       embeddings[0].some((value) => !Number.isFinite(value))
     )
       throw new Error();
-    const vectorSignal = AbortSignal.timeout(15_000);
+    const vectorTimeout = AbortSignal.timeout(15_000);
+    const vectorSignal = policy?.signal
+      ? AbortSignal.any([policy.signal, vectorTimeout])
+      : vectorTimeout;
     const candidates = await waitForAbort(
       () =>
         services.vectors.query(
@@ -579,21 +570,57 @@ export async function retrieveSources(
             candidate.chunkId,
           ) && Number.isFinite(candidate.distance),
       );
+    policy?.signal?.throwIfAborted();
     if (!valid.length) return [];
-    const rows = await services.pool.query<{
+    const hydrationMs = Math.min(
+      15_000,
+      Math.ceil((policy?.deadlineAt ?? Infinity) - performance.now()),
+    );
+    if (hydrationMs < 1) throw new Error("Retrieval deadline exceeded");
+    const hydrationDeadline = performance.now() + hydrationMs;
+    const hydrationTimeout = AbortSignal.timeout(hydrationMs);
+    const hydrationSignal = policy?.signal
+      ? AbortSignal.any([policy.signal, hydrationTimeout])
+      : hydrationTimeout;
+    const client = await connectBeforeDeadline(services.pool, hydrationSignal);
+    let inTx = false;
+    let destroy = false;
+    let rows: {
       chunkId: string;
       documentVersionId: string;
       documentTitle: string;
       accessLevel: "public" | "staff";
       text: string;
       page: number | null;
-    }>(
-      `SELECT c.id AS "chunkId", c.document_version_id AS "documentVersionId", d.title AS "documentTitle", v.access_level AS "accessLevel", c.text, c.page
+    }[];
+    try {
+      await client.query("BEGIN READ ONLY");
+      inTx = true;
+      await setDeadlineStatementTimeout(
+        client,
+        hydrationDeadline,
+        hydrationSignal,
+      );
+      rows = (
+        await client.query<(typeof rows)[number]>(
+          `SELECT c.id AS "chunkId", c.document_version_id AS "documentVersionId", d.title AS "documentTitle", v.access_level AS "accessLevel", c.text, c.page
       FROM public.chunks c JOIN public.document_versions v ON v.id=c.document_version_id JOIN public.documents d ON d.id=v.document_id
       WHERE c.id=ANY($1::uuid[]) AND v.status='published' AND v.access_level=ANY($2::text[])
         AND (v.effective_from IS NULL OR v.effective_from <= $3) AND (v.effective_to IS NULL OR $3 < v.effective_to)`,
-      [valid.map((item) => item.chunkId), levels, referenceAt],
-    );
+          [valid.map((item) => item.chunkId), levels, referenceAt],
+        )
+      ).rows;
+      hydrationSignal.throwIfAborted();
+      await client.query("COMMIT");
+      inTx = false;
+    } finally {
+      if (inTx) {
+        await client.query("ROLLBACK").catch(() => {
+          destroy = true;
+        });
+      }
+      client.release(destroy);
+    }
     const distances = new Map<string, number>();
     for (const candidate of valid) {
       const id = candidate.chunkId.toLowerCase();
@@ -602,7 +629,7 @@ export async function retrieveSources(
         Math.min(distances.get(id) ?? Infinity, candidate.distance),
       );
     }
-    return rows.rows
+    return rows
       .map((row) => ({
         ...row,
         score: Math.max(0, Math.min(1, 1 - distances.get(row.chunkId)!)),

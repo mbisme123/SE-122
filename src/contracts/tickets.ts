@@ -26,8 +26,12 @@ export const TICKET_LIST_DEFAULT_PAGE_SIZE = 20;
 export const TICKET_LIST_MAX_PAGE_SIZE = 100;
 export const TICKET_LIST_MAX_PAGE = 100_000;
 export const TICKET_MAX_REVISION = 2_147_483_647;
-export const TICKET_MAX_MUTABLE_REVISION = TICKET_MAX_REVISION - 1;
+export const TICKET_MAX_CLOSE_EXPECTED_REVISION = TICKET_MAX_REVISION - 1;
+export const TICKET_MAX_REPLY_EXPECTED_REVISION = TICKET_MAX_REVISION - 2;
+export const TICKET_MAX_SUBMIT_EXPECTED_REVISION = TICKET_MAX_REVISION - 3;
+export const TICKET_MAX_MUTABLE_REVISION = TICKET_MAX_SUBMIT_EXPECTED_REVISION;
 export const TICKET_SUBMISSION_CANONICAL_VERSION = 1;
+export const TICKET_REPLY_CANONICAL_VERSION = 1;
 export const TICKET_CONFIRMATION_TTL_MS = 5 * 60_000;
 
 export const CONFIRMATION_ACTIONS = ["submit_ticket", "publish_reply"] as const;
@@ -142,6 +146,46 @@ export type ConfirmActionInput = {
   confirmationToken: string;
 };
 
+export type TicketCloseInput = {
+  expectedRevision: number;
+};
+
+export type ReplyDraftInput = {
+  expectedRevision?: number;
+  body?: string;
+  sourceRefs?: string[];
+  parentDraftId?: string;
+  useAi: boolean;
+};
+
+export type NormalizedReplyDraftInput = {
+  expectedRevision?: number;
+  body: string | null;
+  sourceRefs: string[];
+  parentDraftId?: string;
+  useAi: boolean;
+};
+
+export type ReplyDraftDto = {
+  ticketId: string;
+  replyDraftId: string | null;
+  expectedRevision: number;
+  draftMode: TicketDraftMode;
+  insufficientEvidence: boolean;
+  body: string;
+  sourceRefs: TicketSourceRefDto[];
+  configKey: string | null;
+  aiModelId: string | null;
+};
+
+export type ReplyPreviewInput = {
+  expectedRevision: number;
+  body: string;
+  sourceRefs: string[];
+  replyDraftId?: string;
+  composerGeneration?: number;
+};
+
 export type ActionPreviewDto = {
   ticketId: string;
   action: ConfirmationAction;
@@ -183,6 +227,21 @@ const CONFIRM_ACTION_ALLOWED_KEYS = new Set([
   "contentHash",
   "confirmationToken",
 ]);
+const REPLY_DRAFT_ALLOWED_KEYS = new Set([
+  "expectedRevision",
+  "body",
+  "sourceRefs",
+  "parentDraftId",
+  "useAi",
+]);
+const REPLY_PREVIEW_ALLOWED_KEYS = new Set([
+  "expectedRevision",
+  "body",
+  "sourceRefs",
+  "replyDraftId",
+  "composerGeneration",
+]);
+const TICKET_CLOSE_ALLOWED_KEYS = new Set(["expectedRevision"]);
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 const CONFIRMATION_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -496,4 +555,87 @@ export function parseIdempotencyKey(raw: unknown): string {
     throw new Error("Invalid Idempotency-Key");
   }
   return raw;
+}
+
+export function parseReplyDraftInput(raw: unknown): NormalizedReplyDraftInput {
+  if (!isPlainRecord(raw)) {
+    throw new Error("Invalid reply draft payload");
+  }
+  for (const key of Object.getOwnPropertyNames(raw)) {
+    if (!REPLY_DRAFT_ALLOWED_KEYS.has(key)) {
+      throw new Error(`Unexpected field: ${key}`);
+    }
+  }
+  const expectedRevision =
+    raw.expectedRevision === undefined
+      ? undefined
+      : parseExpectedRevision(raw.expectedRevision);
+  const parentDraftId =
+    raw.parentDraftId === undefined
+      ? undefined
+      : normalizeUuidList([raw.parentDraftId], 1)[0];
+  if (typeof raw.useAi !== "boolean") {
+    throw new Error("useAi must be boolean");
+  }
+  const useAi = raw.useAi;
+  const sourceRefs =
+    raw.sourceRefs === undefined
+      ? []
+      : normalizeUuidList(raw.sourceRefs, TICKET_MAX_SOURCE_REFS);
+  const body = raw.body === undefined ? null : normalizeTicketBody(raw.body);
+  return {
+    expectedRevision,
+    body,
+    sourceRefs,
+    parentDraftId,
+    useAi,
+  };
+}
+
+export function parseReplyPreviewInput(raw: unknown): ReplyPreviewInput {
+  if (!isPlainRecord(raw)) {
+    throw new Error("Invalid reply preview payload");
+  }
+  for (const key of Object.getOwnPropertyNames(raw)) {
+    if (!REPLY_PREVIEW_ALLOWED_KEYS.has(key)) {
+      throw new Error(`Unexpected field: ${key}`);
+    }
+  }
+  const expectedRevision = parseExpectedRevision(raw.expectedRevision);
+  const body = normalizeTicketBody(raw.body);
+  const sourceRefs = normalizeUuidList(raw.sourceRefs, TICKET_MAX_SOURCE_REFS);
+  const replyDraftId =
+    raw.replyDraftId === undefined
+      ? undefined
+      : normalizeUuidList([raw.replyDraftId], 1)[0];
+  const composerGeneration = raw.composerGeneration;
+  if (
+    composerGeneration !== undefined &&
+    (typeof composerGeneration !== "number" ||
+      !Number.isSafeInteger(composerGeneration) ||
+      composerGeneration < 1)
+  ) {
+    throw new Error("Invalid composerGeneration");
+  }
+  return {
+    expectedRevision,
+    body,
+    sourceRefs,
+    replyDraftId,
+    composerGeneration,
+  };
+}
+
+export function parseTicketCloseInput(raw: unknown): TicketCloseInput {
+  if (!isPlainRecord(raw)) {
+    throw new Error("Invalid ticket close payload");
+  }
+  for (const key of Object.getOwnPropertyNames(raw)) {
+    if (!TICKET_CLOSE_ALLOWED_KEYS.has(key)) {
+      throw new Error(`Unexpected field: ${key}`);
+    }
+  }
+  return {
+    expectedRevision: parseExpectedRevision(raw.expectedRevision),
+  };
 }

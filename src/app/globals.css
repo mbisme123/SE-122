@@ -1071,9 +1071,18 @@ footer {
 
 .ticket-inline-label {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   font-size: 14px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ticket-inline-label select {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
 @media (max-width: 768px) {

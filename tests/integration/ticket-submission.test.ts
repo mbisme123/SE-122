@@ -9,6 +9,7 @@ import { provisionLab, validateLabUrls } from "../../scripts/provision-lab.ts";
 import type { RequestContext } from "../../src/contracts/identity.ts";
 import {
   TICKET_MAX_MUTABLE_REVISION,
+  TICKET_MAX_REPLY_EXPECTED_REVISION,
   TICKET_MAX_REVISION,
 } from "../../src/contracts/tickets.ts";
 import { csrfToken, readAuthConfig } from "../../src/server/auth-config.ts";
@@ -120,6 +121,17 @@ test("T10 advisory ticket submission previews, atomic confirmations, idempotency
 
       if (ticketRows.length > 0) {
         await cleanup.query(
+          `DELETE FROM public.ticket_reply_draft_dependencies WHERE ticket_id = ANY($1::uuid[])`,
+          [ticketRows],
+        );
+        await cleanup.query(
+          `DELETE FROM public.action_confirmation_dependencies
+           WHERE confirmation_id IN (
+             SELECT id FROM public.action_confirmations WHERE ticket_id = ANY($1::uuid[])
+           )`,
+          [ticketRows],
+        );
+        await cleanup.query(
           `DELETE FROM public.action_confirmation_sources
            WHERE confirmation_id IN (
              SELECT id FROM public.action_confirmations WHERE ticket_id = ANY($1::uuid[])
@@ -128,6 +140,13 @@ test("T10 advisory ticket submission previews, atomic confirmations, idempotency
         );
         await cleanup.query(
           `DELETE FROM public.action_confirmations WHERE ticket_id = ANY($1::uuid[])`,
+          [ticketRows],
+        );
+        await cleanup.query(
+          `DELETE FROM public.ticket_event_dependencies
+           WHERE event_id IN (
+             SELECT id FROM public.ticket_events WHERE ticket_id = ANY($1::uuid[])
+           )`,
           [ticketRows],
         );
         await cleanup.query(
@@ -564,6 +583,7 @@ test("T10 advisory ticket submission previews, atomic confirmations, idempotency
   } finally {
     await freshPool.end();
   }
+  currentNow = new Date();
 
   // Strictly 1 submitted event in DB.
   assert.equal(
@@ -1363,6 +1383,15 @@ test("T10 advisory ticket submission previews, atomic confirmations, idempotency
     wallSeedClient.release();
   }
 
+  await assert.rejects(
+    () =>
+      pool.query(
+        `UPDATE public.action_confirmations SET consumed_at = $1 WHERE id = $2`,
+        [new Date(realNow.getTime() - 7 * 60_000), wallConfId],
+      ),
+    { code: "P0001", message: "Action confirmation has expired" },
+  );
+
   // Hold lock on wallConfId (simulating concurrent in-flight submit) -> SKIP LOCKED must leave child sources intact (#1).
   const lockPruneClient = await admin.connect();
   try {
@@ -1375,12 +1404,21 @@ test("T10 advisory ticket submission previews, atomic confirmations, idempotency
       admin,
       new Date(),
     );
-    assert.ok(lockedPruneCount >= 1);
+    assert.equal(lockedPruneCount, 0);
     assert.equal(
       (
         await lockPruneClient.query(
           `SELECT 1 FROM public.action_confirmation_sources WHERE confirmation_id = $1`,
           [wallConfId],
+        )
+      ).rowCount,
+      1,
+    );
+    assert.equal(
+      (
+        await admin.query(
+          `SELECT 1 FROM public.action_confirmations WHERE token_sha256 = $1`,
+          [sha256Hex(previewBeforeLogout.confirmationToken)],
         )
       ).rowCount,
       1,
@@ -1422,26 +1460,30 @@ test("T10 advisory ticket submission previews, atomic confirmations, idempotency
     1,
   );
 
-  // 9. Max revision boundary (#11 & #16):
-  //    Editing MAX-2 -> MAX-1 succeeds; second edit at MAX-1 fails 409; preview+submit at MAX-1 reaches MAX.
-  await admin.query(
-    `ALTER TABLE public.advisory_tickets DISABLE TRIGGER advisory_tickets_guard_trigger`,
-  );
-  await admin.query(
-    `ALTER TABLE public.advisory_tickets DISABLE TRIGGER advisory_tickets_event_correspondence_trigger`,
-  );
+  // 9. The final editable revision retains headroom for submit, reply and close.
+  const revisionSeed = await admin.connect();
   try {
-    await admin.query(
+    await revisionSeed.query("BEGIN");
+    await revisionSeed.query(
+      `ALTER TABLE public.advisory_tickets DISABLE TRIGGER advisory_tickets_guard_trigger`,
+    );
+    await revisionSeed.query(
+      `ALTER TABLE public.advisory_tickets DISABLE TRIGGER advisory_tickets_event_correspondence_trigger`,
+    );
+    await revisionSeed.query(
       `UPDATE public.advisory_tickets SET revision = $1 WHERE id = $2`,
       [TICKET_MAX_MUTABLE_REVISION - 1, aiDraft.id],
     );
-  } finally {
-    await admin.query(
+    await revisionSeed.query(
       `ALTER TABLE public.advisory_tickets ENABLE TRIGGER advisory_tickets_guard_trigger`,
     );
-    await admin.query(
+    await revisionSeed.query(
       `ALTER TABLE public.advisory_tickets ENABLE TRIGGER advisory_tickets_event_correspondence_trigger`,
     );
+    await revisionSeed.query("COMMIT");
+  } finally {
+    await revisionSeed.query("ROLLBACK").catch(() => {});
+    revisionSeed.release();
   }
   const editedNearMax = await editTicketDraft(
     makeCtx(studentA, "student", currentNow, hashA),
@@ -1484,7 +1526,7 @@ test("T10 advisory ticket submission previews, atomic confirmations, idempotency
     makeServices(),
   );
   assert.equal(maxSubmitted.status, "submitted");
-  assert.equal(maxSubmitted.revision, TICKET_MAX_REVISION);
+  assert.equal(maxSubmitted.revision, TICKET_MAX_REPLY_EXPECTED_REVISION);
 
   // If ticket at MAX (or tested directly via previewSubmission/submitTicket), MAX is rejected cleanly.
   await assert.rejects(

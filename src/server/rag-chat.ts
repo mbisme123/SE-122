@@ -16,12 +16,9 @@ import {
   type RagGenerationProvider,
   type RagGenerationResult,
 } from "./gemini-generation-adapter.ts";
-import { getGenerationProvider } from "./generation-provider.ts";
-import { retrieveSources } from "./knowledge-base.ts";
-import {
-  GenerationPermitPool,
-  productionGenerationPermits,
-} from "./generation-permits.ts";
+import { createChatServices } from "./composition/chat.ts";
+import type { retrieveSources } from "./knowledge-base.ts";
+import type { GenerationPermitPool } from "./generation-permits.ts";
 import type { ChatMessageDto, SendMessageInput } from "../contracts/chat.ts";
 
 type Services = { pool: Pick<Pool, "query"> };
@@ -252,13 +249,7 @@ export async function answerQuestion(
     Array.from(question).length > 4000
   )
     throw new ChatError("INVALID_INPUT");
-  const services = supplied ?? {
-    pool: getPool(),
-    generator: getGenerationProvider(),
-    retrieve: retrieveSources,
-    permits: productionGenerationPermits,
-    now: () => new Date(),
-  };
+  const services = supplied ?? createChatServices();
   const release = services.permits.acquire();
   if (!release) throw new ChatError("CHAT_CAPACITY");
   let client: PoolClient | undefined;

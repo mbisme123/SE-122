@@ -88,10 +88,10 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      command: "npm run dev",
+      command: "npm run build && npm run start",
       url: "http://127.0.0.1:3000",
       reuseExistingServer: false,
-      timeout: 60_000,
+      timeout: 120_000,
       // Intercept the configured OpenAI host inside the test server process only.
       env: {
         ...process.env,

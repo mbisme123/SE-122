@@ -5,21 +5,31 @@ import type { RequestContext } from "../contracts/identity.ts";
 import {
   parseConfirmActionInput,
   parseIdempotencyKey,
+  parseTicketCloseInput,
   parseTicketListQuery,
   parseTicketSubmissionPreviewInput,
+  type ReplyDraftInput,
+  type ReplyPreviewInput,
   type TicketDraftInput,
   type TicketEditInput,
 } from "../contracts/tickets.ts";
 import {
+  closeTicket,
   createTicketDraft,
+  draftTicketReply,
   editTicketDraft,
   getTicket,
   listTickets,
+  previewReply,
   previewSubmission,
+  publishReply,
   submitTicket,
 } from "./advisory-tickets.ts";
 import { readAuthConfig, validCsrf, type AuthConfig } from "./auth-config.ts";
-import { resolveSession } from "./identity-access.ts";
+import {
+  touchSessionNonBlocking,
+  verifySessionReadOnly,
+} from "./identity-access.ts";
 import { inspectJsonStructure } from "./json-request.ts";
 import { SESSION_COOKIE } from "./next-adapter.ts";
 import { TicketError } from "./ticket-errors.ts";
@@ -88,10 +98,14 @@ function handleFailure(cause: unknown): NextResponse {
 
 async function authenticate(
   request: NextRequest,
-  options?: { requireStudent?: boolean; requireMutationCsrf?: boolean },
+  options?: {
+    requireStudent?: boolean;
+    requireRole?: "student" | "staff";
+    requireMutationCsrf?: boolean;
+  },
 ): Promise<{ ctx: RequestContext; config: AuthConfig }> {
   const config = readAuthConfig();
-  const ctx = await resolveSession(
+  const ctx = await verifySessionReadOnly(
     request.cookies.get(SESSION_COOKIE)?.value ?? "",
     new Date(),
   );
@@ -102,7 +116,9 @@ async function authenticate(
       "Bạn chưa đăng nhập hoặc phiên đã hết hạn.",
     );
   }
-  if (options?.requireStudent && ctx.actor.role !== "student") {
+  const requiredRole =
+    options?.requireRole ?? (options?.requireStudent ? "student" : undefined);
+  if (requiredRole && ctx.actor.role !== requiredRole) {
     throw new RequestError(403, "FORBIDDEN", "Bạn không có quyền truy cập.");
   }
   if (
@@ -116,6 +132,7 @@ async function authenticate(
   ) {
     throw new RequestError(403, "FORBIDDEN", "Không thể xác thực yêu cầu.");
   }
+  await touchSessionNonBlocking(ctx.sessionBindingHash, ctx.now);
   return { ctx, config };
 }
 
@@ -330,6 +347,118 @@ export async function ticketSubmissionPost(
     }
     const submitted = await submitTicket(ctx, id, parsed, idempotencyKey);
     return jsonResponse(submitted, ctx.requestId, 201);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function ticketReplyDraftPost(
+  request: NextRequest,
+  id: string,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticate(request, {
+      requireRole: "staff",
+      requireMutationCsrf: true,
+    });
+    if (request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    if (!UUID_RE.test(id)) {
+      throw new TicketError("NOT_FOUND");
+    }
+    const body = await readJsonObjectBody(request);
+    const drafted = await draftTicketReply(ctx, id, body as ReplyDraftInput);
+    return jsonResponse(drafted, ctx.requestId, 200);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function ticketReplyPreviewPost(
+  request: NextRequest,
+  id: string,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticate(request, {
+      requireRole: "staff",
+      requireMutationCsrf: true,
+    });
+    if (request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    if (!UUID_RE.test(id)) {
+      throw new TicketError("NOT_FOUND");
+    }
+    const body = await readJsonObjectBody(request);
+    const preview = await previewReply(ctx, id, body as ReplyPreviewInput);
+    return jsonResponse(preview, ctx.requestId, 201);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function ticketReplyPost(
+  request: NextRequest,
+  id: string,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticate(request, {
+      requireRole: "staff",
+      requireMutationCsrf: true,
+    });
+    if (request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    if (!UUID_RE.test(id)) {
+      throw new TicketError("NOT_FOUND");
+    }
+    const body = await readJsonObjectBody(request);
+    let parsed: ReturnType<typeof parseConfirmActionInput>;
+    let idempotencyKey: string;
+    try {
+      idempotencyKey = parseIdempotencyKey(
+        request.headers.get("idempotency-key") ?? "",
+      );
+      parsed = parseConfirmActionInput(body);
+    } catch {
+      throw new TicketError("INVALID_INPUT");
+    }
+    const answered = await publishReply(ctx, id, parsed, idempotencyKey);
+    return jsonResponse(answered, ctx.requestId, 201);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function ticketClosurePost(
+  request: NextRequest,
+  id: string,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticate(request, {
+      requireRole: "student",
+      requireMutationCsrf: true,
+    });
+    if (request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    if (!UUID_RE.test(id)) {
+      throw new TicketError("NOT_FOUND");
+    }
+    const body = await readJsonObjectBody(request);
+    let parsed: ReturnType<typeof parseTicketCloseInput>;
+    let idempotencyKey: string;
+    try {
+      idempotencyKey = parseIdempotencyKey(
+        request.headers.get("idempotency-key") ?? "",
+      );
+      parsed = parseTicketCloseInput(body);
+    } catch {
+      throw new TicketError("INVALID_INPUT");
+    }
+    const closed = await closeTicket(ctx, id, parsed, idempotencyKey);
+    return jsonResponse(closed, ctx.requestId, 201);
   } catch (cause) {
     return handleFailure(cause);
   }

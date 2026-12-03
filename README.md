@@ -3,8 +3,8 @@
 Ứng dụng nghiên cứu Next.js dành cho học sinh và cán bộ THPT Nguyễn Thượng Hiền,
 TP.HCM. Đã có đăng nhập, quản lý tài liệu, chat RAG có nguồn và kiểm tra ba điều
 kiện học vụ lớp 10–11 trên dữ liệu giả lập. Kết quả chỉ để tham khảo, không phải quyết định lên lớp chính thức. Đã có soạn/sửa nháp (T09)
-và xem trước/xác nhận gửi phiếu tư vấn nội bộ (T10) tại `/tickets` và `/api/tickets`;
-luồng cán bộ phản hồi và đóng phiếu (T11) chưa triển khai.
+và xem trước/xác nhận gửi phiếu tư vấn nội bộ (T10), phản hồi cán bộ, xác nhận công bố
+và sinh viên đóng phiếu (T11) tại `/tickets` và `/api/tickets`.
 
 ## Chạy ứng dụng
 
@@ -20,17 +20,20 @@ không cần dịch vụ dữ liệu, khóa API, font tải từ mạng hoặc n
 
 ## Lệnh
 
-| Lệnh                   | Công dụng                                               |
-| ---------------------- | ------------------------------------------------------- |
-| `npm run dev`          | Chạy phát triển tại localhost                           |
-| `npm run build`        | Tạo bản production                                      |
-| `npm start`            | Chạy bản production đã build tại localhost              |
-| `npm run typecheck`    | Sinh route types và kiểm tra TypeScript strict          |
-| `npm run lint`         | Kiểm tra ESLint / Next.js                               |
-| `npm run format`       | Định dạng các tệp ứng dụng                              |
-| `npm run format:check` | Kiểm tra định dạng                                      |
-| `npm test`             | Kiểm tra nguồn, phạm vi và trạng thái quy tắc bằng Node |
-| `npm run test:e2e`     | Kiểm tra Chromium ở desktop và điện thoại               |
+Nền tảng Modular Monolith (bước 1–2): [ranh giới module, nơi nối phụ thuộc và transaction](docs/architecture/modular-monolith.md). Nghiệp vụ hiện hành chưa chuyển vào module; chạy `npm run architecture:check` để kiểm tra ranh giới của mã module/composition. Lệnh lint cũng bao gồm kiểm tra này.
+
+| Lệnh                             | Công dụng                                               |
+| -------------------------------- | ------------------------------------------------------- |
+| `npm run dev`                    | Chạy phát triển tại localhost                           |
+| `npm run build`                  | Tạo bản production                                      |
+| `npm start`                      | Chạy bản production đã build tại localhost              |
+| `npm run typecheck`              | Sinh route types và kiểm tra TypeScript strict          |
+| `npm run lint`                   | Kiểm tra ESLint / Next.js                               |
+| `npm run format`                 | Định dạng các tệp ứng dụng                              |
+| `npm run format:check`           | Kiểm tra định dạng                                      |
+| `npm test`                       | Kiểm tra nguồn, phạm vi và trạng thái quy tắc bằng Node |
+| `npm run test:e2e`               | Kiểm tra Chromium ở desktop và điện thoại               |
+| `npm run db:prune-confirmations` | Dọn xác nhận phiếu hết hạn và bản nháp không còn hợp lệ |
 
 Lần đầu chạy E2E: `npx playwright install chromium`. Playwright tự khởi động
 máy chủ phát triển nếu chưa có máy chủ tại cổng 3000. Nên dừng máy chủ khác tại
@@ -57,7 +60,7 @@ npm run dev
 ```
 
 Các biến `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` cấu hình admin lab.
-`MIGRATION_DATABASE_URL` chỉ dùng cho migration/provision; `DATABASE_URL` phải dùng
+`MIGRATION_DATABASE_URL` dùng cho migration, provision và dọn xác nhận phiếu. `DATABASE_URL` phải dùng
 vai trò riêng `doan2_app`, không có quyền tạo bảng hoặc đổi role/trạng thái người dùng.
 `db:provision` áp dụng migration có transaction và cấp các quyền cột tối thiểu;
 chạy lại không reset dữ liệu. `db:migrate` chỉ áp dụng migration bằng URL admin.
@@ -81,6 +84,12 @@ Handshake hết quyền sử dụng đúng sau 5 phút; bắt đầu đăng nh�
 đã hết hạn. `npm run db:prune` dọn bằng tài khoản runtime khi lab không có lượt
 đăng nhập mới. Không có bộ lập lịch tự động: các hàng hết hạn có thể còn lưu
 cho tới lượt đăng nhập hoặc lệnh dọn kế tiếp, dù không thể dùng để xác thực.
+
+`npm run db:prune-confirmations` dùng tài khoản quản trị trong `MIGRATION_DATABASE_URL`.
+Lệnh giữ xác nhận chưa tiêu thụ cho hết cửa sổ giới hạn 5 phút kể cả khi token
+hết hạn sớm hơn. Sau cửa sổ đó, lệnh dọn xác nhận đã hết hạn cùng nguồn và phụ
+thuộc. Lệnh cũng dọn bản nháp AI khi phiên không còn hợp lệ hoặc phiếu không còn
+ở đúng trạng thái, phân công và revision.
 
 PostgreSQL `17.11-trixie` mở `127.0.0.1:5432`; Chroma `1.5.3` mở
 `127.0.0.1:8000`. Hai cổng chỉ gắn localhost. Dữ liệu lab lưu trong named volumes
@@ -141,6 +150,11 @@ Quy trình xem trước và xác nhận gửi phiếu nguyên tử (T10) đã c�
 `/api/tickets/:id/{submission-previews,submissions}` (dùng biến cấu hình server
 `TICKET_DEFAULT_STAFF_ISSUER` + `TICKET_DEFAULT_STAFF_SUBJECT` hoặc
 `TICKET_DEFAULT_STAFF_USER_ID`); xem [vận hành gửi phiếu T10](docs/operations/t10-ticket-submission.md).
+Luồng cán bộ soạn/gợi ý AI từ nguồn công khai (`config_key = "openai-ticket-reply-v1"`),
+xem trước/công bố phản hồi và học sinh đóng phiếu (T11) đã có tại
+`/api/tickets/:id/{reply-drafts,reply-previews,replies,closures}`. Migration `008b`
+giữ nguồn gốc theo ID bản nháp và yêu cầu bước xem trước đã commit trước khi
+xác nhận. [Vận hành phản hồi và đóng phiếu T11](docs/operations/t11-ticket-replies.md)
 Ngày 18/11/2026, Next.js được vá lên 16.4.5; audit production không còn advisory
 đã xác định. Các bằng chứng Gemini trước đó được giữ làm lịch sử tại
 [bằng chứng smoke Gemini](docs/research/evidence/2026-11-18-t06-gemini-smoke.md).

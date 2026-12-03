@@ -160,6 +160,17 @@ test("T09 advisory ticket drafts: DB guards, privacy, TOCTOU, redaction, concurr
 
         if (ticketRows.length > 0) {
           await cleanup.query(
+            `DELETE FROM public.ticket_reply_draft_dependencies WHERE ticket_id = ANY($1::uuid[])`,
+            [ticketRows],
+          );
+          await cleanup.query(
+            `DELETE FROM public.action_confirmation_dependencies
+             WHERE confirmation_id IN (
+               SELECT id FROM public.action_confirmations WHERE ticket_id = ANY($1::uuid[])
+             )`,
+            [ticketRows],
+          );
+          await cleanup.query(
             `DELETE FROM public.action_confirmation_sources
              WHERE confirmation_id IN (
                SELECT id FROM public.action_confirmations WHERE ticket_id = ANY($1::uuid[])
@@ -168,6 +179,13 @@ test("T09 advisory ticket drafts: DB guards, privacy, TOCTOU, redaction, concurr
           );
           await cleanup.query(
             `DELETE FROM public.action_confirmations WHERE ticket_id = ANY($1::uuid[])`,
+            [ticketRows],
+          );
+          await cleanup.query(
+            `DELETE FROM public.ticket_event_dependencies
+             WHERE event_id IN (
+               SELECT id FROM public.ticket_events WHERE ticket_id = ANY($1::uuid[])
+             )`,
             [ticketRows],
           );
           await cleanup.query(
@@ -615,27 +633,41 @@ test("T09 advisory ticket drafts: DB guards, privacy, TOCTOU, redaction, concurr
 
   // 2. Manual draft creation succeeds even when OPENAI_API_KEY is unset!
   delete process.env.OPENAI_API_KEY;
-  await admin.query(
-    `INSERT INTO public.auth_sessions
-       (token_hash, status, user_id, oidc_request, created_at, last_seen_at, expires_at, handshake_hash, auth_claimed)
-     VALUES
-       ($1, 'authenticated', $2, NULL, $3, $4, $5, NULL, false),
-       ($6, 'authenticated', $7, NULL, $3, $4, $5, NULL, false)
-     ON CONFLICT (token_hash) DO NOTHING`,
-    [
-      "a".repeat(64),
-      studentA,
-      baseNow,
-      new Date("2026-10-25T08:15:00.000Z"),
-      new Date(baseNow.getTime() + 4 * 3600_000),
-      "b".repeat(64),
-      studentB,
-    ],
+  const historicalSessionHashes = new Map<string, string>();
+  for (const userId of [studentA, studentB, staffA, staffB]) {
+    const hash = randomBytes(32).toString("hex");
+    historicalSessionHashes.set(userId, hash);
+    await admin.query(
+      `INSERT INTO public.auth_sessions
+         (token_hash, status, user_id, oidc_request, created_at, last_seen_at, expires_at, handshake_hash, auth_claimed)
+       VALUES ($1, 'authenticated', $2, NULL, $3, $3, $4, NULL, false)`,
+      [hash, userId, baseNow, new Date(baseNow.getTime() + 4 * 3600_000)],
+    );
+  }
+  const ctxA = makeCtx(
+    studentA,
+    "student",
+    baseNow,
+    historicalSessionHashes.get(studentA),
   );
-  const ctxA = makeCtx(studentA, "student", baseNow, "a".repeat(64));
-  const ctxB = makeCtx(studentB, "student", baseNow, "b".repeat(64));
-  const ctxStaffA = makeCtx(staffA, "staff", baseNow);
-  const ctxStaffB = makeCtx(staffB, "staff", baseNow);
+  const ctxB = makeCtx(
+    studentB,
+    "student",
+    baseNow,
+    historicalSessionHashes.get(studentB),
+  );
+  const ctxStaffA = makeCtx(
+    staffA,
+    "staff",
+    baseNow,
+    historicalSessionHashes.get(staffA),
+  );
+  const ctxStaffB = makeCtx(
+    staffB,
+    "staff",
+    baseNow,
+    historicalSessionHashes.get(staffB),
+  );
 
   const manualDraft = await createTicketDraft(
     ctxA,
@@ -1150,7 +1182,7 @@ test("T09 advisory ticket drafts: DB guards, privacy, TOCTOU, redaction, concurr
   assert.equal(editedAiBeforeSubmit.revision, 2);
 
   // Guard checks: draft -> submitted with inactive staff MUST fail.
-  const submitAt = new Date("2026-10-25T08:05:00.000Z");
+  const submitAt = new Date();
   const snap = buildCanonicalTicketSubmissionSnapshot({
     title: editedAiBeforeSubmit.title,
     body: editedAiBeforeSubmit.body,
@@ -1171,23 +1203,11 @@ test("T09 advisory ticket drafts: DB guards, privacy, TOCTOU, redaction, concurr
   );
 
   // Valid transition draft -> submitted (assigned to staffA) using doan2_app runtime pool
-  // inside one transaction to verify trigger correspondence & FOR SHARE grant (#13, #14, #15)
+  // after a committed preview to verify trigger correspondence & FOR SHARE grant (#13, #14, #15)
   // and 007-confirmations consumed token invariant.
-  await admin.query(
-    `INSERT INTO public.auth_sessions
-       (token_hash, status, user_id, oidc_request, created_at, last_seen_at, expires_at, handshake_hash, auth_claimed)
-     VALUES ($1, 'authenticated', $2, NULL, $3, $4, $5, NULL, false)
-     ON CONFLICT (token_hash) DO NOTHING`,
-    [
-      "a".repeat(64),
-      studentA,
-      baseNow,
-      submitAt,
-      new Date(baseNow.getTime() + 4 * 3600_000),
-    ],
-  );
+  const submitSessionHash = sha256Hex(sessionTokenByUser.get(studentA)!);
   const submitContent = `${editedAiBeforeSubmit.title}\n\n${editedAiBeforeSubmit.body}`;
-  const confCreatedAt = new Date(submitAt.getTime() - 1000);
+  const confCreatedAt = submitAt;
   const confExpiresAt = new Date(confCreatedAt.getTime() + 5 * 60_000);
 
   const appTx = await pool.connect();
@@ -1204,7 +1224,7 @@ test("T09 advisory ticket drafts: DB guards, privacy, TOCTOU, redaction, concurr
          RETURNING id`,
         [
           studentA,
-          "a".repeat(64),
+          submitSessionHash,
           submittedTicket.id,
           submitContent,
           snap.contentSha256,
@@ -1219,6 +1239,9 @@ test("T09 advisory ticket drafts: DB guards, privacy, TOCTOU, redaction, concurr
        VALUES ($1, 1, $2)`,
       [confId, pubDoc2.versionId],
     );
+    await appTx.query("COMMIT");
+
+    await appTx.query("BEGIN");
     await appTx.query(
       `UPDATE public.action_confirmations SET consumed_at = $1 WHERE id = $2`,
       [submitAt, confId],

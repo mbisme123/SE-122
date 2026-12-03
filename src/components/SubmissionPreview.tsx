@@ -22,6 +22,7 @@ export default function SubmissionPreview({
   preview,
   pendingState,
   busy,
+  blocked,
   formatTime,
   onConfirm,
   onCancel,
@@ -31,6 +32,7 @@ export default function SubmissionPreview({
   preview: ActionPreviewDto | null;
   pendingState: PendingSubmissionState | null;
   busy: boolean;
+  blocked: boolean;
   formatTime: (iso: string) => string;
   onConfirm: () => void;
   onCancel: () => void;
@@ -64,7 +66,7 @@ export default function SubmissionPreview({
             <button
               type="button"
               className="primary-button"
-              disabled={busy}
+              disabled={busy || blocked}
               onClick={onRetryPending}
             >
               {busy ? "Đang gửi lại…" : "Thử gửi lại (cùng mã xác nhận)"}
@@ -72,7 +74,7 @@ export default function SubmissionPreview({
             <button
               type="button"
               className="secondary-button"
-              disabled={busy}
+              disabled={busy || blocked}
               onClick={onCheckStatus}
             >
               Kiểm tra trạng thái phiếu
@@ -128,7 +130,7 @@ export default function SubmissionPreview({
             <button
               type="button"
               className="primary-button"
-              disabled={busy || Boolean(pendingState?.uncertain)}
+              disabled={busy || blocked || Boolean(pendingState?.uncertain)}
               onClick={onConfirm}
             >
               {busy ? "Đang xác nhận gửi…" : "Xác nhận gửi phiếu"}
@@ -136,7 +138,7 @@ export default function SubmissionPreview({
             <button
               type="button"
               className="secondary-button"
-              disabled={busy}
+              disabled={busy || blocked}
               onClick={onCancel}
             >
               Hủy xem trước

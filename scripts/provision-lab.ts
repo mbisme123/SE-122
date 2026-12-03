@@ -97,10 +97,13 @@ export async function provisionLab(
         "REVOKE ALL ON public.thpt_academic_checks, public.thpt_academic_check_citations FROM doan2_app",
       );
       await client.query(
-        "REVOKE ALL ON public.advisory_tickets, public.advisory_ticket_sources, public.advisory_ticket_dependencies, public.ticket_events, public.ticket_event_sources FROM doan2_app",
+        "REVOKE ALL ON public.advisory_tickets, public.advisory_ticket_sources, public.advisory_ticket_dependencies, public.ticket_events, public.ticket_event_sources, public.ticket_event_dependencies, public.ticket_reply_draft_dependencies FROM doan2_app",
       );
       await client.query(
-        "REVOKE ALL ON public.action_confirmations, public.action_confirmation_sources FROM doan2_app",
+        "REVOKE ALL ON public.action_confirmations, public.action_confirmation_sources, public.action_confirmation_dependencies FROM doan2_app",
+      );
+      await client.query(
+        "REVOKE ALL ON public.ticket_reply_drafts, public.ticket_reply_draft_provenance FROM doan2_app",
       );
       await client.query("GRANT USAGE ON SCHEMA public TO doan2_app");
       await client.query("GRANT SELECT ON public.users TO doan2_app");
@@ -160,10 +163,16 @@ export async function provisionLab(
         "GRANT SELECT, INSERT, DELETE ON public.advisory_ticket_sources TO doan2_app",
       );
       await client.query(
-        "GRANT SELECT, INSERT ON public.advisory_ticket_dependencies, public.ticket_events, public.ticket_event_sources TO doan2_app",
+        "GRANT SELECT, INSERT ON public.ticket_reply_drafts, public.ticket_reply_draft_provenance TO doan2_app",
       );
       await client.query(
-        "GRANT SELECT, INSERT ON public.action_confirmations, public.action_confirmation_sources TO doan2_app",
+        "GRANT SELECT, INSERT ON public.ticket_reply_draft_dependencies TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.advisory_ticket_dependencies, public.ticket_events, public.ticket_event_sources, public.ticket_event_dependencies TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.action_confirmations, public.action_confirmation_sources, public.action_confirmation_dependencies TO doan2_app",
       );
       await client.query(
         "GRANT UPDATE (consumed_at, revoked_at) ON public.action_confirmations TO doan2_app",

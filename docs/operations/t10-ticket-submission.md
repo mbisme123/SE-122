@@ -8,7 +8,7 @@ Tài liệu này mô tả phạm vi triển khai, lược đồ PostgreSQL (`007
   - Học sinh (`student`) tạo bản xem trước chuẩn hóa ở máy chủ kèm token xác nhận dùng một lần có thời hạn **5 phút** (`POST /api/tickets/:id/submission-previews`).
   - Xác nhận gửi phiếu nguyên tử kèm `Idempotency-Key` (`POST /api/tickets/:id/submissions`): kiểm tra phiên, CSRF/Origin, chủ phiếu, revision, chữ ký SHA-256 nội dung và nguồn đính kèm, hiệu lực nguồn & phụ thuộc AI, và cán bộ phụ trách mặc định đang hoạt động (`role = 'staff'`, `active = true`), rồi tiêu thụ token + gán `assigned_staff_id` + chuyển `draft -> submitted` + ghi `ticket_events` (`submitted`) và `ticket_event_sources` trong cùng một transaction.
   - Tự động thu hồi token mở khi bản nháp được chỉnh sửa hoặc khi phiên đăng nhập bị thu hồi/xóa khỏi `auth_sessions`.
-  - Giao diện [SubmissionPreview.tsx](../../src/components/SubmissionPreview.tsx) trong [ticket-workspace.tsx](<../../src/app/(protected)/tickets/ticket-workspace.tsx>) giữ nguyên `pendingSubmission` + `Idempotency-Key` khi mất kết nối không rõ kết quả để đối chiếu/gửi lại an toàn mà không gửi trùng.
+  - Giao diện [SubmissionPreview.tsx](../../src/components/SubmissionPreview.tsx) trong [ticket-workspace.tsx](../../src/app/(protected)/tickets/ticket-workspace.tsx) giữ nguyên `pendingSubmission` + `Idempotency-Key` khi mất kết nối không rõ kết quả để đối chiếu/gửi lại an toàn mà không gửi trùng.
 - **Ngoài phạm vi T10 (thuộc T11):**
   - Cán bộ soạn/xem trước/công bố phản hồi (`reply-drafts`, `reply-previews`, `replies`) và học sinh đóng phiếu (`closures`).
 
@@ -34,10 +34,10 @@ Tài liệu này mô tả phạm vi triển khai, lược đồ PostgreSQL (`007
 
 ## 4. HTTP Endpoints
 
-| Method & Path                               | Quyền                                                   | Ghi chú                                                                                                                                                                                                                                                                                                                           |
-| ------------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/tickets/:id/submission-previews` | `student` (chủ phiếu) + Origin/CSRF                     | Body `{ expectedRevision }`; tạo bản xem trước & token 5 phút (`201`).                                                                                                                                                                                                                                                            |
-| `POST /api/tickets/:id/submissions`         | `student` (chủ phiếu) + Origin/CSRF + `Idempotency-Key` | Body `{ expectedRevision, contentHash, confirmationToken }` (từ chối mọi trường dư); chuyển `draft -> submitted` nguyên tử (`201`). Trùng `Idempotency-Key` + cùng payload trả lại `TicketDto` đã lưu; khác payload -> `422`; đang xử lý song song -> `409 TICKET_BUSY`; sai/hết hạn/thu hồi token -> `403 CONFIRMATION_INVALID`. |
+| Method & Path | Quyền | Ghi chú |
+|---|---|---|
+| `POST /api/tickets/:id/submission-previews` | `student` (chủ phiếu) + Origin/CSRF | Body `{ expectedRevision }`; tạo bản xem trước & token 5 phút (`201`). |
+| `POST /api/tickets/:id/submissions` | `student` (chủ phiếu) + Origin/CSRF + `Idempotency-Key` | Body `{ expectedRevision, contentHash, confirmationToken }` (từ chối mọi trường dư); chuyển `draft -> submitted` nguyên tử (`201`). Trùng `Idempotency-Key` + cùng payload trả lại `TicketDto` đã lưu; khác payload -> `422`; đang xử lý song song -> `409 TICKET_BUSY`; sai/hết hạn/thu hồi token -> `403 CONFIRMATION_INVALID`. |
 
 Mọi phản hồi thành công và lỗi đều có `Cache-Control: private, no-store`. Không bao giờ xuất `confirmationToken`, `token_sha256`, `session_binding_hash`, `idempotency_key` hoặc `request_sha256` trong `GET /api/tickets` hay `GET /api/tickets/:id`.
 
@@ -54,9 +54,3 @@ npm run test:integration
 npm run build
 npm run test:e2e
 ```
-
-## Kiểm tra bản push riêng T10 — 03/12/2026
-
-Bản này tách khỏi phần tái cấu trúc và T11; bộ nối phụ thuộc vẫn ở `src/server/advisory-tickets.ts`. Unit 98/98, typecheck, lint, format và production build đạt. Hai ca E2E T10 desktop/mobile đạt.
-
-Chưa xác nhận toàn bộ hồi quy đạt: integration tổng 126/133 (7 lỗi liên quan dịch vụ Chroma chưa chạy); lượt E2E T09/T10 có hai ca T09 thất bại (không tìm thấy ô chỉnh sửa sau tải lại ở desktop, và hết thời gian chờ trạng thái phục hồi lưu ở mobile), cùng lỗi teardown vì không kết nối được Chroma. Không dùng kết quả này thay cho một lượt nghiệm thu toàn bộ ứng dụng.

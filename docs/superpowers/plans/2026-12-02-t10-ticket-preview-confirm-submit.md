@@ -16,7 +16,6 @@ Tài liệu này khóa thiết kế, lược đồ PostgreSQL, ranh giới bảo
 ## 2. Cơ sở dữ liệu & Phân quyền tối thiểu (`migrations/007-confirmations.ts`)
 
 ### 2.1 Bảng `public.action_confirmations` & `public.action_confirmation_sources`
-
 - `public.action_confirmations`:
   - `id uuid PRIMARY KEY DEFAULT gen_random_uuid()`
   - `actor_id uuid NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT`
@@ -50,7 +49,6 @@ Tài liệu này khóa thiết kế, lược đồ PostgreSQL, ranh giới bảo
   - Chỉ mục `action_confirmation_sources_version_idx` trên `(document_version_id)`.
 
 ### 2.2 Triggers & Bảo vệ giao dịch
-
 1. `public.action_confirmation_maintenance_allowed()`: chỉ cho phép `session_user` là chủ sở hữu bảng (`<> 'doan2_app'`) dọn dẹp các dòng chưa tiêu thụ đã hết hạn hoặc đã thu hồi; bảo toàn mọi bản ghi đã tiêu thụ phục vụ đối chiếu kiểm toán.
 2. `public.action_confirmations_guard()`:
    - Chặn `DELETE` trừ khi `ticket_test_cleanup_allowed()` hoặc (`action_confirmation_maintenance_allowed()` khi `consumed_at IS NULL` và `(revoked_at IS NOT NULL OR expires_at <= clock_timestamp())`).
@@ -62,7 +60,6 @@ Tài liệu này khóa thiết kế, lược đồ PostgreSQL, ranh giới bảo
 6. Nâng cấp `public.advisory_tickets_event_correspondence_guard()` (`DEFERRABLE INITIALLY DEFERRED`): với `NEW.status = 'submitted'`, ép buộc tồn tại `ticket_events` (`submitted`), tồn tại `action_confirmations` đã tiêu thụ trong cùng `consumed_xid = ev.created_xid` khớp `expected_revision = NEW.revision - 1` và `submitted_content_sha256`, khớp nguyên văn `ev.content = ac.content = (NEW.title || E'\n\n' || NEW.body)`, và khớp tuyệt đối mảng có thứ tự `(ordinal, document_version_id)` qua cả 3 bảng `advisory_ticket_sources`, `action_confirmation_sources`, và `ticket_event_sources`.
 
 ### 2.3 Quyền tối thiểu `doan2_app`
-
 - `REVOKE ALL ON public.action_confirmations, public.action_confirmation_sources FROM doan2_app`
 - `GRANT SELECT, INSERT ON public.action_confirmations, public.action_confirmation_sources TO doan2_app`
 - `GRANT UPDATE (consumed_at, revoked_at) ON public.action_confirmations TO doan2_app`
@@ -76,7 +73,7 @@ Tài liệu này khóa thiết kế, lược đồ PostgreSQL, ranh giới bảo
   4. `users` (`ORDER BY id ASC FOR SHARE` cho tập `[actorId, staffId]` loại trùng)
   5. `document_versions` (`ORDER BY id ASC FOR SHARE OF v` chỉ trên bảng `document_versions` với ID loại trùng)
 - **Thời điểm thẩm định cuối cùng:** Cả `previewSubmission` và `submitTicket` chỉ chốt `now` (`previewNow` / `submitNow`) **sau khi đã giữ toàn bộ các khóa có thể chờ**, rồi mới kiểm tra lại hạn phiên (8h + idle 30p), `user.active/role`, hạn token 5 phút, và hiệu lực từng nguồn/phụ thuộc.
-- **Cấu hình cán bộ mặc định (`src/server/ticket-config.ts`):** Đọc fail-closed từ `TICKET_DEFAULT_STAFF_USER_ID` (UUID) hoặc cặp `TICKET_DEFAULT_STAFF_ISSUER` + `TICKET_DEFAULT_STAFF_SUBJECT`. Thiếu, thiếu một nửa, sai định dạng, đặt chồng chéo cả hai, hoặc tài khoản cán bộ không active/đúng role -> `DEFAULT_STAFF_UNAVAILABLE` (HTTP 503), giữ nguyên `draft`. Bổ sung `defaultStaffTarget` vào bộ nối phụ thuộc trong `src/server/advisory-tickets.ts`.
+- **Cấu hình cán bộ mặc định (`src/server/ticket-config.ts`):** Đọc fail-closed từ `TICKET_DEFAULT_STAFF_USER_ID` (UUID) hoặc cặp `TICKET_DEFAULT_STAFF_ISSUER` + `TICKET_DEFAULT_STAFF_SUBJECT`. Thiếu, thiếu một nửa, sai định dạng, đặt chồng chéo cả hai, hoặc tài khoản cán bộ không active/đúng role -> `DEFAULT_STAFF_UNAVAILABLE` (HTTP 503), giữ nguyên `draft`. Bổ sung `defaultStaffTarget` vào `src/server/composition/tickets.ts`.
 - **Canonical request hash & Idempotency:** Chuẩn hóa `ticketId.toLowerCase()` trước khi tính `requestSha256`; kiểm tra idempotency ở `ticket_events` trước khi từ chối theo revision/token; trả `422` nếu trùng `Idempotency-Key` nhưng khác payload, trả `TicketDto` đã lưu nếu trùng payload (kể cả sau restart hoặc sau khi token hết hạn).
 - **Giới hạn revision:** `TICKET_MAX_MUTABLE_REVISION = TICKET_MAX_REVISION - 1`; phát hiện `revision >= TICKET_MAX_REVISION` trả `409 TICKET_CONFLICT` trước khi `revision + 1`.
 

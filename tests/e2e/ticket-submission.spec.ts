@@ -48,7 +48,8 @@ test("T10 submission preview, cancel, stale guard, uncertain retry idempotency, 
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 60 * 60 * 1000);
 
-  const userIds: string[] = [];
+  const deletableUserIds: string[] = [];
+  const sessionTokenHashes: string[] = [];
   const docIds: string[] = [];
   const contexts: Array<Awaited<ReturnType<typeof browser.newContext>>> = [];
   let testError: unknown = null;
@@ -63,6 +64,7 @@ test("T10 submission preview, cancel, stale guard, uncertain retry idempotency, 
       role: "student" | "staff",
     ) => {
       const token = randomBytes(32).toString("base64url");
+      const tokenHash = sha256Hex(token);
       const uid = (
         await admin.query<{ id: string }>(
           `INSERT INTO public.users (issuer, subject, display_name, role, active, created_at)
@@ -73,12 +75,15 @@ test("T10 submission preview, cancel, stale guard, uncertain retry idempotency, 
           [issuer, subject, name, role, now],
         )
       ).rows[0]!.id;
-      userIds.push(uid);
+      if (issuer !== defaultStaffIssuer) {
+        deletableUserIds.push(uid);
+      }
+      sessionTokenHashes.push(tokenHash);
       await admin.query(
         `INSERT INTO public.auth_sessions
            (token_hash, status, user_id, oidc_request, created_at, last_seen_at, expires_at, handshake_hash, auth_claimed)
          VALUES ($1, 'authenticated', $2, NULL, $3, $3, $4, NULL, false)`,
-        [sha256Hex(token), uid, now, expiresAt],
+        [tokenHash, uid, now, expiresAt],
       );
       return { id: uid, token };
     };
@@ -505,15 +510,33 @@ test("T10 submission preview, cancel, stale guard, uncertain retry idempotency, 
       await admin.query("BEGIN");
       await admin.query("SET LOCAL doan2.allow_test_cleanup = 'on'");
 
-      if (userIds.length > 0) {
+      if (deletableUserIds.length > 0) {
         const ticketRows = (
           await admin.query<{ id: string }>(
             `SELECT id FROM public.advisory_tickets WHERE owner_id = ANY($1::uuid[])`,
-            [userIds],
+            [deletableUserIds],
           )
         ).rows.map((r) => r.id);
 
         if (ticketRows.length > 0) {
+          await admin.query(
+            `DELETE FROM public.ticket_reply_draft_provenance
+             WHERE draft_id IN (SELECT id FROM public.ticket_reply_drafts WHERE ticket_id = ANY($1::uuid[]))`,
+            [ticketRows],
+          );
+          await admin.query(
+            `DELETE FROM public.ticket_reply_drafts WHERE ticket_id = ANY($1::uuid[])`,
+            [ticketRows],
+          );
+          await admin.query(
+            `DELETE FROM public.ticket_reply_draft_dependencies WHERE ticket_id = ANY($1::uuid[])`,
+            [ticketRows],
+          );
+          await admin.query(
+            `DELETE FROM public.action_confirmation_dependencies
+             WHERE confirmation_id IN (SELECT id FROM public.action_confirmations WHERE ticket_id = ANY($1::uuid[]))`,
+            [ticketRows],
+          );
           await admin.query(
             `DELETE FROM public.action_confirmation_sources
              WHERE confirmation_id IN (SELECT id FROM public.action_confirmations WHERE ticket_id = ANY($1::uuid[]))`,
@@ -521,6 +544,11 @@ test("T10 submission preview, cancel, stale guard, uncertain retry idempotency, 
           );
           await admin.query(
             `DELETE FROM public.action_confirmations WHERE ticket_id = ANY($1::uuid[])`,
+            [ticketRows],
+          );
+          await admin.query(
+            `DELETE FROM public.ticket_event_dependencies
+             WHERE event_id IN (SELECT id FROM public.ticket_events WHERE ticket_id = ANY($1::uuid[]))`,
             [ticketRows],
           );
           await admin.query(
@@ -545,30 +573,34 @@ test("T10 submission preview, cancel, stale guard, uncertain retry idempotency, 
             [ticketRows],
           );
         }
+      }
 
-        if (docIds.length > 0) {
-          await admin.query(
-            `DELETE FROM public.chunks
-             WHERE document_version_id IN (SELECT id FROM public.document_versions WHERE document_id = ANY($1::uuid[]))`,
-            [docIds],
-          );
-          await admin.query(
-            `DELETE FROM public.document_versions WHERE document_id = ANY($1::uuid[])`,
-            [docIds],
-          );
-          await admin.query(
-            `DELETE FROM public.documents WHERE id = ANY($1::uuid[])`,
-            [docIds],
-          );
-        }
-
+      if (docIds.length > 0) {
         await admin.query(
-          `DELETE FROM public.auth_sessions WHERE user_id = ANY($1::uuid[])`,
-          [userIds],
+          `DELETE FROM public.chunks
+           WHERE document_version_id IN (SELECT id FROM public.document_versions WHERE document_id = ANY($1::uuid[]))`,
+          [docIds],
         );
         await admin.query(
+          `DELETE FROM public.document_versions WHERE document_id = ANY($1::uuid[])`,
+          [docIds],
+        );
+        await admin.query(
+          `DELETE FROM public.documents WHERE id = ANY($1::uuid[])`,
+          [docIds],
+        );
+      }
+
+      if (sessionTokenHashes.length > 0) {
+        await admin.query(
+          `DELETE FROM public.auth_sessions WHERE token_hash = ANY($1::text[])`,
+          [sessionTokenHashes],
+        );
+      }
+      if (deletableUserIds.length > 0) {
+        await admin.query(
           `DELETE FROM public.users WHERE id = ANY($1::uuid[])`,
-          [userIds],
+          [deletableUserIds],
         );
       }
 

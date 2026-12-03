@@ -482,6 +482,9 @@ test("T09 private ticket drafts, AI XSS/error fallback, 409 conflict recovery, i
         ],
       )
     ).rows[0]!.id;
+    await admin.query("COMMIT");
+
+    await admin.query("BEGIN");
     await admin.query(
       `UPDATE public.action_confirmations SET consumed_at = $1 WHERE id = $2`,
       [now, seedConfId],
@@ -504,6 +507,55 @@ test("T09 private ticket drafts, AI XSS/error fallback, 409 conflict recovery, i
        ) VALUES ($1, $2, 'submitted', $3, 2, 'e2e-sub', $4, $5)`,
       [staffTicketId, stuB.id, staffTicketContent, sha256Hex("sub"), now],
     );
+    await admin.query("COMMIT");
+
+    const replyContent = "Phản hồi chính thức từ cán bộ E2E.";
+    const replySha = sha256Hex(
+      JSON.stringify({
+        v: 1,
+        action: "publish_reply",
+        body: replyContent,
+        sourceRefs: [verId],
+        dependencyRefs: [verId],
+      }),
+    );
+    await admin.query("BEGIN");
+    const pubConfId = (
+      await admin.query<{ id: string }>(
+        `INSERT INTO public.action_confirmations (
+           actor_id, session_binding_hash, ticket_id, action, expected_revision,
+           content, content_sha256, token_sha256, created_at, expires_at
+         ) VALUES ($1, $2, $3, 'publish_reply', 2, $4, $5, $6, $7, $8)
+         RETURNING id`,
+        [
+          staff.id,
+          sha256Hex(staff.token),
+          staffTicketId,
+          replyContent,
+          replySha,
+          sha256Hex(`e2e-pub-conf-${runTag}`),
+          now,
+          new Date(now.getTime() + 5 * 60_000),
+        ],
+      )
+    ).rows[0]!.id;
+    await admin.query(
+      `INSERT INTO public.action_confirmation_sources (confirmation_id, ordinal, document_version_id)
+       VALUES ($1, 1, $2)`,
+      [pubConfId, verId],
+    );
+    await admin.query(
+      `INSERT INTO public.action_confirmation_dependencies (confirmation_id, document_version_id)
+       VALUES ($1, $2)`,
+      [pubConfId, verId],
+    );
+    await admin.query("COMMIT");
+
+    await admin.query("BEGIN");
+    await admin.query(
+      `UPDATE public.action_confirmations SET consumed_at = $1 WHERE id = $2`,
+      [now, pubConfId],
+    );
     await admin.query(
       `UPDATE public.advisory_tickets
        SET status = 'answered',
@@ -518,14 +570,19 @@ test("T09 private ticket drafts, AI XSS/error fallback, 409 conflict recovery, i
         `INSERT INTO public.ticket_events (
            ticket_id, actor_id, action, content, ticket_revision,
            idempotency_key, request_sha256, created_at
-         ) VALUES ($1, $2, 'answered', 'Phản hồi chính thức từ cán bộ E2E.', 3, 'e2e-ans', $3, $4)
+         ) VALUES ($1, $2, 'answered', $3, 3, 'e2e-ans', $4, $5)
          RETURNING id`,
-        [staffTicketId, staff.id, sha256Hex("ans"), now],
+        [staffTicketId, staff.id, replyContent, sha256Hex("ans"), now],
       )
     ).rows[0]!.id;
     await admin.query(
       `INSERT INTO public.ticket_event_sources (event_id, ordinal, document_version_id)
        VALUES ($1, 1, $2)`,
+      [ansEvId, verId],
+    );
+    await admin.query(
+      `INSERT INTO public.ticket_event_dependencies (event_id, document_version_id)
+       VALUES ($1, $2)`,
       [ansEvId, verId],
     );
     await admin.query("COMMIT");
@@ -671,12 +728,26 @@ test("T09 private ticket drafts, AI XSS/error fallback, 409 conflict recovery, i
 
         if (ticketRows.length > 0) {
           await admin.query(
+            `DELETE FROM public.ticket_reply_draft_dependencies WHERE ticket_id = ANY($1::uuid[])`,
+            [ticketRows],
+          );
+          await admin.query(
+            `DELETE FROM public.action_confirmation_dependencies
+             WHERE confirmation_id IN (SELECT id FROM public.action_confirmations WHERE ticket_id = ANY($1::uuid[]))`,
+            [ticketRows],
+          );
+          await admin.query(
             `DELETE FROM public.action_confirmation_sources
              WHERE confirmation_id IN (SELECT id FROM public.action_confirmations WHERE ticket_id = ANY($1::uuid[]))`,
             [ticketRows],
           );
           await admin.query(
             `DELETE FROM public.action_confirmations WHERE ticket_id = ANY($1::uuid[])`,
+            [ticketRows],
+          );
+          await admin.query(
+            `DELETE FROM public.ticket_event_dependencies
+             WHERE event_id IN (SELECT id FROM public.ticket_events WHERE ticket_id = ANY($1::uuid[]))`,
             [ticketRows],
           );
           await admin.query(

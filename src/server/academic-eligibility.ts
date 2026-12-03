@@ -37,16 +37,13 @@ import {
   verifyExplanationConsistency,
   type AcademicExplanationProvider,
 } from "./academic-explanation-adapter.ts";
-import { getAcademicExplanationProvider } from "./academic-explanation-provider.ts";
+import { createAcademicServices } from "./composition/academic.ts";
 import { getPool } from "./db/pool.ts";
 import { GenerationError } from "./gemini-generation-adapter.ts";
-import {
-  GenerationPermitPool,
-  productionGenerationPermits,
-} from "./generation-permits.ts";
-import { retrieveSources } from "./knowledge-base.ts";
+import type { GenerationPermitPool } from "./generation-permits.ts";
+import type { retrieveSources } from "./knowledge-base.ts";
 
-export const productionInFlightAcademicChecks = new Set<string>();
+export { productionInFlightAcademicChecks } from "./composition/academic.ts";
 
 export type AcademicEligibilityServices = {
   pool: Pool;
@@ -536,16 +533,8 @@ export async function checkEligibility(
   services?: AcademicEligibilityServices,
 ): Promise<AcademicCheckDto> {
   const actorId = assertStudentActor(ctx);
-  const resolved: AcademicEligibilityServices = services ?? {
-    pool: getPool(),
-    getExplainer: () => getAcademicExplanationProvider(),
-    retrieve: retrieveSources,
-    permits: productionGenerationPermits,
-    inFlightActors: productionInFlightAcademicChecks,
-    now: () => new Date(),
-    env: process.env,
-    deadlineMs: DEFAULT_DEADLINE_MS,
-  };
+  const resolved: AcademicEligibilityServices =
+    services ?? createAcademicServices();
 
   const env = resolved.env ?? process.env;
   const referenceAt = resolveReferenceAtOrThrow(ctx.now, env);
