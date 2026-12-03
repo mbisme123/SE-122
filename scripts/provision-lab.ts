@@ -99,6 +99,9 @@ export async function provisionLab(
       await client.query(
         "REVOKE ALL ON public.advisory_tickets, public.advisory_ticket_sources, public.advisory_ticket_dependencies, public.ticket_events, public.ticket_event_sources FROM doan2_app",
       );
+      await client.query(
+        "REVOKE ALL ON public.action_confirmations, public.action_confirmation_sources FROM doan2_app",
+      );
       await client.query("GRANT USAGE ON SCHEMA public TO doan2_app");
       await client.query("GRANT SELECT ON public.users TO doan2_app");
       await client.query(
@@ -158,6 +161,12 @@ export async function provisionLab(
       );
       await client.query(
         "GRANT SELECT, INSERT ON public.advisory_ticket_dependencies, public.ticket_events, public.ticket_event_sources TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.action_confirmations, public.action_confirmation_sources TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (consumed_at, revoked_at) ON public.action_confirmations TO doan2_app",
       );
       await client.query("COMMIT");
     } catch (error) {

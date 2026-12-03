@@ -8,6 +8,7 @@ import * as academicThpt from "../migrations/004-academic-thpt.ts";
 import * as academicChecks from "../migrations/005-academic-checks.ts";
 import * as tickets from "../migrations/006-tickets.ts";
 import * as ticketsHardening from "../migrations/006b-tickets-hardening.ts";
+import * as confirmations from "../migrations/007-confirmations.ts";
 
 export async function migrate(pool: Pool): Promise<void> {
   const client = await pool.connect();
@@ -27,6 +28,7 @@ export async function migrate(pool: Pool): Promise<void> {
       academicChecks,
       tickets,
       ticketsHardening,
+      confirmations,
     ]) {
       const applied = await client.query(
         "SELECT 1 FROM public.schema_migrations WHERE version = $1",

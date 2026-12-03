@@ -437,14 +437,24 @@ test("T09 private ticket drafts, AI XSS/error fallback, 409 conflict recovery, i
 
     // Seed an answered ticket assigned to staff for populated staff UI verification.
     const staffTicketTitle = `PhieuDaPhanHoi_${runTag}`;
+    const staffTicketBody = "Nội dung câu hỏi của học sinh B.";
+    const staffTicketContent = `${staffTicketTitle}\n\n${staffTicketBody}`;
+    const staffTicketSha = sha256Hex(
+      JSON.stringify({
+        v: 1,
+        title: staffTicketTitle,
+        body: staffTicketBody,
+        sourceRefs: [],
+      }),
+    );
     await admin.query("BEGIN");
     const staffTicketId = (
       await admin.query<{ id: string }>(
         `INSERT INTO public.advisory_tickets (
            owner_id, title, body, revision, status, draft_mode, created_at, updated_at
-         ) VALUES ($1, $2, 'Nội dung câu hỏi của học sinh B.', 1, 'draft', 'manual', $3, $3)
+         ) VALUES ($1, $2, $3, 1, 'draft', 'manual', $4, $4)
          RETURNING id`,
-        [stuB.id, staffTicketTitle, now],
+        [stuB.id, staffTicketTitle, staffTicketBody, now],
       )
     ).rows[0]!.id;
     await admin.query(
@@ -452,6 +462,29 @@ test("T09 private ticket drafts, AI XSS/error fallback, 409 conflict recovery, i
          ticket_id, actor_id, action, content, ticket_revision, created_at
        ) VALUES ($1, $2, 'draft_created', NULL, 1, $3)`,
       [staffTicketId, stuB.id, now],
+    );
+    const seedConfId = (
+      await admin.query<{ id: string }>(
+        `INSERT INTO public.action_confirmations (
+           actor_id, session_binding_hash, ticket_id, action, expected_revision,
+           content, content_sha256, token_sha256, created_at, expires_at
+         ) VALUES ($1, $2, $3, 'submit_ticket', 1, $4, $5, $6, $7, $8)
+         RETURNING id`,
+        [
+          stuB.id,
+          sha256Hex(stuB.token),
+          staffTicketId,
+          staffTicketContent,
+          staffTicketSha,
+          sha256Hex(`e2e-conf-${runTag}`),
+          now,
+          new Date(now.getTime() + 5 * 60_000),
+        ],
+      )
+    ).rows[0]!.id;
+    await admin.query(
+      `UPDATE public.action_confirmations SET consumed_at = $1 WHERE id = $2`,
+      [now, seedConfId],
     );
     await admin.query(
       `UPDATE public.advisory_tickets
@@ -462,14 +495,14 @@ test("T09 private ticket drafts, AI XSS/error fallback, 409 conflict recovery, i
            updated_at = $3,
            revision = 2
        WHERE id = $4`,
-      [staff.id, sha256Hex(staffTicketTitle), now, staffTicketId],
+      [staff.id, staffTicketSha, now, staffTicketId],
     );
     await admin.query(
       `INSERT INTO public.ticket_events (
          ticket_id, actor_id, action, content, ticket_revision,
          idempotency_key, request_sha256, created_at
-       ) VALUES ($1, $2, 'submitted', '{"v":1}', 2, 'e2e-sub', $3, $4)`,
-      [staffTicketId, stuB.id, sha256Hex("sub"), now],
+       ) VALUES ($1, $2, 'submitted', $3, 2, 'e2e-sub', $4, $5)`,
+      [staffTicketId, stuB.id, staffTicketContent, sha256Hex("sub"), now],
     );
     await admin.query(
       `UPDATE public.advisory_tickets
@@ -637,6 +670,15 @@ test("T09 private ticket drafts, AI XSS/error fallback, 409 conflict recovery, i
         ).rows.map((r) => r.id);
 
         if (ticketRows.length > 0) {
+          await admin.query(
+            `DELETE FROM public.action_confirmation_sources
+             WHERE confirmation_id IN (SELECT id FROM public.action_confirmations WHERE ticket_id = ANY($1::uuid[]))`,
+            [ticketRows],
+          );
+          await admin.query(
+            `DELETE FROM public.action_confirmations WHERE ticket_id = ANY($1::uuid[])`,
+            [ticketRows],
+          );
           await admin.query(
             `DELETE FROM public.ticket_event_sources
              WHERE event_id IN (SELECT id FROM public.ticket_events WHERE ticket_id = ANY($1::uuid[]))`,

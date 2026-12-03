@@ -104,6 +104,7 @@ function makeServices(
     }),
     permits: new GenerationPermitPool(),
     inFlightActors: new Set<string>(),
+    defaultStaffTarget: () => null,
     now: () => new Date("2026-10-25T08:00:00.000Z"),
     deadlineMs: 60_000,
     ...overrides,
@@ -158,6 +159,17 @@ test("T09 advisory ticket drafts: DB guards, privacy, TOCTOU, redaction, concurr
         ).rows.map((r) => r.id);
 
         if (ticketRows.length > 0) {
+          await cleanup.query(
+            `DELETE FROM public.action_confirmation_sources
+             WHERE confirmation_id IN (
+               SELECT id FROM public.action_confirmations WHERE ticket_id = ANY($1::uuid[])
+             )`,
+            [ticketRows],
+          );
+          await cleanup.query(
+            `DELETE FROM public.action_confirmations WHERE ticket_id = ANY($1::uuid[])`,
+            [ticketRows],
+          );
           await cleanup.query(
             `DELETE FROM public.ticket_event_sources
              WHERE event_id IN (
@@ -603,8 +615,25 @@ test("T09 advisory ticket drafts: DB guards, privacy, TOCTOU, redaction, concurr
 
   // 2. Manual draft creation succeeds even when OPENAI_API_KEY is unset!
   delete process.env.OPENAI_API_KEY;
-  const ctxA = makeCtx(studentA, "student", baseNow);
-  const ctxB = makeCtx(studentB, "student", baseNow);
+  await admin.query(
+    `INSERT INTO public.auth_sessions
+       (token_hash, status, user_id, oidc_request, created_at, last_seen_at, expires_at, handshake_hash, auth_claimed)
+     VALUES
+       ($1, 'authenticated', $2, NULL, $3, $4, $5, NULL, false),
+       ($6, 'authenticated', $7, NULL, $3, $4, $5, NULL, false)
+     ON CONFLICT (token_hash) DO NOTHING`,
+    [
+      "a".repeat(64),
+      studentA,
+      baseNow,
+      new Date("2026-10-25T08:15:00.000Z"),
+      new Date(baseNow.getTime() + 4 * 3600_000),
+      "b".repeat(64),
+      studentB,
+    ],
+  );
+  const ctxA = makeCtx(studentA, "student", baseNow, "a".repeat(64));
+  const ctxB = makeCtx(studentB, "student", baseNow, "b".repeat(64));
   const ctxStaffA = makeCtx(staffA, "staff", baseNow);
   const ctxStaffB = makeCtx(staffB, "staff", baseNow);
 
@@ -1142,11 +1171,58 @@ test("T09 advisory ticket drafts: DB guards, privacy, TOCTOU, redaction, concurr
   );
 
   // Valid transition draft -> submitted (assigned to staffA) using doan2_app runtime pool
-  // inside one transaction to verify trigger correspondence & FOR SHARE grant (#13, #14, #15).
+  // inside one transaction to verify trigger correspondence & FOR SHARE grant (#13, #14, #15)
+  // and 007-confirmations consumed token invariant.
+  await admin.query(
+    `INSERT INTO public.auth_sessions
+       (token_hash, status, user_id, oidc_request, created_at, last_seen_at, expires_at, handshake_hash, auth_claimed)
+     VALUES ($1, 'authenticated', $2, NULL, $3, $4, $5, NULL, false)
+     ON CONFLICT (token_hash) DO NOTHING`,
+    [
+      "a".repeat(64),
+      studentA,
+      baseNow,
+      submitAt,
+      new Date(baseNow.getTime() + 4 * 3600_000),
+    ],
+  );
+  const submitContent = `${editedAiBeforeSubmit.title}\n\n${editedAiBeforeSubmit.body}`;
+  const confCreatedAt = new Date(submitAt.getTime() - 1000);
+  const confExpiresAt = new Date(confCreatedAt.getTime() + 5 * 60_000);
+
   const appTx = await pool.connect();
   let subEvId: string;
   try {
     await appTx.query("BEGIN");
+    const confId = (
+      await appTx.query<{ id: string }>(
+        `INSERT INTO public.action_confirmations (
+           actor_id, session_binding_hash, ticket_id, action, expected_revision,
+           content, content_sha256, token_sha256, created_at, expires_at
+         )
+         VALUES ($1, $2, $3, 'submit_ticket', 2, $4, $5, $6, $7, $8)
+         RETURNING id`,
+        [
+          studentA,
+          "a".repeat(64),
+          submittedTicket.id,
+          submitContent,
+          snap.contentSha256,
+          sha256Hex("t09-fixture-submit-token"),
+          confCreatedAt,
+          confExpiresAt,
+        ],
+      )
+    ).rows[0]!.id;
+    await appTx.query(
+      `INSERT INTO public.action_confirmation_sources (confirmation_id, ordinal, document_version_id)
+       VALUES ($1, 1, $2)`,
+      [confId, pubDoc2.versionId],
+    );
+    await appTx.query(
+      `UPDATE public.action_confirmations SET consumed_at = $1 WHERE id = $2`,
+      [submitAt, confId],
+    );
     await appTx.query(
       `UPDATE public.advisory_tickets
        SET status = 'submitted',
@@ -1168,7 +1244,7 @@ test("T09 advisory ticket drafts: DB guards, privacy, TOCTOU, redaction, concurr
         [
           submittedTicket.id,
           studentA,
-          snap.canonicalJson,
+          submitContent,
           sha256Hex("req-1"),
           submitAt,
         ],

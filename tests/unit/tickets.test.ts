@@ -5,10 +5,15 @@ import {
   hasLoneSurrogate,
   normalizeTicketBody,
   normalizeTicketTitle,
+  parseConfirmActionInput,
+  parseIdempotencyKey,
   parseTicketDraftInput,
   parseTicketEditInput,
   parseTicketListQuery,
+  parseTicketSubmissionPreviewInput,
+  TICKET_MAX_REVISION,
 } from "../../src/contracts/tickets.ts";
+import { parseDefaultTicketStaffTarget } from "../../src/server/ticket-config.ts";
 import {
   hasDuplicateJsonKeys,
   inspectJsonStructure,
@@ -459,4 +464,116 @@ test("ticket draft prompt excludes PII/secrets and adapter enforces OpenAI contr
   await assert.rejects(() => policyAdapter.generateDraft(adapterInputs), {
     code: "GENERATION_BLOCKED",
   });
+});
+
+test("T10 confirmation parsers, Idempotency-Key and default staff config validate strictly", () => {
+  assert.deepEqual(parseTicketSubmissionPreviewInput({ expectedRevision: 1 }), {
+    expectedRevision: 1,
+  });
+  assert.deepEqual(
+    parseTicketSubmissionPreviewInput({
+      expectedRevision: TICKET_MAX_REVISION,
+    }),
+    { expectedRevision: TICKET_MAX_REVISION },
+  );
+  assert.throws(() =>
+    parseTicketSubmissionPreviewInput({
+      expectedRevision: 1,
+      title: "Extra",
+    }),
+  );
+  assert.throws(() =>
+    parseTicketSubmissionPreviewInput({ expectedRevision: 0 }),
+  );
+  assert.throws(() =>
+    parseTicketSubmissionPreviewInput({
+      expectedRevision: TICKET_MAX_REVISION + 1,
+    }),
+  );
+
+  const validHash = "a".repeat(64);
+  const validToken = "AbCdEf0123456789_-AbCdEf0123456789_-AbCdEf0";
+  assert.equal(validToken.length, 43);
+  assert.deepEqual(
+    parseConfirmActionInput({
+      expectedRevision: 3,
+      contentHash: validHash,
+      confirmationToken: validToken,
+    }),
+    {
+      expectedRevision: 3,
+      contentHash: validHash,
+      confirmationToken: validToken,
+    },
+  );
+  assert.throws(() =>
+    parseConfirmActionInput({
+      expectedRevision: 3,
+      contentHash: validHash,
+      confirmationToken: validToken,
+      confirmed: true,
+    }),
+  );
+  assert.throws(() =>
+    parseConfirmActionInput({
+      expectedRevision: 3,
+      contentHash: "A".repeat(64),
+      confirmationToken: validToken,
+    }),
+  );
+  assert.throws(() =>
+    parseConfirmActionInput({
+      expectedRevision: 3,
+      contentHash: validHash,
+      confirmationToken: "short-token",
+    }),
+  );
+
+  assert.equal(
+    parseIdempotencyKey("submit:11111111-1111-4111-8111-111111111111_v1"),
+    "submit:11111111-1111-4111-8111-111111111111_v1",
+  );
+  assert.throws(() => parseIdempotencyKey(""));
+  assert.throws(() => parseIdempotencyKey("key-1, key-2"));
+  assert.throws(() => parseIdempotencyKey("bad key"));
+  assert.throws(() => parseIdempotencyKey("a".repeat(129)));
+
+  assert.equal(parseDefaultTicketStaffTarget({}), null);
+  assert.equal(
+    parseDefaultTicketStaffTarget({
+      TICKET_DEFAULT_STAFF_ISSUER: "http://127.0.0.1:8080/realms/doan2-lab",
+    }),
+    null,
+  );
+  assert.equal(
+    parseDefaultTicketStaffTarget({
+      TICKET_DEFAULT_STAFF_USER_ID: UUID_1,
+      TICKET_DEFAULT_STAFF_ISSUER: "http://127.0.0.1:8080/realms/doan2-lab",
+      TICKET_DEFAULT_STAFF_SUBJECT: "staff-1",
+    }),
+    null,
+  );
+  assert.equal(
+    parseDefaultTicketStaffTarget({
+      TICKET_DEFAULT_STAFF_USER_ID: "not-a-uuid",
+    }),
+    null,
+  );
+  assert.deepEqual(
+    parseDefaultTicketStaffTarget({
+      TICKET_DEFAULT_STAFF_USER_ID: ` ${UUID_1.toUpperCase()} `,
+    }),
+    { kind: "user_id", userId: UUID_1 },
+  );
+  assert.deepEqual(
+    parseDefaultTicketStaffTarget({
+      TICKET_DEFAULT_STAFF_ISSUER: " https://idp.invalid/realm ",
+      TICKET_DEFAULT_STAFF_SUBJECT: " staff-subject ",
+    }),
+    {
+      kind: "oidc",
+      issuer: "https://idp.invalid/realm",
+      subject: "staff-subject",
+    },
+  );
 });

@@ -939,6 +939,23 @@ footer {
   color: #78350f;
 }
 
+.ticket-preview-panel {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface);
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ticket-preview-panel > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .ticket-fieldset {
   min-width: 0;
   padding: 12px;

@@ -26,7 +26,12 @@ export const TICKET_LIST_DEFAULT_PAGE_SIZE = 20;
 export const TICKET_LIST_MAX_PAGE_SIZE = 100;
 export const TICKET_LIST_MAX_PAGE = 100_000;
 export const TICKET_MAX_REVISION = 2_147_483_647;
+export const TICKET_MAX_MUTABLE_REVISION = TICKET_MAX_REVISION - 1;
 export const TICKET_SUBMISSION_CANONICAL_VERSION = 1;
+export const TICKET_CONFIRMATION_TTL_MS = 5 * 60_000;
+
+export const CONFIRMATION_ACTIONS = ["submit_ticket", "publish_reply"] as const;
+export type ConfirmationAction = (typeof CONFIRMATION_ACTIONS)[number];
 
 export const TICKET_REDACTED_CONTENT_MESSAGE =
   "Nội dung phiếu đã được ẩn vì nguồn tham chiếu không còn khả dụng.";
@@ -127,6 +132,29 @@ export type TicketListQuery = {
   status: TicketStatus | null;
 };
 
+export type TicketSubmissionPreviewInput = {
+  expectedRevision: number;
+};
+
+export type ConfirmActionInput = {
+  expectedRevision: number;
+  contentHash: string;
+  confirmationToken: string;
+};
+
+export type ActionPreviewDto = {
+  ticketId: string;
+  action: ConfirmationAction;
+  revision: number;
+  title: string | null;
+  body: string;
+  content: string;
+  sourceRefs: TicketSourceRefDto[];
+  contentHash: string;
+  confirmationToken: string;
+  expiresAt: string;
+};
+
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -149,6 +177,15 @@ const EDIT_ALLOWED_KEYS = new Set([
 ]);
 
 const QUERY_ALLOWED_KEYS = new Set(["page", "pageSize", "status"]);
+const SUBMISSION_PREVIEW_ALLOWED_KEYS = new Set(["expectedRevision"]);
+const CONFIRM_ACTION_ALLOWED_KEYS = new Set([
+  "expectedRevision",
+  "contentHash",
+  "confirmationToken",
+]);
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
+const CONFIRMATION_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
+const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 
 export function isPlainRecord(
   value: unknown,
@@ -395,4 +432,68 @@ export function parseTicketListQuery(params: URLSearchParams): TicketListQuery {
   }
 
   return { page, pageSize, status };
+}
+
+function parseExpectedRevision(raw: unknown): number {
+  if (
+    typeof raw !== "number" ||
+    !Number.isSafeInteger(raw) ||
+    raw < 1 ||
+    raw > TICKET_MAX_REVISION
+  ) {
+    throw new Error("Invalid expectedRevision");
+  }
+  return raw;
+}
+
+export function parseTicketSubmissionPreviewInput(
+  raw: unknown,
+): TicketSubmissionPreviewInput {
+  if (!isPlainRecord(raw)) {
+    throw new Error("Invalid submission preview payload");
+  }
+  for (const key of Object.getOwnPropertyNames(raw)) {
+    if (!SUBMISSION_PREVIEW_ALLOWED_KEYS.has(key)) {
+      throw new Error(`Unexpected field: ${key}`);
+    }
+  }
+  return {
+    expectedRevision: parseExpectedRevision(raw.expectedRevision),
+  };
+}
+
+export function parseConfirmActionInput(raw: unknown): ConfirmActionInput {
+  if (!isPlainRecord(raw)) {
+    throw new Error("Invalid confirmation payload");
+  }
+  for (const key of Object.getOwnPropertyNames(raw)) {
+    if (!CONFIRM_ACTION_ALLOWED_KEYS.has(key)) {
+      throw new Error(`Unexpected field: ${key}`);
+    }
+  }
+  const expectedRevision = parseExpectedRevision(raw.expectedRevision);
+  if (
+    typeof raw.contentHash !== "string" ||
+    !SHA256_HEX_RE.test(raw.contentHash)
+  ) {
+    throw new Error("Invalid contentHash");
+  }
+  if (
+    typeof raw.confirmationToken !== "string" ||
+    !CONFIRMATION_TOKEN_RE.test(raw.confirmationToken)
+  ) {
+    throw new Error("Invalid confirmationToken");
+  }
+  return {
+    expectedRevision,
+    contentHash: raw.contentHash,
+    confirmationToken: raw.confirmationToken,
+  };
+}
+
+export function parseIdempotencyKey(raw: unknown): string {
+  if (typeof raw !== "string" || !IDEMPOTENCY_KEY_RE.test(raw)) {
+    throw new Error("Invalid Idempotency-Key");
+  }
+  return raw;
 }

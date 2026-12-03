@@ -1,6 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
+import SubmissionPreview, {
+  type PendingSubmissionState,
+} from "../../../components/SubmissionPreview.tsx";
 import type {
   ConversationDto,
   ConversationPageDto,
@@ -11,6 +14,7 @@ import {
   TICKET_MAX_SELECTED_MESSAGES,
   TICKET_MAX_SOURCE_REFS,
   TICKET_TITLE_MAX_CODE_POINTS,
+  type ActionPreviewDto,
   type SelectablePublicSourceDto,
   type TicketDraftMode,
   type TicketDto,
@@ -40,6 +44,28 @@ const DRAFT_MODE_LABELS: Record<TicketDraftMode, string> = {
 const CONFIRMED_CLIENT_ERROR_STATUSES = new Set([
   400, 401, 403, 404, 409, 422, 429,
 ]);
+const CONFIRMED_SUBMISSION_NON_COMMIT_CODES = new Set([
+  "UNAUTHENTICATED",
+  "INVALID_REQUEST",
+  "INVALID_INPUT",
+  "FORBIDDEN",
+  "CONFIRMATION_INVALID",
+  "NOT_FOUND",
+  "TICKET_CONFLICT",
+  "TICKET_CAPACITY",
+  "DEFAULT_STAFF_UNAVAILABLE",
+]);
+const SUBMISSION_CLIENT_DEADLINE_MS = 8_000;
+
+function generateIdempotencyKey(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+  return `sub-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
 
 const HCM_FORMATTER = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Ho_Chi_Minh",
@@ -123,11 +149,26 @@ export default function TicketWorkspace({
   const [editUncertain, setEditUncertain] = useState(false);
   const [conflictLatest, setConflictLatest] = useState<TicketDto | null>(null);
 
+  // T10 submission preview & confirmation state
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewError, setPreviewError] = useState("");
+  const [activePreview, setActivePreview] = useState<ActionPreviewDto | null>(
+    null,
+  );
+  const [submitBusy, setSubmitBusy] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [pendingSubmissions, setPendingSubmissions] = useState<
+    Record<string, PendingSubmissionState>
+  >({});
+
   const selectedTicketIdRef = useRef<string | null>(null);
   const listSeqRef = useRef(0);
   const listAbortRef = useRef<AbortController | null>(null);
   const detailSeqRef = useRef(0);
   const detailAbortRef = useRef<AbortController | null>(null);
+  const previewSeqRef = useRef(0);
+  const previewAbortRef = useRef<AbortController | null>(null);
+  const committedRevisionByTicketRef = useRef<Record<string, number>>({});
   const statusBannerRef = useRef<HTMLDivElement>(null);
   const conflictRef = useRef<HTMLDivElement>(null);
   const editorTitleRef = useRef<HTMLInputElement>(null);
@@ -137,6 +178,31 @@ export default function TicketWorkspace({
   const bodyCp = countCp(bodyInput);
   const editTitleCp = countCp(editTitle);
   const editBodyCp = countCp(editBody);
+
+  const savedSourceIds = selectedTicket
+    ? selectedTicket.sourceRefs
+        .filter((s) => !s.redacted && s.documentVersionId !== null)
+        .map((s) => s.documentVersionId as string)
+    : [];
+  const hasUnsavedDraftChanges = selectedTicket
+    ? editTitle !== selectedTicket.title ||
+      editBody !== selectedTicket.body ||
+      editSourceIds.length !== savedSourceIds.length ||
+      editSourceIds.some((id, idx) => id !== savedSourceIds[idx])
+    : false;
+  const activePendingState = selectedTicket
+    ? (pendingSubmissions[selectedTicket.id] ?? null)
+    : null;
+
+  function invalidatePreviewState() {
+    previewSeqRef.current += 1;
+    previewAbortRef.current?.abort();
+    previewAbortRef.current = null;
+    setPreviewBusy(false);
+    setPreviewError("");
+    setActivePreview(null);
+    setSubmitError("");
+  }
 
   function setSelectedTicketSynced(ticket: TicketDto | null) {
     selectedTicketIdRef.current = ticket?.id ?? null;
@@ -227,6 +293,7 @@ export default function TicketWorkspace({
   }
 
   async function openTicketDetail(ticketId: string) {
+    invalidatePreviewState();
     const seq = ++detailSeqRef.current;
     detailAbortRef.current?.abort();
     const controller = new AbortController();
@@ -248,6 +315,16 @@ export default function TicketWorkspace({
       if (!json?.data?.id) throw new Error("INVALID_DETAIL_RESPONSE");
       if (seq !== detailSeqRef.current) return;
       const ticket = json.data;
+      const committedRev = committedRevisionByTicketRef.current[ticket.id] ?? 0;
+      if (ticket.revision < committedRev) return;
+      if (ticket.status !== "draft") {
+        setPendingSubmissions((prev) => {
+          if (!(ticket.id in prev)) return prev;
+          const next = { ...prev };
+          delete next[ticket.id];
+          return next;
+        });
+      }
       mergeTicketRefsIntoPicker(ticket.sourceRefs);
       setSelectedTicketSynced(ticket);
       setEditTitle(ticket.title);
@@ -331,6 +408,7 @@ export default function TicketWorkspace({
   }
 
   function toggleEditSource(versionId: string) {
+    invalidatePreviewState();
     setEditSourcesChanged(true);
     setEditSourceIds((prev) => {
       if (prev.includes(versionId))
@@ -448,6 +526,7 @@ export default function TicketWorkspace({
       setSelectedSourceIds([]);
 
       if (detailSeqRef.current === startDetailSeq) {
+        invalidatePreviewState();
         detailSeqRef.current += 1;
         detailAbortRef.current?.abort();
         setSelectedTicketSynced(created);
@@ -488,6 +567,7 @@ export default function TicketWorkspace({
   async function saveEdit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedTicket || editBusy || editUncertain) return;
+    invalidatePreviewState();
     setEditError("");
     setEditNotice("");
 
@@ -621,6 +701,7 @@ export default function TicketWorkspace({
 
   function applyConflictReloadFromServer() {
     if (!conflictLatest) return;
+    invalidatePreviewState();
     const latest = conflictLatest;
     mergeTicketRefsIntoPicker(latest.sourceRefs);
     setSelectedTicketSynced(latest);
@@ -640,6 +721,7 @@ export default function TicketWorkspace({
 
   function applyConflictKeepLocalEdits() {
     if (!conflictLatest) return;
+    invalidatePreviewState();
     const latest = conflictLatest;
     mergeTicketRefsIntoPicker(latest.sourceRefs);
     setSelectedTicketSynced(latest);
@@ -649,6 +731,282 @@ export default function TicketWorkspace({
       `Đã cập nhật mốc phiên bản lên v${latest.revision} và giữ nguyên nội dung bạn đang sửa. Bấm Lưu chỉnh sửa để xác nhận ghi.`,
     );
     restoreFocusAfterConflict(latest);
+  }
+
+  async function requestSubmissionPreview() {
+    if (
+      !selectedTicket ||
+      selectedTicket.status !== "draft" ||
+      selectedTicket.contentRedacted ||
+      hasUnsavedDraftChanges ||
+      editBusy ||
+      editUncertain ||
+      previewBusy ||
+      submitBusy ||
+      Boolean(activePendingState)
+    ) {
+      return;
+    }
+
+    const previewSeq = ++previewSeqRef.current;
+    previewAbortRef.current?.abort();
+    const controller = new AbortController();
+    previewAbortRef.current = controller;
+
+    const targetTicketId = selectedTicket.id;
+    const targetRevision = selectedTicket.revision;
+    const detailSeq = detailSeqRef.current;
+    const isCurrentPreviewContext = () =>
+      previewSeqRef.current === previewSeq &&
+      detailSeqRef.current === detailSeq &&
+      selectedTicketIdRef.current === targetTicketId;
+
+    setPreviewBusy(true);
+    setPreviewError("");
+    setSubmitError("");
+    setEditNotice("");
+    setEditError("");
+
+    try {
+      const res = await fetch(
+        `/api/tickets/${encodeURIComponent(targetTicketId)}/submission-previews`,
+        {
+          method: "POST",
+          cache: "no-store",
+          signal: controller.signal,
+          headers: {
+            "content-type": "application/json",
+            "x-csrf-token": csrf,
+          },
+          body: JSON.stringify({ expectedRevision: targetRevision }),
+        },
+      );
+      if (!isCurrentPreviewContext()) return;
+
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => null)) as {
+          error?: { code?: string };
+        } | null;
+        const code = errJson?.error?.code ?? "";
+        if (code === "DEFAULT_STAFF_UNAVAILABLE") {
+          setPreviewError(
+            "Hiện chưa có cán bộ phụ trách mặc định đang hoạt động để nhận phiếu. Bản nháp của bạn vẫn được giữ nguyên.",
+          );
+        } else if (res.status === 409) {
+          setPreviewError(
+            "Phiếu đã thay đổi trên máy chủ trước khi tạo bản xem trước. Vui lòng tải lại chi tiết phiếu.",
+          );
+        } else if (res.status === 422) {
+          setPreviewError(
+            "Một nguồn đính kèm hoặc phụ thuộc không còn khả dụng. Vui lòng kiểm tra lại nguồn của bản nháp.",
+          );
+        } else {
+          setPreviewError(
+            "Chưa thể tạo bản xem trước gửi phiếu. Vui lòng thử lại.",
+          );
+        }
+        return;
+      }
+
+      const json = (await res.json().catch(() => null)) as {
+        data?: ActionPreviewDto;
+      } | null;
+      if (!json?.data?.confirmationToken || !json?.data?.contentHash) {
+        throw new Error("INVALID_PREVIEW_RESPONSE");
+      }
+      if (!isCurrentPreviewContext()) return;
+      setActivePreview(json.data);
+    } catch {
+      if (controller.signal.aborted || !isCurrentPreviewContext()) return;
+      setPreviewError(
+        "Chưa thể tạo bản xem trước gửi phiếu. Vui lòng thử lại.",
+      );
+    } finally {
+      if (previewSeqRef.current === previewSeq) {
+        setPreviewBusy(false);
+      }
+    }
+  }
+
+  async function executeSubmission(intent: PendingSubmissionState["intent"]) {
+    if (submitBusy) return;
+    setSubmitBusy(true);
+    setSubmitError("");
+    setPendingSubmissions((prev) => ({
+      ...prev,
+      [intent.ticketId]: {
+        intent,
+        uncertain: false,
+        error: "",
+      },
+    }));
+
+    const controller = new AbortController();
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, SUBMISSION_CLIENT_DEADLINE_MS);
+
+    let confirmedOutcome = false;
+    try {
+      const res = await fetch(
+        `/api/tickets/${encodeURIComponent(intent.ticketId)}/submissions`,
+        {
+          method: "POST",
+          cache: "no-store",
+          signal: controller.signal,
+          headers: {
+            "content-type": "application/json",
+            "x-csrf-token": csrf,
+            "idempotency-key": intent.idempotencyKey,
+          },
+          body: JSON.stringify({
+            expectedRevision: intent.expectedRevision,
+            contentHash: intent.contentHash,
+            confirmationToken: intent.confirmationToken,
+          }),
+        },
+      );
+
+      const rawText = await res.text();
+      let parsedBody: {
+        data?: TicketDto;
+        error?: { code?: string };
+      } | null = null;
+      try {
+        parsedBody = JSON.parse(rawText) as {
+          data?: TicketDto;
+          error?: { code?: string };
+        };
+      } catch {
+        parsedBody = null;
+      }
+
+      if (!res.ok) {
+        const code = parsedBody?.error?.code ?? "";
+        if (code === "TICKET_BUSY") {
+          setPendingSubmissions((prev) => ({
+            ...prev,
+            [intent.ticketId]: {
+              intent,
+              uncertain: true,
+              error:
+                "Phiếu đang được xử lý ở một yêu cầu khác (409). Giữ nguyên mã đối chiếu để bạn thử gửi lại hoặc kiểm tra trạng thái phiếu.",
+            },
+          }));
+          return;
+        }
+        if (
+          CONFIRMED_SUBMISSION_NON_COMMIT_CODES.has(code) ||
+          CONFIRMED_CLIENT_ERROR_STATUSES.has(res.status)
+        ) {
+          confirmedOutcome = true;
+          setPendingSubmissions((prev) => {
+            if (!(intent.ticketId in prev)) return prev;
+            const next = { ...prev };
+            delete next[intent.ticketId];
+            return next;
+          });
+
+          const message =
+            code === "CONFIRMATION_INVALID"
+              ? "Mã xác nhận đã hết hạn, bị thu hồi hoặc không còn hợp lệ. Vui lòng tạo bản xem trước mới."
+              : code === "DEFAULT_STAFF_UNAVAILABLE"
+                ? "Hiện chưa có cán bộ phụ trách mặc định đang hoạt động. Bản nháp vẫn được giữ nguyên."
+                : code === "TICKET_CONFLICT"
+                  ? "Nội dung hoặc phiên bản phiếu đã thay đổi (409). Vui lòng tải lại chi tiết và xem trước lại."
+                  : res.status === 422
+                    ? "Nguồn đính kèm không còn khả dụng hoặc dữ liệu gửi không hợp lệ."
+                    : "Không thể xác nhận gửi phiếu. Vui lòng kiểm tra lại và thử lại.";
+
+          if (selectedTicketIdRef.current === intent.ticketId) {
+            if (code === "CONFIRMATION_INVALID" || code === "TICKET_CONFLICT") {
+              setActivePreview(null);
+            }
+            setSubmitError(message);
+          }
+          return;
+        }
+        throw new Error(`UNCERTAIN_SUBMIT_HTTP_${res.status}`);
+      }
+
+      if (!parsedBody?.data?.id) {
+        throw new Error("TRUNCATED_SUBMIT_RESPONSE");
+      }
+
+      confirmedOutcome = true;
+      const submitted = parsedBody.data;
+      committedRevisionByTicketRef.current[submitted.id] = Math.max(
+        committedRevisionByTicketRef.current[submitted.id] ?? 0,
+        submitted.revision,
+      );
+      setPendingSubmissions((prev) => {
+        if (!(intent.ticketId in prev)) return prev;
+        const next = { ...prev };
+        delete next[intent.ticketId];
+        return next;
+      });
+      mergeTicketRefsIntoPicker(submitted.sourceRefs);
+
+      if (selectedTicketIdRef.current === intent.ticketId) {
+        detailSeqRef.current += 1;
+        detailAbortRef.current?.abort();
+        detailAbortRef.current = null;
+        invalidatePreviewState();
+        setDetailBusy(false);
+        setSelectedTicketSynced(submitted);
+        setEditTitle(submitted.title);
+        setEditBody(submitted.body);
+        setEditSourcesChanged(false);
+        setEditSourceIds(
+          submitted.sourceRefs
+            .filter((s) => !s.redacted && s.documentVersionId !== null)
+            .map((s) => s.documentVersionId as string),
+        );
+        setConflictLatest(null);
+        setEditNotice(
+          `Đã xác nhận gửi phiếu thành công (phiên bản v${submitted.revision}).`,
+        );
+        requestAnimationFrame(() => detailHeadingRef.current?.focus());
+      }
+      await refreshTicketList(ticketPage.pagination.page, statusFilter);
+    } catch {
+      if (!confirmedOutcome) {
+        setPendingSubmissions((prev) => ({
+          ...prev,
+          [intent.ticketId]: {
+            intent,
+            uncertain: true,
+            error: timedOut
+              ? "Hết thời gian chờ phản hồi từ máy chủ. Nếu thao tác trước đã ghi nhận, bấm Thử gửi lại sẽ trả kết quả đã lưu mà không gửi trùng."
+              : "Không nhận được phản hồi xác nhận đầy đủ từ máy chủ. Nếu thao tác trước đã ghi nhận, bấm Thử gửi lại sẽ trả kết quả đã lưu mà không gửi trùng.",
+          },
+        }));
+      }
+    } finally {
+      clearTimeout(timeoutId);
+      setSubmitBusy(false);
+    }
+  }
+
+  function handleConfirmPreview() {
+    if (!activePreview || submitBusy || activePendingState) return;
+    const intent: PendingSubmissionState["intent"] = {
+      ticketId: activePreview.ticketId,
+      expectedRevision: activePreview.revision,
+      contentHash: activePreview.contentHash,
+      confirmationToken: activePreview.confirmationToken,
+      idempotencyKey: generateIdempotencyKey(),
+      title: activePreview.title ?? "",
+      expiresAt: activePreview.expiresAt,
+    };
+    void executeSubmission(intent);
+  }
+
+  function handleRetryPendingSubmission() {
+    if (!activePendingState || submitBusy) return;
+    void executeSubmission(activePendingState.intent);
   }
 
   const totalPages = Math.max(
@@ -1045,6 +1403,12 @@ export default function TicketWorkspace({
                 </div>
               ) : null}
 
+              {editNotice ? (
+                <p role="status" className="ticket-help">
+                  {editNotice}
+                </p>
+              ) : null}
+
               {selectedTicket.status === "draft" &&
               !selectedTicket.contentRedacted ? (
                 <form className="ticket-form" onSubmit={saveEdit}>
@@ -1055,8 +1419,16 @@ export default function TicketWorkspace({
                       id="ticket-edit-title"
                       type="text"
                       value={editTitle}
-                      onChange={(e) => setEditTitle(e.target.value)}
-                      disabled={editBusy || editUncertain}
+                      onChange={(e) => {
+                        invalidatePreviewState();
+                        setEditTitle(e.target.value);
+                      }}
+                      disabled={
+                        editBusy ||
+                        editUncertain ||
+                        submitBusy ||
+                        Boolean(activePendingState)
+                      }
                       aria-describedby="ticket-edit-title-help"
                       aria-invalid={editTitleCp > TICKET_TITLE_MAX_CODE_POINTS}
                     />
@@ -1071,8 +1443,16 @@ export default function TicketWorkspace({
                       id="ticket-edit-body"
                       rows={6}
                       value={editBody}
-                      onChange={(e) => setEditBody(e.target.value)}
-                      disabled={editBusy || editUncertain}
+                      onChange={(e) => {
+                        invalidatePreviewState();
+                        setEditBody(e.target.value);
+                      }}
+                      disabled={
+                        editBusy ||
+                        editUncertain ||
+                        submitBusy ||
+                        Boolean(activePendingState)
+                      }
                       aria-describedby="ticket-edit-body-help"
                       aria-invalid={editBodyCp > TICKET_BODY_MAX_CODE_POINTS}
                     />
@@ -1101,7 +1481,13 @@ export default function TicketWorkspace({
                                 <input
                                   type="checkbox"
                                   checked={checked}
-                                  disabled={atMax || editBusy || editUncertain}
+                                  disabled={
+                                    atMax ||
+                                    editBusy ||
+                                    editUncertain ||
+                                    submitBusy ||
+                                    Boolean(activePendingState)
+                                  }
                                   onChange={() =>
                                     toggleEditSource(src.documentVersionId)
                                   }
@@ -1120,19 +1506,36 @@ export default function TicketWorkspace({
                       {editError}
                     </p>
                   ) : null}
-                  {editNotice ? (
-                    <p role="status" className="ticket-help">
-                      {editNotice}
-                    </p>
-                  ) : null}
 
                   <div className="ticket-actions">
                     <button
                       type="submit"
                       className="primary-button"
-                      disabled={editBusy || editUncertain}
+                      disabled={
+                        editBusy ||
+                        editUncertain ||
+                        submitBusy ||
+                        Boolean(activePendingState)
+                      }
                     >
                       Lưu chỉnh sửa (v{selectedTicket.revision})
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={
+                        hasUnsavedDraftChanges ||
+                        editBusy ||
+                        editUncertain ||
+                        previewBusy ||
+                        submitBusy ||
+                        Boolean(activePendingState)
+                      }
+                      onClick={() => void requestSubmissionPreview()}
+                    >
+                      {previewBusy
+                        ? "Đang tạo bản xem trước…"
+                        : "Xem trước trước khi gửi"}
                     </button>
                     {editUncertain ? (
                       <button
@@ -1144,6 +1547,17 @@ export default function TicketWorkspace({
                       </button>
                     ) : null}
                   </div>
+                  {hasUnsavedDraftChanges ? (
+                    <p className="ticket-help">
+                      Bạn có thay đổi cục bộ chưa lưu; hãy bấm “Lưu chỉnh sửa”
+                      trước khi xem trước gửi phiếu.
+                    </p>
+                  ) : null}
+                  {previewError ? (
+                    <p role="alert" className="ticket-error">
+                      {previewError}
+                    </p>
+                  ) : null}
                 </form>
               ) : !selectedTicket.contentRedacted ? (
                 <>
@@ -1151,6 +1565,23 @@ export default function TicketWorkspace({
                   <p className="ticket-body-preview">{selectedTicket.body}</p>
                 </>
               ) : null}
+
+              {submitError ? (
+                <p role="alert" className="ticket-error">
+                  {submitError}
+                </p>
+              ) : null}
+
+              <SubmissionPreview
+                preview={activePreview}
+                pendingState={activePendingState}
+                busy={submitBusy}
+                formatTime={formatTime}
+                onConfirm={handleConfirmPreview}
+                onCancel={() => invalidatePreviewState()}
+                onRetryPending={handleRetryPendingSubmission}
+                onCheckStatus={() => void openTicketDetail(selectedTicket.id)}
+              />
 
               {selectedTicket.sourceRefs.length > 0 ? (
                 <div className="ticket-subsection">

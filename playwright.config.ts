@@ -100,6 +100,10 @@ export default defineConfig({
         OPENAI_EMBEDDING_MODEL: "text-embedding-3-small",
         OPENAI_GENERATION_MODEL: "gpt-6-luna",
         ACADEMIC_REFERENCE_AT: "2026-10-24T12:00:00+07:00",
+        TICKET_DEFAULT_STAFF_USER_ID: "",
+        TICKET_DEFAULT_STAFF_ISSUER:
+          "https://tickets-e2e-default-staff.invalid",
+        TICKET_DEFAULT_STAFF_SUBJECT: "default-staff",
         NODE_OPTIONS: `--require "${resolve("tests/fixtures/gemini-e2e-interceptor.cjs").replaceAll("\\", "/")}"`,
       },
     },

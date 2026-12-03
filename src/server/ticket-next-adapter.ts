@@ -3,7 +3,10 @@ import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import type { RequestContext } from "../contracts/identity.ts";
 import {
+  parseConfirmActionInput,
+  parseIdempotencyKey,
   parseTicketListQuery,
+  parseTicketSubmissionPreviewInput,
   type TicketDraftInput,
   type TicketEditInput,
 } from "../contracts/tickets.ts";
@@ -12,6 +15,8 @@ import {
   editTicketDraft,
   getTicket,
   listTickets,
+  previewSubmission,
+  submitTicket,
 } from "./advisory-tickets.ts";
 import { readAuthConfig, validCsrf, type AuthConfig } from "./auth-config.ts";
 import { resolveSession } from "./identity-access.ts";
@@ -63,12 +68,15 @@ function handleFailure(cause: unknown): NextResponse {
   }
   if (cause instanceof TicketError) {
     const statuses = {
+      UNAUTHENTICATED: 401,
       INVALID_INPUT: 422,
       FORBIDDEN: 403,
+      CONFIRMATION_INVALID: 403,
       NOT_FOUND: 404,
       TICKET_CONFLICT: 409,
       TICKET_BUSY: 409,
       TICKET_CAPACITY: 429,
+      DEFAULT_STAFF_UNAVAILABLE: 503,
       AI_DRAFT_BLOCKED: 422,
       AI_DRAFT_UNAVAILABLE: 503,
       DEPENDENCY_UNAVAILABLE: 503,
@@ -260,6 +268,68 @@ export async function ticketPatch(
     const body = await readJsonObjectBody(request);
     const updated = await editTicketDraft(ctx, id, body as TicketEditInput);
     return jsonResponse(updated, ctx.requestId, 200);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function ticketSubmissionPreviewPost(
+  request: NextRequest,
+  id: string,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticate(request, {
+      requireStudent: true,
+      requireMutationCsrf: true,
+    });
+    if (request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    if (!UUID_RE.test(id)) {
+      throw new TicketError("NOT_FOUND");
+    }
+    const body = await readJsonObjectBody(request);
+    let parsed: ReturnType<typeof parseTicketSubmissionPreviewInput>;
+    try {
+      parsed = parseTicketSubmissionPreviewInput(body);
+    } catch {
+      throw new TicketError("INVALID_INPUT");
+    }
+    const preview = await previewSubmission(ctx, id, parsed.expectedRevision);
+    return jsonResponse(preview, ctx.requestId, 201);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function ticketSubmissionPost(
+  request: NextRequest,
+  id: string,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticate(request, {
+      requireStudent: true,
+      requireMutationCsrf: true,
+    });
+    if (request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    if (!UUID_RE.test(id)) {
+      throw new TicketError("NOT_FOUND");
+    }
+    const body = await readJsonObjectBody(request);
+    let parsed: ReturnType<typeof parseConfirmActionInput>;
+    let idempotencyKey: string;
+    try {
+      idempotencyKey = parseIdempotencyKey(
+        request.headers.get("idempotency-key") ?? "",
+      );
+      parsed = parseConfirmActionInput(body);
+    } catch {
+      throw new TicketError("INVALID_INPUT");
+    }
+    const submitted = await submitTicket(ctx, id, parsed, idempotencyKey);
+    return jsonResponse(submitted, ctx.requestId, 201);
   } catch (cause) {
     return handleFailure(cause);
   }

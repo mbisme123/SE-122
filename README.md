@@ -2,9 +2,9 @@
 
 Ứng dụng nghiên cứu Next.js dành cho học sinh và cán bộ THPT Nguyễn Thượng Hiền,
 TP.HCM. Đã có đăng nhập, quản lý tài liệu, chat RAG có nguồn và kiểm tra ba điều
-kiện học vụ lớp 10–11 trên dữ liệu giả lập. Kết quả chỉ để tham khảo, không phải
-quyết định lên lớp chính thức. Đã có soạn/sửa nháp phiếu tư vấn nội bộ riêng tư T09
-(`/tickets`, `/api/tickets`); quy trình xem trước/gửi/phản hồi/đóng phiếu T10–T11 chưa triển khai.
+kiện học vụ lớp 10–11 trên dữ liệu giả lập. Kết quả chỉ để tham khảo, không phải quyết định lên lớp chính thức. Đã có soạn/sửa nháp (T09)
+và xem trước/xác nhận gửi phiếu tư vấn nội bộ (T10) tại `/tickets` và `/api/tickets`;
+luồng cán bộ phản hồi và đóng phiếu (T11) chưa triển khai.
 
 ## Chạy ứng dụng
 
@@ -137,6 +137,10 @@ Soạn/sửa nháp phiếu tư vấn nội bộ riêng tư (T09) đã có tại 
 `/api/tickets`, `/api/tickets/:id`, sử dụng `config_key = "openai-ticket-draft-v1"`
 cho gợi ý AI tùy chọn từ các lượt chat và tài liệu công khai được chủ tài khoản chọn;
 xem [vận hành phiếu T09](docs/operations/t09-tickets.md).
+Quy trình xem trước và xác nhận gửi phiếu nguyên tử (T10) đã có tại
+`/api/tickets/:id/{submission-previews,submissions}` (dùng biến cấu hình server
+`TICKET_DEFAULT_STAFF_ISSUER` + `TICKET_DEFAULT_STAFF_SUBJECT` hoặc
+`TICKET_DEFAULT_STAFF_USER_ID`); xem [vận hành gửi phiếu T10](docs/operations/t10-ticket-submission.md).
 Ngày 18/11/2026, Next.js được vá lên 16.4.5; audit production không còn advisory
 đã xác định. Các bằng chứng Gemini trước đó được giữ làm lịch sử tại
 [bằng chứng smoke Gemini](docs/research/evidence/2026-11-18-t06-gemini-smoke.md).

@@ -1,17 +1,25 @@
 import "server-only";
+import { createHash, randomBytes } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import type { RequestContext } from "../contracts/identity.ts";
 import {
+  parseConfirmActionInput,
+  parseIdempotencyKey,
   parseTicketDraftInput,
   parseTicketEditInput,
   TICKET_BODY_MAX_CODE_POINTS,
+  TICKET_CONFIRMATION_TTL_MS,
   TICKET_EVENT_REDACTED_CONTENT_MESSAGE,
   TICKET_LIST_DEFAULT_PAGE_SIZE,
   TICKET_LIST_MAX_PAGE,
   TICKET_LIST_MAX_PAGE_SIZE,
+  TICKET_MAX_MUTABLE_REVISION,
+  TICKET_MAX_REVISION,
   TICKET_REDACTED_CONTENT_MESSAGE,
   TICKET_REDACTED_SOURCE_TITLE,
   TICKET_STATUSES,
+  type ActionPreviewDto,
+  type ConfirmActionInput,
   type SelectablePublicSourceDto,
   type TicketDraftInput,
   type TicketDraftMode,
@@ -26,27 +34,44 @@ import {
   type TicketSummaryDto,
 } from "../contracts/tickets.ts";
 import { getPool } from "./db/pool.ts";
+import { productionGenerationPermits } from "./generation-permits.ts";
+import { getTicketDraftProvider } from "./ticket-draft-provider.ts";
+import { readDefaultTicketStaffTarget } from "./ticket-config.ts";
 import { GenerationError } from "./gemini-generation-adapter.ts";
+import type { GenerationPermitPool } from "./generation-permits.ts";
+import type { DefaultStaffTarget } from "./ticket-config.ts";
 import {
-  GenerationPermitPool,
-  productionGenerationPermits,
-} from "./generation-permits.ts";
-import {
+  buildCanonicalTicketSubmissionSnapshot,
   TICKET_DRAFT_CONFIG_KEY,
   type TicketDraftAiInput,
   type TicketDraftAiResult,
   type TicketDraftProvider,
 } from "./ticket-draft-adapter.ts";
-import { getTicketDraftProvider } from "./ticket-draft-provider.ts";
 import { TicketError } from "./ticket-errors.ts";
 
 export const productionInFlightTicketDrafts = new Set<string>();
+
+function resolveTicketServices(
+  supplied?: Partial<AdvisoryTicketServices>,
+): AdvisoryTicketServices {
+  return {
+    pool: supplied?.pool ?? getPool(),
+    draftProvider: supplied?.draftProvider ?? (() => getTicketDraftProvider()),
+    permits: supplied?.permits ?? productionGenerationPermits,
+    inFlightActors: supplied?.inFlightActors ?? productionInFlightTicketDrafts,
+    defaultStaffTarget:
+      supplied?.defaultStaffTarget ?? (() => readDefaultTicketStaffTarget()),
+    now: supplied?.now ?? (() => new Date()),
+    deadlineMs: supplied?.deadlineMs ?? 60_000,
+  };
+}
 
 export type AdvisoryTicketServices = {
   pool: Pool;
   draftProvider: () => TicketDraftProvider;
   permits: GenerationPermitPool;
   inFlightActors: Set<string>;
+  defaultStaffTarget: () => DefaultStaffTarget | null;
   now: () => Date;
   deadlineMs?: number;
 };
@@ -57,18 +82,160 @@ const MAX_PROMPT_TOKENS = 7_680;
 const MAX_OUTPUT_TOKENS = 1_024;
 const MAX_INT4 = 2_147_483_647;
 const DEFAULT_DEADLINE_MS = 60_000;
+const SESSION_IDLE_TIMEOUT_MS = 30 * 60_000;
+const PREVIEW_RATE_LIMIT_PER_WINDOW = 20;
 
-function resolveServices(
-  supplied?: Partial<AdvisoryTicketServices>,
-): AdvisoryTicketServices {
-  return {
-    pool: supplied?.pool ?? getPool(),
-    draftProvider: supplied?.draftProvider ?? (() => getTicketDraftProvider()),
-    permits: supplied?.permits ?? productionGenerationPermits,
-    inFlightActors: supplied?.inFlightActors ?? productionInFlightTicketDrafts,
-    now: supplied?.now ?? (() => new Date()),
-    deadlineMs: supplied?.deadlineMs ?? DEFAULT_DEADLINE_MS,
-  };
+function sha256Hex(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+function isLockNotAvailableError(error: unknown): boolean {
+  return (
+    error !== null &&
+    typeof error === "object" &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "55P03"
+  );
+}
+
+type SessionRow = {
+  createdAt: Date;
+  expiresAt: Date;
+  lastSeenAt: Date;
+};
+
+async function lockAndFetchSession(
+  client: Pick<PoolClient, "query">,
+  sessionBindingHash: string,
+  actorId: string,
+): Promise<SessionRow> {
+  const res = await client.query<SessionRow>(
+    `SELECT s.created_at AS "createdAt",
+            s.expires_at AS "expiresAt",
+            s.last_seen_at AS "lastSeenAt"
+     FROM public.auth_sessions s
+     WHERE s.token_hash = $1
+       AND s.user_id = $2
+       AND s.status = 'authenticated'
+     FOR SHARE OF s`,
+    [sessionBindingHash, actorId],
+  );
+  const row = res.rows[0];
+  if (!row) {
+    throw new TicketError("UNAUTHENTICATED");
+  }
+  return row;
+}
+
+function isSessionValidAt(session: SessionRow, at: Date): boolean {
+  const t = at.getTime();
+  return (
+    t >= session.createdAt.getTime() &&
+    session.expiresAt.getTime() > t &&
+    session.lastSeenAt.getTime() > t - SESSION_IDLE_TIMEOUT_MS
+  );
+}
+
+async function resolveDefaultStaffUserId(
+  client: Pick<PoolClient, "query">,
+  target: DefaultStaffTarget,
+): Promise<string> {
+  if (target.kind === "user_id") {
+    return target.userId;
+  }
+  const res = await client.query<{ id: string }>(
+    `SELECT id
+     FROM public.users
+     WHERE issuer = $1
+       AND subject = $2`,
+    [target.issuer, target.subject],
+  );
+  const id = res.rows[0]?.id;
+  if (!id) {
+    throw new TicketError("DEFAULT_STAFF_UNAVAILABLE");
+  }
+  return id;
+}
+
+async function lockAndVerifyActorAndStaff(
+  client: Pick<PoolClient, "query">,
+  actorId: string,
+  staffId: string | null,
+): Promise<void> {
+  const ids = Array.from(
+    new Set(staffId ? [actorId, staffId] : [actorId]),
+  ).sort();
+  const rows = (
+    await client.query<{
+      id: string;
+      role: string;
+      active: boolean;
+    }>(
+      `SELECT id, role, active
+       FROM public.users
+       WHERE id = ANY($1::uuid[])
+       ORDER BY id ASC
+       FOR SHARE`,
+      [ids],
+    )
+  ).rows;
+  const byId = new Map(rows.map((r) => [r.id, r]));
+
+  const actorRow = byId.get(actorId);
+  if (!actorRow || !actorRow.active) {
+    throw new TicketError("UNAUTHENTICATED");
+  }
+  if (actorRow.role !== "student") {
+    throw new TicketError("FORBIDDEN");
+  }
+
+  if (staffId !== null) {
+    const staffRow = byId.get(staffId);
+    if (
+      !staffRow ||
+      !staffRow.active ||
+      staffRow.role !== "staff" ||
+      staffRow.id === actorId
+    ) {
+      throw new TicketError("DEFAULT_STAFF_UNAVAILABLE");
+    }
+  }
+}
+
+type LockedVersionRow = {
+  id: string;
+  status: string;
+  accessLevel: string;
+  effectiveFrom: Date | null;
+  effectiveTo: Date | null;
+};
+
+async function lockDocumentVersionsById(
+  client: Pick<PoolClient, "query">,
+  versionIds: readonly string[],
+): Promise<LockedVersionRow[]> {
+  const sortedIds = Array.from(new Set(versionIds)).sort();
+  if (sortedIds.length === 0) {
+    return [];
+  }
+  const rows = (
+    await client.query<LockedVersionRow>(
+      `SELECT v.id,
+              v.status,
+              v.access_level AS "accessLevel",
+              v.effective_from AS "effectiveFrom",
+              v.effective_to AS "effectiveTo"
+       FROM public.document_versions v
+       WHERE v.id = ANY($1::uuid[])
+       ORDER BY v.id ASC
+       FOR SHARE OF v`,
+      [sortedIds],
+    )
+  ).rows;
+  if (rows.length !== sortedIds.length) {
+    throw new TicketError("INVALID_INPUT");
+  }
+  return rows;
 }
 
 function validateContext(ctx: RequestContext): {
@@ -226,7 +393,7 @@ export async function createTicketDraft(
     throw new TicketError("INVALID_INPUT", undefined, { cause: error });
   }
 
-  const resolved = resolveServices(supplied);
+  const resolved = resolveTicketServices(supplied);
 
   let selectedMessages: Array<{
     id: string;
@@ -864,7 +1031,7 @@ export async function editTicketDraft(
     throw new TicketError("INVALID_INPUT", undefined, { cause: error });
   }
 
-  const resolved = resolveServices(supplied);
+  const resolved = resolveTicketServices(supplied);
   let client: PoolClient | undefined;
   let inTx = false;
   let destroyClient = false;
@@ -872,6 +1039,12 @@ export async function editTicketDraft(
     client = await resolved.pool.connect();
     await client.query("BEGIN");
     inTx = true;
+
+    const sessionRow = await lockAndFetchSession(
+      client,
+      ctx.sessionBindingHash,
+      actorId,
+    );
 
     const currentResult = await client.query<TicketDbRow>(
       `SELECT id,
@@ -889,8 +1062,9 @@ export async function editTicketDraft(
               closed_at AS "closedAt"
        FROM public.advisory_tickets
        WHERE id = $1
+         AND owner_id = $2
        FOR UPDATE`,
-      [ticketId],
+      [ticketId, actorId],
     );
     const current = currentResult.rows[0];
     if (!current || current.ownerId !== actorId) {
@@ -898,43 +1072,20 @@ export async function editTicketDraft(
     }
     if (
       current.status !== "draft" ||
-      current.revision !== parsed.expectedRevision
+      current.revision !== parsed.expectedRevision ||
+      current.revision >= TICKET_MAX_MUTABLE_REVISION
     ) {
       throw new TicketError("TICKET_CONFLICT");
     }
 
-    let lockedVersionRows: Array<{
-      id: string;
-      status: string;
-      accessLevel: string;
-      effectiveFrom: Date | null;
-      effectiveTo: Date | null;
-    }> = [];
+    await lockAndVerifyActorAndStaff(client, actorId, null);
+
+    let lockedVersionRows: LockedVersionRow[] = [];
     if (parsed.sourceRefs !== undefined && parsed.sourceRefs.length > 0) {
-      const sortedIds = [...parsed.sourceRefs].sort();
-      lockedVersionRows = (
-        await client.query<{
-          id: string;
-          status: string;
-          accessLevel: string;
-          effectiveFrom: Date | null;
-          effectiveTo: Date | null;
-        }>(
-          `SELECT id,
-                  status,
-                  access_level AS "accessLevel",
-                  effective_from AS "effectiveFrom",
-                  effective_to AS "effectiveTo"
-           FROM public.document_versions
-           WHERE id = ANY($1::uuid[])
-           ORDER BY id ASC
-           FOR SHARE`,
-          [sortedIds],
-        )
-      ).rows;
-      if (lockedVersionRows.length !== sortedIds.length) {
-        throw new TicketError("INVALID_INPUT");
-      }
+      lockedVersionRows = await lockDocumentVersionsById(
+        client,
+        parsed.sourceRefs,
+      );
     }
 
     const writeNow = resolved.now();
@@ -948,6 +1099,9 @@ export async function editTicketDraft(
         current.updatedAt.getTime(),
       ),
     );
+    if (!isSessionValidAt(sessionRow, effectiveCheckAt)) {
+      throw new TicketError("UNAUTHENTICATED");
+    }
     for (const ver of lockedVersionRows) {
       if (!isVersionReadable(ver, effectiveCheckAt)) {
         throw new TicketError("INVALID_INPUT");
@@ -1017,6 +1171,16 @@ export async function editTicketDraft(
       [ticketId, actorId, updatedRow.revision, updatedAt],
     );
 
+    await client.query(
+      `UPDATE public.action_confirmations
+       SET revoked_at = GREATEST(created_at, $1)
+       WHERE ticket_id = $2
+         AND action = 'submit_ticket'
+         AND consumed_at IS NULL
+         AND revoked_at IS NULL`,
+      [updatedAt, ticketId],
+    );
+
     const detail = await loadTicketDetailWithClient(
       client,
       updatedRow,
@@ -1064,7 +1228,7 @@ export async function listTickets(
   }
 
   const offset = (page - 1) * pageSize;
-  const resolved = resolveServices(supplied);
+  const resolved = resolveTicketServices(supplied);
 
   let client: PoolClient | undefined;
   let inTx = false;
@@ -1214,7 +1378,7 @@ export async function getTicket(
     throw new TicketError("NOT_FOUND");
   }
 
-  const resolved = resolveServices(supplied);
+  const resolved = resolveTicketServices(supplied);
   let client: PoolClient | undefined;
   let inTx = false;
   let destroyClient = false;
@@ -1289,7 +1453,7 @@ export async function listSelectablePublicSources(
     throw new TicketError("FORBIDDEN");
   }
 
-  const resolved = resolveServices(supplied);
+  const resolved = resolveTicketServices(supplied);
   try {
     const rows = (
       await resolved.pool.query<SelectablePublicSourceDto>(
@@ -1313,6 +1477,687 @@ export async function listSelectablePublicSources(
     throw new TicketError("DEPENDENCY_UNAVAILABLE", undefined, {
       cause: error,
     });
+  }
+}
+
+export async function previewSubmission(
+  ctx: RequestContext,
+  ticketId: string,
+  expectedRevision: number,
+  supplied?: Partial<AdvisoryTicketServices>,
+): Promise<ActionPreviewDto> {
+  const { actorId, role, now: ctxNow } = validateContext(ctx);
+  if (role !== "student") {
+    throw new TicketError("FORBIDDEN");
+  }
+  if (!UUID_RE.test(ticketId)) {
+    throw new TicketError("NOT_FOUND");
+  }
+  if (
+    typeof expectedRevision !== "number" ||
+    !Number.isSafeInteger(expectedRevision) ||
+    expectedRevision < 1 ||
+    expectedRevision > MAX_INT4
+  ) {
+    throw new TicketError("INVALID_INPUT");
+  }
+
+  const resolved = resolveTicketServices(supplied);
+  const staffTarget = resolved.defaultStaffTarget();
+  if (!staffTarget) {
+    throw new TicketError("DEFAULT_STAFF_UNAVAILABLE");
+  }
+
+  let client: PoolClient | undefined;
+  let inTx = false;
+  let destroyClient = false;
+  try {
+    client = await resolved.pool.connect();
+    await client.query("BEGIN");
+    inTx = true;
+
+    const sessionRow = await lockAndFetchSession(
+      client,
+      ctx.sessionBindingHash,
+      actorId,
+    );
+
+    const ticketResult = await client.query<TicketDbRow>(
+      `SELECT id,
+              owner_id AS "ownerId",
+              assigned_staff_id AS "assignedStaffId",
+              title,
+              body,
+              revision,
+              status,
+              draft_mode AS "draftMode",
+              created_at AS "createdAt",
+              updated_at AS "updatedAt",
+              submitted_at AS "submittedAt",
+              answered_at AS "answeredAt",
+              closed_at AS "closedAt"
+       FROM public.advisory_tickets
+       WHERE id = $1
+         AND owner_id = $2
+       FOR UPDATE`,
+      [ticketId, actorId],
+    );
+    const ticketRow = ticketResult.rows[0];
+    if (!ticketRow || ticketRow.ownerId !== actorId) {
+      throw new TicketError("NOT_FOUND");
+    }
+    if (
+      ticketRow.status !== "draft" ||
+      ticketRow.revision !== expectedRevision ||
+      ticketRow.revision >= TICKET_MAX_REVISION
+    ) {
+      throw new TicketError("TICKET_CONFLICT");
+    }
+
+    const rateAnchor = new Date(
+      Math.max(
+        ctxNow.getTime(),
+        resolved.now().getTime(),
+        ticketRow.updatedAt.getTime(),
+      ),
+    );
+    const rateWindowStart = new Date(
+      rateAnchor.getTime() - TICKET_CONFIRMATION_TTL_MS,
+    );
+    const recentCountRes = await client.query<{ cnt: number }>(
+      `SELECT count(*)::integer AS cnt
+       FROM public.action_confirmations
+       WHERE actor_id = $1
+         AND ticket_id = $2
+         AND action = 'submit_ticket'
+         AND created_at >= $3`,
+      [actorId, ticketRow.id, rateWindowStart],
+    );
+    if ((recentCountRes.rows[0]?.cnt ?? 0) >= PREVIEW_RATE_LIMIT_PER_WINDOW) {
+      throw new TicketError("TICKET_CAPACITY");
+    }
+
+    const staffId = await resolveDefaultStaffUserId(client, staffTarget);
+    await lockAndVerifyActorAndStaff(client, actorId, staffId);
+
+    const depIds = (
+      await client.query<{ documentVersionId: string }>(
+        `SELECT document_version_id AS "documentVersionId"
+         FROM public.advisory_ticket_dependencies
+         WHERE ticket_id = $1`,
+        [ticketRow.id],
+      )
+    ).rows.map((r) => r.documentVersionId);
+
+    const ticketSourceRows = (
+      await client.query<{
+        ordinal: number;
+        documentVersionId: string;
+        documentTitle: string;
+        version: number;
+      }>(
+        `SELECT s.ordinal,
+                s.document_version_id AS "documentVersionId",
+                d.title AS "documentTitle",
+                v.version
+         FROM public.advisory_ticket_sources s
+         JOIN public.document_versions v ON v.id = s.document_version_id
+         JOIN public.documents d ON d.id = v.document_id
+         WHERE s.ticket_id = $1
+         ORDER BY s.ordinal ASC`,
+        [ticketRow.id],
+      )
+    ).rows;
+
+    const lockedVersions = await lockDocumentVersionsById(client, [
+      ...depIds,
+      ...ticketSourceRows.map((s) => s.documentVersionId),
+    ]);
+
+    const previewNow = new Date(
+      Math.max(
+        ctxNow.getTime(),
+        resolved.now().getTime(),
+        ticketRow.updatedAt.getTime(),
+      ),
+    );
+    if (!isSessionValidAt(sessionRow, previewNow)) {
+      throw new TicketError("UNAUTHENTICATED");
+    }
+    for (const ver of lockedVersions) {
+      if (!isVersionReadable(ver, previewNow)) {
+        throw new TicketError("INVALID_INPUT");
+      }
+    }
+
+    const orderedSourceIds = ticketSourceRows.map((s) => s.documentVersionId);
+    const snapshot = buildCanonicalTicketSubmissionSnapshot({
+      title: ticketRow.title,
+      body: ticketRow.body,
+      sourceRefs: orderedSourceIds,
+    });
+    const previewContent = `${ticketRow.title}\n\n${ticketRow.body}`;
+    const confirmationToken = randomBytes(32).toString("base64url");
+    const tokenSha256 = sha256Hex(confirmationToken);
+    const expiresAt = new Date(
+      previewNow.getTime() + TICKET_CONFIRMATION_TTL_MS,
+    );
+
+    await client.query(
+      `UPDATE public.action_confirmations
+       SET revoked_at = GREATEST(created_at, $1)
+       WHERE ticket_id = $2
+         AND action = 'submit_ticket'
+         AND consumed_at IS NULL
+         AND revoked_at IS NULL`,
+      [previewNow, ticketRow.id],
+    );
+
+    const insertConf = await client.query<{ id: string }>(
+      `INSERT INTO public.action_confirmations (
+         actor_id, session_binding_hash, ticket_id, action, expected_revision,
+         content, content_sha256, token_sha256, created_at, expires_at
+       )
+       VALUES ($1, $2, $3, 'submit_ticket', $4, $5, $6, $7, $8, $9)
+       RETURNING id`,
+      [
+        actorId,
+        ctx.sessionBindingHash,
+        ticketRow.id,
+        ticketRow.revision,
+        previewContent,
+        snapshot.contentSha256,
+        tokenSha256,
+        previewNow,
+        expiresAt,
+      ],
+    );
+    const confirmationId = insertConf.rows[0]!.id;
+
+    for (const [index, src] of ticketSourceRows.entries()) {
+      await client.query(
+        `INSERT INTO public.action_confirmation_sources (
+           confirmation_id, ordinal, document_version_id
+         )
+         VALUES ($1, $2, $3)`,
+        [confirmationId, index + 1, src.documentVersionId],
+      );
+    }
+
+    await client.query("COMMIT");
+    inTx = false;
+
+    return {
+      ticketId: ticketRow.id,
+      action: "submit_ticket",
+      revision: ticketRow.revision,
+      title: ticketRow.title,
+      body: ticketRow.body,
+      content: previewContent,
+      sourceRefs: ticketSourceRows.map((s) => ({
+        documentVersionId: s.documentVersionId,
+        documentTitle: s.documentTitle,
+        version: s.version,
+        redacted: false,
+      })),
+      contentHash: snapshot.contentSha256,
+      confirmationToken,
+      expiresAt: expiresAt.toISOString(),
+    };
+  } catch (error) {
+    if (client && inTx) {
+      await client.query("ROLLBACK").catch(() => {
+        destroyClient = true;
+      });
+    }
+    if (error instanceof TicketError) throw error;
+    throw new TicketError("DEPENDENCY_UNAVAILABLE", undefined, {
+      cause: error,
+    });
+  } finally {
+    client?.release(destroyClient);
+  }
+}
+
+export async function submitTicket(
+  ctx: RequestContext,
+  ticketId: string,
+  input: ConfirmActionInput,
+  idempotencyKey: string,
+  supplied?: Partial<AdvisoryTicketServices>,
+): Promise<TicketDto> {
+  const { actorId, role, now: ctxNow } = validateContext(ctx);
+  if (role !== "student") {
+    throw new TicketError("FORBIDDEN");
+  }
+  if (!UUID_RE.test(ticketId)) {
+    throw new TicketError("NOT_FOUND");
+  }
+
+  let parsed: ConfirmActionInput;
+  let validKey: string;
+  try {
+    parsed = parseConfirmActionInput(input);
+    validKey = parseIdempotencyKey(idempotencyKey);
+  } catch (error) {
+    throw new TicketError("INVALID_INPUT", undefined, { cause: error });
+  }
+
+  const canonicalTicketId = ticketId.toLowerCase();
+  const tokenSha256 = sha256Hex(parsed.confirmationToken);
+  const requestSha256 = sha256Hex(
+    JSON.stringify({
+      v: 1,
+      action: "submit_ticket",
+      ticketId: canonicalTicketId,
+      expectedRevision: parsed.expectedRevision,
+      contentHash: parsed.contentHash,
+      tokenSha256,
+    }),
+  );
+
+  const resolved = resolveTicketServices(supplied);
+  let client: PoolClient | undefined;
+  let inTx = false;
+  let destroyClient = false;
+  try {
+    client = await resolved.pool.connect();
+    await client.query("BEGIN");
+    inTx = true;
+
+    const sessionRow = await lockAndFetchSession(
+      client,
+      ctx.sessionBindingHash,
+      actorId,
+    );
+
+    let ticketResult;
+    try {
+      ticketResult = await client.query<TicketDbRow>(
+        `SELECT id,
+                owner_id AS "ownerId",
+                assigned_staff_id AS "assignedStaffId",
+                title,
+                body,
+                revision,
+                status,
+                draft_mode AS "draftMode",
+                created_at AS "createdAt",
+                updated_at AS "updatedAt",
+                submitted_at AS "submittedAt",
+                answered_at AS "answeredAt",
+                closed_at AS "closedAt"
+         FROM public.advisory_tickets
+         WHERE id = $1
+           AND owner_id = $2
+         FOR UPDATE NOWAIT`,
+        [canonicalTicketId, actorId],
+      );
+    } catch (error) {
+      if (isLockNotAvailableError(error)) {
+        throw new TicketError("TICKET_BUSY", undefined, { cause: error });
+      }
+      throw error;
+    }
+
+    const ticketRow = ticketResult.rows[0];
+    if (!ticketRow || ticketRow.ownerId !== actorId) {
+      throw new TicketError("NOT_FOUND");
+    }
+
+    const existingEventRes = await client.query<{
+      requestSha256: string;
+    }>(
+      `SELECT request_sha256 AS "requestSha256"
+       FROM public.ticket_events
+       WHERE actor_id = $1
+         AND action = 'submitted'
+         AND ticket_id = $2
+         AND idempotency_key = $3`,
+      [actorId, ticketRow.id, validKey],
+    );
+    const existingEvent = existingEventRes.rows[0];
+    if (existingEvent) {
+      if (existingEvent.requestSha256 !== requestSha256) {
+        throw new TicketError("INVALID_INPUT");
+      }
+      await lockAndVerifyActorAndStaff(client, actorId, null);
+      const replayNow = new Date(
+        Math.max(
+          ctxNow.getTime(),
+          resolved.now().getTime(),
+          ticketRow.updatedAt.getTime(),
+        ),
+      );
+      if (!isSessionValidAt(sessionRow, replayNow)) {
+        throw new TicketError("UNAUTHENTICATED");
+      }
+      const replayDetail = await loadTicketDetailWithClient(
+        client,
+        ticketRow,
+        role,
+        replayNow,
+      );
+      await client.query("COMMIT");
+      inTx = false;
+      return replayDetail;
+    }
+
+    if (
+      ticketRow.status !== "draft" ||
+      ticketRow.revision !== parsed.expectedRevision ||
+      ticketRow.revision >= TICKET_MAX_REVISION
+    ) {
+      throw new TicketError("TICKET_CONFLICT");
+    }
+
+    const confResult = await client.query<{
+      id: string;
+      actorId: string;
+      sessionBindingHash: string;
+      ticketId: string;
+      action: string;
+      expectedRevision: number;
+      content: string;
+      contentSha256: string;
+      createdAt: Date;
+      expiresAt: Date;
+      consumedAt: Date | null;
+      revokedAt: Date | null;
+    }>(
+      `SELECT id,
+              actor_id AS "actorId",
+              session_binding_hash AS "sessionBindingHash",
+              ticket_id AS "ticketId",
+              action,
+              expected_revision AS "expectedRevision",
+              content,
+              content_sha256 AS "contentSha256",
+              created_at AS "createdAt",
+              expires_at AS "expiresAt",
+              consumed_at AS "consumedAt",
+              revoked_at AS "revokedAt"
+       FROM public.action_confirmations
+       WHERE token_sha256 = $1
+       FOR UPDATE`,
+      [tokenSha256],
+    );
+    const conf = confResult.rows[0];
+    if (
+      !conf ||
+      conf.actorId !== actorId ||
+      conf.sessionBindingHash !== ctx.sessionBindingHash ||
+      conf.ticketId !== ticketRow.id ||
+      conf.action !== "submit_ticket" ||
+      conf.expectedRevision !== parsed.expectedRevision ||
+      conf.contentSha256 !== parsed.contentHash ||
+      conf.consumedAt !== null ||
+      conf.revokedAt !== null
+    ) {
+      throw new TicketError("CONFIRMATION_INVALID");
+    }
+
+    const staffTarget = resolved.defaultStaffTarget();
+    if (!staffTarget) {
+      throw new TicketError("DEFAULT_STAFF_UNAVAILABLE");
+    }
+    const staffId = await resolveDefaultStaffUserId(client, staffTarget);
+    await lockAndVerifyActorAndStaff(client, actorId, staffId);
+
+    const depIds = (
+      await client.query<{ documentVersionId: string }>(
+        `SELECT document_version_id AS "documentVersionId"
+         FROM public.advisory_ticket_dependencies
+         WHERE ticket_id = $1`,
+        [ticketRow.id],
+      )
+    ).rows.map((r) => r.documentVersionId);
+
+    const orderedTicketSourceIds = (
+      await client.query<{ documentVersionId: string }>(
+        `SELECT document_version_id AS "documentVersionId"
+         FROM public.advisory_ticket_sources
+         WHERE ticket_id = $1
+         ORDER BY ordinal ASC`,
+        [ticketRow.id],
+      )
+    ).rows.map((r) => r.documentVersionId);
+
+    const orderedConfSourceIds = (
+      await client.query<{ documentVersionId: string }>(
+        `SELECT document_version_id AS "documentVersionId"
+         FROM public.action_confirmation_sources
+         WHERE confirmation_id = $1
+         ORDER BY ordinal ASC`,
+        [conf.id],
+      )
+    ).rows.map((r) => r.documentVersionId);
+
+    const lockedVersions = await lockDocumentVersionsById(client, [
+      ...depIds,
+      ...orderedTicketSourceIds,
+      ...orderedConfSourceIds,
+    ]);
+
+    const submitNow = new Date(
+      Math.max(
+        ctxNow.getTime(),
+        resolved.now().getTime(),
+        ticketRow.updatedAt.getTime(),
+        conf.createdAt.getTime(),
+      ),
+    );
+    if (!isSessionValidAt(sessionRow, submitNow)) {
+      throw new TicketError("UNAUTHENTICATED");
+    }
+    if (conf.expiresAt.getTime() <= submitNow.getTime()) {
+      throw new TicketError("CONFIRMATION_INVALID");
+    }
+    for (const ver of lockedVersions) {
+      if (!isVersionReadable(ver, submitNow)) {
+        throw new TicketError("INVALID_INPUT");
+      }
+    }
+
+    if (
+      orderedTicketSourceIds.length !== orderedConfSourceIds.length ||
+      orderedTicketSourceIds.some((id, idx) => id !== orderedConfSourceIds[idx])
+    ) {
+      throw new TicketError("TICKET_CONFLICT");
+    }
+
+    const expectedContent = `${ticketRow.title}\n\n${ticketRow.body}`;
+    if (conf.content !== expectedContent) {
+      throw new TicketError("TICKET_CONFLICT");
+    }
+    const snapshot = buildCanonicalTicketSubmissionSnapshot({
+      title: ticketRow.title,
+      body: ticketRow.body,
+      sourceRefs: orderedTicketSourceIds,
+    });
+    if (
+      snapshot.contentSha256 !== conf.contentSha256 ||
+      snapshot.contentSha256 !== parsed.contentHash
+    ) {
+      throw new TicketError("TICKET_CONFLICT");
+    }
+
+    const consumeRes = await client.query(
+      `UPDATE public.action_confirmations
+       SET consumed_at = $1
+       WHERE id = $2
+         AND consumed_at IS NULL
+         AND revoked_at IS NULL
+         AND expires_at > $1`,
+      [submitNow, conf.id],
+    );
+    if (consumeRes.rowCount !== 1) {
+      throw new TicketError("CONFIRMATION_INVALID");
+    }
+
+    await client.query(
+      `UPDATE public.action_confirmations
+       SET revoked_at = GREATEST(created_at, $1)
+       WHERE ticket_id = $2
+         AND action = 'submit_ticket'
+         AND id <> $3
+         AND consumed_at IS NULL
+         AND revoked_at IS NULL`,
+      [submitNow, ticketRow.id, conf.id],
+    );
+
+    const updatedTicketRes = await client.query<TicketDbRow>(
+      `UPDATE public.advisory_tickets
+       SET status = 'submitted',
+           revision = revision + 1,
+           assigned_staff_id = $1,
+           submitted_content_sha256 = $2,
+           submitted_at = $3,
+           updated_at = $3
+       WHERE id = $4
+         AND owner_id = $5
+         AND status = 'draft'
+         AND revision = $6
+       RETURNING id,
+                 owner_id AS "ownerId",
+                 assigned_staff_id AS "assignedStaffId",
+                 title,
+                 body,
+                 revision,
+                 status,
+                 draft_mode AS "draftMode",
+                 created_at AS "createdAt",
+                 updated_at AS "updatedAt",
+                 submitted_at AS "submittedAt",
+                 answered_at AS "answeredAt",
+                 closed_at AS "closedAt"`,
+      [
+        staffId,
+        snapshot.contentSha256,
+        submitNow,
+        ticketRow.id,
+        actorId,
+        parsed.expectedRevision,
+      ],
+    );
+    const updatedRow = updatedTicketRes.rows[0];
+    if (!updatedRow) {
+      throw new TicketError("TICKET_CONFLICT");
+    }
+
+    const evRes = await client.query<{ id: string }>(
+      `INSERT INTO public.ticket_events (
+         ticket_id, actor_id, action, content, ticket_revision,
+         idempotency_key, request_sha256, created_at
+       )
+       VALUES ($1, $2, 'submitted', $3, $4, $5, $6, $7)
+       RETURNING id`,
+      [
+        ticketRow.id,
+        actorId,
+        conf.content,
+        updatedRow.revision,
+        validKey,
+        requestSha256,
+        submitNow,
+      ],
+    );
+    const eventId = evRes.rows[0]!.id;
+
+    for (const [index, docVerId] of orderedTicketSourceIds.entries()) {
+      await client.query(
+        `INSERT INTO public.ticket_event_sources (event_id, ordinal, document_version_id)
+         VALUES ($1, $2, $3)`,
+        [eventId, index + 1, docVerId],
+      );
+    }
+
+    const detail = await loadTicketDetailWithClient(
+      client,
+      updatedRow,
+      role,
+      submitNow,
+    );
+    await client.query("COMMIT");
+    inTx = false;
+    return detail;
+  } catch (error) {
+    if (client && inTx) {
+      await client.query("ROLLBACK").catch(() => {
+        destroyClient = true;
+      });
+    }
+    if (error instanceof TicketError) throw error;
+    throw new TicketError("DEPENDENCY_UNAVAILABLE", undefined, {
+      cause: error,
+    });
+  } finally {
+    client?.release(destroyClient);
+  }
+}
+
+export async function pruneExpiredUnconsumedConfirmations(
+  adminPool: Pool,
+  now: Date,
+): Promise<number> {
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
+    throw new TicketError("INVALID_INPUT");
+  }
+  const client = await adminPool.connect();
+  let inTx = false;
+  let destroyClient = false;
+  try {
+    await client.query("BEGIN");
+    inTx = true;
+
+    const eligibleIds = (
+      await client.query<{ id: string }>(
+        `SELECT id
+         FROM public.action_confirmations
+         WHERE consumed_at IS NULL
+           AND (
+             revoked_at IS NOT NULL
+             OR expires_at <= LEAST($1::timestamptz, clock_timestamp())
+           )
+         ORDER BY id ASC
+         FOR UPDATE SKIP LOCKED`,
+        [now],
+      )
+    ).rows.map((r) => r.id);
+
+    if (eligibleIds.length === 0) {
+      await client.query("COMMIT");
+      inTx = false;
+      return 0;
+    }
+
+    await client.query(
+      `DELETE FROM public.action_confirmation_sources
+       WHERE confirmation_id = ANY($1::uuid[])`,
+      [eligibleIds],
+    );
+
+    const delRes = await client.query(
+      `DELETE FROM public.action_confirmations
+       WHERE id = ANY($1::uuid[])`,
+      [eligibleIds],
+    );
+
+    await client.query("COMMIT");
+    inTx = false;
+    return delRes.rowCount ?? 0;
+  } catch (error) {
+    if (inTx) {
+      await client.query("ROLLBACK").catch(() => {
+        destroyClient = true;
+      });
+    }
+    if (error instanceof TicketError) throw error;
+    throw new TicketError("DEPENDENCY_UNAVAILABLE", undefined, {
+      cause: error,
+    });
+  } finally {
+    client.release(destroyClient);
   }
 }
 
