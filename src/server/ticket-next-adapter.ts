@@ -25,11 +25,13 @@ import {
   publishReply,
   submitTicket,
 } from "./advisory-tickets.ts";
-import { readAuthConfig, validCsrf, type AuthConfig } from "./auth-config.ts";
 import {
+  readAuthConfig,
   touchSessionNonBlocking,
+  validCsrf,
   verifySessionReadOnly,
-} from "./identity-access.ts";
+  type AuthConfig,
+} from "./composition/identity.ts";
 import { inspectJsonStructure } from "./json-request.ts";
 import { SESSION_COOKIE } from "./next-adapter.ts";
 import { TicketError } from "./ticket-errors.ts";

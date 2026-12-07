@@ -31,7 +31,10 @@ import {
   type AcademicExplanationProvider,
 } from "../../src/server/academic-explanation-adapter.ts";
 import { getAcademicExplanationProvider } from "../../src/server/academic-explanation-provider.ts";
-import { csrfToken, readAuthConfig } from "../../src/server/auth-config.ts";
+import {
+  csrfToken,
+  readAuthConfig,
+} from "../../src/modules/identity/infrastructure/auth-config.ts";
 import { closePool } from "../../src/server/db/pool.ts";
 import { GenerationError } from "../../src/server/gemini-generation-adapter.ts";
 import { GenerationPermitPool } from "../../src/server/generation-permits.ts";

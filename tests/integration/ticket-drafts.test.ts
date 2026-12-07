@@ -12,7 +12,10 @@ import {
   TICKET_REDACTED_SOURCE_TITLE,
 } from "../../src/contracts/tickets.ts";
 import type { RequestContext } from "../../src/contracts/identity.ts";
-import { csrfToken, readAuthConfig } from "../../src/server/auth-config.ts";
+import {
+  csrfToken,
+  readAuthConfig,
+} from "../../src/modules/identity/infrastructure/auth-config.ts";
 import { closePool } from "../../src/server/db/pool.ts";
 import { GenerationError } from "../../src/server/gemini-generation-adapter.ts";
 import { GenerationPermitPool } from "../../src/server/generation-permits.ts";

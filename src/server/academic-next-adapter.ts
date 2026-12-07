@@ -7,8 +7,12 @@ import {
   getOwnAcademicProfile,
 } from "./academic-eligibility.ts";
 import { AcademicError } from "./academic-errors.ts";
-import { readAuthConfig, validCsrf, type AuthConfig } from "./auth-config.ts";
-import { resolveSession } from "./identity-access.ts";
+import {
+  readAuthConfig,
+  resolveSession,
+  validCsrf,
+  type AuthConfig,
+} from "./composition/identity.ts";
 import { hasDuplicateJsonKeys } from "./json-request.ts";
 import { SESSION_COOKIE } from "./next-adapter.ts";
 

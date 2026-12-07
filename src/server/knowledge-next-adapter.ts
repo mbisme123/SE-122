@@ -5,8 +5,11 @@ import type {
   DocumentMediaType,
   DocumentUploadInput,
 } from "../contracts/knowledge.ts";
-import { readAuthConfig, validCsrf } from "./auth-config.ts";
-import { resolveSession } from "./identity-access.ts";
+import {
+  readAuthConfig,
+  resolveSession,
+  validCsrf,
+} from "./composition/identity.ts";
 import {
   createDocument,
   listDocumentVersions,

@@ -34,7 +34,12 @@ flowchart LR
 - Service cũ vẫn là entry point, nhận tham số dependency injection như trước. Composition chỉ import kiểu service khi cần; không import ngược runtime service do chính nó cấu hình.
 - `npm run architecture:check`, tự chạy trong `npm run lint`, kiểm tra mọi file `.ts/.tsx` trong module và composition root. Unit test thử cả mã hợp lệ và vi phạm, đồng thời quét mã đang có.
 
-**Chưa thực hiện:** chuyển engine/service vào module, tách SQL/repository, chuẩn hóa mọi port AI, đưa Identity vào composition hoặc áp dụng Strategy B1–B3. Mã legacy trong `src/server` chưa chịu quy tắc tầng của `src/modules`; kết quả checker đạt không có nghĩa toàn bộ ứng dụng đã đạt Hexagonal Architecture. Khi chuyển module phải xóa logic legacy tương ứng, không duy trì hai triển khai.
+## Phạm vi refactor T01–T03
+
+- T01–T02 giữ nguyên dữ liệu và chức năng nền. Checker mở rộng kiểm tra điểm vào Next.js, alias, import tương đối và import kiểu.
+- T03 chuyển xác thực và phiên vào `src/modules/identity`, nối PostgreSQL và OIDC qua `src/server/composition/identity.ts`. Next.js tiếp tục xử lý cookie, Origin và CSRF ở biên HTTP.
+- Checker vẫn có ngoại lệ cho các điểm vào dùng service hiện hành của Academic, Knowledge, Chat và Tickets.
+
 
 ## Transaction và tương tác giữa module
 
@@ -52,7 +57,7 @@ Trong module, dùng API công khai của module được cho phép trong manifes
 
 Xác minh bằng unit, integration PostgreSQL, E2E desktop/mobile, typecheck, lint, format và production build. Giữ nguyên 18 oracle học vụ độc lập và các kiểm thử race/rollback/redaction. Không chỉnh sửa lịch sử hoàn thành T01–T09 để biểu thị việc refactor đã hoàn tất.
 
-Bước tiếp theo khi được yêu cầu: Academic T07–T08 → Knowledge T04–T05 → Chat T06 → Tickets T09 → Identity T03.
+Bước tiếp theo khi được yêu cầu: Academic T07–T08 → Knowledge T04–T05 → Chat T06 → Tickets T09–T11.
 
 ## Bằng chứng nghiệm thu nền tảng — 02/12/2026
 

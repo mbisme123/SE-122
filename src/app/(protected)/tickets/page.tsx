@@ -5,8 +5,11 @@ import {
   listSelectableReplySources,
   listTickets,
 } from "../../../server/advisory-tickets.ts";
-import { csrfToken, readAuthConfig } from "../../../server/auth-config.ts";
-import { resolveSession } from "../../../server/identity-access.ts";
+import {
+  csrfToken,
+  readAuthConfig,
+  resolveSession,
+} from "../../../server/composition/identity.ts";
 import { SESSION_COOKIE } from "../../../server/next-adapter.ts";
 import { listConversations } from "../../../server/rag-chat.ts";
 import StaffTicketQueue from "./staff-ticket-queue.tsx";

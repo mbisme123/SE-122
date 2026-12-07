@@ -16,7 +16,10 @@ import {
   TICKET_MAX_REVISION,
   TICKET_REDACTED_SOURCE_TITLE,
 } from "../../src/contracts/tickets.ts";
-import { csrfToken, readAuthConfig } from "../../src/server/auth-config.ts";
+import {
+  csrfToken,
+  readAuthConfig,
+} from "../../src/modules/identity/infrastructure/auth-config.ts";
 import {
   closeTicket,
   createTicketDraft,
@@ -35,7 +38,7 @@ import {
 import { closePool } from "../../src/server/db/pool.ts";
 import { GenerationError } from "../../src/server/gemini-generation-adapter.ts";
 import { GenerationPermitPool } from "../../src/server/generation-permits.ts";
-import { revokeSession } from "../../src/server/identity-access.ts";
+import { revokeSession } from "../../src/server/composition/identity.ts";
 import type { DefaultStaffTarget } from "../../src/server/ticket-config.ts";
 import { buildCanonicalTicketReplySnapshot } from "../../src/server/ticket-reply-adapter.ts";
 

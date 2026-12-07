@@ -20,7 +20,7 @@ import {
   connectBeforeDeadline,
   setDeadlineStatementTimeout,
 } from "./db/deadline.ts";
-import { requireRole } from "./identity-access.ts";
+import { requireRole } from "../modules/identity/public.ts";
 import {
   extractDocument,
   DocumentExtractionError,

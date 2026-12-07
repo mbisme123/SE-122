@@ -10,11 +10,11 @@ import {
   completeAuthentication,
   consumeAuthentication,
   getCurrentUser,
-  requireRole,
   purgeExpiredSessions,
+  requireRole,
   resolveSession,
   revokeSession,
-} from "../../src/server/identity-access.ts";
+} from "../../src/server/composition/identity.ts";
 
 const digest = (token: string) =>
   createHash("sha256").update(token).digest("hex");

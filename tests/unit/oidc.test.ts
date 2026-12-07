@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  csrfToken,
   readAuthConfig,
   validateEndpoint,
-  csrfToken,
   validCsrf,
-} from "../../src/server/auth-config.ts";
-import { authorizationRequest, verifyCallback } from "../../src/server/oidc.ts";
+} from "../../src/modules/identity/infrastructure/auth-config.ts";
+import {
+  authorizationRequest,
+  verifyCallback,
+} from "../../src/modules/identity/infrastructure/oidc.ts";
 import { testProvider } from "../fixtures/oidc-provider.ts";
 import { setupKeycloak } from "../../scripts/setup-keycloak.ts";
 

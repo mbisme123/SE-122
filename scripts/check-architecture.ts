@@ -7,11 +7,28 @@ import {
   type ModuleName,
 } from "../src/modules/manifest.ts";
 
+export const LEGACY_APP_SERVER_EXCEPTIONS: Readonly<
+  Record<string, { removeInWave: string }>
+> = {
+  "src/server/academic-eligibility.ts": { removeInWave: "Wave 1" },
+  "src/server/knowledge-base.ts": { removeInWave: "Wave 2" },
+  "src/server/rag-chat.ts": { removeInWave: "Wave 3" },
+  "src/server/advisory-tickets.ts": { removeInWave: "Wave 4" },
+};
+
+function isAllowedAppServerTarget(target: string): boolean {
+  if (target.startsWith("src/server/composition/")) return true;
+  if (/^src\/server\/(?:[a-z-]+-)?next-adapter\.tsx?$/.test(target))
+    return true;
+  return Object.hasOwn(LEGACY_APP_SERVER_EXCEPTIONS, target);
+}
+
 export function inspectModuleSource(file: string, source: string): string[] {
   const normalized = file.replaceAll("\\", "/");
   const match = /^src\/modules\/([^/]+)\/([^/]+)/.exec(normalized);
   const composition = normalized.startsWith("src/server/composition/");
-  if (!match && !composition) return [];
+  const appEntry = normalized.startsWith("src/app/");
+  if (!match && !composition && !appEntry) return [];
   const moduleName = match?.[1];
   const layer = match?.[2];
   const publicEntry = layer === "public.ts" || layer === "index.ts";
@@ -45,6 +62,30 @@ export function inspectModuleSource(file: string, source: string): string[] {
       : specifier.startsWith(".")
         ? posix.normalize(posix.join(posix.dirname(normalized), specifier))
         : null;
+
+    if (appEntry && target) {
+      const modMatch = /^src\/modules\/([^/]+)\/(.+)$/.exec(target);
+      if (modMatch) {
+        const publicApi = /^(public|index)\.(ts|tsx)$/.test(modMatch[2]!);
+        if (!publicApi) {
+          report(
+            node,
+            `App entry points must use the public API of ${modMatch[1]}, not ${specifier}`,
+          );
+        }
+      }
+      if (
+        target.startsWith("src/server/") &&
+        !isAllowedAppServerTarget(target)
+      ) {
+        report(
+          node,
+          `App entry points must use module public APIs, composition, or HTTP adapters instead of ${specifier}`,
+        );
+      }
+      return;
+    }
+
     if (inner || publicEntry) {
       if (!target && !["node:crypto", "node:buffer"].includes(specifier)) {
         report(
@@ -114,6 +155,20 @@ export function inspectModuleSource(file: string, source: string): string[] {
       inspectImport(node, node.moduleSpecifier.text);
     }
     if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteral(node.argument.literal)
+    ) {
+      inspectImport(node, node.argument.literal.text);
+    }
+    if (
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference) &&
+      ts.isStringLiteral(node.moduleReference.expression)
+    ) {
+      inspectImport(node, node.moduleReference.expression.text);
+    }
+    if (
       ts.isCallExpression(node) &&
       (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
         node.expression.getText(tree) === "require")
@@ -178,8 +233,11 @@ if (
     console.error(errors.join("\n"));
     process.exitCode = 1;
   } else {
+    const remaining = Object.keys(LEGACY_APP_SERVER_EXCEPTIONS).length;
     console.log(
-      "Architecture boundaries passed (modules and composition roots; legacy services are not yet migrated).",
+      remaining === 0
+        ? "Architecture boundaries passed (all modules, composition roots, and app entry points)."
+        : `Architecture boundaries passed (modules, composition roots, and app entry points; ${remaining} legacy server exception(s) remaining).`,
     );
   }
 }

@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { csrfToken, readAuthConfig } from "../../../server/auth-config.ts";
-import { resolveSession } from "../../../server/identity-access.ts";
+import {
+  csrfToken,
+  readAuthConfig,
+  resolveSession,
+} from "../../../server/composition/identity.ts";
 import { listDocumentVersions } from "../../../server/knowledge-base.ts";
 import { SESSION_COOKIE } from "../../../server/next-adapter.ts";
 import DocumentUploadForm from "./document-upload-form.tsx";

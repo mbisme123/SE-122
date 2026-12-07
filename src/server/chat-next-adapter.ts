@@ -1,8 +1,11 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { readAuthConfig, validCsrf } from "./auth-config.ts";
-import { resolveSession } from "./identity-access.ts";
+import {
+  readAuthConfig,
+  resolveSession,
+  validCsrf,
+} from "./composition/identity.ts";
 import { SESSION_COOKIE } from "./next-adapter.ts";
 import { ChatError } from "./chat-errors.ts";
 import {

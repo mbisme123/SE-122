@@ -131,3 +131,83 @@ test("SQL checks include interpolated templates, advisory locks and unqualified 
   ])
     assert.ok(inspectModuleSource(file, source).length, source);
 });
+
+test("app entry points forbid deep module imports and unallowlisted server imports across relative, alias and type imports", () => {
+  const page = "src/app/(protected)/tickets/page.tsx";
+  assert.ok(
+    inspectModuleSource(
+      page,
+      'import { listTickets } from "../../../modules/tickets/infrastructure/postgres.ts";',
+    ).length > 0,
+  );
+  assert.ok(
+    inspectModuleSource(
+      page,
+      'import { canClose } from "@/modules/tickets/domain/lifecycle.ts";',
+    ).length > 0,
+  );
+  assert.ok(
+    inspectModuleSource(
+      page,
+      'import type { QueryDeps } from "@/modules/tickets/application/queries.ts";',
+    ).length > 0,
+  );
+  assert.ok(
+    inspectModuleSource(
+      page,
+      'import { getPool } from "../../../server/db/pool.ts";',
+    ).length > 0,
+  );
+  assert.ok(
+    inspectModuleSource(
+      page,
+      'import { foo } from "@/server/unmigrated-secret.ts";',
+    ).length > 0,
+  );
+  assert.deepEqual(
+    inspectModuleSource(
+      page,
+      [
+        'import { getTicket } from "../../../modules/tickets/public.ts";',
+        'import { createTicketServices } from "@/server/composition/tickets.ts";',
+        'import { ticketGet } from "../../../server/ticket-next-adapter.ts";',
+        'import type { TicketDto } from "../../../contracts/tickets.ts";',
+      ].join("\n"),
+    ),
+    [],
+  );
+});
+
+test("checker rejects inline import() type expressions and external require bindings", () => {
+  assert.ok(
+    inspectModuleSource(
+      "src/modules/chat/domain/rules.ts",
+      'type T = import("pg").Pool;',
+    ).length > 0,
+  );
+  assert.ok(
+    inspectModuleSource(
+      "src/modules/chat/application/answer.ts",
+      'type U = import("../../knowledge/infrastructure/postgres.ts").KnowledgeStore;',
+    ).length > 0,
+  );
+  assert.ok(
+    inspectModuleSource(
+      "src/app/(protected)/tickets/page.tsx",
+      'type V = import("../../../modules/tickets/domain/lifecycle.ts").X;',
+    ).length > 0,
+  );
+  assert.ok(
+    inspectModuleSource(
+      "src/modules/chat/domain/rules.ts",
+      'import pg = require("pg");',
+    ).length > 0,
+  );
+  assert.deepEqual(
+    inspectModuleSource(
+      "src/modules/chat/application/answer.ts",
+      'type Ok = import("../../knowledge/public.ts").KnowledgeError;',
+    ),
+    [],
+  );
+});

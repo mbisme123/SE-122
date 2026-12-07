@@ -11,7 +11,10 @@ import { migrate } from "../../scripts/migrate.ts";
 import { provisionLab, validateLabUrls } from "../../scripts/provision-lab.ts";
 import type { RequestContext } from "../../src/contracts/identity.ts";
 import type { DocumentUploadInput } from "../../src/contracts/knowledge.ts";
-import { csrfToken, readAuthConfig } from "../../src/server/auth-config.ts";
+import {
+  csrfToken,
+  readAuthConfig,
+} from "../../src/modules/identity/infrastructure/auth-config.ts";
 import { closePool } from "../../src/server/db/pool.ts";
 import { createDocument } from "../../src/server/knowledge-base.ts";
 import { createFileDocumentStorage } from "../../src/server/private-document-storage.ts";

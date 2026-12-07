@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { getOwnAcademicProfile } from "../../../server/academic-eligibility.ts";
-import { csrfToken, readAuthConfig } from "../../../server/auth-config.ts";
-import { resolveSession } from "../../../server/identity-access.ts";
+import {
+  csrfToken,
+  readAuthConfig,
+  resolveSession,
+} from "../../../server/composition/identity.ts";
 import { SESSION_COOKIE } from "../../../server/next-adapter.ts";
 import AcademicWorkspace from "./academic-workspace.tsx";
 

@@ -12,7 +12,10 @@ import {
   TICKET_MAX_REPLY_EXPECTED_REVISION,
   TICKET_MAX_REVISION,
 } from "../../src/contracts/tickets.ts";
-import { csrfToken, readAuthConfig } from "../../src/server/auth-config.ts";
+import {
+  csrfToken,
+  readAuthConfig,
+} from "../../src/modules/identity/infrastructure/auth-config.ts";
 import {
   createTicketDraft,
   editTicketDraft,
@@ -25,7 +28,7 @@ import {
 } from "../../src/server/advisory-tickets.ts";
 import { closePool } from "../../src/server/db/pool.ts";
 import { GenerationPermitPool } from "../../src/server/generation-permits.ts";
-import { revokeSession } from "../../src/server/identity-access.ts";
+import { revokeSession } from "../../src/server/composition/identity.ts";
 import type { DefaultStaffTarget } from "../../src/server/ticket-config.ts";
 
 registerHooks({

@@ -1,6 +1,6 @@
 # Nền tảng module
 
-`manifest.ts` là danh mục module và quan hệ phụ thuộc được `scripts/check-architecture.ts` kiểm chứng. Hiện nghiệp vụ vẫn ở `src/server`; các thư mục module sẽ được thêm khi chuyển nghiệp vụ thật, không tạo các tầng rỗng.
+`manifest.ts` là danh mục module và quan hệ phụ thuộc được `scripts/check-architecture.ts` kiểm chứng. Identity (T03) đã chuyển vào module và được nối qua composition root. Knowledge, Chat, Academic và Tickets đang dùng service trong `src/server`.
 
 Module đích: `identity`, `knowledge`, `chat`, `academic`, `tickets`. Khi chuyển một module:
 

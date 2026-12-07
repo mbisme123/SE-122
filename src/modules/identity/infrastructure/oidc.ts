@@ -1,17 +1,12 @@
 import * as oidc from "openid-client";
-import type { OidcRequest, VerifiedIdentity } from "../contracts/identity.ts";
-import { type AuthConfig, validateEndpoint } from "./auth-config.ts";
+import type {
+  OidcRequest,
+  VerifiedIdentity,
+} from "../../../contracts/identity.ts";
+import { validateEndpoint, type AuthConfig } from "../domain/rules.ts";
+import { isOidcDependencyError, OidcDependencyError } from "../ports/oidc.ts";
 
-export class OidcDependencyError extends Error {}
-
-export function isOidcDependencyError(error: unknown): boolean {
-  return (
-    error instanceof OidcDependencyError ||
-    (error instanceof Error &&
-      error.cause !== undefined &&
-      isOidcDependencyError(error.cause))
-  );
-}
+export { isOidcDependencyError, OidcDependencyError };
 
 async function discover(config: AuthConfig): Promise<oidc.Configuration> {
   const client = await oidc.discovery(
@@ -37,8 +32,9 @@ async function discover(config: AuthConfig): Promise<oidc.Configuration> {
         }).catch(() => {
           throw new OidcDependencyError("Identity provider unavailable");
         });
-        if (response.status >= 500 || response.status === 429)
+        if (response.status >= 500 || response.status === 429) {
           throw new OidcDependencyError("Identity provider unavailable");
+        }
         return response;
       },
       timeout: 10,
@@ -52,8 +48,9 @@ async function discover(config: AuthConfig): Promise<oidc.Configuration> {
     "jwks_uri",
   ] as const) {
     const value = metadata[key];
-    if (typeof value !== "string")
+    if (typeof value !== "string") {
       throw new Error("Incomplete identity provider");
+    }
     validateEndpoint(value, config);
   }
   return client;
@@ -90,8 +87,9 @@ export async function verifyCallback(
     callback.origin + callback.pathname !== config.callbackUrl ||
     callback.searchParams.getAll("state").length !== 1 ||
     callback.searchParams.get("state") !== request.state
-  )
+  ) {
     throw new Error("Invalid callback");
+  }
   const client = await discover(config);
   const tokens = await oidc.authorizationCodeGrant(client, callback, {
     expectedState: request.state,
@@ -106,8 +104,9 @@ export async function verifyCallback(
     typeof claims.sub !== "string" ||
     !claims.sub ||
     claims.sub.length > 255
-  )
+  ) {
     throw new Error("Invalid identity");
+  }
   const name =
     typeof claims.name === "string" ? claims.name.trim().slice(0, 200) : "";
   return {
