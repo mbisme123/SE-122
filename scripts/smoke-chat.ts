@@ -8,7 +8,16 @@ import { ChromaClient } from "chromadb";
 import { migrate } from "./migrate.ts";
 import { provisionLab, validateLabUrls } from "./provision-lab.ts";
 import { validateOpenAiBaseUrl } from "../src/server/embedding-adapter.ts";
-import { GenerationError } from "../src/server/gemini-generation-adapter.ts";
+import {
+  GenerationError,
+  type RagGenerationInput,
+  type RagGenerationProvider,
+} from "../src/server/gemini-generation-adapter.ts";
+import type { RagChatServices } from "../src/server/rag-chat.ts";
+
+const CHAT_PILOT_P95_TARGET_MS = 30_000;
+const PILOT_MAX_REPORTED_INPUT_TOKENS = 12_000;
+const PILOT_MAX_OUTPUT_TOKENS = 1024;
 
 export function summarizeTokenObservation(
   countedInputTokens: number,
@@ -25,6 +34,95 @@ export function summarizeTokenObservation(
     billedInputTokens,
     observedInputTokenDelta: billedInputTokens - countedInputTokens,
   };
+}
+
+type PilotSample = ReturnType<typeof summarizeTokenObservation> & {
+  elapsedMs: number;
+  outputTokens: number;
+};
+
+export function summarizeChatPilot(
+  samples: readonly Omit<PilotSample, "outputTokens">[],
+) {
+  const sorted = samples
+    .map((sample) => sample.elapsedMs)
+    .sort((a, b) => a - b);
+  return {
+    sampleCount: samples.length,
+    p95Ms: sorted[Math.ceil(sorted.length * 0.95) - 1] ?? null,
+    estimatedInputUnderCount: samples.filter(
+      (sample) => sample.observedInputTokenDelta > 0,
+    ).length,
+    maxUnderestimate: Math.max(
+      0,
+      ...samples.map((sample) => sample.observedInputTokenDelta),
+    ),
+    budgetOverruns: samples.filter(
+      (sample) => sample.billedInputTokens > PILOT_MAX_REPORTED_INPUT_TOKENS,
+    ).length,
+  };
+}
+
+async function calibrateNearBudget(
+  generator: RagGenerationProvider,
+  documentVersionId: string,
+) {
+  const source = {
+    chunkId: randomUUID(),
+    documentVersionId,
+    documentTitle: "Lịch học mô phỏng",
+    accessLevel: "public" as const,
+    text: "Lịch học giả lập bắt đầu lúc tám giờ sáng.",
+    page: null,
+    score: 1,
+  };
+  const samples = [
+    {
+      label: "vietnamese",
+      text: "Học sinh xem giờ học trong lịch tuần của lớp. ",
+    },
+    {
+      label: "mixed",
+      text: "Lịch học: lớp 10A / Room B12 / 08:00–09:30; Week 04. ",
+    },
+    { label: "structured", text: "A9 Z1 P7 803 19 420 7.25 48 97 16 52 " },
+  ];
+  return Promise.all(
+    samples.map(async ({ label, text }) => {
+      const input: RagGenerationInput = {
+        question: "Dựa trên nguồn, mấy giờ buổi học giả lập bắt đầu?",
+        sources: [source],
+        history: [],
+        maxOutputTokens: PILOT_MAX_OUTPUT_TOKENS,
+      };
+      let repetitions = Math.floor(22400 / Buffer.byteLength(text) / 8);
+      let estimate: number;
+      do {
+        input.history = Array.from({ length: 8 }, (_, i) => ({
+          role: i % 2 === 0 ? "user" : "assistant",
+          content: text.repeat(repetitions),
+        }));
+        estimate = await generator.countTokens(input);
+        repetitions--;
+      } while (estimate > PILOT_MAX_REPORTED_INPUT_TOKENS);
+      try {
+        const result = await generator.generate(input);
+        return {
+          label,
+          status: result.status,
+          ...summarizeTokenObservation(estimate, result.inputTokens),
+          outputTokens: result.outputTokens,
+        };
+      } catch (error) {
+        return {
+          label,
+          estimatedInputTokens: estimate,
+          error:
+            error instanceof GenerationError ? error.code : "INTERNAL_ERROR",
+        };
+      }
+    }),
+  );
 }
 
 export function validateSmokeOwnership(
@@ -46,7 +144,8 @@ export function validateChatSmoke(
   args: string[],
   env: Record<string, string | undefined>,
 ) {
-  if (args.length !== 1 || args[0] !== "--confirm-live-openai")
+  const pilot = args.length === 2 && args[1] === "--pilot";
+  if (args[0] !== "--confirm-live-openai" || (args.length !== 1 && !pilot))
     throw new Error("Requires --confirm-live-openai");
   if (!env.OPENAI_API_KEY?.trim())
     throw new Error("OPENAI_API_KEY is required");
@@ -81,11 +180,12 @@ export function validateChatSmoke(
     runtimeUrl: env.TEST_DATABASE_URL,
     url,
     baseUrl,
+    pilot,
   };
 }
 
 async function main() {
-  const { adminUrl, runtimeUrl, url, baseUrl } = validateChatSmoke(
+  const { adminUrl, runtimeUrl, url, baseUrl, pilot } = validateChatSmoke(
     process.argv.slice(2),
     process.env,
   );
@@ -122,11 +222,12 @@ async function main() {
       connectionString: runtimeUrl,
       connectionTimeoutMillis: 5000,
     });
-  const chroma = new ChromaClient({
-    host: url.hostname,
-    port: Number(url.port || 80),
-    fetchOptions: { signal: AbortSignal.timeout(15000) },
-  });
+  const chromaClient = () =>
+    new ChromaClient({
+      host: url.hostname,
+      port: Number(url.port || 80),
+      fetchOptions: { signal: AbortSignal.timeout(15000) },
+    });
   let root: string | undefined,
     ownsCollection = false,
     ownsUser = false;
@@ -145,7 +246,7 @@ async function main() {
     await provisionLab(adminUrl, runtimeUrl);
     root = await mkdtemp(join(await realpath(tmpdir()), "doan2-chat-smoke-"));
     await writeFile(join(root, ".owner"), runId, { flag: "wx" });
-    await chroma.createCollection({
+    await chromaClient().createCollection({
       name: collection,
       configuration: { hnsw: { space: "cosine" } },
       embeddingFunction: null,
@@ -237,26 +338,142 @@ async function main() {
       services,
     );
     const conversation = await chat.createConversation(ctx, {}, { pool });
+    const chatServices: RagChatServices = {
+      pool,
+      generator,
+      retrieve: (context, query, at, _provided, policy) =>
+        knowledge.retrieveSources(context, query, at, services, policy),
+      permits: new GenerationPermitPool(),
+      now: () => new Date(),
+    };
     stage = "generation";
     const answer = await chat.answerQuestion(
       ctx,
       conversation.id,
       { content: "Theo lịch học giả lập, giờ học bắt đầu lúc nào?" },
-      {
-        pool,
-        generator,
-        retrieve: (context, query, at, _provided, policy) =>
-          knowledge.retrieveSources(context, query, at, services, policy),
-        permits: new GenerationPermitPool(),
-        now: () => new Date(),
-      },
+      chatServices,
     );
     answerStatus = answer.status;
-    if (
-      answer.status !== "answered" ||
-      !answer.citations.some((c) => c.documentVersionId === published.versionId)
-    )
+    const mainCount = countedInputTokens;
+    const readUsage = async (messageId: string) =>
+      (
+        await admin.query<{
+          input_tokens: number | null;
+          output_tokens: number | null;
+          latency_ms: number;
+        }>(
+          "SELECT input_tokens,output_tokens,latency_ms FROM public.chat_messages WHERE id=$1",
+          [messageId],
+        )
+      ).rows[0];
+    const usage = await readUsage(answer.id);
+    const primaryAccepted =
+      answer.status === "answered" &&
+      answer.citations.some((c) => c.documentVersionId === published.versionId);
+    if (!primaryAccepted)
       throw new Error("Live answer lacks expected citation");
+    let pilotReport;
+    let tokenCalibration;
+    if (pilot) {
+      stage = "pilot";
+      const students = (
+        await admin.query<{ id: string }>(
+          `INSERT INTO public.users (issuer,subject,display_name,role,created_at)
+           SELECT $1, 'pilot-' || n, 'Pilot student', 'student', $2
+           FROM generate_series(1, 3) AS n RETURNING id`,
+          [issuer, now],
+        )
+      ).rows;
+      const questions = [
+        "Theo lịch học giả lập, giờ học bắt đầu lúc nào?",
+        "Hãy cho biết giờ bắt đầu buổi học theo tài liệu và trích dẫn nguồn.",
+        "Giờ học giả lập có phải 08:00 không? Hãy đối chiếu với nguồn.",
+        "Vui lòng trả lời bằng một câu ngắn: mấy giờ bắt đầu học theo lịch giả lập?",
+        "What time do classes start in the simulated timetable? Cite the source.",
+        `${"Đây là câu hỏi mô phỏng dành cho học sinh trong môi trường thử nghiệm. ".repeat(12)} Theo lịch giả lập, khi nào buổi học bắt đầu?`,
+        `${"Bản ghi mô phỏng: A1, B2, C3; số thứ tự 1234567890. ".repeat(45)} Chỉ dựa trên nguồn, cho biết giờ bắt đầu buổi học.`,
+      ];
+      const samples: PilotSample[] = [];
+      let failures = 0;
+      let rejectedForBudget = 0;
+      for (const question of questions) {
+        const round = await Promise.allSettled(
+          students.map(async ({ id }) => {
+            const student = {
+              ...ctx,
+              actor: { id, role: "student" as const },
+              requestId: randomUUID(),
+              now: new Date(),
+            };
+            const thread = await chat.createConversation(student, {}, { pool });
+            let estimate: number | undefined;
+            const before = performance.now();
+            const response = await chat.answerQuestion(
+              student,
+              thread.id,
+              { content: question },
+              {
+                ...chatServices,
+                generator: {
+                  ...generator,
+                  async countTokens(...args) {
+                    estimate = await generator.countTokens(...args);
+                    return estimate;
+                  },
+                },
+              },
+            );
+            const elapsedMs = Math.round(performance.now() - before);
+            const usage = await readUsage(response.id);
+            const answerAccepted =
+              response.status === "answered" &&
+              response.citations.some(
+                (c) => c.documentVersionId === published.versionId,
+              );
+            if (
+              estimate === undefined ||
+              usage.input_tokens === null ||
+              usage.output_tokens === null ||
+              !answerAccepted
+            )
+              throw new Error("Pilot answer lacks expected citation or usage");
+            return {
+              ...summarizeTokenObservation(estimate, usage.input_tokens),
+              outputTokens: usage.output_tokens,
+              elapsedMs,
+              overBudget:
+                usage.input_tokens > PILOT_MAX_REPORTED_INPUT_TOKENS ||
+                usage.output_tokens > PILOT_MAX_OUTPUT_TOKENS,
+            };
+          }),
+        );
+        for (const result of round) {
+          if (result.status === "fulfilled") {
+            samples.push(result.value);
+            if (result.value.overBudget) rejectedForBudget++;
+          } else failures++;
+        }
+      }
+      const stats = summarizeChatPilot(samples);
+      pilotReport = {
+        ...stats,
+        targetP95Ms: CHAT_PILOT_P95_TARGET_MS,
+        attempted: questions.length * students.length,
+        concurrentStudents: students.length,
+        failures,
+        rejectedForBudget,
+        meetsLatencyTarget:
+          failures === 0 &&
+          rejectedForBudget === 0 &&
+          stats.p95Ms !== null &&
+          stats.p95Ms <= CHAT_PILOT_P95_TARGET_MS,
+        samples,
+      };
+      tokenCalibration = await calibrateNearBudget(
+        generator,
+        published.versionId,
+      );
+    }
     stage = "source_and_revocation";
     await knowledge.readSource(ctx, published.versionId, undefined, services);
     await knowledge.revokeDocumentVersion(
@@ -272,20 +489,10 @@ async function main() {
     );
     if (!after.messages.find((m) => m.id === answer.id)?.redacted)
       throw new Error("Redaction failed");
-    const usage = (
-      await admin.query<{
-        input_tokens: number;
-        output_tokens: number;
-        latency_ms: number;
-      }>(
-        "SELECT input_tokens,output_tokens,latency_ms FROM public.chat_messages WHERE id=$1",
-        [answer.id],
-      )
-    ).rows[0];
-    if (countedInputTokens === undefined)
+    if (mainCount === undefined || usage.input_tokens === null)
       throw new Error("Missing token count");
     const tokenObservation = summarizeTokenObservation(
-      countedInputTokens,
+      mainCount,
       usage.input_tokens,
     );
     summary = {
@@ -303,6 +510,8 @@ async function main() {
       generationRequests,
       usage,
       tokenObservation,
+      ...(pilotReport && { pilot: pilotReport }),
+      ...(tokenCalibration && { tokenCalibration }),
       elapsedMs: Date.now() - started,
       checks: { answer: true, citation: true, source: true, redaction: true },
       costAndQuota: "not observed; inspect provider dashboard",
@@ -346,7 +555,9 @@ async function main() {
           await admin.query(sql, [issuer]);
       });
     if (ownsCollection)
-      await cleanup(() => chroma.deleteCollection({ name: collection }));
+      await cleanup(() =>
+        chromaClient().deleteCollection({ name: collection }),
+      );
     if (root)
       await cleanup(async () => {
         const path = await realpath(root!);
@@ -361,7 +572,12 @@ async function main() {
       });
     await cleanup(() => pool.end());
     await cleanup(() => admin.end());
-    if (errors.length) throw new Error("Smoke cleanup incomplete");
+    if (errors.length) {
+      console.log(
+        JSON.stringify({ ...(failedSummary ?? summary), cleanup: false }),
+      );
+      throw new Error("Smoke cleanup incomplete");
+    }
     if (failedSummary)
       console.log(JSON.stringify({ ...failedSummary, cleanup: true }));
   }
