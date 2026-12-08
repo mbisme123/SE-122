@@ -8,11 +8,11 @@ import {
   type ThptRating,
 } from "../contracts/academic.ts";
 import type { RetrievedChunk } from "../contracts/knowledge.ts";
-import { validateOpenAiBaseUrl } from "./embedding-adapter.ts";
+import { validateOpenAiBaseUrl } from "../contracts/ai.ts";
 import {
   estimateOpenAiPromptTokens,
   GenerationError,
-} from "./gemini-generation-adapter.ts";
+} from "../contracts/ai.ts";
 
 export const ACADEMIC_EXPLANATION_CONFIG_KEY = "openai-academic-explanation-v1";
 

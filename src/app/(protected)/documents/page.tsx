@@ -5,7 +5,7 @@ import {
   readAuthConfig,
   resolveSession,
 } from "../../../server/composition/identity.ts";
-import { listDocumentVersions } from "../../../server/knowledge-base.ts";
+import { listDocumentVersions } from "../../../server/composition/knowledge.ts";
 import { SESSION_COOKIE } from "../../../server/next-adapter.ts";
 import DocumentUploadForm from "./document-upload-form.tsx";
 

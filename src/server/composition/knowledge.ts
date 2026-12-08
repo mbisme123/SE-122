@@ -1,16 +1,52 @@
 import "server-only";
+import type { Pool } from "pg";
+import type { RequestContext } from "../../contracts/identity.ts";
 import type {
-  DocumentDraftServices,
-  KnowledgeServices,
-} from "../knowledge-base.ts";
+  DocumentUploadInput,
+  DocumentVersionDto,
+  RetrievedChunk,
+  SourceFile,
+} from "../../contracts/knowledge.ts";
+import { extractDocument } from "../../modules/knowledge/infrastructure/document-extraction.ts";
+import { createFileDocumentStorage } from "../../modules/knowledge/infrastructure/file-storage.ts";
+import { getEmbeddingProvider } from "../../modules/knowledge/infrastructure/openai-embeddings.ts";
+import {
+  IndexingPermitPool,
+  productionIndexingPermits,
+} from "../../modules/knowledge/infrastructure/permits.ts";
+import { createPostgresKnowledgeStore } from "../../modules/knowledge/infrastructure/postgres.ts";
+import { getVectorIndex } from "../../modules/knowledge/infrastructure/chroma-vector-index.ts";
+import {
+  createDocument as runCreateDocument,
+  createDocumentVersion as runCreateDocumentVersion,
+  indexDocumentVersion as runIndexDocumentVersion,
+  listDocumentVersions as runListDocumentVersions,
+  publishDocumentVersion as runPublishDocumentVersion,
+  readSource as runReadSource,
+  retrieveSources as runRetrieveSources,
+  revokeDocumentVersion as runRevokeDocumentVersion,
+  type DocumentStorage,
+  type EmbeddingProvider,
+  type KnowledgeModuleServices,
+  type RetrievalPolicy,
+  type VectorIndex,
+} from "../../modules/knowledge/public.ts";
 import { getPool } from "../db/pool.ts";
-import { extractDocument } from "../document-extraction.ts";
-import { getEmbeddingProvider } from "../embedding-provider.ts";
-import { productionIndexingPermits } from "../indexing-permits.ts";
-import { createFileDocumentStorage } from "../private-document-storage.ts";
-import { getVectorIndex } from "../vector-index.ts";
 
-export { getVectorIndex };
+export { getVectorIndex, type RetrievalPolicy };
+
+export type DocumentDraftServices = {
+  pool: Pool;
+  storage: DocumentStorage;
+};
+
+export type KnowledgeServices = DocumentDraftServices & {
+  embeddings: EmbeddingProvider;
+  vectors: VectorIndex;
+  extract: typeof extractDocument;
+  permits: IndexingPermitPool;
+  now(): Date;
+};
 
 export function createDocumentDraftServices(): DocumentDraftServices {
   const root = process.env.DOCUMENT_STORAGE_ROOT;
@@ -34,4 +70,155 @@ export function createKnowledgeServices(): KnowledgeServices {
     permits: productionIndexingPermits,
     now: () => new Date(),
   };
+}
+
+function adaptServices(
+  supplied: KnowledgeServices | DocumentDraftServices | undefined,
+  defaultFactory: () => KnowledgeServices | DocumentDraftServices,
+): KnowledgeModuleServices {
+  let cachedDefault: KnowledgeServices | DocumentDraftServices | undefined;
+  const resolveSupplied = () => {
+    if (supplied) return supplied;
+    if (!cachedDefault) cachedDefault = defaultFactory();
+    return cachedDefault;
+  };
+  const store = createPostgresKnowledgeStore(() => resolveSupplied().pool);
+  return {
+    store,
+    get storage() {
+      return resolveSupplied().storage;
+    },
+    get embeddings() {
+      return (resolveSupplied() as KnowledgeServices).embeddings;
+    },
+    get vectors() {
+      return (resolveSupplied() as KnowledgeServices).vectors;
+    },
+    get extract() {
+      return (resolveSupplied() as KnowledgeServices).extract;
+    },
+    get permits() {
+      return (
+        (resolveSupplied() as Partial<KnowledgeServices>).permits ??
+        productionIndexingPermits
+      );
+    },
+    now() {
+      const current = resolveSupplied() as Partial<KnowledgeServices>;
+      return current.now ? current.now() : new Date();
+    },
+  };
+}
+
+export function createDocument(
+  ctx: RequestContext,
+  input: DocumentUploadInput,
+  providedServices?: DocumentDraftServices,
+): Promise<DocumentVersionDto> {
+  const services = adaptServices(providedServices, createDocumentDraftServices);
+  return runCreateDocument(ctx, input, services);
+}
+
+export function createDocumentVersion(
+  ctx: RequestContext,
+  documentId: string,
+  input: DocumentUploadInput,
+  providedServices?: KnowledgeServices | DocumentDraftServices,
+): Promise<DocumentVersionDto> {
+  const services = adaptServices(providedServices, createDocumentDraftServices);
+  return runCreateDocumentVersion(ctx, documentId, input, services);
+}
+
+export function publishDocumentVersion(
+  ctx: RequestContext,
+  versionId: string,
+  expectedRevision: number,
+  providedServices?: KnowledgeServices | DocumentDraftServices,
+): Promise<DocumentVersionDto> {
+  const services = adaptServices(providedServices, createKnowledgeServices);
+  return runPublishDocumentVersion(ctx, versionId, expectedRevision, {
+    store: services.store,
+    get storage() {
+      return services.storage;
+    },
+    now: () => services.now(),
+  });
+}
+
+export function revokeDocumentVersion(
+  ctx: RequestContext,
+  versionId: string,
+  expectedRevision: number,
+  providedServices?: KnowledgeServices | DocumentDraftServices,
+): Promise<DocumentVersionDto> {
+  const services = adaptServices(providedServices, createKnowledgeServices);
+  return runRevokeDocumentVersion(ctx, versionId, expectedRevision, {
+    store: services.store,
+    get storage() {
+      return services.storage;
+    },
+    vectors: {
+      health: (signal) =>
+        (providedServices && "vectors" in providedServices
+          ? providedServices.vectors
+          : getVectorIndex()
+        ).health(signal),
+      upsert: (records, signal) =>
+        (providedServices && "vectors" in providedServices
+          ? providedServices.vectors
+          : getVectorIndex()
+        ).upsert(records, signal),
+      query: (input, signal) =>
+        (providedServices && "vectors" in providedServices
+          ? providedServices.vectors
+          : getVectorIndex()
+        ).query(input, signal),
+      deleteByDocumentVersion: (id, signal) =>
+        (providedServices && "vectors" in providedServices
+          ? providedServices.vectors
+          : getVectorIndex()
+        ).deleteByDocumentVersion(id, signal),
+    },
+    now: () => services.now(),
+  });
+}
+
+export function indexDocumentVersion(
+  ctx: RequestContext,
+  versionId: string,
+  providedServices?: KnowledgeServices,
+): Promise<DocumentVersionDto> {
+  const services = adaptServices(providedServices, createKnowledgeServices);
+  return runIndexDocumentVersion(ctx, versionId, services);
+}
+
+export function retrieveSources(
+  ctx: RequestContext,
+  query: string,
+  referenceAt: Date,
+  providedServices?: KnowledgeServices,
+  policy?: RetrievalPolicy,
+): Promise<RetrievedChunk[]> {
+  const services = adaptServices(providedServices, createKnowledgeServices);
+  return runRetrieveSources(ctx, query, referenceAt, services, policy);
+}
+
+export function readSource(
+  ctx: RequestContext,
+  versionId: string,
+  page?: number,
+  providedServices?: KnowledgeServices,
+): Promise<SourceFile> {
+  const services = adaptServices(providedServices, createKnowledgeServices);
+  return runReadSource(ctx, versionId, page, services);
+}
+
+export function listDocumentVersions(
+  ctx: RequestContext,
+  providedServices?: DocumentDraftServices,
+): Promise<DocumentVersionDto[]> {
+  const store = createPostgresKnowledgeStore(
+    () => providedServices?.pool ?? getPool(),
+  );
+  return runListDocumentVersions(ctx, store);
 }

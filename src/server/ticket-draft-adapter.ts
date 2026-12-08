@@ -7,8 +7,7 @@ import {
   TICKET_MAX_SOURCE_REFS,
   TICKET_SUBMISSION_CANONICAL_VERSION,
 } from "../contracts/tickets.ts";
-import { validateOpenAiBaseUrl } from "./embedding-adapter.ts";
-import { GenerationError } from "./gemini-generation-adapter.ts";
+import { GenerationError, validateOpenAiBaseUrl } from "../contracts/ai.ts";
 
 export const TICKET_DRAFT_CONFIG_KEY = "openai-ticket-draft-v1";
 

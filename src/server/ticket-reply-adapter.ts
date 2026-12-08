@@ -6,8 +6,7 @@ import {
   TICKET_MAX_SOURCE_REFS,
   TICKET_REPLY_CANONICAL_VERSION,
 } from "../contracts/tickets.ts";
-import { validateOpenAiBaseUrl } from "./embedding-adapter.ts";
-import { GenerationError } from "./gemini-generation-adapter.ts";
+import { GenerationError, validateOpenAiBaseUrl } from "../contracts/ai.ts";
 import { inspectJsonStructure } from "./json-request.ts";
 import { estimateConservativeTicketPromptTokens } from "./ticket-draft-adapter.ts";
 

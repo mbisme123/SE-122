@@ -49,7 +49,7 @@ import {
   connectBeforeDeadline,
   setDeadlineStatementTimeout,
 } from "./db/deadline.ts";
-import { GenerationError } from "./gemini-generation-adapter.ts";
+import { GenerationError } from "../contracts/ai.ts";
 import type { GenerationPermitPool } from "./generation-permits.ts";
 import type { DefaultStaffTarget } from "./ticket-config.ts";
 import {

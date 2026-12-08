@@ -17,7 +17,7 @@ import {
   readAuthConfig,
 } from "../../src/modules/identity/infrastructure/auth-config.ts";
 import { closePool } from "../../src/server/db/pool.ts";
-import { GenerationError } from "../../src/server/gemini-generation-adapter.ts";
+import { GenerationError } from "../../src/contracts/ai.ts";
 import { GenerationPermitPool } from "../../src/server/generation-permits.ts";
 import {
   createTicketDraft,

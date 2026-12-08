@@ -1,4 +1,27 @@
-import type { DocumentExtractionErrorCode } from "./document-extraction.ts";
+export type DocumentExtractionErrorCode =
+  | "INVALID_UTF8"
+  | "INVALID_PDF"
+  | "ENCRYPTED_PDF"
+  | "PAGE_LIMIT_EXCEEDED"
+  | "NO_TEXT";
+
+const EXTRACTION_ERROR_MESSAGES: Record<DocumentExtractionErrorCode, string> = {
+  INVALID_UTF8: "Document text is not valid UTF-8",
+  INVALID_PDF: "Document PDF is invalid",
+  ENCRYPTED_PDF: "Encrypted PDF is not supported",
+  PAGE_LIMIT_EXCEEDED: "PDF exceeds the 200-page limit",
+  NO_TEXT: "Document contains no extractable text",
+};
+
+export class DocumentExtractionError extends Error {
+  readonly code: DocumentExtractionErrorCode;
+
+  constructor(code: DocumentExtractionErrorCode) {
+    super(EXTRACTION_ERROR_MESSAGES[code]);
+    this.name = "DocumentExtractionError";
+    this.code = code;
+  }
+}
 
 export type KnowledgeErrorCode =
   | "INVALID_DOCUMENT"

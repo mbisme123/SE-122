@@ -9,7 +9,7 @@ import {
   getConversation,
   getSafeHistory,
   listConversations,
-} from "../../src/server/rag-chat.ts";
+} from "../../src/server/composition/chat.ts";
 
 test("conversation history is private and paginates deterministically", async (t) => {
   const adminUrl = process.env.TEST_MIGRATION_DATABASE_URL;

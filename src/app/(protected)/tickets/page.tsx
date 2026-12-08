@@ -11,7 +11,7 @@ import {
   resolveSession,
 } from "../../../server/composition/identity.ts";
 import { SESSION_COOKIE } from "../../../server/next-adapter.ts";
-import { listConversations } from "../../../server/rag-chat.ts";
+import { listConversations } from "../../../server/composition/chat.ts";
 import StaffTicketQueue from "./staff-ticket-queue.tsx";
 import TicketWorkspace from "./ticket-workspace.tsx";
 

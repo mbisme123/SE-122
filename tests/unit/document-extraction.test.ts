@@ -6,7 +6,7 @@ import {
   DocumentExtractionError,
   extractDocument,
   type DocumentExtractionErrorCode,
-} from "../../src/server/document-extraction.ts";
+} from "../../src/modules/knowledge/infrastructure/document-extraction.ts";
 
 const encoder = new TextEncoder();
 

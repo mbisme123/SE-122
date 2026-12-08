@@ -39,9 +39,9 @@ import {
 } from "./academic-explanation-adapter.ts";
 import { createAcademicServices } from "./composition/academic.ts";
 import { getPool } from "./db/pool.ts";
-import { GenerationError } from "./gemini-generation-adapter.ts";
+import { GenerationError } from "../contracts/ai.ts";
 import type { GenerationPermitPool } from "./generation-permits.ts";
-import type { retrieveSources } from "./knowledge-base.ts";
+import type { retrieveSources } from "./composition/knowledge.ts";
 
 export { productionInFlightAcademicChecks } from "./composition/academic.ts";
 

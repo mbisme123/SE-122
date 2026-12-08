@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { indexDocumentVersion } from "../../src/server/knowledge-base.ts";
-import { IndexingPermitPool } from "../../src/server/indexing-permits.ts";
+import { IndexingPermitPool } from "../../src/modules/knowledge/infrastructure/permits.ts";
+import { indexDocumentVersion } from "../../src/server/composition/knowledge.ts";
 
 test("staff policy blocks indexing before storage or external calls", async () => {
   let externalCalls = 0;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { IndexingPermitPool } from "../../src/server/indexing-permits.ts";
-import { KnowledgeError } from "../../src/server/knowledge-errors.ts";
+import { IndexingPermitPool } from "../../src/modules/knowledge/infrastructure/permits.ts";
+import { KnowledgeError } from "../../src/modules/knowledge/public.ts";
 
 test("four permits reject a fifth and releases are idempotent", () => {
   const pool = new IndexingPermitPool();

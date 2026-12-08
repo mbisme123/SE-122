@@ -36,7 +36,7 @@ import {
   type AdvisoryTicketServices,
 } from "../../src/server/advisory-tickets.ts";
 import { closePool } from "../../src/server/db/pool.ts";
-import { GenerationError } from "../../src/server/gemini-generation-adapter.ts";
+import { GenerationError } from "../../src/contracts/ai.ts";
 import { GenerationPermitPool } from "../../src/server/generation-permits.ts";
 import { revokeSession } from "../../src/server/composition/identity.ts";
 import type { DefaultStaffTarget } from "../../src/server/ticket-config.ts";

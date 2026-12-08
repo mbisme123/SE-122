@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getEmbeddingProvider } from "../../src/server/embedding-provider.ts";
+import { getEmbeddingProvider } from "../../src/modules/knowledge/infrastructure/openai-embeddings.ts";
 
 test("OpenAI composition requires a nonblank key and safe base URL", () => {
   for (const key of [undefined, "", "   "])

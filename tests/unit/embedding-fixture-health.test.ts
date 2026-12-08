@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { startTestEmbeddingService } from "../fixtures/embedding-service.ts";
-import { createOpenAiGenerationAdapter } from "../../src/server/gemini-generation-adapter.ts";
+import { createOpenAiGenerationAdapter } from "../../src/modules/chat/infrastructure/openai-generation.ts";
 
 test("chat fixture reproduces provider outage and safety block without leaking upstream text", async () => {
   const service = await startTestEmbeddingService();

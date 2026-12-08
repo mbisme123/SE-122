@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { listDocumentVersions } from "../../src/server/knowledge-base.ts";
+import { listDocumentVersions } from "../../src/server/composition/knowledge.ts";
 import { closePool } from "../../src/server/db/pool.ts";
 import { validateLabUrls } from "../../scripts/provision-lab.ts";
 

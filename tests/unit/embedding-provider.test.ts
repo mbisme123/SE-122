@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   createOpenAiEmbeddingAdapter,
   EmbeddingError,
-} from "../../src/server/embedding-adapter.ts";
+} from "../../src/modules/knowledge/infrastructure/openai-embeddings.ts";
 import {
   startTestEmbeddingService,
   type TestEmbeddingService,

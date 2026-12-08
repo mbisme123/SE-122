@@ -10,16 +10,16 @@ import { Pool } from "pg";
 import { migrate } from "../../scripts/migrate.ts";
 import { provisionLab, validateLabUrls } from "../../scripts/provision-lab.ts";
 import { closePool } from "../../src/server/db/pool.ts";
+import { extractDocument } from "../../src/modules/knowledge/infrastructure/document-extraction.ts";
+import { createFileDocumentStorage } from "../../src/modules/knowledge/infrastructure/file-storage.ts";
+import { IndexingPermitPool } from "../../src/modules/knowledge/infrastructure/permits.ts";
 import {
   createDocument,
   indexDocumentVersion,
   publishDocumentVersion,
   revokeDocumentVersion,
   type KnowledgeServices,
-} from "../../src/server/knowledge-base.ts";
-import { createFileDocumentStorage } from "../../src/server/private-document-storage.ts";
-import { extractDocument } from "../../src/server/document-extraction.ts";
-import { IndexingPermitPool } from "../../src/server/indexing-permits.ts";
+} from "../../src/server/composition/knowledge.ts";
 import type { RequestContext } from "../../src/contracts/identity.ts";
 
 registerHooks({

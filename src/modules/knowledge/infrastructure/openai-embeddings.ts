@@ -1,23 +1,15 @@
-export type EmbeddingErrorCode = "EMBEDDING_UNAVAILABLE";
+import { validateOpenAiBaseUrl } from "../../../contracts/ai.ts";
+import {
+  EmbeddingError,
+  type EmbeddingErrorCode,
+  type EmbeddingProvider,
+} from "../ports/embeddings.ts";
 
-export class EmbeddingError extends Error {
-  readonly code: EmbeddingErrorCode;
-
-  constructor(
-    message: string,
-    code: EmbeddingErrorCode = "EMBEDDING_UNAVAILABLE",
-    options?: ErrorOptions,
-  ) {
-    super(message, options);
-    this.name = "EmbeddingError";
-    this.code = code;
-  }
-}
-
-export type EmbeddingProvider = {
-  readonly modelId: string;
-  readonly dimensions: number;
-  embed(texts: readonly string[], signal?: AbortSignal): Promise<number[][]>;
+export {
+  EmbeddingError,
+  validateOpenAiBaseUrl,
+  type EmbeddingErrorCode,
+  type EmbeddingProvider,
 };
 
 const DEFAULT_DIMENSIONS = 1024;
@@ -32,30 +24,6 @@ export type OpenAiEmbeddingAdapterOptions = {
 };
 
 export type GeminiAdapterOptions = OpenAiEmbeddingAdapterOptions;
-
-export function validateOpenAiBaseUrl(raw?: string): string {
-  const value = raw?.trim() || "https://api.shopaikey.com/v1";
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new Error("Invalid OPENAI_BASE_URL");
-  }
-  const isLoopback = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
-  if (
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash ||
-    (url.protocol !== "https:" && !(url.protocol === "http:" && isLoopback))
-  ) {
-    throw new Error("Unsafe OPENAI_BASE_URL");
-  }
-  const normalizedPath = url.pathname.replace(/\/+$/, "");
-  if (normalizedPath !== "" && normalizedPath !== "/v1")
-    throw new Error("OPENAI_BASE_URL path must be / or /v1");
-  return `${url.origin}${normalizedPath || "/v1"}`;
-}
 
 export function createOpenAiEmbeddingAdapter(
   options: OpenAiEmbeddingAdapterOptions,
@@ -161,3 +129,17 @@ export function createOpenAiEmbeddingAdapter(
 }
 
 export const createGeminiEmbeddingAdapter = createOpenAiEmbeddingAdapter;
+
+export function getEmbeddingProvider(
+  env: Record<string, string | undefined> = process.env,
+): EmbeddingProvider {
+  const apiKey = env.OPENAI_API_KEY?.trim();
+  if (!apiKey) throw new Error("OPENAI_API_KEY is required");
+  const endpoint = validateOpenAiBaseUrl(env.OPENAI_BASE_URL);
+  return createOpenAiEmbeddingAdapter({
+    endpoint,
+    apiKey,
+    modelId: env.OPENAI_EMBEDDING_MODEL?.trim() || "text-embedding-3-small",
+    dimensions: 1024,
+  });
+}

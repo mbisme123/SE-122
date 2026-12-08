@@ -4,51 +4,14 @@ import {
   PasswordException,
   VerbosityLevel,
 } from "pdfjs-dist/legacy/build/pdf.mjs";
+import {
+  DocumentExtractionError,
+  type DocumentExtractionErrorCode,
+} from "../domain/errors.ts";
+import type { ExtractedChunk, ExtractedDocument } from "../ports/extractor.ts";
 
-/**
- * Deterministic, in-memory document extraction contract.
- *
- * PDF.js is pinned to v6.3.289 and follows its Node legacy entry point:
- * https://github.com/mozilla/pdf.js/releases/tag/v6.3.289
- * https://github.com/mozilla/pdf.js/blob/v6.3.289/examples/node/getinfo.mjs
- */
-
-export type ExtractedChunk = {
-  chunkIndex: number;
-  text: string;
-  page: number | null;
-  sha256: string;
-};
-
-export type ExtractedDocument = {
-  pageCount: number | null;
-  chunks: ExtractedChunk[];
-};
-
-export type DocumentExtractionErrorCode =
-  | "INVALID_UTF8"
-  | "INVALID_PDF"
-  | "ENCRYPTED_PDF"
-  | "PAGE_LIMIT_EXCEEDED"
-  | "NO_TEXT";
-
-const SAFE_ERROR_MESSAGES: Record<DocumentExtractionErrorCode, string> = {
-  INVALID_UTF8: "Document text is not valid UTF-8",
-  INVALID_PDF: "Document PDF is invalid",
-  ENCRYPTED_PDF: "Encrypted PDF is not supported",
-  PAGE_LIMIT_EXCEEDED: "PDF exceeds the 200-page limit",
-  NO_TEXT: "Document contains no extractable text",
-};
-
-export class DocumentExtractionError extends Error {
-  readonly code: DocumentExtractionErrorCode;
-
-  constructor(code: DocumentExtractionErrorCode) {
-    super(SAFE_ERROR_MESSAGES[code]);
-    this.name = "DocumentExtractionError";
-    this.code = code;
-  }
-}
+export { DocumentExtractionError, type DocumentExtractionErrorCode };
+export type { ExtractedChunk, ExtractedDocument };
 
 const MAX_CHUNK_CODE_POINTS = 1200;
 const CHUNK_OVERLAP_CODE_POINTS = 200;
@@ -71,12 +34,12 @@ function chunkText(
 
   for (let start = 0; start < codePoints.length;) {
     const end = Math.min(start + MAX_CHUNK_CODE_POINTS, codePoints.length);
-    const chunkText = codePoints.slice(start, end).join("");
+    const sliceText = codePoints.slice(start, end).join("");
     chunks.push({
       chunkIndex: firstChunkIndex + chunks.length,
-      text: chunkText,
+      text: sliceText,
       page,
-      sha256: createHash("sha256").update(chunkText, "utf8").digest("hex"),
+      sha256: createHash("sha256").update(sliceText, "utf8").digest("hex"),
     });
     if (end === codePoints.length) break;
     start = end - CHUNK_OVERLAP_CODE_POINTS;

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { ChromaClient } from "chromadb";
-import { getVectorIndex } from "../../src/server/vector-index.ts";
+import { getVectorIndex } from "../../src/modules/knowledge/infrastructure/chroma-vector-index.ts";
 
 test("vector configuration rejects missing and unsafe origins", () => {
   assert.throws(() => getVectorIndex({}), /CHROMA_URL is required/);

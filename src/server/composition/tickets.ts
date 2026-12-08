@@ -5,7 +5,7 @@ import type {
 } from "../advisory-tickets.ts";
 import { getPool } from "../db/pool.ts";
 import { productionGenerationPermits } from "../generation-permits.ts";
-import { retrieveSources } from "../knowledge-base.ts";
+import { retrieveSources } from "./knowledge.ts";
 import { readDefaultTicketStaffTarget } from "../ticket-config.ts";
 import { getTicketDraftProvider } from "../ticket-draft-provider.ts";
 import { getTicketReplyProvider } from "../ticket-reply-provider.ts";

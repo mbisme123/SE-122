@@ -642,7 +642,7 @@ Một lớp phòng thủ không đạt mục tiêu vẫn là kết quả nghiên
 | NFR-05 | Tái hiện | Chạy lại cùng bộ đóng băng cho kết quả có thể đối chiếu; không hứa LLM trả từng ký tự giống nhau |
 | NFR-06 | Sử dụng được | Giao diện tiếng Việt, dùng bàn phím được, trạng thái/lỗi rõ ràng, không dựa riêng vào màu |
 | NFR-07 | Giới hạn tài nguyên | Có hạn mức đầu vào, context, lượt hội thoại, timeout và chi phí; lỗi không làm treo toàn bộ ứng dụng |
-| NFR-08 | Hiệu năng thử nghiệm | Mục tiêu ban đầu p95 ≤ 15 giây cho câu một lượt và 3 người dùng đồng thời; chốt lại sau pilot theo nhà cung cấp và máy đo |
+| NFR-08 | Hiệu năng thử nghiệm | Mục tiêu hiện hành p95 ≤ 30 giây cho câu một lượt và 3 người dùng đồng thời, cập nhật ngày 07/12/2026 từ mốc ban đầu 15 giây |
 | NFR-09 | Ghi phiếu nhất quán | Test hai yêu cầu đồng thời, phiên bản cũ và khóa idempotency; không có trạng thái đổi mà thiếu sự kiện hoặc công bố trùng |
 
 Ngưỡng vận hành ban đầu: câu hỏi tối đa 4.000 ký tự, lịch sử tối đa 10 lượt gần nhất trong giới hạn token; context tối đa 6 đoạn; timeout sinh 60 giây. Phải đếm token theo mô hình đã chọn và bảo đảm tổng input/output nằm trong giới hạn; không chỉ cắt theo ký tự. Các giá trị được ghi trong phiên bản cấu hình, không thay đổi ngầm giữa các run.

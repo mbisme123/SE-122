@@ -6,9 +6,9 @@ import {
   resolveSession,
 } from "../../../server/composition/identity.ts";
 import {
-  listConversations,
   getConversation,
-} from "../../../server/rag-chat.ts";
+  listConversations,
+} from "../../../server/composition/chat.ts";
 import { SESSION_COOKIE } from "../../../server/next-adapter.ts";
 import ChatWorkspace from "./chat-workspace.tsx";
 

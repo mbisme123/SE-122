@@ -3,7 +3,7 @@ import type { AcademicEligibilityServices } from "../academic-eligibility.ts";
 import { getAcademicExplanationProvider } from "../academic-explanation-provider.ts";
 import { getPool } from "../db/pool.ts";
 import { productionGenerationPermits } from "../generation-permits.ts";
-import { retrieveSources } from "../knowledge-base.ts";
+import { retrieveSources } from "./knowledge.ts";
 
 export const productionInFlightAcademicChecks = new Set<string>();
 

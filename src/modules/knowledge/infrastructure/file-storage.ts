@@ -1,13 +1,9 @@
-import "server-only";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import type { DocumentStorage } from "../ports/storage.ts";
 
-export type DocumentStorage = {
-  write(bytes: Uint8Array): Promise<string>;
-  read(key: string): Promise<Uint8Array>;
-  remove(key: string): Promise<void>;
-};
+export type { DocumentStorage };
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

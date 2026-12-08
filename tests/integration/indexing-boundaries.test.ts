@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import type { RequestContext } from "../../src/contracts/identity.ts";
+import { IndexingPermitPool } from "../../src/modules/knowledge/infrastructure/permits.ts";
 import {
   indexDocumentVersion,
   type KnowledgeServices,
-} from "../../src/server/knowledge-base.ts";
-import { IndexingPermitPool } from "../../src/server/indexing-permits.ts";
+} from "../../src/server/composition/knowledge.ts";
 
 test("indexing rejects unauthorized, invalid and over-capacity requests before I/O", async () => {
   const ctx: RequestContext = {

@@ -15,14 +15,15 @@ import { ChromaClient, ChromaNotFoundError } from "chromadb";
 import { Pool } from "pg";
 import { migrate } from "./migrate.ts";
 import { provisionLab, validateLabUrls } from "./provision-lab.ts";
-import { createFileDocumentStorage } from "../src/server/private-document-storage.ts";
+import { createFileDocumentStorage } from "../src/modules/knowledge/infrastructure/file-storage.ts";
 import {
   getEmbeddingProvider,
   validateOpenAiBaseUrl,
-} from "../src/server/embedding-provider.ts";
-import { extractDocument } from "../src/server/document-extraction.ts";
-import { IndexingPermitPool } from "../src/server/indexing-permits.ts";
-import { getVectorIndex } from "../src/server/vector-index.ts";
+} from "../src/modules/knowledge/infrastructure/openai-embeddings.ts";
+import { extractDocument } from "../src/modules/knowledge/infrastructure/document-extraction.ts";
+import { IndexingPermitPool } from "../src/modules/knowledge/infrastructure/permits.ts";
+import { getVectorIndex } from "../src/modules/knowledge/infrastructure/chroma-vector-index.ts";
+import { KnowledgeError } from "../src/modules/knowledge/public.ts";
 import {
   createDocument,
   indexDocumentVersion,
@@ -31,14 +32,32 @@ import {
   retrieveSources,
   revokeDocumentVersion,
   type KnowledgeServices,
-} from "../src/server/knowledge-base.ts";
-import { KnowledgeError } from "../src/server/knowledge-errors.ts";
+} from "../src/server/composition/knowledge.ts";
 import type { RequestContext } from "../src/contracts/identity.ts";
 
 const run = promisify(execFile);
 
-async function main() {
-  const args = process.argv.slice(2);
+async function inspectChromaImage(): Promise<string> {
+  const { stdout: container } = await run(
+    "docker",
+    ["compose", "ps", "-q", "chroma"],
+    { timeout: 5000 },
+  );
+  const containerId = container.trim();
+  if (!/^[a-f0-9]{12,64}$/.test(containerId))
+    throw new Error("Chroma container not found");
+  const { stdout } = await run(
+    "docker",
+    ["inspect", "--format", "{{.Config.Image}}", containerId],
+    { timeout: 5000 },
+  );
+  return stdout.trim();
+}
+
+export async function runKnowledgeSmoke(
+  args: readonly string[],
+  readChromaImage = inspectChromaImage,
+): Promise<void> {
   if (
     args[0] !== "--confirm-live-openai" ||
     !(
@@ -85,20 +104,8 @@ async function main() {
   ) as { version: string };
   if (packageJson.version !== "3.4.3")
     throw new Error("Unexpected Chroma client");
-  const { stdout: container } = await run(
-    "docker",
-    ["compose", "ps", "-q", "chroma"],
-    { timeout: 5000 },
-  );
-  const containerId = container.trim();
-  if (!/^[a-f0-9]{12,64}$/.test(containerId))
-    throw new Error("Chroma container not found");
-  const { stdout: image } = await run(
-    "docker",
-    ["inspect", "--format", "{{.Config.Image}}", containerId],
-    { timeout: 5000 },
-  );
-  if (image.trim() !== "chromadb/chroma:1.5.3")
+  const image = await readChromaImage();
+  if (image !== "chromadb/chroma:1.5.3")
     throw new Error("Unexpected Chroma image");
   const health = await vectors.health();
   if (health.serverVersion !== "1.0.0")
@@ -242,7 +249,7 @@ async function main() {
       runId,
       collection,
       chromaClientVersion: packageJson.version,
-      chromaImage: image.trim(),
+      chromaImage: image,
       chromaApiVersion: health.serverVersion,
       provider: "openai",
       baseUrl,
@@ -349,14 +356,17 @@ async function main() {
   console.log(JSON.stringify({ ...summary, cleanup: true }));
 }
 
-main().catch((error: unknown) => {
-  console.error(
-    error instanceof Error &&
-      ["Requires --confirm-live-openai", "OPENAI_API_KEY is required"].includes(
-        error.message,
-      )
-      ? error.message
-      : "Knowledge smoke failed; check local lab dependencies and cleanup.",
-  );
-  process.exitCode = 1;
-});
+if (import.meta.main) {
+  runKnowledgeSmoke(process.argv.slice(2)).catch((error: unknown) => {
+    console.error(
+      error instanceof Error &&
+        [
+          "Requires --confirm-live-openai",
+          "OPENAI_API_KEY is required",
+        ].includes(error.message)
+        ? error.message
+        : "Knowledge smoke failed; check local lab dependencies and cleanup.",
+    );
+    process.exitCode = 1;
+  });
+}

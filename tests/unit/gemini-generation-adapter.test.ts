@@ -6,7 +6,7 @@ import {
   buildGenerationPrompt,
   createOpenAiGenerationAdapter,
   estimateOpenAiPromptTokens,
-} from "../../src/server/gemini-generation-adapter.ts";
+} from "../../src/modules/chat/infrastructure/openai-generation.ts";
 
 const source = {
   chunkId: "source-1",

@@ -34,7 +34,7 @@ import {
   formatHoChiMinhTimestamp,
   verifyExplanationConsistency,
 } from "../../src/server/academic-explanation-adapter.ts";
-import { GenerationError } from "../../src/server/gemini-generation-adapter.ts";
+import { GenerationError } from "../../src/contracts/ai.ts";
 import { startTestEmbeddingService } from "../fixtures/embedding-service.ts";
 
 const manifest = JSON.parse(

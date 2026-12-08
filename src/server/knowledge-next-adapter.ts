@@ -5,6 +5,7 @@ import type {
   DocumentMediaType,
   DocumentUploadInput,
 } from "../contracts/knowledge.ts";
+import { KnowledgeError } from "../modules/knowledge/public.ts";
 import {
   readAuthConfig,
   resolveSession,
@@ -12,14 +13,13 @@ import {
 } from "./composition/identity.ts";
 import {
   createDocument,
-  listDocumentVersions,
   createDocumentVersion,
   indexDocumentVersion,
+  listDocumentVersions,
   publishDocumentVersion,
-  revokeDocumentVersion,
   readSource,
-} from "./knowledge-base.ts";
-import { KnowledgeError } from "./knowledge-errors.ts";
+  revokeDocumentVersion,
+} from "./composition/knowledge.ts";
 import { SESSION_COOKIE } from "./next-adapter.ts";
 
 const noStore = { "Cache-Control": "private, no-store" };
