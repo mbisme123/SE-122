@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { access } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import test from "node:test";
 import { ChromaClient, ChromaNotFoundError } from "chromadb";
@@ -29,7 +29,7 @@ test("knowledge smoke cleans indexed resources after controlled failure and pres
     connectionTimeoutMillis: 5000,
   });
   const sentinel = `doan2-cleanup-sentinel-${randomUUID()}`;
-  const fixture = await startTestEmbeddingService({ port: 11435 });
+  const fixture = await startTestEmbeddingService();
   let ownsSentinel = false;
   try {
     await chroma.createCollection({ name: sentinel, embeddingFunction: null });
@@ -53,11 +53,13 @@ test("knowledge smoke cleans indexed resources after controlled failure and pres
         process.execPath,
         [
           "--conditions=react-server",
-          "--require",
-          resolve("tests/fixtures/gemini-e2e-interceptor.cjs"),
-          "scripts/smoke-knowledge.ts",
-          "--confirm-live-openai",
-          "--fail-after-index",
+          "--input-type=module",
+          "--eval",
+          `import { runKnowledgeSmoke } from "./scripts/smoke-knowledge.ts";
+           await runKnowledgeSmoke(
+             ["--confirm-live-openai", "--fail-after-index"],
+             async () => "chromadb/chroma:1.5.3",
+           );`,
         ],
         {
           timeout: 60000,
@@ -65,7 +67,7 @@ test("knowledge smoke cleans indexed resources after controlled failure and pres
             ...process.env,
             NODE_OPTIONS: "",
             OPENAI_API_KEY: "fixture-key",
-            OPENAI_BASE_URL: "https://api.shopaikey.com/v1",
+            OPENAI_BASE_URL: `${fixture.url}/v1`,
             OPENAI_EMBEDDING_MODEL: "text-embedding-3-small",
           },
         },
@@ -78,7 +80,7 @@ test("knowledge smoke cleans indexed resources after controlled failure and pres
         stderr: string;
       };
       assert.equal(failure.code, 1);
-      assert.match(failure.stderr, /Knowledge smoke failed/);
+      assert.match(failure.stderr, /Controlled failure after indexing/);
       report = JSON.parse(failure.stdout.trim().split("\n").at(-1)!);
     }
     assert.ok(report);
@@ -124,8 +126,6 @@ test("knowledge smoke cleans indexed resources after controlled failure and pres
         process.execPath,
         [
           "--conditions=react-server",
-          "--require",
-          resolve("tests/fixtures/gemini-e2e-interceptor.cjs"),
           "scripts/smoke-chat.ts",
           "--confirm-live-openai",
         ],
@@ -135,7 +135,7 @@ test("knowledge smoke cleans indexed resources after controlled failure and pres
             ...process.env,
             NODE_OPTIONS: "",
             OPENAI_API_KEY: "fixture-key",
-            OPENAI_BASE_URL: "https://api.shopaikey.com/v1",
+            OPENAI_BASE_URL: `${fixture.url}/v1`,
             OPENAI_EMBEDDING_MODEL: "text-embedding-3-small",
             OPENAI_GENERATION_MODEL: "gpt-6-luna",
           },

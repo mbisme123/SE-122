@@ -1,10 +1,12 @@
 import { Client, Pool, escapeLiteral } from "pg";
 import { migrate } from "./migrate.ts";
 
+export const T12_RESTORE_DATABASE = /^doan2_t12_restore_[0-9a-f]{32}$/;
+
 export function validateLabUrls(
   adminUrl: string,
   runtimeUrl: string,
-  database?: "doan2_lab" | "doan2_identity_test",
+  database?: string,
 ): { admin: URL; runtime: URL } {
   let admin: URL;
   let runtime: URL;
@@ -25,7 +27,14 @@ export function validateLabUrls(
       throw new Error(
         "Lab database must use an explicit loopback PostgreSQL URL without query options",
       );
-    if (!["/doan2_lab", "/doan2_identity_test"].includes(url.pathname))
+    if (
+      !["/doan2_lab", "/doan2_identity_test"].includes(url.pathname) &&
+      !(
+        database &&
+        T12_RESTORE_DATABASE.test(database) &&
+        url.pathname === `/${database}`
+      )
+    )
       throw new Error("Lab database name is not allowed");
   }
   if (
@@ -51,8 +60,9 @@ export function validateLabUrls(
 export async function provisionLab(
   adminUrl: string,
   runtimeUrl: string,
+  database?: string,
 ): Promise<void> {
-  const { runtime } = validateLabUrls(adminUrl, runtimeUrl);
+  const { runtime } = validateLabUrls(adminUrl, runtimeUrl, database);
   const pool = new Pool({
     connectionString: adminUrl,
     connectionTimeoutMillis: 5000,
@@ -105,6 +115,9 @@ export async function provisionLab(
       await client.query(
         "REVOKE ALL ON public.ticket_reply_drafts, public.ticket_reply_draft_provenance FROM doan2_app",
       );
+      await client.query(
+        "REVOKE ALL ON public.config_versions, public.corpus_versions, public.corpus_version_chunks FROM doan2_app",
+      );
       await client.query("GRANT USAGE ON SCHEMA public TO doan2_app");
       await client.query("GRANT SELECT ON public.users TO doan2_app");
       await client.query(
@@ -122,8 +135,9 @@ export async function provisionLab(
       await client.query(
         `GRANT UPDATE
          (status, revision, page_count, index_model, index_dimensions,
-          index_chunk_count, index_manifest_sha256, indexed_at, published_by,
-          published_at, revoked_by, revoked_at, failure_code)
+          index_chunk_count, index_manifest_sha256, extraction_pipeline_version,
+          indexed_at, published_by, published_at, revoked_by, revoked_at,
+          failure_code)
          ON public.document_versions TO doan2_app`,
       );
       await client.query(
@@ -176,6 +190,21 @@ export async function provisionLab(
       );
       await client.query(
         "GRANT UPDATE (consumed_at, revoked_at) ON public.action_confirmations TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.config_versions TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (sha256, frozen_at) ON public.config_versions TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.corpus_versions TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (frozen_at) ON public.corpus_versions TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.corpus_version_chunks TO doan2_app",
       );
       await client.query("COMMIT");
     } catch (error) {

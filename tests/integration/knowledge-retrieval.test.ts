@@ -61,6 +61,15 @@ test("retrieval and source read recheck authoritative state, access and time", a
       },
       async upsert() {},
       async deleteByDocumentVersion() {},
+      async inspectCollection() {
+        return { collection: "test", space: "cosine" };
+      },
+      async getByIds() {
+        return new Map();
+      },
+      async listIdsByDocumentVersion() {
+        return [];
+      },
       async query(input) {
         filters = input.accessLevels;
         return candidates;

@@ -15,6 +15,24 @@ export type VectorRecord = {
 
 export type VectorCandidate = { chunkId: string; distance: number };
 
+export type VectorCollectionInfo = {
+  collection: string;
+  space: "cosine";
+};
+
+export type StoredVectorRecord = {
+  chunkId: string;
+  documentVersionId: string | null;
+  accessLevel: string | null;
+  modelId: string | null;
+  dimensions: number | null;
+  chunkIndex: number | null;
+  page: number | null;
+  sha256: string | null;
+  text: string;
+  embedding: number[];
+};
+
 export type VectorIndex = {
   health(
     signal?: AbortSignal,
@@ -34,4 +52,13 @@ export type VectorIndex = {
     documentVersionId: string,
     signal?: AbortSignal,
   ): Promise<void>;
+  inspectCollection(signal?: AbortSignal): Promise<VectorCollectionInfo>;
+  getByIds(
+    ids: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<Map<string, StoredVectorRecord>>;
+  listIdsByDocumentVersion(
+    documentVersionId: string,
+    signal?: AbortSignal,
+  ): Promise<string[]>;
 };

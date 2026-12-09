@@ -25,6 +25,7 @@
     "lab:seed": "node --env-file-if-exists=.env scripts/seed-lab.ts",
     "lab:knowledge-smoke": "node --conditions=react-server --env-file-if-exists=.env scripts/smoke-knowledge.ts",
     "lab:chat-smoke": "node --conditions=react-server --env-file-if-exists=.env scripts/smoke-chat.ts",
+    "lab:freeze-corpus": "node --conditions=react-server --env-file-if-exists=.env scripts/freeze-corpus.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

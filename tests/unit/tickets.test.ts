@@ -21,25 +21,23 @@ import {
   TICKET_MAX_SUBMIT_EXPECTED_REVISION,
   TICKET_REPLY_CANONICAL_VERSION,
 } from "../../src/contracts/tickets.ts";
-import { parseDefaultTicketStaffTarget } from "../../src/server/ticket-config.ts";
 import {
   hasDuplicateJsonKeys,
   inspectJsonStructure,
 } from "../../src/server/json-request.ts";
-import {
-  buildCanonicalTicketSubmissionSnapshot,
-  buildTicketDraftPrompt,
-  createOpenAiTicketDraftAdapter,
-  estimateConservativeTicketPromptTokens,
-  verifyTicketDraftOutput,
-} from "../../src/server/ticket-draft-adapter.ts";
+import { createOpenAiTicketDraftAdapter } from "../../src/modules/tickets/infrastructure/openai-draft.ts";
+import { createOpenAiTicketReplyAdapter } from "../../src/modules/tickets/infrastructure/openai-reply.ts";
 import {
   buildCanonicalTicketReplySnapshot,
+  buildCanonicalTicketSubmissionSnapshot,
+  buildTicketDraftPrompt,
   buildTicketReplyPrompt,
-  createOpenAiTicketReplyAdapter,
+  estimateConservativeTicketPromptTokens,
+  parseDefaultTicketStaffTarget,
   TICKET_REPLY_CONFIG_KEY,
+  verifyTicketDraftOutput,
   verifyTicketReplyOutput,
-} from "../../src/server/ticket-reply-adapter.ts";
+} from "../../src/modules/tickets/public.ts";
 
 const UUID_1 = "11111111-1111-4111-8111-111111111111";
 const UUID_2 = "22222222-2222-4222-8222-222222222222";

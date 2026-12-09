@@ -5,6 +5,7 @@ export const moduleDependencies = {
   chat: ["identity", "knowledge"],
   academic: ["identity", "knowledge"],
   tickets: ["identity", "knowledge", "chat"],
+  evaluation: ["identity", "knowledge"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type ModuleName = keyof typeof moduleDependencies;

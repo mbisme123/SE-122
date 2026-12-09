@@ -1,6 +1,6 @@
-# Modular Monolith — quyết định và nền tảng bước 1–2
+# Modular Monolith — kiến trúc và ranh giới module (T01–T11)
 
-Ngày: 02/12/2026. Phạm vi: T01–T09, chỉ thiết lập nền tảng theo yêu cầu hiện tại. Tài liệu này cập nhật cách tổ chức mã trong mục 14.2 của thiết kế ban đầu; các quy định nghiệp vụ, dữ liệu, riêng tư và ngân sách AI vẫn giữ nguyên.
+Cập nhật: 07/12/2026 (khởi tạo nền tảng bước 1–2 ngày 02/12/2026). Tài liệu này mô tả tổ chức mã Modular Monolith (Ports & Adapters) thay cho mục 14.2 của thiết kế ban đầu; các quy định nghiệp vụ, dữ liệu, riêng tư và ngân sách AI giữ nguyên.
 
 ## Ranh giới và quyền sở hữu
 
@@ -24,23 +24,16 @@ flowchart LR
   ROOT --> INFRA
 ```
 
-Đây là hướng phụ thuộc mã nguồn đích, không phải sơ đồ mô tả rằng toàn bộ mã hiện tại đã chuyển xong. Composition root được quyền biết triển khai cụ thể; application/domain/ports của module không biết root hoặc adapter.
+Đây là hướng phụ thuộc mã nguồn hiện hành của hệ thống sau khi hoàn tất tách 5 module nghiệp vụ. Composition root được quyền biết triển khai cụ thể; application/domain/ports của module không biết root hoặc adapter.
 
-## Đã có trong bước nền tảng
+## Trạng thái hoàn tất Modular Monolith (T01–T11)
 
-- `src/modules/manifest.ts`: đồ thị phụ thuộc có kiểm chứng, chưa chứa nghiệp vụ chuyển đổi.
-- `src/server/composition/{academic,knowledge,chat,tickets}.ts`: nơi nối pool/provider/retrieval/permit/clock mặc định cho các service đang có.
-- Factory Knowledge giữ storage/embedding/vector lazy; xem metadata không buộc phải có storage hoặc khóa AI. Factory Tickets và Academic giữ provider lazy, shared permit và shared in-flight set như cũ. Chat giữ thời điểm khởi tạo provider như luồng hiện hành.
-- Service cũ vẫn là entry point, nhận tham số dependency injection như trước. Composition chỉ import kiểu service khi cần; không import ngược runtime service do chính nó cấu hình.
-- `npm run architecture:check`, tự chạy trong `npm run lint`, kiểm tra mọi file `.ts/.tsx` trong module và composition root. Unit test thử cả mã hợp lệ và vi phạm, đồng thời quét mã đang có.
-
-## Phạm vi refactor T01–T06
-
-- T01–T02 giữ nguyên dữ liệu và chức năng nền. Checker mở rộng kiểm tra điểm vào Next.js, alias, import tương đối và import kiểu.
-- T03 chuyển xác thực và phiên vào `src/modules/identity`, nối PostgreSQL và OIDC qua `src/server/composition/identity.ts`. Next.js tiếp tục xử lý cookie, Origin và CSRF ở biên HTTP.
-- T04–T05 chuyển tài liệu, lập chỉ mục và truy xuất vào module Knowledge. T06 chuyển hội thoại, truy xuất theo quyền và sinh câu trả lời vào module Chat.
-- Checker giữ ngoại lệ cho điểm vào dùng service hiện hành của Academic và Tickets.
-
+- Tất cả 5 module nghiệp vụ (`identity`, `knowledge`, `chat`, `academic`, `tickets`) đã được chuyển vào `src/modules/<module>/{domain,ports,application,infrastructure,public.ts}` với kiểm chứng ranh giới qua `src/modules/manifest.ts` và `scripts/check-architecture.ts`.
+- `src/server/composition/{identity,knowledge,chat,academic,tickets}.ts`: composition root nối toàn bộ store PostgreSQL, OpenAI/Chroma/OIDC adapter, permit, clock và in-flight guard; giữ nguyên lazy initialization và contract phụ thuộc.
+- `src/app/(protected)/tickets/{ticket-submission-state,ticket-closure-state,ticket-reply-state}.ts`: state reducer thuần cho quy trình gửi phiếu, đóng phiếu và công bố phản hồi.
+- Tương tác cross-module trong cùng transaction PostgreSQL đi qua `src/modules/<module>/infrastructure/public.ts` (không còn bridge tạm hay `LEGACY_APP_SERVER_EXCEPTIONS` trong `scripts/check-architecture.ts`).
+- `src/server/` chỉ còn composition root, HTTP Next adapters (`*next-adapter.ts`) và hạ tầng dùng chung (`db/pool.ts`, `db/deadline.ts`, `json-request.ts`, `generation-permits.ts`).
+- `npm run architecture:check`, tự chạy trong `npm run lint`, kiểm tra toàn bộ `src/modules/**`, `src/server/composition/**` và `src/app/**`. Unit test giả lập port ứng dụng có sẵn trong `tests/unit/{identity,knowledge,chat,academic,tickets}-application.test.ts`.
 
 ## Transaction và tương tác giữa module
 
@@ -50,7 +43,7 @@ Ví dụ Tickets: khóa phiếu → kiểm revision → cập nhật phiếu/ngu
 
 Module khác dùng API công khai, không tự truy vấn bảng do module sở hữu. Trường hợp cần tái kiểm chứng tin nhắn/citation/nguồn trên cùng snapshot/connection, adapter phối hợp qua API đọc hạ tầng công khai; executor cụ thể chỉ đi giữa các adapter. Không đưa `PoolClient` vào domain hoặc tạo HTTP nội bộ. Không thay những kiểm tra quyền/hiệu lực bắt buộc bằng cache hoặc sự kiện bất đồng bộ.
 
-Các quy tắc transaction ở trên là hợp đồng cho bước chuyển module tiếp theo; bước 1–2 không sửa SQL hoặc migration.
+Các quy tắc transaction ở trên là hợp đồng đã được giữ nguyên trong suốt quá trình tách module, không thay đổi semantics khóa/isolation hoặc migration.
 
 ## Giữ kiến trúc khi phát triển
 
@@ -58,9 +51,7 @@ Trong module, dùng API công khai của module được cho phép trong manifes
 
 Xác minh bằng unit, integration PostgreSQL, E2E desktop/mobile, typecheck, lint, format và production build. Giữ nguyên 18 oracle học vụ độc lập và các kiểm thử race/rollback/redaction. Không chỉnh sửa lịch sử hoàn thành T01–T09 để biểu thị việc refactor đã hoàn tất.
 
-Các module kế tiếp là Academic T07–T08 và Tickets T09–T11.
-
-## Bằng chứng nghiệm thu nền tảng — 02/12/2026
+## Bằng chứng nghiệm thu nền tảng (bước 1–2) — 02/12/2026
 
 - Unit: 102/102, gồm 5 ca kiểm tra kiến trúc. Các ca mới đã bắt được vi phạm trước khi bổ sung checker và đạt sau khi sửa.
 - Integration: 155/155, gồm 2 ca composition/lazy dependencies và các kiểm chứng PostgreSQL hiện hành.

@@ -34,13 +34,15 @@ import {
   publishReply,
   submitTicket,
   type AdvisoryTicketServices,
-} from "../../src/server/advisory-tickets.ts";
+} from "../../src/server/composition/tickets.ts";
 import { closePool } from "../../src/server/db/pool.ts";
 import { GenerationError } from "../../src/contracts/ai.ts";
 import { GenerationPermitPool } from "../../src/server/generation-permits.ts";
 import { revokeSession } from "../../src/server/composition/identity.ts";
-import type { DefaultStaffTarget } from "../../src/server/ticket-config.ts";
-import { buildCanonicalTicketReplySnapshot } from "../../src/server/ticket-reply-adapter.ts";
+import {
+  buildCanonicalTicketReplySnapshot,
+  type DefaultStaffTarget,
+} from "../../src/modules/tickets/public.ts";
 
 registerHooks({
   resolve(specifier, context, next) {

@@ -48,6 +48,12 @@ export {
   type ValidatedUpload,
 } from "./domain/lifecycle.ts";
 export {
+  CHUNK_OVERLAP_CODE_POINTS,
+  EXTRACTION_NORMALIZATION,
+  EXTRACTION_PIPELINE_VERSION,
+  MAX_CHUNK_CODE_POINTS,
+} from "./domain/extraction-config.ts";
+export {
   EmbeddingError,
   type EmbeddingErrorCode,
   type EmbeddingProvider,
@@ -69,7 +75,9 @@ export type {
   KnowledgeStore,
 } from "./ports/store.ts";
 export type {
+  StoredVectorRecord,
   VectorCandidate,
+  VectorCollectionInfo,
   VectorIndex,
   VectorRecord,
 } from "./ports/vector-index.ts";

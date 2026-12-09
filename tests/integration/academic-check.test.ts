@@ -18,25 +18,25 @@ import type { RetrievedChunk } from "../../src/contracts/knowledge.ts";
 import { migrate } from "../../scripts/migrate.ts";
 import { provisionLab, validateLabUrls } from "../../scripts/provision-lab.ts";
 import { seedLab } from "../../scripts/seed-lab.ts";
+import { GenerationError } from "../../src/contracts/ai.ts";
+import {
+  ACADEMIC_EXPLANATION_CONFIG_KEY,
+  AcademicError,
+  buildTemplateExplanation,
+  type AcademicExplanationProvider,
+} from "../../src/modules/academic/public.ts";
+import { getAcademicExplanationProvider } from "../../src/modules/academic/infrastructure/openai-explanation.ts";
 import {
   checkEligibility,
   getOwnAcademicProfile,
   productionInFlightAcademicChecks,
   type AcademicEligibilityServices,
-} from "../../src/server/academic-eligibility.ts";
-import { AcademicError } from "../../src/server/academic-errors.ts";
-import {
-  ACADEMIC_EXPLANATION_CONFIG_KEY,
-  buildTemplateExplanation,
-  type AcademicExplanationProvider,
-} from "../../src/server/academic-explanation-adapter.ts";
-import { getAcademicExplanationProvider } from "../../src/server/academic-explanation-provider.ts";
+} from "../../src/server/composition/academic.ts";
 import {
   csrfToken,
   readAuthConfig,
 } from "../../src/modules/identity/infrastructure/auth-config.ts";
 import { closePool } from "../../src/server/db/pool.ts";
-import { GenerationError } from "../../src/contracts/ai.ts";
 import { GenerationPermitPool } from "../../src/server/generation-permits.ts";
 import { startTestEmbeddingService } from "../fixtures/embedding-service.ts";
 

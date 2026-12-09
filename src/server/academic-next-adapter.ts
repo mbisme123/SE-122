@@ -2,11 +2,11 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import type { RequestContext } from "../contracts/identity.ts";
+import { AcademicError } from "../modules/academic/public.ts";
 import {
   checkEligibility,
   getOwnAcademicProfile,
-} from "./academic-eligibility.ts";
-import { AcademicError } from "./academic-errors.ts";
+} from "./composition/academic.ts";
 import {
   readAuthConfig,
   resolveSession,

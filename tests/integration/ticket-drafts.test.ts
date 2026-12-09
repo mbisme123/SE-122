@@ -26,11 +26,11 @@ import {
   listSelectablePublicSources,
   listTickets,
   type AdvisoryTicketServices,
-} from "../../src/server/advisory-tickets.ts";
+} from "../../src/server/composition/tickets.ts";
 import {
   buildCanonicalTicketSubmissionSnapshot,
   type TicketDraftAiInput,
-} from "../../src/server/ticket-draft-adapter.ts";
+} from "../../src/modules/tickets/public.ts";
 
 registerHooks({
   resolve(specifier, context, next) {

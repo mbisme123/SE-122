@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { getOwnAcademicProfile } from "../../../server/academic-eligibility.ts";
+import { getOwnAcademicProfile } from "../../../server/composition/academic.ts";
 import {
   csrfToken,
   readAuthConfig,

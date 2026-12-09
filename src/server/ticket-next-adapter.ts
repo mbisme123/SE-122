@@ -13,6 +13,14 @@ import {
   type TicketDraftInput,
   type TicketEditInput,
 } from "../contracts/tickets.ts";
+import { TicketError } from "../modules/tickets/public.ts";
+import {
+  readAuthConfig,
+  touchSessionNonBlocking,
+  validCsrf,
+  verifySessionReadOnly,
+  type AuthConfig,
+} from "./composition/identity.ts";
 import {
   closeTicket,
   createTicketDraft,
@@ -24,17 +32,9 @@ import {
   previewSubmission,
   publishReply,
   submitTicket,
-} from "./advisory-tickets.ts";
-import {
-  readAuthConfig,
-  touchSessionNonBlocking,
-  validCsrf,
-  verifySessionReadOnly,
-  type AuthConfig,
-} from "./composition/identity.ts";
+} from "./composition/tickets.ts";
 import { inspectJsonStructure } from "./json-request.ts";
 import { SESSION_COOKIE } from "./next-adapter.ts";
-import { TicketError } from "./ticket-errors.ts";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

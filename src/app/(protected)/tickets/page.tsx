@@ -4,7 +4,7 @@ import {
   listSelectablePublicSources,
   listSelectableReplySources,
   listTickets,
-} from "../../../server/advisory-tickets.ts";
+} from "../../../server/composition/tickets.ts";
 import {
   csrfToken,
   readAuthConfig,

@@ -200,6 +200,15 @@ function createFakeKnowledge(options?: { failVectorUpsert?: boolean }) {
       async deleteByDocumentVersion(docVerId) {
         deletedVectorVersions.push(docVerId);
       },
+      async inspectCollection() {
+        return { collection: "test", space: "cosine" };
+      },
+      async getByIds() {
+        return new Map();
+      },
+      async listIdsByDocumentVersion() {
+        return [];
+      },
     },
     async extract({ bytes }) {
       const text = new TextDecoder().decode(bytes);

@@ -20,7 +20,7 @@ không cần dịch vụ dữ liệu, khóa API, font tải từ mạng hoặc n
 
 ## Lệnh
 
-Nền tảng Modular Monolith (bước 1–2): [ranh giới module, nơi nối phụ thuộc và transaction](docs/architecture/modular-monolith.md). Identity (T03) dùng Ports & Adapters tại `src/modules/identity`. Chạy `npm run architecture:check` để kiểm tra ranh giới của mã module/composition. Lệnh lint cũng bao gồm kiểm tra này.
+Kiến trúc Modular Monolith (T01–T11): toàn bộ 5 module nghiệp vụ (`identity`, `knowledge`, `chat`, `academic`, `tickets`) đặt trong `src/modules/` với composition root tại `src/server/composition/`; chi tiết tại [quyết định kiến trúc và ranh giới module](docs/architecture/modular-monolith.md). Chạy `npm run architecture:check` (hoặc `npm run lint`) để kiểm tra ranh giới module, composition root và entry point của `src/app/`.
 
 | Lệnh                             | Công dụng                                               |
 | -------------------------------- | ------------------------------------------------------- |

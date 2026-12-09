@@ -127,6 +127,15 @@ test("source route serves only published, authorized files with safe headers", a
         return [];
       },
       async deleteByDocumentVersion() {},
+      async inspectCollection() {
+        return { collection: "test", space: "cosine" };
+      },
+      async getByIds() {
+        return new Map();
+      },
+      async listIdsByDocumentVersion() {
+        return [];
+      },
     },
   };
   const request = (id: string, role?: "staff" | "student", search = "") =>

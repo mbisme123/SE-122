@@ -8,6 +8,7 @@ import {
   connectBeforeDeadline,
   setDeadlineStatementTimeout,
 } from "../../../server/db/deadline.ts";
+import { EXTRACTION_PIPELINE_VERSION } from "../domain/extraction-config.ts";
 import { KnowledgeError } from "../domain/errors.ts";
 import {
   checkTransitionRow,
@@ -492,7 +493,7 @@ export function createPostgresKnowledgeStore(
                 params.budgetSignal,
               );
               await client!.query(
-                `UPDATE public.document_versions SET status='indexed', revision=revision+1, page_count=$2, index_model=$3, index_dimensions=$4, index_chunk_count=$5, index_manifest_sha256=$6, indexed_at=$7, failure_code=NULL WHERE id=$1`,
+                `UPDATE public.document_versions SET status='indexed', revision=revision+1, page_count=$2, index_model=$3, index_dimensions=$4, index_chunk_count=$5, index_manifest_sha256=$6, indexed_at=$7, extraction_pipeline_version=$8, failure_code=NULL WHERE id=$1`,
                 [
                   versionId,
                   params.pageCount,
@@ -501,6 +502,8 @@ export function createPostgresKnowledgeStore(
                   params.expectedChunks.length,
                   params.manifestSha256,
                   params.now,
+                  params.extractionPipelineVersion ??
+                    EXTRACTION_PIPELINE_VERSION,
                 ],
               );
               await setTransactionBudget(

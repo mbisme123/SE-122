@@ -1,11 +1,31 @@
-import { ChromaClient, IncludeEnum } from "chromadb";
+import { ChromaClient, ChromaNotFoundError, IncludeEnum } from "chromadb";
 import type {
+  StoredVectorRecord,
   VectorCandidate,
+  VectorCollectionInfo,
   VectorIndex,
   VectorRecord,
 } from "../ports/vector-index.ts";
 
-export type { VectorCandidate, VectorIndex, VectorRecord };
+export type {
+  StoredVectorRecord,
+  VectorCandidate,
+  VectorCollectionInfo,
+  VectorIndex,
+  VectorRecord,
+};
+
+function isChromaNotFound(error: unknown): boolean {
+  if (error instanceof ChromaNotFoundError) return true;
+  if (error && typeof error === "object") {
+    const name = "name" in error ? String(error.name) : "";
+    const status = "status" in error ? Number(error.status) : NaN;
+    const message = "message" in error ? String(error.message) : "";
+    if (name === "ChromaNotFoundError" || status === 404) return true;
+    if (/not\s+found|does\s+not\s+exist/i.test(message)) return true;
+  }
+  return false;
+}
 
 export function createChromaVectorIndex(options: {
   origin: string;
@@ -38,10 +58,33 @@ export function createChromaVectorIndex(options: {
     if (result.configuration.hnsw?.space !== "cosine") throw new Error();
     return result;
   }
+  async function existingCollection(signal?: AbortSignal) {
+    const client = clientFor(signal);
+    const heartbeat = await client.heartbeat();
+    const version = await client.version();
+    if (!Number.isFinite(heartbeat) || version !== "1.0.0") throw new Error();
+    let result;
+    try {
+      result = await client.getCollection({ name: options.collection });
+    } catch (error) {
+      if (isChromaNotFound(error)) {
+        throw new Error("VECTOR_COLLECTION_NOT_FOUND");
+      }
+      throw error;
+    }
+    if (result.configuration.hnsw?.space !== "cosine") throw new Error();
+    return result;
+  }
   async function guarded<T>(operation: () => Promise<T>): Promise<T> {
     try {
       return await operation();
-    } catch {
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message === "VECTOR_COLLECTION_NOT_FOUND"
+      ) {
+        throw error;
+      }
       throw new Error("VECTOR_INDEX_UNAVAILABLE");
     }
   }
@@ -149,6 +192,119 @@ export function createChromaVectorIndex(options: {
         if (!documentVersionId) throw new Error();
         const target = await collection(signal);
         await target.delete({ where: { documentVersionId } });
+      });
+    },
+    inspectCollection(signal): Promise<VectorCollectionInfo> {
+      return guarded(async () => {
+        await existingCollection(signal);
+        return {
+          collection: options.collection,
+          space: "cosine",
+        };
+      });
+    },
+    getByIds(ids, signal): Promise<Map<string, StoredVectorRecord>> {
+      return guarded(async () => {
+        const uniqueIds = Array.from(new Set(ids));
+        const output = new Map<string, StoredVectorRecord>();
+        if (uniqueIds.length === 0) return output;
+        const target = await existingCollection(signal);
+        const batchSize = 64;
+        for (let start = 0; start < uniqueIds.length; start += batchSize) {
+          const batch = uniqueIds.slice(start, start + batchSize);
+          const res = await target.get({
+            ids: batch,
+            include: [
+              IncludeEnum.documents,
+              IncludeEnum.metadatas,
+              IncludeEnum.embeddings,
+            ],
+          });
+          if (
+            !Array.isArray(res.ids) ||
+            !Array.isArray(res.documents) ||
+            !Array.isArray(res.metadatas) ||
+            !Array.isArray(res.embeddings) ||
+            res.ids.length !== res.documents.length ||
+            res.ids.length !== res.metadatas.length ||
+            res.ids.length !== res.embeddings.length
+          ) {
+            throw new Error();
+          }
+          for (let i = 0; i < res.ids.length; i++) {
+            const chunkId = res.ids[i];
+            const text = res.documents[i];
+            const meta = res.metadatas[i];
+            const embedding = res.embeddings[i];
+            if (
+              typeof chunkId !== "string" ||
+              typeof text !== "string" ||
+              !meta ||
+              typeof meta !== "object" ||
+              !Array.isArray(embedding) ||
+              embedding.some(
+                (v) => typeof v !== "number" || !Number.isFinite(v),
+              )
+            ) {
+              throw new Error();
+            }
+            output.set(chunkId, {
+              chunkId,
+              documentVersionId:
+                typeof meta.documentVersionId === "string"
+                  ? meta.documentVersionId
+                  : null,
+              accessLevel:
+                typeof meta.accessLevel === "string" ? meta.accessLevel : null,
+              modelId: typeof meta.modelId === "string" ? meta.modelId : null,
+              dimensions:
+                typeof meta.dimensions === "number" &&
+                Number.isSafeInteger(meta.dimensions)
+                  ? meta.dimensions
+                  : null,
+              chunkIndex:
+                typeof meta.chunkIndex === "number" &&
+                Number.isSafeInteger(meta.chunkIndex)
+                  ? meta.chunkIndex
+                  : null,
+              page:
+                meta.page === undefined || meta.page === null
+                  ? null
+                  : typeof meta.page === "number" &&
+                      Number.isSafeInteger(meta.page)
+                    ? meta.page
+                    : -1,
+              sha256: typeof meta.sha256 === "string" ? meta.sha256 : null,
+              text,
+              embedding: [...embedding],
+            });
+          }
+        }
+        return output;
+      });
+    },
+    listIdsByDocumentVersion(documentVersionId, signal): Promise<string[]> {
+      return guarded(async () => {
+        if (!documentVersionId) throw new Error();
+        const target = await existingCollection(signal);
+        const ids = new Set<string>();
+        const pageSize = 256;
+        for (let offset = 0; ;) {
+          const res = await target.get({
+            where: { documentVersionId },
+            include: [],
+            limit: pageSize,
+            offset,
+          });
+          if (!Array.isArray(res.ids)) throw new Error();
+          for (const id of res.ids) {
+            if (typeof id !== "string") throw new Error();
+            ids.add(id);
+          }
+          if (res.ids.length < pageSize) break;
+          offset += res.ids.length;
+        }
+        return Array.from(ids);
       });
     },
   };

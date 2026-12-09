@@ -412,6 +412,38 @@ test("T09 private ticket drafts, AI XSS/error fallback, 409 conflict recovery, i
       .click();
     await expect(saveManualBtn).toBeEnabled();
 
+    // A real commit followed by a JSON 503 still needs reconciliation.
+    const uncertainTitle = `SavedBefore503_${runTag}`;
+    await pageA.route(
+      "**/api/tickets",
+      async (route) => {
+        if (route.request().method() !== "POST") return route.continue();
+        const saved = await route.fetch();
+        expect(saved.status()).toBe(201);
+        await route.fulfill({
+          status: 503,
+          json: { error: { code: "DEPENDENCY_UNAVAILABLE" } },
+        });
+      },
+      { times: 1 },
+    );
+    await pageA.locator("#ticket-create-title").fill(uncertainTitle);
+    await pageA
+      .locator("#ticket-create-body")
+      .fill("Đã lưu trước khi mất phản hồi.");
+    await saveManualBtn.click();
+    await expect(
+      pageA.getByText(/Chưa xác định được yêu cầu lưu phiếu/),
+    ).toBeVisible();
+    await expect(saveManualBtn).toBeDisabled();
+    await pageA
+      .getByRole("button", { name: "Tải lại danh sách phiếu" })
+      .click();
+    await expect(
+      pageA.getByRole("button", { name: new RegExp(uncertainTitle) }),
+    ).toHaveCount(1);
+    await expect(saveManualBtn).toBeEnabled();
+
     // 6. Reflow & touch target geometry across all 4 widths (1440, 768, 375, 188).
     for (const width of [1440, 768, 375, 188]) {
       await pageA.setViewportSize({ width, height: 900 });

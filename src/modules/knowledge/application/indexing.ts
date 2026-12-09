@@ -7,6 +7,7 @@ import {
   KnowledgeError,
   type IndexFailureCode,
 } from "../domain/errors.ts";
+import { EXTRACTION_PIPELINE_VERSION } from "../domain/extraction-config.ts";
 import {
   computeChunkManifestSha256,
   isValidUuid,
@@ -190,6 +191,7 @@ export async function indexDocumentVersion(
                 pageCount: extracted.pageCount,
                 modelId: services.embeddings.modelId,
                 dimensions: services.embeddings.dimensions,
+                extractionPipelineVersion: EXTRACTION_PIPELINE_VERSION,
                 now: services.now(),
                 deadlineMs: deadline,
                 budgetSignal: budget,

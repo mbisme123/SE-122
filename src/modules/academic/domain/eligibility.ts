@@ -1,5 +1,4 @@
 import {
-  computeAcademicRecordChecksum,
   normalizeIsoTimestamp,
   type AcademicCheckReason,
   type AcademicConditionResultDto,
@@ -9,12 +8,8 @@ import {
   type DeterministicEligibilityOutcome,
   type ThptConditionCode,
   type ThptGradeLevel,
-  type ThptPromotableGradeLevel,
   type ThptRating,
-  type ThptRuleVersionFixture,
-  type ThptSnapshotFixture,
-  type ThptSnapshotPhase,
-} from "../contracts/academic.ts";
+} from "../../../contracts/academic.ts";
 
 export const THPT_CONDITION_TITLES: Record<ThptConditionCode, string> = {
   "THPT-LEARNING": "Kết quả học tập cả năm",
@@ -39,34 +34,6 @@ const OUT_OF_SCOPE_SOURCES = [
   "MOET-24-2024",
   "MOET-13-2026",
 ] as const;
-
-export type SnapshotDbRow = {
-  student_code: string;
-  school_year: string;
-  grade_level: number;
-  version: number;
-  as_of: Date;
-  phase: ThptSnapshotPhase;
-  learning_rating: ThptRating | null;
-  conduct_rating: ThptRating | null;
-  absences: number | null;
-  snapshot_complete: boolean;
-};
-
-export type RuleDbRow = {
-  rule_set_code: string;
-  version: number;
-  applicable_grades: readonly number[];
-  effective_from: Date;
-  effective_to: Date | null;
-  max_absences: number;
-  min_learning_rating: "dat";
-  min_conduct_rating: "dat";
-  requires_staff_review: boolean;
-  corpus_source_ids: readonly string[];
-  verified_by: string;
-  verified_at: Date;
-};
 
 export function aggregateEligibility(
   statuses: readonly ConditionStatus[],
@@ -151,7 +118,7 @@ export function selectApplicableRule<
 
 export function resolveAcademicReferenceAt(
   fallbackNow: Date,
-  env: Record<string, string | undefined> = process.env,
+  env: Record<string, string | undefined> = {},
 ): Date {
   if (!(fallbackNow instanceof Date) || !Number.isFinite(fallbackNow.getTime()))
     throw new Error("Invalid fallbackNow");
@@ -159,102 +126,6 @@ export function resolveAcademicReferenceAt(
   if (!raw) return fallbackNow;
   const iso = normalizeIsoTimestamp(raw, "ACADEMIC_REFERENCE_AT");
   return new Date(iso);
-}
-
-export function mapSnapshotRowToFixture(
-  row: SnapshotDbRow,
-): ThptSnapshotFixture {
-  const grade = Number(row.grade_level);
-  if (grade !== 10 && grade !== 11 && grade !== 12) {
-    throw new Error("Invalid snapshot grade_level");
-  }
-  if (!(row.as_of instanceof Date) || !Number.isFinite(row.as_of.getTime())) {
-    throw new Error("Invalid snapshot as_of");
-  }
-  return {
-    studentCode: row.student_code,
-    schoolYear: row.school_year,
-    gradeLevel: grade,
-    version: Number(row.version),
-    asOf: row.as_of.toISOString(),
-    phase: row.phase,
-    learningRating: row.learning_rating,
-    conductRating: row.conduct_rating,
-    absences: row.absences === null ? null : Number(row.absences),
-    snapshotComplete: Boolean(row.snapshot_complete),
-  };
-}
-
-export function mapRuleRowToFixture(row: RuleDbRow): ThptRuleVersionFixture {
-  if (
-    !(row.effective_from instanceof Date) ||
-    !Number.isFinite(row.effective_from.getTime())
-  ) {
-    throw new Error("Invalid rule effective_from");
-  }
-  if (
-    row.effective_to !== null &&
-    (!(row.effective_to instanceof Date) ||
-      !Number.isFinite(row.effective_to.getTime()))
-  ) {
-    throw new Error("Invalid rule effective_to");
-  }
-  if (
-    !(row.verified_at instanceof Date) ||
-    !Number.isFinite(row.verified_at.getTime())
-  ) {
-    throw new Error("Invalid rule verified_at");
-  }
-  const applicableGrades = row.applicable_grades.map((g) => {
-    const grade = Number(g);
-    if (grade !== 10 && grade !== 11) {
-      throw new Error("Invalid rule applicable_grades");
-    }
-    return grade as ThptPromotableGradeLevel;
-  });
-  return {
-    ruleSetCode: row.rule_set_code,
-    version: Number(row.version),
-    applicableGrades,
-    effectiveFrom: row.effective_from.toISOString(),
-    effectiveTo: row.effective_to ? row.effective_to.toISOString() : null,
-    maxAbsences: Number(row.max_absences),
-    minLearningRating: row.min_learning_rating,
-    minConductRating: row.min_conduct_rating,
-    requiresStaffReview: Boolean(row.requires_staff_review),
-    corpusSourceIds: [...row.corpus_source_ids],
-    verifiedBy: row.verified_by,
-    verifiedAt: row.verified_at.toISOString(),
-  };
-}
-
-export function verifySnapshotRowChecksum(
-  row: SnapshotDbRow & { checksum: string },
-): boolean {
-  if (typeof row.checksum !== "string" || !/^[0-9a-f]{64}$/.test(row.checksum))
-    return false;
-  try {
-    return (
-      computeAcademicRecordChecksum(mapSnapshotRowToFixture(row)) ===
-      row.checksum
-    );
-  } catch {
-    return false;
-  }
-}
-
-export function verifyRuleRowChecksum(
-  row: RuleDbRow & { checksum: string },
-): boolean {
-  if (typeof row.checksum !== "string" || !/^[0-9a-f]{64}$/.test(row.checksum))
-    return false;
-  try {
-    return (
-      computeAcademicRecordChecksum(mapRuleRowToFixture(row)) === row.checksum
-    );
-  } catch {
-    return false;
-  }
 }
 
 function buildInsufficientConditions(

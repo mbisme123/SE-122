@@ -5,6 +5,10 @@ import {
   VerbosityLevel,
 } from "pdfjs-dist/legacy/build/pdf.mjs";
 import {
+  CHUNK_OVERLAP_CODE_POINTS,
+  MAX_CHUNK_CODE_POINTS,
+} from "../domain/extraction-config.ts";
+import {
   DocumentExtractionError,
   type DocumentExtractionErrorCode,
 } from "../domain/errors.ts";
@@ -13,8 +17,6 @@ import type { ExtractedChunk, ExtractedDocument } from "../ports/extractor.ts";
 export { DocumentExtractionError, type DocumentExtractionErrorCode };
 export type { ExtractedChunk, ExtractedDocument };
 
-const MAX_CHUNK_CODE_POINTS = 1200;
-const CHUNK_OVERLAP_CODE_POINTS = 200;
 const PDF_EOF_MARKER = [0x25, 0x25, 0x45, 0x4f, 0x46] as const;
 
 function normalizeText(text: string): string {

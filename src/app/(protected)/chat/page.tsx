@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import {
+  getConversation,
+  listConversations,
+} from "../../../server/composition/chat.ts";
+import {
   csrfToken,
   readAuthConfig,
   resolveSession,
 } from "../../../server/composition/identity.ts";
-import {
-  getConversation,
-  listConversations,
-} from "../../../server/composition/chat.ts";
 import { SESSION_COOKIE } from "../../../server/next-adapter.ts";
 import ChatWorkspace from "./chat-workspace.tsx";
 

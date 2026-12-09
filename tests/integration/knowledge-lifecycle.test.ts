@@ -436,6 +436,15 @@ test("knowledge lifecycle: append-only document version allocation", async (t) =
         return [];
       },
       async deleteByDocumentVersion() {},
+      async inspectCollection() {
+        return { collection: "test", space: "cosine" };
+      },
+      async getByIds() {
+        return new Map();
+      },
+      async listIdsByDocumentVersion() {
+        return [];
+      },
     },
     extract: extractDocument,
     permits: new IndexingPermitPool(),
@@ -758,6 +767,15 @@ test("knowledge lifecycle: append-only document version allocation", async (t) =
         },
         async deleteByDocumentVersion() {
           throw new Error("Chroma cluster network outage during delete");
+        },
+        async inspectCollection() {
+          return { collection: "test", space: "cosine" };
+        },
+        async getByIds() {
+          return new Map();
+        },
+        async listIdsByDocumentVersion() {
+          return [];
         },
       },
     });

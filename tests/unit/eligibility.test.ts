@@ -11,30 +11,30 @@ import {
   type ThptPromotableGradeLevel,
 } from "../../src/contracts/academic.ts";
 import type { RetrievedChunk } from "../../src/contracts/knowledge.ts";
-import { AcademicError } from "../../src/server/academic-errors.ts";
+import { GenerationError } from "../../src/contracts/ai.ts";
 import {
+  ACADEMIC_EXPLANATION_CONFIG_KEY,
+  AcademicError,
   aggregateEligibility,
+  buildAcademicExplanationPrompt,
   buildAcademicRetrievalQuery,
+  buildTemplateExplanation,
+  composeVerifiedExplanation,
   evaluateLatestCheckStaleness,
   evaluatePromotionEligibility,
-  mapRuleRowToFixture,
-  mapSnapshotRowToFixture,
+  formatHoChiMinhTimestamp,
   resolveAcademicReferenceAt,
   selectApplicableRule,
   selectApplicableSnapshot,
+  verifyExplanationConsistency,
+} from "../../src/modules/academic/public.ts";
+import { createOpenAiExplanationAdapter } from "../../src/modules/academic/infrastructure/openai-explanation.ts";
+import {
+  mapRuleRowToFixture,
+  mapSnapshotRowToFixture,
   verifyRuleRowChecksum,
   verifySnapshotRowChecksum,
-} from "../../src/server/academic-eligibility-engine.ts";
-import {
-  ACADEMIC_EXPLANATION_CONFIG_KEY,
-  buildAcademicExplanationPrompt,
-  buildTemplateExplanation,
-  composeVerifiedExplanation,
-  createOpenAiExplanationAdapter,
-  formatHoChiMinhTimestamp,
-  verifyExplanationConsistency,
-} from "../../src/server/academic-explanation-adapter.ts";
-import { GenerationError } from "../../src/contracts/ai.ts";
+} from "../../src/modules/academic/infrastructure/postgres.ts";
 import { startTestEmbeddingService } from "../fixtures/embedding-service.ts";
 
 const manifest = JSON.parse(
@@ -101,11 +101,11 @@ function makeSnapshotRows() {
 
 test("pure module boundaries and AcademicError contract hold", () => {
   const engineSrc = readFileSync(
-    resolve("src/server/academic-eligibility-engine.ts"),
+    resolve("src/modules/academic/domain/eligibility.ts"),
     "utf8",
   );
   const adapterSrc = readFileSync(
-    resolve("src/server/academic-explanation-adapter.ts"),
+    resolve("src/modules/academic/infrastructure/openai-explanation.ts"),
     "utf8",
   );
   for (const src of [engineSrc, adapterSrc]) {

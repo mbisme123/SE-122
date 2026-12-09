@@ -65,6 +65,7 @@ export type KnowledgeIndexingSession = {
     pageCount: number | null;
     modelId: string;
     dimensions: number;
+    extractionPipelineVersion?: string;
     now: Date;
     deadlineMs: number;
     budgetSignal: AbortSignal;

@@ -9,10 +9,7 @@ import {
 
 export const LEGACY_APP_SERVER_EXCEPTIONS: Readonly<
   Record<string, { removeInWave: string }>
-> = {
-  "src/server/academic-eligibility.ts": { removeInWave: "Wave 1" },
-  "src/server/advisory-tickets.ts": { removeInWave: "Wave 4" },
-};
+> = {};
 
 function isAllowedAppServerTarget(target: string): boolean {
   if (target.startsWith("src/server/composition/")) return true;

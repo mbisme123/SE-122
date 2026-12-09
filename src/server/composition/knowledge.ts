@@ -178,6 +178,21 @@ export function revokeDocumentVersion(
           ? providedServices.vectors
           : getVectorIndex()
         ).deleteByDocumentVersion(id, signal),
+      inspectCollection: (signal) =>
+        (providedServices && "vectors" in providedServices
+          ? providedServices.vectors
+          : getVectorIndex()
+        ).inspectCollection(signal),
+      getByIds: (ids, signal) =>
+        (providedServices && "vectors" in providedServices
+          ? providedServices.vectors
+          : getVectorIndex()
+        ).getByIds(ids, signal),
+      listIdsByDocumentVersion: (id, signal) =>
+        (providedServices && "vectors" in providedServices
+          ? providedServices.vectors
+          : getVectorIndex()
+        ).listIdsByDocumentVersion(id, signal),
     },
     now: () => services.now(),
   });

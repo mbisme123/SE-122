@@ -1,9 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import SubmissionPreview, {
-  type PendingSubmissionState,
-} from "../../../components/SubmissionPreview.tsx";
+import SubmissionPreview from "../../../components/SubmissionPreview.tsx";
 import type {
   ConversationDto,
   ConversationPageDto,
@@ -24,11 +22,24 @@ import {
   type TicketStatus,
 } from "../../../contracts/tickets.ts";
 import {
+  clearPendingClosure,
+  markClosureUncertain,
+  startPendingClosure,
+  type PendingClosureState,
+} from "./ticket-closure-state.ts";
+import {
   isActionPreview,
   isDefiniteNonCommit,
   isTicketDto,
   isTransitionTicket,
 } from "./ticket-mutation-response.ts";
+import {
+  clearPendingSubmission,
+  createSubmissionIntent,
+  markSubmissionUncertain,
+  startPendingSubmission,
+  type PendingSubmissionState,
+} from "./ticket-submission-state.ts";
 
 type PickerSourceItem = {
   documentVersionId: string;
@@ -54,14 +65,6 @@ const EVENT_LABELS: Record<TicketEventAction, string> = {
   submitted: "Đã gửi phiếu tới cán bộ",
   answered: "Cán bộ đã công bố phản hồi",
   closed: "Đã đóng phiếu tư vấn",
-};
-
-type PendingClosureState = {
-  ticketId: string;
-  expectedRevision: number;
-  idempotencyKey: string;
-  uncertain: boolean;
-  error: string;
 };
 
 const CONFIRMED_CLIENT_ERROR_STATUSES = new Set([
@@ -304,7 +307,7 @@ export default function TicketWorkspace({
     page = pageRef.current,
     filter = statusFilterRef.current,
     options?: { throwOnError?: boolean },
-  ) {
+  ): Promise<boolean> {
     pageRef.current = page;
     statusFilterRef.current = filter;
     const seq = ++listSeqRef.current;
@@ -333,7 +336,7 @@ export default function TicketWorkspace({
       if (!Array.isArray(json?.data) || !json?.pagination) {
         throw new Error("INVALID_LIST_RESPONSE");
       }
-      if (seq !== listSeqRef.current) return;
+      if (seq !== listSeqRef.current) return false;
       for (const item of json.data) {
         latestObservedRevisionRef.current[item.id] = Math.max(
           latestObservedRevisionRef.current[item.id] ?? 0,
@@ -342,13 +345,15 @@ export default function TicketWorkspace({
       }
       pageRef.current = json.pagination.page;
       setTicketPage({ items: json.data, pagination: json.pagination });
+      return true;
     } catch (error) {
       if (controller.signal.aborted || seq !== listSeqRef.current) {
         if (options?.throwOnError && !controller.signal.aborted) throw error;
-        return;
+        return false;
       }
       setListError("Chưa thể tải danh sách phiếu. Vui lòng thử lại.");
       if (options?.throwOnError) throw error;
+      return false;
     } finally {
       if (seq === listSeqRef.current) {
         setListBusy(false);
@@ -387,12 +392,9 @@ export default function TicketWorkspace({
       if (ticket.revision < (latestObservedRevisionRef.current[ticketId] ?? 0))
         return;
       if (ticket.status !== "draft") {
-        setPendingSubmissions((prev) => {
-          if (!(ticket.id in prev)) return prev;
-          const next = { ...prev };
-          delete next[ticket.id];
-          return next;
-        });
+        setPendingSubmissions((prev) =>
+          clearPendingSubmission(prev, ticket.id),
+        );
       }
       mergeTicketRefsIntoPicker(ticket.sourceRefs);
       setSelectedTicketSynced(ticket);
@@ -538,6 +540,7 @@ export default function TicketWorkspace({
     }
 
     let confirmedOutcome = false;
+    let openedCreatedDraft = false;
     try {
       const res = await fetch("/api/tickets", {
         method: "POST",
@@ -554,6 +557,11 @@ export default function TicketWorkspace({
           error?: { code?: string };
         } | null;
         const code = errJson?.error?.code;
+        // This provider error occurs before the database write. Other 5xx
+        // responses may arrive after a successful commit.
+        if (res.status >= 500 && code !== "AI_DRAFT_UNAVAILABLE") {
+          throw new Error(`UNCERTAIN_HTTP_${res.status}`);
+        }
         if (
           typeof code === "string" ||
           CONFIRMED_CLIENT_ERROR_STATUSES.has(res.status)
@@ -620,6 +628,7 @@ export default function TicketWorkspace({
         setCreateStatus(
           "Đã tạo bản nháp (trạng thái draft). Chỉ mình bạn xem được cho tới khi xác nhận gửi.",
         );
+        openedCreatedDraft = true;
         requestAnimationFrame(() => editorTitleRef.current?.focus());
       } else {
         setCreateStatus("Đã tạo bản nháp mới trong danh sách.");
@@ -636,7 +645,9 @@ export default function TicketWorkspace({
       }
     } finally {
       setCreateBusy(false);
-      statusBannerRef.current?.focus();
+      if (!openedCreatedDraft) {
+        statusBannerRef.current?.focus();
+      }
     }
   }
 
@@ -711,6 +722,9 @@ export default function TicketWorkspace({
       }
 
       if (!res.ok) {
+        if (res.status >= 500) {
+          throw new Error(`UNCERTAIN_HTTP_${res.status}`);
+        }
         const errJson = (await res.json().catch(() => null)) as {
           error?: { code?: string };
         } | null;
@@ -924,14 +938,7 @@ export default function TicketWorkspace({
       return;
     setSubmitBusy(true);
     setSubmitError("");
-    setPendingSubmissions((prev) => ({
-      ...prev,
-      [intent.ticketId]: {
-        intent,
-        uncertain: false,
-        error: "",
-      },
-    }));
+    setPendingSubmissions((prev) => startPendingSubmission(prev, intent));
 
     const controller = new AbortController();
     let timedOut = false;
@@ -978,15 +985,13 @@ export default function TicketWorkspace({
       if (!res.ok) {
         const code = parsedBody?.error?.code ?? "";
         if (res.status === 409 && code === "TICKET_BUSY") {
-          setPendingSubmissions((prev) => ({
-            ...prev,
-            [intent.ticketId]: {
+          setPendingSubmissions((prev) =>
+            markSubmissionUncertain(
+              prev,
               intent,
-              uncertain: true,
-              error:
-                "Phiếu đang được xử lý ở một yêu cầu khác (409). Giữ nguyên mã đối chiếu để bạn thử gửi lại hoặc kiểm tra trạng thái phiếu.",
-            },
-          }));
+              "Phiếu đang được xử lý ở một yêu cầu khác (409). Giữ nguyên mã đối chiếu để bạn thử gửi lại hoặc kiểm tra trạng thái phiếu.",
+            ),
+          );
           return;
         }
         if (
@@ -994,12 +999,9 @@ export default function TicketWorkspace({
           (res.status === 503 && code === "DEFAULT_STAFF_UNAVAILABLE")
         ) {
           confirmedOutcome = true;
-          setPendingSubmissions((prev) => {
-            if (!(intent.ticketId in prev)) return prev;
-            const next = { ...prev };
-            delete next[intent.ticketId];
-            return next;
-          });
+          setPendingSubmissions((prev) =>
+            clearPendingSubmission(prev, intent.ticketId),
+          );
 
           const message =
             code === "CONFIRMATION_INVALID"
@@ -1045,12 +1047,9 @@ export default function TicketWorkspace({
         observedRevision,
         submitted.revision,
       );
-      setPendingSubmissions((prev) => {
-        if (!(intent.ticketId in prev)) return prev;
-        const next = { ...prev };
-        delete next[intent.ticketId];
-        return next;
-      });
+      setPendingSubmissions((prev) =>
+        clearPendingSubmission(prev, intent.ticketId),
+      );
       mergeTicketRefsIntoPicker(submitted.sourceRefs);
 
       if (
@@ -1084,16 +1083,15 @@ export default function TicketWorkspace({
       await refreshTicketList();
     } catch {
       if (!confirmedOutcome) {
-        setPendingSubmissions((prev) => ({
-          ...prev,
-          [intent.ticketId]: {
+        setPendingSubmissions((prev) =>
+          markSubmissionUncertain(
+            prev,
             intent,
-            uncertain: true,
-            error: timedOut
+            timedOut
               ? "Hết thời gian chờ phản hồi từ máy chủ. Nếu thao tác trước đã ghi nhận, bấm Thử gửi lại sẽ trả kết quả đã lưu mà không gửi trùng."
               : "Không nhận được phản hồi xác nhận đầy đủ từ máy chủ. Nếu thao tác trước đã ghi nhận, bấm Thử gửi lại sẽ trả kết quả đã lưu mà không gửi trùng.",
-          },
-        }));
+          ),
+        );
       }
     } finally {
       clearTimeout(timeoutId);
@@ -1109,16 +1107,9 @@ export default function TicketWorkspace({
       activePendingState
     )
       return;
-    const intent: PendingSubmissionState["intent"] = {
-      ticketId: activePreview.ticketId,
-      expectedRevision: activePreview.revision,
-      contentHash: activePreview.contentHash,
-      confirmationToken: activePreview.confirmationToken,
-      idempotencyKey: generateIdempotencyKey(),
-      title: activePreview.title ?? "",
-      expiresAt: activePreview.expiresAt,
-    };
-    void executeSubmission(intent);
+    void executeSubmission(
+      createSubmissionIntent(activePreview, generateIdempotencyKey()),
+    );
   }
 
   function handleRetryPendingSubmission() {
@@ -1141,27 +1132,16 @@ export default function TicketWorkspace({
       return;
     const selectedRevision = selectedTicket.revision;
 
-    function clearPendingClosure() {
-      setPendingClosures((prev) => {
-        if (prev[intent.ticketId]?.idempotencyKey !== intent.idempotencyKey)
-          return prev;
-        const next = { ...prev };
-        delete next[intent.ticketId];
-        return next;
-      });
+    function clearPending() {
+      setPendingClosures((prev) =>
+        clearPendingClosure(prev, intent.ticketId, intent.idempotencyKey),
+      );
     }
 
     setCloseBusy(true);
     setCloseError("");
     setCloseNotice("");
-    setPendingClosures((prev) => ({
-      ...prev,
-      [intent.ticketId]: {
-        ...intent,
-        uncertain: false,
-        error: "",
-      },
-    }));
+    setPendingClosures((prev) => startPendingClosure(prev, intent));
 
     const controller = new AbortController();
     let timedOut = false;
@@ -1197,20 +1177,18 @@ export default function TicketWorkspace({
       if (!res.ok) {
         const code = parsedBody?.error?.code ?? "";
         if (res.status === 409 && code === "TICKET_BUSY") {
-          setPendingClosures((prev) => ({
-            ...prev,
-            [intent.ticketId]: {
-              ...intent,
-              uncertain: true,
-              error:
-                "Phiếu đang được xử lý ở yêu cầu khác (409). Giữ nguyên khóa đối chiếu để bạn thử đóng lại hoặc kiểm tra trạng thái.",
-            },
-          }));
+          setPendingClosures((prev) =>
+            markClosureUncertain(
+              prev,
+              intent,
+              "Phiếu đang được xử lý ở yêu cầu khác (409). Giữ nguyên khóa đối chiếu để bạn thử đóng lại hoặc kiểm tra trạng thái.",
+            ),
+          );
           return;
         }
         if (isDefiniteNonCommit(res.status, code)) {
           confirmedOutcome = true;
-          clearPendingClosure();
+          clearPending();
           if (detailMatches(intent.ticketId, generation, selectedRevision)) {
             setCloseError(
               code === "TICKET_CONFLICT"
@@ -1243,7 +1221,7 @@ export default function TicketWorkspace({
         observedRevision,
         closed.revision,
       );
-      clearPendingClosure();
+      clearPending();
       mergeTicketRefsIntoPicker(closed.sourceRefs);
 
       if (selectionMatches(intent.ticketId, generation)) {
@@ -1268,16 +1246,15 @@ export default function TicketWorkspace({
       await refreshTicketList();
     } catch {
       if (!confirmedOutcome) {
-        setPendingClosures((prev) => ({
-          ...prev,
-          [intent.ticketId]: {
-            ...intent,
-            uncertain: true,
-            error: timedOut
+        setPendingClosures((prev) =>
+          markClosureUncertain(
+            prev,
+            intent,
+            timedOut
               ? "Hết thời gian chờ phản hồi từ máy chủ. Nếu thao tác trước đã ghi nhận, bấm Thử đóng phiếu lại sẽ trả kết quả đã lưu mà không tạo sự kiện trùng."
               : "Không nhận được phản hồi xác nhận đầy đủ từ máy chủ. Nếu thao tác trước đã ghi nhận, bấm Thử đóng phiếu lại sẽ trả kết quả đã lưu mà không tạo sự kiện trùng.",
-          },
-        }));
+          ),
+        );
       }
     } finally {
       clearTimeout(timeoutId);
@@ -1520,7 +1497,15 @@ export default function TicketWorkspace({
                 onClick={async () => {
                   setStatusFilter("all");
                   try {
-                    await refreshTicketList(1, "all", { throwOnError: true });
+                    const reconciled = await refreshTicketList(1, "all", {
+                      throwOnError: true,
+                    });
+                    if (!reconciled) {
+                      setCreateError(
+                        "Yêu cầu tải lại danh sách để đối chiếu đã bị gián đoạn. Vui lòng bấm tải lại danh sách phiếu trước khi lưu tiếp.",
+                      );
+                      return;
+                    }
                     setCreateUncertain(false);
                     setCreateError("");
                     setCreateStatus("Đã tải lại danh sách phiếu mới nhất.");

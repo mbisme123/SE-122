@@ -65,7 +65,7 @@ không triển khai tổng tín chỉ/học phần bắt buộc/chuẩn ngoại 
 
 ## Tuần 9–11 — Thực nghiệm và phòng thủ
 
-- [ ] T12 — Cấu hình/corpus có phiên bản và đóng băng bất biến.
+- [x] T12 — Cấu hình/corpus có phiên bản và đóng băng bất biến. Nghiệm thu fixture 5/5, phục hồi 2 tài liệu và 22 chunk vào database riêng, đối chiếu checksum và phát hiện tệp nguồn bị đổi. [Vận hành và bằng chứng T12](../docs/operations/t12-evaluation.md)
 - [ ] T13 — 380 ca, chia họ mẫu 180 development/200 held-out và kiểm oracle.
 - [ ] T14 — Worker TypeScript, PostgreSQL results, budget/cancel/resume.
 - [ ] T15 — Promptfoo provider, bộ chấm được kiểm tra và pilot B0.

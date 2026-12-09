@@ -2,9 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
-import ReplyPreview, {
-  type PendingReplyState,
-} from "../../../components/ReplyPreview.tsx";
+import ReplyPreview from "../../../components/ReplyPreview.tsx";
 import {
   TICKET_BODY_MAX_CODE_POINTS,
   TICKET_MAX_SOURCE_REFS,
@@ -22,6 +20,14 @@ import {
   isTicketDto,
   isTransitionTicket,
 } from "./ticket-mutation-response.ts";
+import {
+  clearPendingReply,
+  createReplyIntent,
+  markReplyUncertain,
+  nextComposerGeneration,
+  startPendingReply,
+  type PendingReplyState,
+} from "./ticket-reply-state.ts";
 
 const STATUS_LABELS: Record<TicketStatus, string> = {
   draft: "Bản nháp",
@@ -74,10 +80,6 @@ function formatTime(iso: string): string {
 
 function countCp(value: string): number {
   return Array.from(value).length;
-}
-
-function nextComposerGeneration(previous: number): number {
-  return Math.max(Date.now(), previous + 1);
 }
 
 export default function StaffTicketQueue({
@@ -597,29 +599,16 @@ export default function StaffTicketQueue({
       return;
     const selectedRevision = selected.revision;
 
-    function clearPendingReply() {
-      setPendingReplies((prev) => {
-        if (
-          prev[intent.ticketId]?.intent.idempotencyKey !== intent.idempotencyKey
-        )
-          return prev;
-        const next = { ...prev };
-        delete next[intent.ticketId];
-        return next;
-      });
+    function clearPending() {
+      setPendingReplies((prev) =>
+        clearPendingReply(prev, intent.ticketId, intent.idempotencyKey),
+      );
     }
 
     setPublishBusy(true);
     setPublishError("");
     setPublishNotice("");
-    setPendingReplies((prev) => ({
-      ...prev,
-      [intent.ticketId]: {
-        intent,
-        uncertain: false,
-        error: "",
-      },
-    }));
+    setPendingReplies((prev) => startPendingReply(prev, intent));
 
     const controller = new AbortController();
     let timedOut = false;
@@ -657,20 +646,18 @@ export default function StaffTicketQueue({
       if (!res.ok) {
         const code = parsedBody?.error?.code ?? "";
         if (res.status === 409 && code === "TICKET_BUSY") {
-          setPendingReplies((prev) => ({
-            ...prev,
-            [intent.ticketId]: {
+          setPendingReplies((prev) =>
+            markReplyUncertain(
+              prev,
               intent,
-              uncertain: true,
-              error:
-                "Phiếu đang được xử lý ở yêu cầu khác (409). Giữ nguyên mã đối chiếu để bạn thử công bố lại hoặc kiểm tra trạng thái.",
-            },
-          }));
+              "Phiếu đang được xử lý ở yêu cầu khác (409). Giữ nguyên mã đối chiếu để bạn thử công bố lại hoặc kiểm tra trạng thái.",
+            ),
+          );
           return;
         }
         if (isDefiniteNonCommit(res.status, code)) {
           confirmedOutcome = true;
-          clearPendingReply();
+          clearPending();
 
           const message =
             code === "CONFIRMATION_INVALID"
@@ -712,7 +699,7 @@ export default function StaffTicketQueue({
         observedRevision,
         answered.revision,
       );
-      clearPendingReply();
+      clearPending();
 
       if (selectionMatches(intent.ticketId, generation)) {
         if (
@@ -746,16 +733,15 @@ export default function StaffTicketQueue({
       await loadPage();
     } catch {
       if (!confirmedOutcome) {
-        setPendingReplies((prev) => ({
-          ...prev,
-          [intent.ticketId]: {
+        setPendingReplies((prev) =>
+          markReplyUncertain(
+            prev,
             intent,
-            uncertain: true,
-            error: timedOut
+            timedOut
               ? "Hết thời gian chờ phản hồi từ máy chủ. Nếu thao tác trước đã ghi nhận, bấm Thử công bố lại sẽ trả kết quả đã lưu mà không tạo phản hồi trùng."
               : "Không nhận được phản hồi xác nhận đầy đủ từ máy chủ. Nếu thao tác trước đã ghi nhận, bấm Thử công bố lại sẽ trả kết quả đã lưu mà không tạo phản hồi trùng.",
-          },
-        }));
+          ),
+        );
       }
     } finally {
       clearTimeout(timeoutId);
@@ -777,15 +763,9 @@ export default function StaffTicketQueue({
       )
     )
       return;
-    void executePublishReply({
-      ticketId: activePreview.ticketId,
-      expectedRevision: activePreview.revision,
-      contentHash: activePreview.contentHash,
-      confirmationToken: activePreview.confirmationToken,
-      idempotencyKey: generateIdempotencyKey(),
-      body: activePreview.body,
-      expiresAt: activePreview.expiresAt,
-    });
+    void executePublishReply(
+      createReplyIntent(activePreview, generateIdempotencyKey()),
+    );
   }
 
   function handleRetryPendingPublish() {
