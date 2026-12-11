@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import type { RequestContext } from "../../../contracts/identity.ts";
+import { ROSTER_MAX_CLASS_CAPACITY } from "../../../contracts/rosters.ts";
 import type {
   ImportRowOutcome,
   StudentAdmissionSource,
@@ -207,7 +208,7 @@ const STUDENT_SELECT = `
          revision, created_at, teacher_qualification, teacher_subject
   FROM public.thpt_students`;
 
-async function insertAuditLog(
+export async function insertAuditLog(
   client: Pick<PoolClient, "query">,
   input: AuditLogInput,
 ): Promise<void> {
@@ -256,7 +257,7 @@ function mapPgConstraintError(error: unknown): StudentManagementError | null {
   return null;
 }
 
-async function assertAdminInTx(
+export async function assertAdminInTx(
   client: PoolClient,
   ctx: RequestContext,
 ): Promise<void> {
@@ -273,6 +274,111 @@ async function assertAdminInTx(
       "Quyền quản lý học sinh đã bị thu hồi hoặc phiên không còn hợp lệ.",
     );
   }
+}
+
+export async function assertManagedClassReadyForStudentInTx(
+  client: Pick<PoolClient, "query">,
+  classCode: string,
+  schoolYear: string,
+): Promise<{
+  classId: string;
+  classCode: string;
+  schoolYear: string;
+  gradeLevel: 10 | 11 | 12;
+  rosterManaged: boolean;
+  isUnassignedPool: boolean;
+  maxCapacity: number | null;
+  activeStudentCount: number;
+}> {
+  const classRes = await client.query<{
+    id: string;
+    class_code: string;
+    school_year: string;
+    grade_level: number;
+    roster_managed: boolean;
+    is_unassigned_pool: boolean;
+    max_capacity: number | null;
+  }>(
+    `SELECT id, class_code, school_year, grade_level,
+            roster_managed, is_unassigned_pool, max_capacity
+     FROM public.thpt_classes
+     WHERE class_code = $1 AND school_year = $2 AND active = true`,
+    [classCode, schoolYear],
+  );
+  const cls = classRes.rows[0];
+  if (!cls) {
+    throw new StudentManagementError(
+      "INVALID_CLASS",
+      `Lớp ${classCode} (${schoolYear}) không tồn tại hoặc đã ngừng hoạt động.`,
+      { class_code: "Lớp hoặc năm học không hợp lệ." },
+    );
+  }
+
+  let activeStudentCount = 0;
+  if (cls.roster_managed) {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+      `roster-class:${cls.id}`,
+    ]);
+    const homeroomRes = await client.query<{ teacher_id: string }>(
+      `SELECT ha.teacher_id
+       FROM public.class_homeroom_assignments ha
+       JOIN public.thpt_students t ON t.id = ha.teacher_id
+       WHERE ha.class_id = $1
+         AND t.status = 'active'
+         AND t.teacher_qualification IS NOT NULL
+         AND t.teacher_subject IS NOT NULL`,
+      [cls.id],
+    );
+    if (!homeroomRes.rows[0]) {
+      throw new StudentManagementError(
+        "HOMEROOM_TEACHER_REQUIRED",
+        `Lớp ${cls.class_code} (${cls.school_year}) chưa có giáo viên chủ nhiệm.`,
+        {
+          class_code:
+            "Phải lưu giáo viên chủ nhiệm cho lớp này trước khi thêm học sinh.",
+        },
+        { classCode: cls.class_code, schoolYear: cls.school_year },
+      );
+    }
+
+    const countRes = await client.query<{ count: number }>(
+      `SELECT COUNT(*)::int AS count
+       FROM public.thpt_students
+       WHERE school_year = $1
+         AND class_name = $2
+         AND status = 'active'
+         AND teacher_qualification IS NULL`,
+      [cls.school_year, cls.class_code],
+    );
+    activeStudentCount = Number(countRes.rows[0]?.count ?? 0);
+    const maxCap = cls.max_capacity ?? ROSTER_MAX_CLASS_CAPACITY;
+    if (activeStudentCount >= maxCap) {
+      throw new StudentManagementError(
+        "CLASS_CAPACITY_EXCEEDED",
+        `Lớp ${cls.class_code} đã đủ sĩ số tối đa ${maxCap} học sinh.`,
+        {
+          class_code: `Lớp ${cls.class_code} đã đủ sĩ số (${activeStudentCount}/${maxCap}).`,
+        },
+        {
+          classCode: cls.class_code,
+          schoolYear: cls.school_year,
+          activeStudentCount,
+          maxCapacity: maxCap,
+        },
+      );
+    }
+  }
+
+  return {
+    classId: cls.id,
+    classCode: cls.class_code,
+    schoolYear: cls.school_year,
+    gradeLevel: Number(cls.grade_level) as 10 | 11 | 12,
+    rosterManaged: cls.roster_managed,
+    isUnassignedPool: cls.is_unassigned_pool,
+    maxCapacity: cls.max_capacity,
+    activeStudentCount,
+  };
 }
 
 async function loadBatchWithRows(
@@ -312,16 +418,23 @@ export function createPostgresStudentManagementStore(
         class_code: string;
         school_year: string;
         grade_level: number;
+        roster_managed: boolean;
+        is_unassigned_pool: boolean;
+        max_capacity: number | null;
       }>(
-        `SELECT class_code, school_year, grade_level
+        `SELECT class_code, school_year, grade_level,
+                roster_managed, is_unassigned_pool, max_capacity
          FROM public.thpt_classes
          WHERE active = true
-         ORDER BY school_year DESC, grade_level ASC, class_code ASC`,
+         ORDER BY school_year DESC, is_unassigned_pool ASC, grade_level ASC, class_code ASC`,
       );
       return rows.map((r) => ({
         classCode: r.class_code,
         schoolYear: r.school_year,
         gradeLevel: Number(r.grade_level) as 10 | 11 | 12,
+        rosterManaged: r.roster_managed,
+        isUnassignedPool: r.is_unassigned_pool,
+        maxCapacity: r.max_capacity,
       }));
     },
 
@@ -330,8 +443,12 @@ export function createPostgresStudentManagementStore(
         class_code: string;
         school_year: string;
         grade_level: number;
+        roster_managed: boolean;
+        is_unassigned_pool: boolean;
+        max_capacity: number | null;
       }>(
-        `SELECT class_code, school_year, grade_level
+        `SELECT class_code, school_year, grade_level,
+                roster_managed, is_unassigned_pool, max_capacity
          FROM public.thpt_classes
          WHERE class_code = $1 AND school_year = $2 AND active = true`,
         [classCode, schoolYear],
@@ -342,8 +459,54 @@ export function createPostgresStudentManagementStore(
             classCode: row.class_code,
             schoolYear: row.school_year,
             gradeLevel: Number(row.grade_level) as 10 | 11 | 12,
+            rosterManaged: row.roster_managed,
+            isUnassignedPool: row.is_unassigned_pool,
+            maxCapacity: row.max_capacity,
           }
         : null;
+    },
+
+    async listManagedClassStatuses() {
+      const { rows } = await resolvePool(poolOrGetter).query<{
+        class_code: string;
+        school_year: string;
+        grade_level: number;
+        max_capacity: number | null;
+        active_student_count: number;
+        has_homeroom_teacher: boolean;
+      }>(
+        `SELECT c.class_code,
+                c.school_year,
+                c.grade_level,
+                c.max_capacity,
+                (
+                  SELECT COUNT(*)::int
+                  FROM public.thpt_students s
+                  WHERE s.school_year = c.school_year
+                    AND s.class_name = c.class_code
+                    AND s.status = 'active'
+                    AND s.teacher_qualification IS NULL
+                ) AS active_student_count,
+                EXISTS (
+                  SELECT 1
+                  FROM public.class_homeroom_assignments ha
+                  JOIN public.thpt_students t ON t.id = ha.teacher_id
+                  WHERE ha.class_id = c.id
+                    AND t.status = 'active'
+                    AND t.teacher_qualification IS NOT NULL
+                    AND t.teacher_subject IS NOT NULL
+                ) AS has_homeroom_teacher
+         FROM public.thpt_classes c
+         WHERE c.roster_managed = true AND c.active = true`,
+      );
+      return rows.map((r) => ({
+        classCode: r.class_code,
+        schoolYear: r.school_year,
+        gradeLevel: Number(r.grade_level) as 10 | 11 | 12,
+        maxCapacity: r.max_capacity ?? ROSTER_MAX_CLASS_CAPACITY,
+        activeStudentCount: Number(r.active_student_count),
+        hasHomeroomTeacher: Boolean(r.has_homeroom_teacher),
+      }));
     },
 
     async listStudents() {
@@ -391,6 +554,14 @@ export function createPostgresStudentManagementStore(
         await client.query("BEGIN");
         inTx = true;
         await assertAdminInTx(client, ctx);
+
+        if (!input.teacher) {
+          await assertManagedClassReadyForStudentInTx(
+            client,
+            input.className,
+            input.schoolYear,
+          );
+        }
 
         const inserted = await client.query<DbStudentRow>(
           `INSERT INTO public.thpt_students (
@@ -741,27 +912,59 @@ export function createPostgresStudentManagementStore(
           throw new StudentManagementError("IMPORT_INVALID_STATE");
         }
 
-        const classRes = await client.query<{ grade_level: number }>(
-          `SELECT grade_level
-           FROM public.thpt_classes
-           WHERE class_code = $1 AND school_year = $2 AND active = true`,
-          [row.class_code, row.school_year],
-        );
-        if (!classRes.rows[0]) {
-          await client.query(
-            `UPDATE public.student_import_rows
-             SET outcome = 'failed', outcome_code = 'INVALID_CLASS'
-             WHERE id = $1`,
-            [row.id],
+        let targetGradeLevel: number;
+        if (!row.teacher_qualification) {
+          try {
+            const clsCheck = await assertManagedClassReadyForStudentInTx(
+              client,
+              row.class_code ?? "",
+              row.school_year ?? "",
+            );
+            targetGradeLevel = clsCheck.gradeLevel;
+          } catch (classErr) {
+            const outcomeCode =
+              classErr instanceof StudentManagementError
+                ? classErr.code
+                : "INVALID_CLASS";
+            await client.query(
+              `UPDATE public.student_import_rows
+               SET outcome = 'failed', outcome_code = $2
+               WHERE id = $1`,
+              [row.id, outcomeCode],
+            );
+            await client.query("COMMIT");
+            inTx = false;
+            return {
+              outcome: "failed",
+              outcomeCode,
+              createdStudentId: null,
+              usedPermanentKey: false,
+            };
+          }
+        } else {
+          const classRes = await client.query<{ grade_level: number }>(
+            `SELECT grade_level
+             FROM public.thpt_classes
+             WHERE class_code = $1 AND school_year = $2 AND active = true`,
+            [row.class_code, row.school_year],
           );
-          await client.query("COMMIT");
-          inTx = false;
-          return {
-            outcome: "failed",
-            outcomeCode: "INVALID_CLASS",
-            createdStudentId: null,
-            usedPermanentKey: false,
-          };
+          if (!classRes.rows[0]) {
+            await client.query(
+              `UPDATE public.student_import_rows
+               SET outcome = 'failed', outcome_code = 'INVALID_CLASS'
+               WHERE id = $1`,
+              [row.id],
+            );
+            await client.query("COMMIT");
+            inTx = false;
+            return {
+              outcome: "failed",
+              outcomeCode: "INVALID_CLASS",
+              createdStudentId: null,
+              usedPermanentKey: false,
+            };
+          }
+          targetGradeLevel = Number(classRes.rows[0].grade_level);
         }
 
         await client.query("SAVEPOINT t23_row_insert");
@@ -786,7 +989,7 @@ export function createPostgresStudentManagementStore(
               row.full_name,
               row.birth_year,
               row.gender,
-              Number(classRes.rows[0].grade_level),
+              targetGradeLevel,
               row.class_code,
               row.school_year,
               params.permanentAvatarKey,

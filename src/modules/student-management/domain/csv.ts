@@ -1,4 +1,11 @@
-import { MAX_ZIP_ROWS } from "../../../contracts/students.ts";
+import {
+  MAX_ZIP_ROWS,
+  normalizeStudentCode,
+} from "../../../contracts/students.ts";
+import {
+  ROSTER_CSV_MAX_BYTES,
+  ROSTER_CSV_MAX_ROWS,
+} from "../../../contracts/rosters.ts";
 import type { TeacherDetails } from "../../../contracts/students.ts";
 import { StudentManagementError } from "./errors.ts";
 
@@ -33,7 +40,16 @@ export interface ParsedStudentCsvRow {
   avatar_file: string;
 }
 
-function decodeUtf8Strict(bytes: Uint8Array): string {
+export interface ParsedRosterCsvRow {
+  rowNumber: number;
+  studentCode: string;
+}
+
+function decodeUtf8Strict(
+  bytes: Uint8Array,
+  errorCode: "INVALID_ZIP" | "INVALID_CSV" = "INVALID_ZIP",
+  sourceLabel = "students.csv",
+): string {
   try {
     let text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     if (text.startsWith("\uFEFF")) {
@@ -42,17 +58,21 @@ function decodeUtf8Strict(bytes: Uint8Array): string {
     return text;
   } catch {
     throw new StudentManagementError(
-      "INVALID_ZIP",
-      "Tệp students.csv phải dùng mã hóa UTF-8 hợp lệ.",
+      errorCode,
+      `Tệp ${sourceLabel} phải dùng mã hóa UTF-8 hợp lệ.`,
     );
   }
 }
 
-function parseCsvRecords(text: string): string[][] {
+function parseCsvRecords(
+  text: string,
+  errorCode: "INVALID_ZIP" | "INVALID_CSV" = "INVALID_ZIP",
+  sourceLabel = "students.csv",
+): string[][] {
   if (text.includes("\0")) {
     throw new StudentManagementError(
-      "INVALID_ZIP",
-      "Tệp students.csv chứa ký tự không hợp lệ.",
+      errorCode,
+      `Tệp ${sourceLabel} chứa ký tự không hợp lệ.`,
     );
   }
   const rows: string[][] = [];
@@ -107,8 +127,8 @@ function parseCsvRecords(text: string): string[][] {
         continue;
       }
       throw new StudentManagementError(
-        "INVALID_ZIP",
-        "Định dạng dấu nháy kép trong students.csv không hợp lệ.",
+        errorCode,
+        `Định dạng dấu nháy kép trong ${sourceLabel} không hợp lệ.`,
       );
     }
 
@@ -120,8 +140,8 @@ function parseCsvRecords(text: string): string[][] {
 
     if (ch === '"') {
       throw new StudentManagementError(
-        "INVALID_ZIP",
-        "Định dạng dấu nháy kép trong students.csv không hợp lệ.",
+        errorCode,
+        `Định dạng dấu nháy kép trong ${sourceLabel} không hợp lệ.`,
       );
     }
 
@@ -150,8 +170,8 @@ function parseCsvRecords(text: string): string[][] {
 
   if (inQuotes) {
     throw new StudentManagementError(
-      "INVALID_ZIP",
-      "Tệp students.csv có dấu nháy kép chưa được đóng.",
+      errorCode,
+      `Tệp ${sourceLabel} có dấu nháy kép chưa được đóng.`,
     );
   }
 
@@ -226,4 +246,76 @@ export function parseStudentsCsv(bytes: Uint8Array): ParsedStudentCsvRow[] {
       avatar_file: cells[7]!,
     };
   });
+}
+
+export function parseRosterStudentCodesCsv(
+  bytes: Uint8Array,
+): ParsedRosterCsvRow[] {
+  if (bytes.byteLength === 0) {
+    throw new StudentManagementError(
+      "INVALID_CSV",
+      "Tệp CSV xếp lớp không được để trống.",
+    );
+  }
+  if (bytes.byteLength > ROSTER_CSV_MAX_BYTES) {
+    throw new StudentManagementError(
+      "CSV_TOO_LARGE",
+      "Tệp CSV xếp lớp vượt quá giới hạn 64 KiB.",
+    );
+  }
+
+  const text = decodeUtf8Strict(bytes, "INVALID_CSV", "CSV xếp lớp");
+  const records = parseCsvRecords(text, "INVALID_CSV", "CSV xếp lớp");
+  if (records.length === 0) {
+    throw new StudentManagementError(
+      "INVALID_CSV",
+      "Tệp CSV xếp lớp không có dòng tiêu đề.",
+    );
+  }
+
+  const headerRow = records[0]!.map((cell) => cell.trim());
+  if (headerRow.length !== 1 || headerRow[0] !== "student_code") {
+    throw new StudentManagementError(
+      "INVALID_CSV",
+      "Tệp CSV xếp lớp phải có đúng 1 cột tiêu đề student_code.",
+    );
+  }
+
+  const rows: ParsedRosterCsvRow[] = [];
+  for (let i = 1; i < records.length; i += 1) {
+    const cells = records[i]!;
+    const rowNumber = i + 1;
+    if (cells.length === 1 && cells[0]!.trim() === "") {
+      continue;
+    }
+    if (cells.length !== 1) {
+      throw new StudentManagementError(
+        "INVALID_CSV",
+        `Dòng ${rowNumber} trong CSV xếp lớp có số cột không khớp.`,
+      );
+    }
+    const parsedCode = normalizeStudentCode(cells[0]!);
+    if (!parsedCode.ok) {
+      throw new StudentManagementError(
+        "INVALID_CSV",
+        `Dòng ${rowNumber}: ${parsedCode.error}`,
+      );
+    }
+    rows.push({ rowNumber, studentCode: parsedCode.value });
+  }
+
+  if (rows.length === 0) {
+    throw new StudentManagementError(
+      "INVALID_CSV",
+      "Tệp CSV xếp lớp không có dữ liệu học sinh.",
+    );
+  }
+  if (rows.length > ROSTER_CSV_MAX_ROWS) {
+    throw new StudentManagementError(
+      "INVALID_CSV",
+      `Tệp CSV xếp lớp vượt quá giới hạn ${ROSTER_CSV_MAX_ROWS} dòng.`,
+    );
+  }
+
+  return rows;
 }

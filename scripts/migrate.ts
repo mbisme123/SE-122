@@ -14,6 +14,8 @@ import * as ticketRepliesAuditFixes from "../migrations/008b-ticket-replies-audi
 import * as evaluation from "../migrations/009-evaluation.ts";
 import * as studentManagement from "../migrations/010-student-management.ts";
 import * as teacherAdmission from "../migrations/011-teacher-admission.ts";
+import * as classRosters from "../migrations/012-class-rosters.ts";
+import * as rosterPreviewRevision from "../migrations/013-roster-preview-revision.ts";
 
 export async function migrate(pool: Pool): Promise<void> {
   const client = await pool.connect();
@@ -39,6 +41,8 @@ export async function migrate(pool: Pool): Promise<void> {
       evaluation,
       studentManagement,
       teacherAdmission,
+      classRosters,
+      rosterPreviewRevision,
     ]) {
       const applied = await client.query(
         "SELECT 1 FROM public.schema_migrations WHERE version = $1",

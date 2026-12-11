@@ -1,7 +1,9 @@
 export { StudentManagementError } from "./domain/errors.ts";
 export {
   EXPECTED_STUDENT_CSV_HEADERS,
+  parseRosterStudentCodesCsv,
   parseStudentsCsv,
+  type ParsedRosterCsvRow,
   type ParsedStudentCsvRow,
 } from "./domain/csv.ts";
 export {
@@ -24,6 +26,7 @@ export type { AvatarStorage } from "./ports/storage.ts";
 export type {
   AuditAction,
   AuditLogInput,
+  ClassRosterStore,
   CreateStudentRecordInput,
   StoredImportBatch,
   StoredImportRow,
@@ -50,3 +53,12 @@ export {
   provisionStudentAccountsBatch,
   type ProvisioningServiceDeps,
 } from "./application/provisioning.ts";
+export {
+  assignHomeroomTeacher,
+  confirmClassRosterImport,
+  enrollSingleStudentInClass,
+  getClassRoster,
+  listClassesOverview,
+  previewClassRosterImport,
+  type ClassRosterServiceDeps,
+} from "./application/rosters.ts";

@@ -10,6 +10,7 @@ import {
   type StudentProvisioningStatus,
   type StudentRecordDto,
 } from "../../../contracts/students.ts";
+import RosterWorkspace from "./roster-workspace.tsx";
 
 type Props = {
   csrf: string;
@@ -36,7 +37,7 @@ export default function StudentManagementWorkspace({
   initialStudents,
   classes,
 }: Props) {
-  const [mode, setMode] = useState<"single" | "zip">("single");
+  const [mode, setMode] = useState<"single" | "zip" | "roster">("single");
   const [teacher, setTeacher] = useState(false);
   const [showTeachers, setShowTeachers] = useState(false);
   const [students, setStudents] = useState<StudentRecordDto[]>(initialStudents);
@@ -346,6 +347,15 @@ export default function StudentManagementWorkspace({
         >
           Nhập từ ZIP
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "roster"}
+          className={mode === "roster" ? "primary-button" : "secondary-button"}
+          onClick={() => setMode("roster")}
+        >
+          Xếp lớp
+        </button>
       </div>
 
       {message ? (
@@ -524,7 +534,9 @@ export default function StudentManagementWorkspace({
                       key={`${cls.schoolYear}::${cls.classCode}`}
                       value={`${cls.schoolYear}::${cls.classCode}`}
                     >
-                      {cls.classCode} · Khối {cls.gradeLevel} · {cls.schoolYear}
+                      {cls.isUnassignedPool
+                        ? `Chưa xếp lớp (Khối ${cls.gradeLevel}) · ${cls.schoolYear}`
+                        : `${cls.classCode} · Khối ${cls.gradeLevel} · ${cls.schoolYear}`}
                     </option>
                   ))}
                 </select>
@@ -612,7 +624,7 @@ export default function StudentManagementWorkspace({
             </button>
           </form>
         </section>
-      ) : (
+      ) : mode === "zip" ? (
         <section className="panel" aria-labelledby="zip-import-heading">
           <h2 id="zip-import-heading">
             Nhập học sinh hoặc giáo viên từ tệp ZIP
@@ -775,6 +787,12 @@ export default function StudentManagementWorkspace({
             </div>
           ) : null}
         </section>
+      ) : (
+        <RosterWorkspace
+          csrf={csrf}
+          onSwitchToAdmission={() => setMode("single")}
+          onRosterChanged={refreshStudents}
+        />
       )}
 
       <section className="panel" aria-labelledby="students-list-heading">

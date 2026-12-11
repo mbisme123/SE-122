@@ -5,6 +5,10 @@ import {
   buildZipArchive,
   createSyntheticAvatar,
 } from "../fixtures/t23-helpers.ts";
+import {
+  assignHomeroomTeacherDirect,
+  seedSyntheticTeacher,
+} from "../fixtures/roster-helpers.ts";
 
 process.loadEnvFile(".env");
 test.use({ trace: "off" });
@@ -128,6 +132,35 @@ test("T23 E2E: single student admission, ZIP import, avatar lock, batch provisio
        ON CONFLICT (user_id, permission) DO NOTHING`,
       [staff1UserId],
     );
+
+    // Ensure 10A1 and 10A2 (2026-2027) have assigned homeroom teachers before student admission tests.
+    for (const classCode of ["10A1", "10A2"] as const) {
+      const existingAssignment = await admin.query(
+        `SELECT 1
+         FROM public.class_homeroom_assignments ha
+         JOIN public.thpt_classes c ON c.id = ha.class_id
+         WHERE c.class_code = $1 AND c.school_year = '2026-2027'`,
+        [classCode],
+      );
+      if ((existingAssignment.rowCount ?? 0) === 0) {
+        const teacherId = await seedSyntheticTeacher(admin, {
+          code: `GV-E2E-${classCode}-${runTag}`,
+          email: `gv-e2e-${classCode.toLowerCase()}-${runTag}@example.invalid`,
+          fullName: `GVCN ${classCode}`,
+          subject: classCode === "10A1" ? "Toán" : "Ngữ văn",
+          classCode,
+          schoolYear: "2026-2027",
+          gradeLevel: 10,
+        });
+        createdStudentIds.push(teacherId);
+        await assignHomeroomTeacherDirect(admin, {
+          classCode,
+          schoolYear: "2026-2027",
+          teacherId,
+          actorUserId: staff1UserId,
+        });
+      }
+    }
 
     await adminPage.reload();
     await adminPage
@@ -497,6 +530,10 @@ test("T23 E2E: single student admission, ZIP import, avatar lock, batch provisio
       );
     }
     if (createdStudentIds.length) {
+      await admin.query(
+        "DELETE FROM public.class_homeroom_assignments WHERE teacher_id = ANY($1::uuid[])",
+        [createdStudentIds],
+      );
       await admin.query(
         "DELETE FROM public.student_management_audit_logs WHERE student_id = ANY($1::uuid[])",
         [createdStudentIds],

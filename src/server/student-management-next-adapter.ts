@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { ROSTER_CSV_MAX_BYTES } from "../contracts/rosters.ts";
 import {
   MAX_AVATAR_BYTES,
   MAX_ZIP_BYTES,
@@ -13,9 +14,15 @@ import {
   validCsrf,
 } from "./composition/identity.ts";
 import {
+  assignHomeroomTeacher,
+  confirmClassRosterImport,
   confirmStudentImport,
   createSingleStudent,
+  enrollSingleStudentInClass,
+  getClassRoster,
+  listClassesOverview,
   listStudentsAndCatalog,
+  previewClassRosterImport,
   previewStudentImport,
   provisionStudentAccount,
   provisionStudentAccountsBatch,
@@ -29,6 +36,7 @@ const noStore = { "Cache-Control": "private, no-store" };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_SINGLE_MULTIPART_BYTES = MAX_AVATAR_BYTES + 64 * 1024;
 const MAX_ZIP_MULTIPART_BYTES = MAX_ZIP_BYTES + 64 * 1024;
+const MAX_ROSTER_CSV_MULTIPART_BYTES = ROSTER_CSV_MAX_BYTES + 64 * 1024;
 
 class RequestError extends Error {
   readonly status: number;
@@ -50,10 +58,16 @@ function error(
   code: string,
   message: string,
   fieldErrors?: Readonly<Record<string, string>>,
+  details?: Readonly<Record<string, unknown>>,
 ) {
   return json(
     {
-      error: fieldErrors ? { code, message, fieldErrors } : { code, message },
+      error: {
+        code,
+        message,
+        ...(fieldErrors ? { fieldErrors } : {}),
+        ...(details ? { details } : {}),
+      },
       requestId: randomUUID(),
     },
     status,
@@ -87,7 +101,8 @@ function verifyMutationSecurity(
 async function readBounded(
   request: NextRequest,
   limit: number,
-  tooLargeCode: "AVATAR_TOO_LARGE" | "ZIP_TOO_LARGE" | "INVALID_REQUEST",
+  tooLargeCode:
+    "AVATAR_TOO_LARGE" | "ZIP_TOO_LARGE" | "CSV_TOO_LARGE" | "INVALID_REQUEST",
   tooLargeMessage: string,
 ): Promise<Uint8Array> {
   const length = request.headers.get("content-length");
@@ -144,12 +159,26 @@ function mapFailure(cause: unknown) {
       PROVISIONING_IN_PROGRESS: 409,
       KEYCLOAK_UNAVAILABLE: 503,
       DEPENDENCY_UNAVAILABLE: 503,
+      HOMEROOM_TEACHER_REQUIRED: 409,
+      HOMEROOM_TEACHER_CONFLICT: 409,
+      CLASS_CAPACITY_EXCEEDED: 409,
+      CLASS_TRANSFER_CONFIRMATION_REQUIRED: 409,
+      CLASS_GRADE_MISMATCH: 422,
+      CLASS_YEAR_MISMATCH: 422,
+      UNASSIGNED_CLASS_POOL_NOT_FOUND: 422,
+      INVALID_TEACHER: 422,
+      INVALID_CSV: 422,
+      CSV_TOO_LARGE: 413,
+      ROSTER_IMPORT_EXPIRED: 409,
+      ROSTER_IMPORT_INVALID_STATE: 409,
+      CONFLICT: 409,
     };
     return error(
       statuses[cause.code],
       cause.code,
       cause.message,
       cause.fieldErrors,
+      cause.details,
     );
   }
   return error(
@@ -684,6 +713,263 @@ export async function studentsBatchAccountProvisioningPost(
     }
     const result = await provisionStudentAccountsBatch(ctx, body.studentIds);
     return json({ data: result, requestId: ctx.requestId });
+  } catch (cause) {
+    return mapFailure(cause);
+  }
+}
+
+async function requireRosterAdmin(
+  request: NextRequest,
+  opts: { mutate: boolean },
+) {
+  const { config, ctx } = await authenticate(request);
+  if (!ctx) {
+    return {
+      ctx: null,
+      failure: error(
+        401,
+        "UNAUTHENTICATED",
+        "Bạn chưa đăng nhập hoặc phiên đã hết hạn.",
+      ),
+    };
+  }
+  if (
+    ctx.actor.role !== "staff" ||
+    !hasPermission(ctx, "students:manage") ||
+    (opts.mutate && !verifyMutationSecurity(request, config, ctx))
+  ) {
+    return {
+      ctx: null,
+      failure: error(403, "FORBIDDEN", "Bạn không có quyền quản lý xếp lớp."),
+    };
+  }
+  return { ctx, failure: null };
+}
+
+async function readJsonObject(
+  request: NextRequest,
+  maxBytes = 16 * 1024,
+): Promise<Record<string, unknown>> {
+  if (
+    !/^application\/json(?:\s*;|\s*$)/i.test(
+      request.headers.get("content-type") ?? "",
+    )
+  ) {
+    throw new RequestError(400, "INVALID_REQUEST", "Yêu cầu phải gửi JSON.");
+  }
+  const bytes = await readBounded(
+    request,
+    maxBytes,
+    "INVALID_REQUEST",
+    "Yêu cầu quá lớn.",
+  );
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+    );
+  } catch {
+    throw new RequestError(400, "INVALID_REQUEST", "JSON không hợp lệ.");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new RequestError(
+      400,
+      "INVALID_REQUEST",
+      "Dữ liệu gửi lên không đúng định dạng đối tượng JSON.",
+    );
+  }
+  return parsed as Record<string, unknown>;
+}
+
+export async function classesGet(request: NextRequest) {
+  try {
+    const auth = await requireRosterAdmin(request, { mutate: false });
+    if (auth.failure) return auth.failure;
+    const schoolYear =
+      request.nextUrl.searchParams.get("schoolYear")?.trim() || undefined;
+    const data = await listClassesOverview(auth.ctx, schoolYear);
+    return json({ data, requestId: auth.ctx.requestId });
+  } catch (cause) {
+    return mapFailure(cause);
+  }
+}
+
+export async function classRosterGet(request: NextRequest, classId: string) {
+  try {
+    const auth = await requireRosterAdmin(request, { mutate: false });
+    if (auth.failure) return auth.failure;
+    if (!UUID.test(classId)) {
+      return error(404, "NOT_FOUND", "Không tìm thấy lớp học.");
+    }
+    const data = await getClassRoster(auth.ctx, classId);
+    return json({ data, requestId: auth.ctx.requestId });
+  } catch (cause) {
+    return mapFailure(cause);
+  }
+}
+
+export async function classHomeroomTeacherPut(
+  request: NextRequest,
+  classId: string,
+) {
+  try {
+    const auth = await requireRosterAdmin(request, { mutate: true });
+    if (auth.failure) return auth.failure;
+    if (!UUID.test(classId)) {
+      return error(404, "NOT_FOUND", "Không tìm thấy lớp học.");
+    }
+    const body = await readJsonObject(request);
+    if (typeof body.teacherId !== "string" || !body.teacherId.trim()) {
+      return error(
+        422,
+        "INVALID_TEACHER",
+        "Vui lòng chọn giáo viên chủ nhiệm.",
+        {
+          teacherId: "Vui lòng chọn giáo viên chủ nhiệm.",
+        },
+      );
+    }
+    const expectedRevision =
+      body.expectedRevision === undefined
+        ? undefined
+        : typeof body.expectedRevision === "number" &&
+            Number.isInteger(body.expectedRevision) &&
+            body.expectedRevision >= 0
+          ? body.expectedRevision
+          : NaN;
+    if (expectedRevision !== undefined && Number.isNaN(expectedRevision)) {
+      return error(400, "INVALID_REQUEST", "expectedRevision không hợp lệ.");
+    }
+    const data = await assignHomeroomTeacher(auth.ctx, {
+      classId,
+      teacherId: body.teacherId,
+      expectedRevision,
+    });
+    return json({ data, requestId: auth.ctx.requestId });
+  } catch (cause) {
+    return mapFailure(cause);
+  }
+}
+
+export async function classEnrollmentsPost(
+  request: NextRequest,
+  classId: string,
+) {
+  try {
+    const auth = await requireRosterAdmin(request, { mutate: true });
+    if (auth.failure) return auth.failure;
+    if (!UUID.test(classId)) {
+      return error(404, "NOT_FOUND", "Không tìm thấy lớp học.");
+    }
+    const body = await readJsonObject(request);
+    const studentId =
+      typeof body.studentId === "string" ? body.studentId : undefined;
+    const studentCode =
+      typeof body.studentCode === "string" ? body.studentCode : undefined;
+    const expectedStudentRevision = body.expectedStudentRevision;
+    if (
+      expectedStudentRevision !== undefined &&
+      (typeof expectedStudentRevision !== "number" ||
+        !Number.isSafeInteger(expectedStudentRevision) ||
+        expectedStudentRevision < 0)
+    ) {
+      return error(
+        422,
+        "INVALID_STUDENT",
+        "Phiên bản hồ sơ học sinh không hợp lệ.",
+      );
+    }
+    const data = await enrollSingleStudentInClass(auth.ctx, {
+      classId,
+      studentId,
+      studentCode,
+      expectedStudentRevision,
+    });
+    return json({ data, requestId: auth.ctx.requestId }, 201);
+  } catch (cause) {
+    return mapFailure(cause);
+  }
+}
+
+export async function classRosterImportsPost(
+  request: NextRequest,
+  classId: string,
+) {
+  try {
+    const auth = await requireRosterAdmin(request, { mutate: true });
+    if (auth.failure) return auth.failure;
+    if (!UUID.test(classId)) {
+      return error(404, "NOT_FOUND", "Không tìm thấy lớp học.");
+    }
+    if (
+      !/multipart\/form-data/i.test(request.headers.get("content-type") ?? "")
+    ) {
+      return error(
+        400,
+        "INVALID_CSV",
+        "Yêu cầu phải gửi tệp CSV dạng multipart/form-data.",
+      );
+    }
+    const bodyBytes = await readBounded(
+      request,
+      MAX_ROSTER_CSV_MULTIPART_BYTES,
+      "CSV_TOO_LARGE",
+      "Tệp CSV xếp lớp vượt quá giới hạn 64 KiB.",
+    );
+    const reconstructed = new Request("http://internal/upload", {
+      method: "POST",
+      headers: {
+        "content-type": request.headers.get("content-type") ?? "",
+      },
+      body: new Uint8Array(bodyBytes),
+    });
+    let form: FormData;
+    try {
+      form = await reconstructed.formData();
+    } catch {
+      return error(400, "INVALID_CSV", "Không thể đọc biểu mẫu tải tệp CSV.");
+    }
+    const file = form.get("file");
+    if (!(file instanceof File)) {
+      return error(422, "INVALID_CSV", "Vui lòng chọn tệp CSV để nhập lớp.");
+    }
+    const csvBytes = new Uint8Array(await file.arrayBuffer());
+    const data = await previewClassRosterImport(auth.ctx, {
+      classId,
+      filename: file.name,
+      bytes: csvBytes,
+    });
+    return json({ data, requestId: auth.ctx.requestId }, 201);
+  } catch (cause) {
+    return mapFailure(cause);
+  }
+}
+
+export async function classRosterImportConfirmPost(
+  request: NextRequest,
+  classId: string,
+  importId: string,
+) {
+  try {
+    const auth = await requireRosterAdmin(request, { mutate: true });
+    if (auth.failure) return auth.failure;
+    if (!UUID.test(classId) || !UUID.test(importId)) {
+      return error(404, "NOT_FOUND", "Không tìm thấy phiên nhập CSV.");
+    }
+    const body = await readJsonObject(request, 64 * 1024);
+    const confirmedTransferStudentCodes = Array.isArray(
+      body.confirmedTransferStudentCodes,
+    )
+      ? body.confirmedTransferStudentCodes.filter(
+          (item): item is string => typeof item === "string",
+        )
+      : undefined;
+    const data = await confirmClassRosterImport(auth.ctx, {
+      classId,
+      importId,
+      confirmedTransferStudentCodes,
+    });
+    return json({ data, requestId: auth.ctx.requestId });
   } catch (cause) {
     return mapFailure(cause);
   }

@@ -108,10 +108,17 @@ export async function previewStudentImport(
   const parsedZip = deps.zipParser.parseStudentArchive(input.bytes);
   const csvRows = parseStudentsCsv(parsedZip.csvBytes);
 
-  const classes = await deps.store.listActiveClasses();
+  const [classes, managedStatuses] = await Promise.all([
+    deps.store.listActiveClasses(),
+    deps.store.listManagedClassStatuses(),
+  ]);
   const classLookup = new Map(
     classes.map((c) => [`${c.schoolYear}\0${c.classCode}`, c]),
   );
+  const managedLookup = new Map(
+    managedStatuses.map((s) => [`${s.schoolYear}\0${s.classCode}`, s]),
+  );
+  const plannedAdditions = new Map<string, number>();
 
   const candidateCodes = csvRows
     .map((r) => r.student_code.normalize("NFC").trim())
@@ -180,7 +187,8 @@ export async function previewStudentImport(
 
       const trimmedClass = rawRow.class_code.normalize("NFC").trim();
       const trimmedYear = rawRow.school_year.trim();
-      const matchedClass = classLookup.get(`${trimmedYear}\0${trimmedClass}`);
+      const classKey = `${trimmedYear}\0${trimmedClass}`;
+      const matchedClass = classLookup.get(classKey);
       if (
         !fieldErrors.class_code &&
         !fieldErrors.school_year &&
@@ -188,6 +196,26 @@ export async function previewStudentImport(
       ) {
         fieldErrors.class_code =
           "Lớp và năm học không nằm trong danh mục đang sử dụng.";
+      } else if (
+        !rawRow.teacher &&
+        matchedClass?.rosterManaged &&
+        !fieldErrors.class_code
+      ) {
+        const managedStatus = managedLookup.get(classKey);
+        if (!managedStatus?.hasHomeroomTeacher) {
+          fieldErrors.class_code =
+            "Phải lưu giáo viên chủ nhiệm cho lớp này trước khi thêm học sinh.";
+        } else {
+          const alreadyPlanned = plannedAdditions.get(classKey) ?? 0;
+          if (
+            managedStatus.activeStudentCount + alreadyPlanned >=
+            managedStatus.maxCapacity
+          ) {
+            fieldErrors.class_code = `Lớp ${trimmedClass} đã đạt hoặc sẽ vượt sĩ số tối đa ${managedStatus.maxCapacity} học sinh.`;
+          } else if (Object.keys(fieldErrors).length === 0) {
+            plannedAdditions.set(classKey, alreadyPlanned + 1);
+          }
+        }
       }
 
       let stagedAvatarKey: string | null = null;

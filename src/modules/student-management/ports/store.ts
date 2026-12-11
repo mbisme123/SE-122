@@ -1,5 +1,13 @@
 import type { RequestContext } from "../../../contracts/identity.ts";
 import type {
+  ClassRosterResponseDto,
+  ClassSummaryDto,
+  ClassesOverviewResponseDto,
+  EnrollSingleStudentResultDto,
+  RosterImportConfirmResultDto,
+  RosterImportDto,
+} from "../../../contracts/rosters.ts";
+import type {
   ImportRowOutcome,
   StudentAdmissionSource,
   StudentAvatarMediaType,
@@ -103,7 +111,12 @@ export type AuditAction =
   | "account_provision_started"
   | "account_provisioned"
   | "account_provision_retry_required"
-  | "account_provision_conflict";
+  | "account_provision_conflict"
+  | "homeroom_teacher_assigned"
+  | "student_class_assigned"
+  | "student_class_transferred"
+  | "roster_import_previewed"
+  | "roster_import_confirmed";
 
 export interface AuditLogInput {
   action: AuditAction;
@@ -143,6 +156,17 @@ export interface StudentManagementStore {
     classCode: string,
     schoolYear: string,
   ): Promise<StudentClassOption | null>;
+
+  listManagedClassStatuses(): Promise<
+    Array<{
+      classCode: string;
+      schoolYear: string;
+      gradeLevel: 10 | 11 | 12;
+      maxCapacity: number;
+      activeStudentCount: number;
+      hasHomeroomTeacher: boolean;
+    }>
+  >;
   listStudents(): Promise<StoredStudentRow[]>;
   findStudentById(studentId: string): Promise<StoredStudentRow | null>;
   findExistingCodesAndEmails(
@@ -279,4 +303,58 @@ export interface StudentManagementStore {
       now: Date;
     },
   ): Promise<void>;
+}
+
+export interface ClassRosterStore {
+  listClassesOverview(
+    ctx: RequestContext,
+    schoolYear?: string,
+  ): Promise<ClassesOverviewResponseDto>;
+
+  getClassRoster(
+    ctx: RequestContext,
+    classId: string,
+  ): Promise<ClassRosterResponseDto>;
+
+  assignHomeroomTeacherTx(
+    ctx: RequestContext,
+    params: {
+      classId: string;
+      teacherId: string;
+      expectedRevision?: number;
+      now: Date;
+    },
+  ): Promise<ClassSummaryDto>;
+
+  enrollSingleStudentTx(
+    ctx: RequestContext,
+    params: {
+      classId: string;
+      studentId?: string;
+      studentCode?: string;
+      expectedStudentRevision?: number;
+      now: Date;
+    },
+  ): Promise<EnrollSingleStudentResultDto>;
+
+  createRosterImportPreviewTx(
+    ctx: RequestContext,
+    params: {
+      classId: string;
+      sourceFilename: string;
+      rows: Array<{ rowNumber: number; studentCode: string }>;
+      expiresAt: Date;
+      now: Date;
+    },
+  ): Promise<RosterImportDto>;
+
+  confirmRosterImportTx(
+    ctx: RequestContext,
+    params: {
+      classId: string;
+      importId: string;
+      confirmedTransferStudentCodes?: string[];
+      now: Date;
+    },
+  ): Promise<RosterImportConfirmResultDto>;
 }

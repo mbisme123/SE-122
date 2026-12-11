@@ -35,6 +35,10 @@ import {
   buildZipArchive,
   createSyntheticAvatar,
 } from "../fixtures/t23-helpers.ts";
+import {
+  assignHomeroomTeacherDirect,
+  seedSyntheticTeacher,
+} from "../fixtures/roster-helpers.ts";
 
 registerHooks({
   resolve(specifier, context, next) {
@@ -196,6 +200,57 @@ test("T23 student management integration: single admission, avatar lock, ZIP imp
     }
 
     let singleStudentId = "";
+
+    await t.test(
+      "enforces GVCN prerequisite on managed 2026-2027 classes before student creation",
+      async () => {
+        const res = await studentsPost(
+          makeReq(
+            "/api/students",
+            admin1Session,
+            {
+              method: "POST",
+              body: buildSingleForm({
+                studentCode: `NOGVCN-${runTag}`,
+                email: `nogvcn-${runTag}@example.invalid`,
+                classCode: "12A2",
+                schoolYear: "2026-2027",
+              }),
+            },
+            true,
+          ),
+        );
+        assert.equal(res.status, 409);
+        const body = await res.json();
+        assert.equal(body.error.code, "HOMEROOM_TEACHER_REQUIRED");
+      },
+    );
+
+    // Seed homeroom teachers for 10A1, 10A2, 11A1 in 2026-2027 so T23 student admission tests proceed under the roster rule.
+    for (const [idx, [classCode, gradeLevel]] of (
+      [
+        ["10A1", 10],
+        ["10A2", 10],
+        ["11A1", 11],
+      ] as const
+    ).entries()) {
+      const teacherId = await seedSyntheticTeacher(admin, {
+        code: `GV-T23-${classCode}-${runTag}`,
+        email: `gv-t23-${classCode.toLowerCase()}-${runTag}@example.invalid`,
+        fullName: `Giáo viên Chủ nhiệm ${classCode}`,
+        subject: idx === 0 ? "Toán" : idx === 1 ? "Văn" : "Anh",
+        classCode,
+        schoolYear: "2026-2027",
+        gradeLevel,
+      });
+      createdStudentIds.push(teacherId);
+      await assignHomeroomTeacherDirect(admin, {
+        classCode,
+        schoolYear: "2026-2027",
+        teacherId,
+        actorUserId: userBySub.get("admin-1")!,
+      });
+    }
 
     await t.test(
       "legacy T07 fixture row without T23 fields remains readable alongside T23 students",
@@ -1158,6 +1213,10 @@ test("T23 student management integration: single admission, avatar lock, ZIP imp
         );
       }
       if (createdStudentIds.length) {
+        await admin.query(
+          "DELETE FROM public.class_homeroom_assignments WHERE teacher_id = ANY($1::uuid[])",
+          [createdStudentIds],
+        );
         await admin.query(
           "DELETE FROM public.student_management_audit_logs WHERE student_id = ANY($1::uuid[])",
           [createdStudentIds],

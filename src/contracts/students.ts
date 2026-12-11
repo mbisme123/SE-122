@@ -47,12 +47,28 @@ export type StudentManagementErrorCode =
   | "EMAIL_CONFLICT"
   | "PROVISIONING_IN_PROGRESS"
   | "KEYCLOAK_UNAVAILABLE"
-  | "DEPENDENCY_UNAVAILABLE";
+  | "DEPENDENCY_UNAVAILABLE"
+  | "HOMEROOM_TEACHER_REQUIRED"
+  | "HOMEROOM_TEACHER_CONFLICT"
+  | "CLASS_CAPACITY_EXCEEDED"
+  | "CLASS_TRANSFER_CONFIRMATION_REQUIRED"
+  | "CLASS_GRADE_MISMATCH"
+  | "CLASS_YEAR_MISMATCH"
+  | "UNASSIGNED_CLASS_POOL_NOT_FOUND"
+  | "INVALID_TEACHER"
+  | "INVALID_CSV"
+  | "CSV_TOO_LARGE"
+  | "ROSTER_IMPORT_EXPIRED"
+  | "ROSTER_IMPORT_INVALID_STATE"
+  | "CONFLICT";
 
 export interface StudentClassOption {
   classCode: string;
   schoolYear: string;
   gradeLevel: 10 | 11 | 12;
+  rosterManaged?: boolean;
+  isUnassignedPool?: boolean;
+  maxCapacity?: number | null;
 }
 
 export interface StudentRecordDto {
