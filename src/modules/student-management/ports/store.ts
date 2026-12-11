@@ -6,9 +6,11 @@ import type {
   StudentClassOption,
   StudentGender,
   StudentProvisioningStatus,
+  TeacherDetails,
 } from "../../../contracts/students.ts";
 
 export interface StoredStudentRow {
+  teacher?: TeacherDetails;
   id: string;
   studentCode: string;
   email: string | null;
@@ -33,6 +35,7 @@ export interface StoredStudentRow {
 }
 
 export interface StoredImportRow {
+  teacher?: TeacherDetails;
   id: string;
   batchId: string;
   rowNumber: number;
@@ -115,6 +118,7 @@ export interface AuditLogInput {
 }
 
 export interface CreateStudentRecordInput {
+  teacher?: TeacherDetails;
   studentCode: string;
   email: string;
   emailNormalized: string;
@@ -165,6 +169,7 @@ export interface StudentManagementStore {
       expiresAt: Date;
       now: Date;
       rows: Array<{
+        teacher?: TeacherDetails;
         rowNumber: number;
         studentCode: string;
         email: string;
@@ -258,6 +263,7 @@ export interface StudentManagementStore {
       issuer: string;
       keycloakSubject: string;
       displayName: string;
+      role?: "student" | "teacher";
       now: Date;
     },
   ): Promise<{ studentId: string; userId: string }>;

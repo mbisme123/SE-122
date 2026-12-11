@@ -13,6 +13,23 @@ export type StudentProvisioningStatus =
 
 export type StudentAvatarMediaType = "image/jpeg" | "image/png";
 
+export type TeacherDetails = { qualification: string; subject: string };
+
+export function validateTeacherDetails(input: TeacherDetails) {
+  const qualification = input.qualification.normalize("NFC").trim();
+  const subject = input.subject.normalize("NFC").trim();
+  const fieldErrors: Record<string, string> = {};
+  if (
+    !qualification ||
+    qualification.length > 120 ||
+    /[\u0000-\u001f\u007f]/.test(qualification)
+  )
+    fieldErrors.qualification = "Bằng cấp phải có từ 1 đến 120 ký tự hợp lệ.";
+  if (!subject || subject.length > 120 || /[\u0000-\u001f\u007f]/.test(subject))
+    fieldErrors.subject = "Môn học phải có từ 1 đến 120 ký tự hợp lệ.";
+  return { value: { qualification, subject }, fieldErrors };
+}
+
 export type StudentManagementErrorCode =
   | "FORBIDDEN"
   | "NOT_FOUND"
@@ -39,6 +56,7 @@ export interface StudentClassOption {
 }
 
 export interface StudentRecordDto {
+  teacher?: TeacherDetails;
   id: string;
   studentCode: string;
   email: string | null;
@@ -60,6 +78,7 @@ export interface StudentRecordDto {
 }
 
 export interface CreateSingleStudentInput {
+  teacher?: TeacherDetails;
   studentCode: string;
   email: string;
   fullName: string;
@@ -78,6 +97,7 @@ export type ImportRowOutcome =
   "pending" | "created" | "already_exists" | "failed" | "skipped_invalid";
 
 export interface StudentImportPreviewRowDto {
+  teacher?: TeacherDetails;
   rowNumber: number;
   studentCode: string;
   email: string;

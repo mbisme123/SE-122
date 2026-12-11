@@ -13,6 +13,7 @@ import * as ticketRepliesHardening from "../migrations/008-ticket-replies-harden
 import * as ticketRepliesAuditFixes from "../migrations/008b-ticket-replies-audit-fixes.ts";
 import * as evaluation from "../migrations/009-evaluation.ts";
 import * as studentManagement from "../migrations/010-student-management.ts";
+import * as teacherAdmission from "../migrations/011-teacher-admission.ts";
 
 export async function migrate(pool: Pool): Promise<void> {
   const client = await pool.connect();
@@ -37,6 +38,7 @@ export async function migrate(pool: Pool): Promise<void> {
       ticketRepliesAuditFixes,
       evaluation,
       studentManagement,
+      teacherAdmission,
     ]) {
       const applied = await client.query(
         "SELECT 1 FROM public.schema_migrations WHERE version = $1",

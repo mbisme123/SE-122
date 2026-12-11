@@ -173,7 +173,7 @@ export function allowedAccessLevelsForActor(
 ): AccessLevel[] {
   if (
     !ctx?.actor ||
-    !["staff", "student"].includes(ctx.actor.role) ||
+    !["staff", "student", "teacher"].includes(ctx.actor.role) ||
     !ctx.actor.id ||
     !ctx.sessionBindingHash
   )

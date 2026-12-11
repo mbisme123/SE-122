@@ -72,6 +72,8 @@ test("T23 E2E: single student admission, ZIP import, avatar lock, batch provisio
   const singleEmail = `t23-single-${runTag}@example.invalid`;
   const zipCode = `Z${runTag}`;
   const zipEmail = `t23-zip-${runTag}@example.invalid`;
+  const teacherCode = `GV-${runTag}`;
+  const teacherEmail = `t23-teacher-${runTag}@example.invalid`;
 
   const contexts: BrowserContext[] = [];
   let staff1UserId: string | null = null;
@@ -129,11 +131,14 @@ test("T23 E2E: single student admission, ZIP import, avatar lock, batch provisio
 
     await adminPage.reload();
     await adminPage
-      .getByRole("link", { name: "Quản lý học sinh", exact: true })
+      .getByRole("link", { name: "Quản lý học sinh và giáo viên", exact: true })
       .click();
     await adminPage.waitForURL(`${baseURL}/students`);
     await expect(
-      adminPage.getByRole("heading", { name: "Quản lý học sinh", exact: true }),
+      adminPage.getByRole("heading", {
+        name: "Quản lý học sinh và giáo viên",
+        exact: true,
+      }),
     ).toBeVisible();
 
     // 2. Single student admission with preview, lock confirmation, and single provisioning
@@ -206,13 +211,20 @@ test("T23 E2E: single student admission, ZIP import, avatar lock, batch provisio
     await adminPage
       .getByRole("tab", { name: "Nhập từ ZIP", exact: true })
       .click();
-    const sampleDownload = adminPage.waitForEvent("download", {
-      timeout: 10_000,
-    });
-    await adminPage.getByRole("link", { name: "Tải ZIP mẫu" }).click();
-    const sample = await sampleDownload;
+    const [sample] = await Promise.all([
+      adminPage.waitForEvent("download", { timeout: 10_000 }),
+      adminPage.getByRole("link", { name: "Tải ZIP mẫu", exact: true }).click(),
+    ]);
     expect(sample.suggestedFilename()).toBe("t23-student-import.zip");
     expect(await sample.failure()).toBeNull();
+    const [teacherSample] = await Promise.all([
+      adminPage.waitForEvent("download", { timeout: 10_000 }),
+      adminPage
+        .getByRole("link", { name: "Tải ZIP mẫu giáo viên", exact: true })
+        .click(),
+    ]);
+    expect(teacherSample.suggestedFilename()).toBe("t23-teacher-import.zip");
+    expect(await teacherSample.failure()).toBeNull();
 
     const pngAvatar = await createSyntheticAvatar("png", {
       color: { r: 16, g: 138, b: 92 },
@@ -234,9 +246,17 @@ test("T23 E2E: single student admission, ZIP import, avatar lock, batch provisio
       mimeType: "application/zip",
       buffer: zipBuffer,
     });
+    const previewResponse = () =>
+      adminPage.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api/student-imports" &&
+          response.request().method() === "POST",
+      );
+    const previewed = previewResponse();
     await adminPage
       .getByRole("button", { name: "Tải ZIP và xem trước", exact: true })
       .click();
+    createdBatchIds.push((await (await previewed).json()).data.id);
 
     await expect(
       adminPage.getByText(/Đã phân tích 2 dòng: 1 hợp lệ, 1 có lỗi\./),
@@ -266,12 +286,6 @@ test("T23 E2E: single student admission, ZIP import, avatar lock, batch provisio
     const zipStudentId = zipRowRes.rows[0]!.id;
     createdStudentIds.push(zipStudentId);
 
-    const batchesRes = await admin.query<{ id: string }>(
-      "SELECT id FROM public.student_import_batches WHERE created_by = $1",
-      [staff1UserId],
-    );
-    for (const b of batchesRes.rows) createdBatchIds.push(b.id);
-
     // Batch provision the newly created student from ZIP results
     await adminPage
       .getByRole("button", { name: /Cấp tài khoản cho lô \(1\)/ })
@@ -289,19 +303,65 @@ test("T23 E2E: single student admission, ZIP import, avatar lock, batch provisio
       mimeType: "application/zip",
       buffer: zipBuffer,
     });
+    const duplicatePreview = previewResponse();
     await adminPage
       .getByRole("button", { name: "Tải ZIP và xem trước", exact: true })
       .click();
+    createdBatchIds.push((await (await duplicatePreview).json()).data.id);
     await expect(
       adminPage.getByText(/Đã phân tích 2 dòng: 0 hợp lệ, 2 có lỗi\./),
+    ).toBeVisible();
+
+    await adminPage.getByRole("tab", { name: "Thêm hồ sơ" }).click();
+    await adminPage.getByLabel("Loại hồ sơ").selectOption("teacher");
+    await adminPage.getByLabel("Mã giáo viên").fill(teacherCode);
+    await adminPage.getByLabel("Email đăng nhập").fill(teacherEmail);
+    await adminPage
+      .getByLabel("Họ và tên", { exact: true })
+      .fill("Nguyễn Minh Lan");
+    await adminPage.getByLabel("Năm sinh").fill("1989");
+    await adminPage.getByLabel("Bằng cấp").fill("Thạc sĩ Sư phạm");
+    await adminPage.getByLabel("Môn học").fill("Ngữ văn");
+    await adminPage.locator('input[name="avatar"]').setInputFiles({
+      name: "teacher.jpg",
+      mimeType: "image/jpeg",
+      buffer: Buffer.from(jpgAvatar),
+    });
+    await adminPage
+      .getByRole("checkbox", { name: /Tôi đã đối chiếu ảnh/ })
+      .check();
+    await adminPage
+      .getByRole("button", { name: "Lưu hồ sơ giáo viên" })
+      .click();
+    await expect(
+      adminPage.getByText(new RegExp(`Đã lưu hồ sơ ${teacherCode}`)),
+    ).toBeVisible();
+    const teacherRow = await admin.query<{ id: string }>(
+      "SELECT id FROM public.thpt_students WHERE student_code = $1",
+      [teacherCode],
+    );
+    const teacherId = teacherRow.rows[0]!.id;
+    createdStudentIds.push(teacherId);
+    const teacherTableRow = adminPage
+      .getByRole("row")
+      .filter({ hasText: teacherCode });
+    await expect(teacherTableRow).toContainText("Thạc sĩ Sư phạm · Ngữ văn");
+    await teacherTableRow
+      .getByRole("button", { name: "Cấp tài khoản", exact: true })
+      .click();
+    await adminPage
+      .getByRole("button", { name: "Xác nhận cấp tài khoản", exact: true })
+      .click();
+    await expect(
+      adminPage.getByText(new RegExp(`Đã cấp tài khoản cho ${teacherCode}`)),
     ).toBeVisible();
 
     // Record created user IDs for cleanup
     const linkedUsersRes = await admin.query<{ user_id: string }>(
       "SELECT user_id FROM public.thpt_students WHERE id = ANY($1::uuid[]) AND user_id IS NOT NULL",
-      [[singleStudentId, zipStudentId]],
+      [[singleStudentId, zipStudentId, teacherId]],
     );
-    expect(linkedUsersRes.rowCount).toBe(2);
+    expect(linkedUsersRes.rowCount).toBe(3);
     for (const row of linkedUsersRes.rows) createdUserIds.push(row.user_id);
 
     // 4. First login & forced password change on real Keycloak for BOTH students
@@ -311,12 +371,21 @@ test("T23 E2E: single student admission, ZIP import, avatar lock, batch provisio
         fullName: "Nguyễn Minh An",
         ownStudentId: singleStudentId,
         otherStudentId: zipStudentId,
+        role: "student",
       },
       {
         email: zipEmail,
         fullName: "Trần Bảo Châu",
         ownStudentId: zipStudentId,
         otherStudentId: singleStudentId,
+        role: "student",
+      },
+      {
+        email: teacherEmail,
+        fullName: "Nguyễn Minh Lan",
+        ownStudentId: teacherId,
+        otherStudentId: singleStudentId,
+        role: "teacher",
       },
     ];
 
@@ -361,7 +430,7 @@ test("T23 E2E: single student admission, ZIP import, avatar lock, batch provisio
         role: string;
         displayName: string;
       };
-      expect(stuMe.role).toBe("student");
+      expect(stuMe.role).toBe(sc.role);
       expect(stuMe.displayName).toBe(sc.fullName);
 
       // Own avatar readable (200); other student's avatar and admin API forbidden (403)
@@ -376,6 +445,11 @@ test("T23 E2E: single student admission, ZIP import, avatar lock, batch provisio
         ).status(),
       ).toBe(403);
       expect((await stuCtx.request.get("/api/students")).status()).toBe(403);
+      if (sc.role === "teacher") {
+        expect(
+          (await stuCtx.request.get("/api/me/academic-profile")).status(),
+        ).toBe(403);
+      }
 
       // Logout -> verify old temporary password 123456 is rejected and abcdefgh works
       await stuPage.getByRole("button", { name: "Đăng xuất" }).click();
@@ -404,11 +478,13 @@ test("T23 E2E: single student admission, ZIP import, avatar lock, batch provisio
     }
   } finally {
     for (const ctx of contexts) {
-      await ctx.close();
+      await ctx.close().catch(() => undefined);
     }
-    await deleteKeycloakUsersByEmails([singleEmail, zipEmail]).catch(
-      () => undefined,
-    );
+    await deleteKeycloakUsersByEmails([
+      singleEmail,
+      zipEmail,
+      teacherEmail,
+    ]).catch(() => undefined);
 
     if (createdBatchIds.length) {
       await admin.query(

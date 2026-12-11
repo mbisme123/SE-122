@@ -19,7 +19,7 @@ function Message({ children }: { children: React.ReactNode }) {
         ← Trang chủ
       </Link>
       <div className="page-heading">
-        <h1>Quản lý học sinh</h1>
+        <h1>Quản lý học sinh và giáo viên</h1>
         <p>Hồ sơ học sinh THPT, ảnh đại diện khóa sau lưu và cấp tài khoản</p>
       </div>
       <section className="panel">{children}</section>
@@ -81,14 +81,12 @@ export default async function StudentsPage() {
         ← Trang chủ
       </Link>
       <div className="page-heading">
-        <h1>Quản lý học sinh</h1>
-        <p>
-          Thêm học sinh lẻ hoặc nhập từ ZIP · Ảnh được khóa ngay sau khi lưu
-        </p>
+        <h1>Quản lý học sinh và giáo viên</h1>
+        <p>Thêm từng hồ sơ hoặc nhập từ ZIP. Ảnh được khóa ngay sau khi lưu.</p>
       </div>
       <StudentManagementWorkspace
         csrf={csrfToken(ctx.sessionBindingHash, config)}
-        initialStudents={data.students}
+        initialStudents={[...data.students, ...data.teachers]}
         classes={data.classes}
       />
     </main>

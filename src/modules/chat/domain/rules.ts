@@ -63,7 +63,7 @@ export function assertChatActor(ctx: RequestContext): string {
     !ctx?.actor?.id ||
     !UUID_RE.test(ctx.actor.id) ||
     !ctx.sessionBindingHash ||
-    !["staff", "student"].includes(ctx.actor.role) ||
+    !["staff", "student", "teacher"].includes(ctx.actor.role) ||
     !(ctx.now instanceof Date) ||
     !Number.isFinite(ctx.now.getTime())
   ) {

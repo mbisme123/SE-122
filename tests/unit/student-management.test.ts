@@ -321,7 +321,7 @@ test("provisionStudentAccount does not call Keycloak or reset password when alre
       keycloakCalls += 1;
       return { subject: "kc-sub" };
     },
-    async ensureStudentRoleAssigned() {
+    async ensureAdmissionRoleAssigned() {
       keycloakCalls += 1;
     },
   };

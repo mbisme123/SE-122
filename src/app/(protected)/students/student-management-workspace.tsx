@@ -37,6 +37,8 @@ export default function StudentManagementWorkspace({
   classes,
 }: Props) {
   const [mode, setMode] = useState<"single" | "zip">("single");
+  const [teacher, setTeacher] = useState(false);
+  const [showTeachers, setShowTeachers] = useState(false);
   const [students, setStudents] = useState<StudentRecordDto[]>(initialStudents);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -80,7 +82,7 @@ export default function StudentManagementWorkspace({
     const response = await fetch("/api/students", { cache: "no-store" });
     if (!response.ok) return;
     const payload = await response.json();
-    setStudents(payload.data.students as StudentRecordDto[]);
+    setStudents([...payload.data.students, ...payload.data.teachers]);
   }
 
   function handleAvatarChange(file: File | undefined) {
@@ -139,13 +141,14 @@ export default function StudentManagementWorkspace({
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(payload?.error?.message ?? "Không thể lưu hồ sơ học sinh.");
+        setError(payload?.error?.message ?? "Không thể lưu hồ sơ.");
         if (payload?.error?.fieldErrors) {
           setFieldErrors(payload.error.fieldErrors);
         }
         return;
       }
       const created = payload.data as StudentRecordDto;
+      setShowTeachers(Boolean(created.teacher));
       setMessage(
         `Đã lưu hồ sơ ${created.studentCode} (${created.fullName}) và khóa ảnh đại diện.`,
       );
@@ -227,12 +230,11 @@ export default function StudentManagementWorkspace({
       );
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(
-          payload?.error?.message ?? "Không thể xác nhận nhập học sinh.",
-        );
+        setError(payload?.error?.message ?? "Không thể xác nhận nhập hồ sơ.");
         return;
       }
       const confirmed = payload.data as StudentImportBatchDto;
+      setShowTeachers(confirmed.rows.some((row) => Boolean(row.teacher)));
       setImportBatch(confirmed);
       setMessage(
         `Hoàn tất nhập: ${confirmed.createdCount} thành công, ${confirmed.alreadyExistsCount} đã tồn tại, ${confirmed.failedCount} thất bại/bỏ qua.`,
@@ -275,8 +277,8 @@ export default function StudentManagementWorkspace({
         }
         setMessage(
           payload.data?.alreadyProvisioned
-            ? `Học sinh ${target.studentCode} đã được cấp tài khoản trước đó.`
-            : `Đã cấp tài khoản cho ${target.studentCode}. Học sinh dùng mật khẩu tạm 123456 ở lần đăng nhập đầu.`,
+            ? `Hồ sơ ${target.studentCode} đã được cấp tài khoản trước đó.`
+            : `Đã cấp tài khoản cho ${target.studentCode}. Dùng mật khẩu tạm 123456 ở lần đăng nhập đầu.`,
         );
         await refreshStudents();
       } else {
@@ -324,7 +326,7 @@ export default function StudentManagementWorkspace({
       <div
         className="action-group"
         role="tablist"
-        aria-label="Chế độ nhập học sinh"
+        aria-label="Chế độ thêm hồ sơ"
       >
         <button
           type="button"
@@ -333,7 +335,7 @@ export default function StudentManagementWorkspace({
           className={mode === "single" ? "primary-button" : "secondary-button"}
           onClick={() => setMode("single")}
         >
-          Thêm học sinh
+          Thêm hồ sơ
         </button>
         <button
           type="button"
@@ -371,8 +373,8 @@ export default function StudentManagementWorkspace({
           <h2>Xác nhận cấp tài khoản Keycloak</h2>
           <p>
             {confirmingProvisionTarget.kind === "single"
-              ? `Cấp tài khoản đăng nhập bằng email ${confirmingProvisionTarget.email} cho học sinh ${confirmingProvisionTarget.studentCode} với mật khẩu tạm 123456 (bắt buộc đổi ở lần đăng nhập đầu)?`
-              : `Cấp tài khoản cho ${confirmingProvisionTarget.studentIds.length} học sinh đã tạo trong lô với mật khẩu tạm 123456 (bắt buộc đổi ở lần đăng nhập đầu)?`}
+              ? `Cấp tài khoản đăng nhập bằng email ${confirmingProvisionTarget.email} cho hồ sơ ${confirmingProvisionTarget.studentCode} với mật khẩu tạm 123456 (bắt buộc đổi ở lần đăng nhập đầu)?`
+              : `Cấp tài khoản cho ${confirmingProvisionTarget.studentIds.length} hồ sơ đã tạo trong lô với mật khẩu tạm 123456 (bắt buộc đổi ở lần đăng nhập đầu)?`}
           </p>
           <div className="action-group">
             <button
@@ -397,15 +399,33 @@ export default function StudentManagementWorkspace({
 
       {mode === "single" ? (
         <section className="panel" aria-labelledby="single-student-heading">
-          <h2 id="single-student-heading">Thêm từng học sinh</h2>
+          <h2 id="single-student-heading">
+            {teacher ? "Thêm từng giáo viên" : "Thêm từng học sinh"}
+          </h2>
           <p>
             Tạo hồ sơ và khóa ảnh đại diện ngay khi lưu. Thao tác cấp tài khoản
             Keycloak được thực hiện riêng sau khi lưu hồ sơ.
           </p>
           <form onSubmit={handleSingleSubmit} className="space-y-4">
+            <label className="block">
+              <span className="block font-medium">Loại hồ sơ</span>
+              <select
+                value={teacher ? "teacher" : "student"}
+                onChange={(event) =>
+                  setTeacher(event.target.value === "teacher")
+                }
+                disabled={busy}
+                className="mt-1 rounded border border-gray-300 px-3 py-2"
+              >
+                <option value="student">Học sinh</option>
+                <option value="teacher">Giáo viên</option>
+              </select>
+            </label>
             <div className="grid gap-4 md:grid-cols-2">
               <label className="block">
-                <span className="block font-medium">Mã học sinh</span>
+                <span className="block font-medium">
+                  {teacher ? "Mã giáo viên" : "Mã học sinh"}
+                </span>
                 <input
                   name="studentCode"
                   type="text"
@@ -516,6 +536,31 @@ export default function StudentManagementWorkspace({
               </label>
             </div>
 
+            {teacher ? (
+              <div className="grid gap-4 md:grid-cols-2">
+                {(
+                  [
+                    ["qualification", "Bằng cấp"],
+                    ["subject", "Môn học"],
+                  ] as const
+                ).map(([name, label]) => (
+                  <label key={name} className="block">
+                    <span className="block font-medium">{label}</span>
+                    <input
+                      name={name}
+                      required
+                      maxLength={120}
+                      className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
+                    />
+                    {fieldErrors[name] ? (
+                      <span className="text-sm text-red-700">
+                        {fieldErrors[name]}
+                      </span>
+                    ) : null}
+                  </label>
+                ))}
+              </div>
+            ) : null}
             <div className="space-y-2">
               <label className="block">
                 <span className="block font-medium">
@@ -536,7 +581,11 @@ export default function StudentManagementWorkspace({
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={previewObjectUrl}
-                    alt="Xem trước ảnh học sinh"
+                    alt={
+                      teacher
+                        ? "Xem trước ảnh giáo viên"
+                        : "Xem trước ảnh học sinh"
+                    }
                     className="h-24 w-24 rounded object-cover"
                   />
                   <label className="flex items-center gap-2">
@@ -546,8 +595,8 @@ export default function StudentManagementWorkspace({
                       onChange={(e) => setAvatarConfirmed(e.target.checked)}
                     />
                     <span>
-                      Tôi đã đối chiếu ảnh khớp đúng người học sinh và hiểu ảnh
-                      sẽ bị khóa sau khi lưu.
+                      Tôi đã đối chiếu ảnh khớp đúng người và hiểu ảnh sẽ bị
+                      khóa sau khi lưu.
                     </span>
                   </label>
                 </div>
@@ -555,24 +604,37 @@ export default function StudentManagementWorkspace({
             </div>
 
             <button type="submit" className="primary-button" disabled={busy}>
-              {busy ? "Đang lưu…" : "Lưu hồ sơ học sinh"}
+              {busy
+                ? "Đang lưu…"
+                : teacher
+                  ? "Lưu hồ sơ giáo viên"
+                  : "Lưu hồ sơ học sinh"}
             </button>
           </form>
         </section>
       ) : (
         <section className="panel" aria-labelledby="zip-import-heading">
-          <h2 id="zip-import-heading">Nhập học sinh từ tệp ZIP</h2>
+          <h2 id="zip-import-heading">
+            Nhập học sinh hoặc giáo viên từ tệp ZIP
+          </h2>
           <a
             href="/templates/t23-student-import.zip"
             download="t23-student-import.zip"
             className="secondary-button"
           >
             Tải ZIP mẫu
+          </a>{" "}
+          <a
+            href="/templates/t23-teacher-import.zip"
+            download="t23-teacher-import.zip"
+            className="secondary-button"
+          >
+            Tải ZIP mẫu giáo viên
           </a>
           <p>
             Tệp ZIP tối đa 25 MiB (giải nén tối đa 50 MiB, tối đa 100 dòng), gồm{" "}
             <code>students.csv</code> ở gốc và các ảnh JPEG/PNG trong{" "}
-            <code>avatars/</code>.
+            <code>avatars/</code>. Dùng mẫu tương ứng với loại hồ sơ.
           </p>
           <form onSubmit={handleZipPreview} className="space-y-4">
             <label className="block">
@@ -589,7 +651,6 @@ export default function StudentManagementWorkspace({
               {busy ? "Đang kiểm tra ZIP…" : "Tải ZIP và xem trước"}
             </button>
           </form>
-
           {importBatch ? (
             <div className="mt-6 space-y-4">
               <h3>
@@ -602,7 +663,7 @@ export default function StudentManagementWorkspace({
                     <tr className="border-b border-gray-300">
                       <th className="p-2">Dòng</th>
                       <th className="p-2">Ảnh</th>
-                      <th className="p-2">Mã HS</th>
+                      <th className="p-2">Mã hồ sơ</th>
                       <th className="p-2">Họ và tên</th>
                       <th className="p-2">Email</th>
                       <th className="p-2">Lớp / Năm học</th>
@@ -633,7 +694,15 @@ export default function StudentManagementWorkspace({
                             )}
                           </td>
                           <td className="p-2">{row.studentCode || "—"}</td>
-                          <td className="p-2">{row.fullName || "—"}</td>
+                          <td className="p-2">
+                            {row.fullName || "—"}
+                            {row.teacher ? (
+                              <p>
+                                {row.teacher.qualification} ·{" "}
+                                {row.teacher.subject}
+                              </p>
+                            ) : null}
+                          </td>
                           <td className="p-2">{row.email || "—"}</td>
                           <td className="p-2">
                             {row.classCode} ({row.schoolYear})
@@ -710,14 +779,34 @@ export default function StudentManagementWorkspace({
 
       <section className="panel" aria-labelledby="students-list-heading">
         <h2 id="students-list-heading">
-          Danh sách học sinh ({students.length})
+          {showTeachers ? "Danh sách giáo viên" : "Danh sách học sinh"} (
+          {
+            students.filter((row) => Boolean(row.teacher) === showTeachers)
+              .length
+          }
+          )
         </h2>
+        <label>
+          <span className="mr-2">Xem danh sách</span>
+          <select
+            value={showTeachers ? "teacher" : "student"}
+            onChange={(event) =>
+              setShowTeachers(event.target.value === "teacher")
+            }
+            className="rounded border border-gray-300 px-2 py-1"
+          >
+            <option value="student">Học sinh</option>
+            <option value="teacher">Giáo viên</option>
+          </select>
+        </label>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-gray-300">
                 <th className="p-2">Ảnh</th>
-                <th className="p-2">Mã HS</th>
+                <th className="p-2">
+                  {showTeachers ? "Mã giáo viên" : "Mã HS"}
+                </th>
                 <th className="p-2">Họ và tên</th>
                 <th className="p-2">Email</th>
                 <th className="p-2">Lớp / Năm học</th>
@@ -727,68 +816,82 @@ export default function StudentManagementWorkspace({
               </tr>
             </thead>
             <tbody>
-              {students.map((student) => (
-                <tr
-                  key={student.id}
-                  className="border-b border-gray-200 align-middle"
-                >
-                  <td className="p-2">
-                    {student.avatarUrl ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={student.avatarUrl}
-                        alt={`Ảnh ${student.fullName}`}
-                        className="h-12 w-12 rounded object-cover"
-                      />
-                    ) : (
-                      <span className="text-xs text-gray-500">Fixture cũ</span>
-                    )}
-                  </td>
-                  <td className="p-2 font-mono">{student.studentCode}</td>
-                  <td className="p-2">{student.fullName}</td>
-                  <td className="p-2">{student.email ?? "—"}</td>
-                  <td className="p-2">
-                    {student.className} (Khối {student.gradeLevel}) ·{" "}
-                    {student.schoolYear}
-                  </td>
-                  <td className="p-2">
-                    {student.gender
-                      ? `${GENDER_LABELS[student.gender] ?? student.gender} · ${student.birthYear ?? "—"}`
-                      : "—"}
-                  </td>
-                  <td className="p-2">
-                    {PROVISIONING_LABELS[student.accountProvisioningStatus]}
-                  </td>
-                  <td className="p-2">
-                    {student.email &&
-                    student.accountProvisioningStatus !== "provisioned" ? (
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        disabled={busy}
-                        onClick={() =>
-                          setConfirmingProvisionTarget({
-                            kind: "single",
-                            studentId: student.id,
-                            studentCode: student.studentCode,
-                            email: student.email!,
-                          })
-                        }
-                      >
-                        {student.accountProvisioningStatus === "retry_required"
-                          ? "Thử lại cấp tài khoản"
-                          : "Cấp tài khoản"}
-                      </button>
-                    ) : student.accountProvisioningStatus === "provisioned" ? (
-                      <span className="text-xs text-emerald-800">
-                        Đã liên kết
-                      </span>
-                    ) : (
-                      <span className="text-xs text-gray-500">—</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {students
+                .filter((row) => Boolean(row.teacher) === showTeachers)
+                .map((student) => (
+                  <tr
+                    key={student.id}
+                    className="border-b border-gray-200 align-middle"
+                  >
+                    <td className="p-2">
+                      {student.avatarUrl ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={student.avatarUrl}
+                          alt={`Ảnh ${student.fullName}`}
+                          className="h-12 w-12 rounded object-cover"
+                        />
+                      ) : (
+                        <span className="text-xs text-gray-500">
+                          Fixture cũ
+                        </span>
+                      )}
+                    </td>
+                    <td className="p-2 font-mono">{student.studentCode}</td>
+                    <td className="p-2">
+                      {student.fullName}
+                      {student.teacher ? (
+                        <p>
+                          {student.teacher.qualification} ·{" "}
+                          {student.teacher.subject}
+                        </p>
+                      ) : null}
+                    </td>
+                    <td className="p-2">{student.email ?? "—"}</td>
+                    <td className="p-2">
+                      {student.className} (Khối {student.gradeLevel}) ·{" "}
+                      {student.schoolYear}
+                    </td>
+                    <td className="p-2">
+                      {student.gender
+                        ? `${GENDER_LABELS[student.gender] ?? student.gender} · ${student.birthYear ?? "—"}`
+                        : "—"}
+                    </td>
+                    <td className="p-2">
+                      {PROVISIONING_LABELS[student.accountProvisioningStatus]}
+                    </td>
+                    <td className="p-2">
+                      {student.email &&
+                      student.accountProvisioningStatus !== "provisioned" ? (
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          disabled={busy}
+                          onClick={() =>
+                            setConfirmingProvisionTarget({
+                              kind: "single",
+                              studentId: student.id,
+                              studentCode: student.studentCode,
+                              email: student.email!,
+                            })
+                          }
+                        >
+                          {student.accountProvisioningStatus ===
+                          "retry_required"
+                            ? "Thử lại cấp tài khoản"
+                            : "Cấp tài khoản"}
+                        </button>
+                      ) : student.accountProvisioningStatus ===
+                        "provisioned" ? (
+                        <span className="text-xs text-emerald-800">
+                          Đã liên kết
+                        </span>
+                      ) : (
+                        <span className="text-xs text-gray-500">—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         </div>

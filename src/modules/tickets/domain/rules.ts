@@ -82,7 +82,7 @@ export function validateTicketContext(ctx: RequestContext): {
     !ctx?.actor?.id ||
     !UUID_RE.test(ctx.actor.id) ||
     !ctx.sessionBindingHash ||
-    !["student", "staff"].includes(ctx.actor.role) ||
+    (ctx.actor.role !== "student" && ctx.actor.role !== "staff") ||
     !(ctx.now instanceof Date) ||
     !Number.isFinite(ctx.now.getTime())
   ) {

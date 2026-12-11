@@ -14,6 +14,10 @@
       {
         "name": "student",
         "description": "Học sinh THPT trong môi trường lab T23"
+      },
+      {
+        "name": "teacher",
+        "description": "Giáo viên THPT trong môi trường lab"
       }
     ]
   },

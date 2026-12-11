@@ -233,6 +233,8 @@ export async function studentsPost(request: NextRequest) {
       "gender",
       "classCode",
       "schoolYear",
+      "qualification",
+      "subject",
       "avatar",
     ];
     if (
@@ -267,6 +269,16 @@ export async function studentsPost(request: NextRequest) {
     }
 
     const created = await createSingleStudent(ctx, {
+      ...(form.has("qualification") || form.has("subject")
+        ? {
+            teacher: {
+              qualification: form.has("qualification")
+                ? text("qualification")
+                : "",
+              subject: form.has("subject") ? text("subject") : "",
+            },
+          }
+        : {}),
       studentCode: text("studentCode"),
       email: text("email"),
       fullName: text("fullName"),

@@ -72,6 +72,7 @@ function getKeycloakProvisioner() {
 
 export function listStudentsAndCatalog(ctx: RequestContext): Promise<{
   students: StudentRecordDto[];
+  teachers: StudentRecordDto[];
   classes: StudentClassOption[];
 }> {
   return listStudentsAndCatalogUseCase(ctx, { store: defaultStore });

@@ -82,6 +82,14 @@ export default async function TicketsPage() {
     );
   }
 
+  if (ctx.actor.role === "teacher") {
+    return (
+      <TicketsShellMessage heading="Không có quyền truy cập">
+        <p>Tài khoản giáo viên chưa có quyền sử dụng phiếu tư vấn nội bộ.</p>
+      </TicketsShellMessage>
+    );
+  }
+
   if (ctx.actor.role === "staff") {
     let staffQueue: Awaited<ReturnType<typeof listTickets>>;
     let initialReplySources: Awaited<

@@ -216,7 +216,7 @@ async function loadRecordsOnClient(
   const studentRes = await client.query<StudentDbRow>(
     `SELECT id, student_code, full_name, grade_level, class_name, school_year, status
      FROM public.thpt_students
-     WHERE user_id = $1`,
+     WHERE user_id = $1 AND teacher_qualification IS NULL`,
     [actorId],
   );
   const studentRow = studentRes.rows[0] ?? null;

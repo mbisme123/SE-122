@@ -12,6 +12,7 @@ export interface CreateProvisionedStudentUserInput {
   temporaryPassword: string;
   studentId: string;
   operationId: string;
+  role?: "student" | "teacher";
 }
 
 export interface KeycloakProvisioner {
@@ -23,5 +24,8 @@ export interface KeycloakProvisioner {
   createStudentUser(
     input: CreateProvisionedStudentUserInput,
   ): Promise<{ subject: string }>;
-  ensureStudentRoleAssigned(subject: string): Promise<void>;
+  ensureAdmissionRoleAssigned(
+    subject: string,
+    role?: "student" | "teacher",
+  ): Promise<void>;
 }

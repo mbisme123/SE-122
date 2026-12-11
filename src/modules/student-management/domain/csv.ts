@@ -1,4 +1,5 @@
 import { MAX_ZIP_ROWS } from "../../../contracts/students.ts";
+import type { TeacherDetails } from "../../../contracts/students.ts";
 import { StudentManagementError } from "./errors.ts";
 
 export const EXPECTED_STUDENT_CSV_HEADERS = [
@@ -12,7 +13,15 @@ export const EXPECTED_STUDENT_CSV_HEADERS = [
   "avatar_file",
 ] as const;
 
+const EXPECTED_TEACHER_CSV_HEADERS = [
+  "teacher_code",
+  ...EXPECTED_STUDENT_CSV_HEADERS.slice(1),
+  "qualification",
+  "subject",
+];
+
 export interface ParsedStudentCsvRow {
+  teacher?: TeacherDetails;
   rowNumber: number;
   student_code: string;
   email: string;
@@ -166,7 +175,10 @@ export function parseStudentsCsv(bytes: Uint8Array): ParsedStudentCsvRow[] {
   }
 
   const headerRow = records[0]!.map((cell) => cell.trim());
-  const expected = EXPECTED_STUDENT_CSV_HEADERS;
+  const teacher = headerRow[0] === "teacher_code";
+  const expected = teacher
+    ? EXPECTED_TEACHER_CSV_HEADERS
+    : EXPECTED_STUDENT_CSV_HEADERS;
   if (
     headerRow.length !== expected.length ||
     headerRow.some((col, index) => col !== expected[index])
@@ -200,6 +212,9 @@ export function parseStudentsCsv(bytes: Uint8Array): ParsedStudentCsvRow[] {
       );
     }
     return {
+      ...(teacher
+        ? { teacher: { qualification: cells[8]!, subject: cells[9]! } }
+        : {}),
       rowNumber,
       student_code: cells[0]!,
       email: cells[1]!,

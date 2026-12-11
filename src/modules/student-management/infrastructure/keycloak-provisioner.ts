@@ -195,7 +195,7 @@ export function createKeycloakProvisioner(
           username: input.emailNormalized,
           email: input.emailNormalized,
           emailVerified: true,
-          enabled: true,
+          enabled: input.role !== "teacher",
           firstName: input.firstName,
           lastName: input.lastName,
           requiredActions: ["UPDATE_PASSWORD"],
@@ -223,13 +223,20 @@ export function createKeycloakProvisioner(
       const lookedUp = await this.findUserByEmailOrUsername(
         input.emailNormalized,
       );
-      if (!lookedUp) {
+      if (
+        !lookedUp ||
+        !lookedUp.attributes.doan2_t23_student_id?.includes(input.studentId) ||
+        !lookedUp.attributes.doan2_t23_operation_id?.includes(input.operationId)
+      ) {
         throw new StudentManagementError("KEYCLOAK_UNAVAILABLE");
       }
       return { subject: lookedUp.id };
     },
 
-    async ensureStudentRoleAssigned(subject: string): Promise<void> {
+    async ensureAdmissionRoleAssigned(
+      subject,
+      role = "student",
+    ): Promise<void> {
       const currentRes = await adminFetch(
         `/users/${encodeURIComponent(subject)}/role-mappings/realm`,
       );
@@ -240,35 +247,43 @@ export function createKeycloakProvisioner(
         id: string;
         name: string;
       }>;
-      if (currentRoles.some((role) => role.name === "student")) {
-        return;
+      if (!currentRoles.some((current) => current.name === role)) {
+        const availRes = await adminFetch(
+          `/users/${encodeURIComponent(subject)}/role-mappings/realm/available`,
+        );
+        if (!availRes.ok)
+          throw new StudentManagementError("KEYCLOAK_UNAVAILABLE");
+        const availRoles = (await availRes.json()) as Array<{
+          id: string;
+          name: string;
+        }>;
+        const assignment = availRoles.find(
+          (available) => available.name === role,
+        );
+        if (!assignment)
+          throw new StudentManagementError("KEYCLOAK_UNAVAILABLE");
+        const assignRes = await adminFetch(
+          `/users/${encodeURIComponent(subject)}/role-mappings/realm`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify([assignment]),
+          },
+        );
+        if (!assignRes.ok)
+          throw new StudentManagementError("KEYCLOAK_UNAVAILABLE");
       }
-
-      const availRes = await adminFetch(
-        `/users/${encodeURIComponent(subject)}/role-mappings/realm/available`,
-      );
-      if (!availRes.ok) {
-        throw new StudentManagementError("KEYCLOAK_UNAVAILABLE");
-      }
-      const availRoles = (await availRes.json()) as Array<{
-        id: string;
-        name: string;
-      }>;
-      const studentRole = availRoles.find((role) => role.name === "student");
-      if (!studentRole) {
-        throw new StudentManagementError("KEYCLOAK_UNAVAILABLE");
-      }
-
-      const assignRes = await adminFetch(
-        `/users/${encodeURIComponent(subject)}/role-mappings/realm`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify([studentRole]),
-        },
-      );
-      if (!assignRes.ok) {
-        throw new StudentManagementError("KEYCLOAK_UNAVAILABLE");
+      if (role === "teacher") {
+        const enabled = await adminFetch(
+          `/users/${encodeURIComponent(subject)}`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ enabled: true }),
+          },
+        );
+        if (!enabled.ok)
+          throw new StudentManagementError("KEYCLOAK_UNAVAILABLE");
       }
     },
   };

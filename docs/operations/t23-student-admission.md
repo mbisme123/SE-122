@@ -1,5 +1,12 @@
 # Runbook vận hành T23 — Thêm học sinh, khóa ảnh và cấp tài khoản Keycloak
 
+## Thêm tài khoản giáo viên
+
+- Chạy migration `011-teacher-admission` trên DB của ứng dụng và đồng bộ realm bằng `npm run lab:keycloak:sync`.
+- Từ **Quản lý học sinh và giáo viên**, chọn **Thêm hồ sơ → Giáo viên**. Lớp và năm học dùng danh mục hiện có. Hai trường **Bằng cấp** và **Môn học** bắt buộc.
+- Khi nhập hàng loạt, chọn **Tải ZIP mẫu giáo viên**. ZIP chứa `students.csv` và ảnh trong `avatars/`. Tiêu đề CSV là `teacher_code,email,full_name,birth_year,gender,class_code,school_year,avatar_file,qualification,subject`.
+- Admin xem trước, lưu hồ sơ và xác nhận cấp tài khoản. Ảnh khóa sau khi lưu. Keycloak dùng vai trò `teacher` và mật khẩu tạm `123456`, bắt buộc đổi sang mật khẩu ít nhất 8 ký tự ở lần đăng nhập đầu. Tài khoản giáo viên dùng hỏi đáp với nguồn công khai. Quyền quản lý hồ sơ và truy cập hồ sơ học vụ của học sinh được kiểm tra riêng.
+
 Tài liệu hướng dẫn cấu hình Keycloak, cấp quyền quản trị viên học vụ, nhập hồ sơ học sinh (lẻ / ZIP) và đối soát cấp tài khoản trong môi trường lab `DoAn2`.
 
 ## 1. Cấu hình Keycloak 26.8.1 cho luồng mật khẩu tạm `123456`

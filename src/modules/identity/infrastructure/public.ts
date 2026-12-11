@@ -123,6 +123,7 @@ export async function upsertProvisionedStudentUserInTx(
     subject: string;
     displayName: string;
     now: Date;
+    expectedRole?: "student" | "teacher";
   },
 ): Promise<{ userId: string } | { status: "role_mismatch" | "inactive" }> {
   const existing = await client.query<{
@@ -140,7 +141,7 @@ export async function upsertProvisionedStudentUserInTx(
     if (!existing.rows[0].active) {
       return { status: "inactive" };
     }
-    if (existing.rows[0].role !== "student") {
+    if (existing.rows[0].role !== (input.expectedRole ?? "student")) {
       return { status: "role_mismatch" };
     }
     const updated = await client.query<{ id: string }>(
@@ -153,16 +154,25 @@ export async function upsertProvisionedStudentUserInTx(
     return { userId: updated.rows[0].id };
   }
 
-  const inserted = await client.query<{ id: string }>(
+  const inserted = await client.query<{ id: string; role: string }>(
     `INSERT INTO public.users (issuer, subject, display_name, created_at)
      VALUES ($1, $2, $3, $4)
      ON CONFLICT (issuer, subject)
      DO UPDATE SET display_name = EXCLUDED.display_name
-     WHERE users.active = true AND users.role = 'student'
-     RETURNING id`,
-    [input.issuer, input.subject, input.displayName, input.now],
+     WHERE users.active = true AND users.role = $5
+     RETURNING id, role`,
+    [
+      input.issuer,
+      input.subject,
+      input.displayName,
+      input.now,
+      input.expectedRole ?? "student",
+    ],
   );
-  if (!inserted.rows[0]) {
+  if (
+    !inserted.rows[0] ||
+    inserted.rows[0].role !== (input.expectedRole ?? "student")
+  ) {
     return { status: "role_mismatch" };
   }
   return { userId: inserted.rows[0].id };

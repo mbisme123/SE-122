@@ -5,6 +5,7 @@ import {
   MAX_AVATAR_BYTES,
   MAX_ZIP_BYTES,
   validateStudentFields,
+  validateTeacherDetails,
   type StudentAvatarMediaType,
   type StudentImportBatchDto,
   type StudentImportPreviewRowDto,
@@ -37,6 +38,7 @@ export interface ImportServiceDeps {
 
 function toImportBatchDto(batch: StoredImportBatch): StudentImportBatchDto {
   const rows: StudentImportPreviewRowDto[] = batch.rows.map((row) => ({
+    ...(row.teacher ? { teacher: row.teacher } : {}),
     rowNumber: row.rowNumber,
     studentCode: row.studentCode,
     email: row.email,
@@ -133,6 +135,8 @@ export async function previewStudentImport(
 
     for (const rawRow of csvRows) {
       const fieldErrors: Record<string, string> = {};
+      const teacher = rawRow.teacher && validateTeacherDetails(rawRow.teacher);
+      if (teacher) Object.assign(fieldErrors, teacher.fieldErrors);
       const fieldsResult = validateStudentFields(
         {
           studentCode: rawRow.student_code,
@@ -226,6 +230,7 @@ export async function previewStudentImport(
       const validValues = fieldsResult.ok ? fieldsResult.value : null;
 
       evaluatedRows.push({
+        teacher: teacher?.value,
         rowNumber: rawRow.rowNumber,
         studentCode: validValues ? validValues.studentCode : trimmedCode,
         email: validValues

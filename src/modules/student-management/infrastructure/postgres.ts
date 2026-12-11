@@ -33,6 +33,8 @@ function resolvePool(poolOrGetter: Pool | (() => Pool)): Pool {
 }
 
 type DbStudentRow = {
+  teacher_qualification: string | null;
+  teacher_subject: string | null;
   id: string;
   student_code: string;
   email: string | null;
@@ -74,6 +76,8 @@ type DbImportBatchRow = {
 };
 
 type DbImportRowRow = {
+  teacher_qualification: string | null;
+  teacher_subject: string | null;
   id: string;
   batch_id: string;
   row_number: number;
@@ -100,6 +104,14 @@ type DbImportRowRow = {
 
 function mapStudentRow(row: DbStudentRow): StoredStudentRow {
   return {
+    ...(row.teacher_qualification !== null && row.teacher_subject !== null
+      ? {
+          teacher: {
+            qualification: row.teacher_qualification,
+            subject: row.teacher_subject,
+          },
+        }
+      : {}),
     id: row.id,
     studentCode: row.student_code,
     email: row.email,
@@ -127,6 +139,14 @@ function mapStudentRow(row: DbStudentRow): StoredStudentRow {
 
 function mapImportRow(row: DbImportRowRow): StoredImportRow {
   return {
+    ...(row.teacher_qualification !== null && row.teacher_subject !== null
+      ? {
+          teacher: {
+            qualification: row.teacher_qualification,
+            subject: row.teacher_subject,
+          },
+        }
+      : {}),
     id: row.id,
     batchId: row.batch_id,
     rowNumber: Number(row.row_number),
@@ -184,7 +204,7 @@ const STUDENT_SELECT = `
          grade_level, class_name, school_year, status, admission_source,
          account_provisioning_status, user_id, avatar_storage_key,
          avatar_media_type, avatar_byte_size, avatar_sha256, avatar_locked_at,
-         revision, created_at
+         revision, created_at, teacher_qualification, teacher_subject
   FROM public.thpt_students`;
 
 async function insertAuditLog(
@@ -274,7 +294,7 @@ async function loadBatchWithRows(
             full_name, birth_year, gender, class_code, school_year, grade_level,
             avatar_file, staged_avatar_key, avatar_media_type, avatar_byte_size,
             avatar_sha256, preview_valid, field_errors, outcome, outcome_code,
-            created_student_id
+            created_student_id, teacher_qualification, teacher_subject
      FROM public.student_import_rows
      WHERE batch_id = $1
      ORDER BY row_number ASC`,
@@ -378,16 +398,17 @@ export function createPostgresStudentManagementStore(
              gender, grade_level, class_name, school_year, status,
              admission_source, account_provisioning_status,
              avatar_storage_key, avatar_media_type, avatar_byte_size,
-             avatar_sha256, avatar_locked_at, created_by, created_at
+             avatar_sha256, avatar_locked_at, created_by, created_at,
+             teacher_qualification, teacher_subject
            ) VALUES (
              $1, $2, $3, $4, $5, $6, $7, $8, $9, 'active',
-             $10, 'not_provisioned', $11, $12, $13, $14, $15, $16, $15
+             $10, 'not_provisioned', $11, $12, $13, $14, $15, $16, $15, $17, $18
            )
            RETURNING id, student_code, email, email_normalized, full_name, birth_year, gender,
                      grade_level, class_name, school_year, status, admission_source,
                      account_provisioning_status, user_id, avatar_storage_key,
                      avatar_media_type, avatar_byte_size, avatar_sha256, avatar_locked_at,
-                     revision, created_at`,
+                     revision, created_at, teacher_qualification, teacher_subject`,
           [
             input.studentCode,
             input.email,
@@ -405,6 +426,8 @@ export function createPostgresStudentManagementStore(
             input.avatarSha256,
             input.now,
             input.createdBy,
+            input.teacher?.qualification ?? null,
+            input.teacher?.subject ?? null,
           ],
         );
 
@@ -472,16 +495,17 @@ export function createPostgresStudentManagementStore(
                batch_id, row_number, student_code, email, email_normalized,
                full_name, birth_year, gender, class_code, school_year, grade_level,
                avatar_file, staged_avatar_key, avatar_media_type, avatar_byte_size,
-               avatar_sha256, preview_valid, field_errors, outcome
+               avatar_sha256, preview_valid, field_errors, outcome,
+               teacher_qualification, teacher_subject
              ) VALUES (
                $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-               $12, $13, $14, $15, $16, $17, $18::jsonb, $19
+               $12, $13, $14, $15, $16, $17, $18::jsonb, $19, $20, $21
              )
              RETURNING id, batch_id, row_number, student_code, email, email_normalized,
                        full_name, birth_year, gender, class_code, school_year, grade_level,
                        avatar_file, staged_avatar_key, avatar_media_type, avatar_byte_size,
                        avatar_sha256, preview_valid, field_errors, outcome, outcome_code,
-                       created_student_id`,
+                       created_student_id, teacher_qualification, teacher_subject`,
             [
               batch.id,
               row.rowNumber,
@@ -502,6 +526,8 @@ export function createPostgresStudentManagementStore(
               row.previewValid,
               JSON.stringify(row.fieldErrors),
               row.outcome,
+              row.teacher?.qualification ?? null,
+              row.teacher?.subject ?? null,
             ],
           );
           insertedRows.push(rRes.rows[0]!);
@@ -680,7 +706,7 @@ export function createPostgresStudentManagementStore(
                   r.full_name, r.birth_year, r.gender, r.class_code, r.school_year, r.grade_level,
                   r.avatar_file, r.staged_avatar_key, r.avatar_media_type, r.avatar_byte_size,
                   r.avatar_sha256, r.preview_valid, r.field_errors, r.outcome, r.outcome_code,
-                  r.created_student_id
+                  r.created_student_id, r.teacher_qualification, r.teacher_subject
            FROM public.student_import_rows r
            JOIN public.student_import_batches b ON b.id = r.batch_id
            WHERE r.batch_id = $1 AND r.row_number = $2 AND b.created_by = $3
@@ -746,10 +772,11 @@ export function createPostgresStudentManagementStore(
                gender, grade_level, class_name, school_year, status,
                admission_source, account_provisioning_status,
                avatar_storage_key, avatar_media_type, avatar_byte_size,
-               avatar_sha256, avatar_locked_at, created_by, created_at
+               avatar_sha256, avatar_locked_at, created_by, created_at,
+               teacher_qualification, teacher_subject
              ) VALUES (
                $1, $2, $3, $4, $5, $6, $7, $8, $9, 'active',
-               'zip_import', 'not_provisioned', $10, $11, $12, $13, $14, $15, $14
+               'zip_import', 'not_provisioned', $10, $11, $12, $13, $14, $15, $14, $16, $17
              )
              RETURNING id`,
             [
@@ -768,6 +795,8 @@ export function createPostgresStudentManagementStore(
               row.avatar_sha256,
               params.now,
               ctx.actor.id,
+              row.teacher_qualification,
+              row.teacher_subject,
             ],
           );
           const createdStudentId = inserted.rows[0]!.id;
@@ -1141,6 +1170,7 @@ export function createPostgresStudentManagementStore(
           subject: params.keycloakSubject,
           displayName: params.displayName,
           now: params.now,
+          expectedRole: params.role,
         });
         if (!("userId" in userResult)) {
           throw new StudentManagementError(

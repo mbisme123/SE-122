@@ -66,6 +66,7 @@ export async function provisionStudentAccount(
 
   const { firstName, lastName } = splitVietnameseName(student.fullName);
   const temporaryPassword = deps.temporaryPassword ?? DEFAULT_LAB_TEMP_PASSWORD;
+  const role = student.teacher ? "teacher" : "student";
 
   let keycloakSubject = provisioning.keycloakSubject;
   try {
@@ -116,6 +117,7 @@ export async function provisionStudentAccount(
           temporaryPassword,
           studentId: student.id,
           operationId: provisioning.operationId,
+          role,
         });
         keycloakSubject = created.subject;
       } catch (createError) {
@@ -156,7 +158,7 @@ export async function provisionStudentAccount(
       ctx.now,
     );
 
-    await deps.keycloak.ensureStudentRoleAssigned(keycloakSubject);
+    await deps.keycloak.ensureAdmissionRoleAssigned(keycloakSubject, role);
   } catch (error) {
     if (
       error instanceof StudentManagementError &&
@@ -191,6 +193,7 @@ export async function provisionStudentAccount(
       issuer: deps.keycloak.issuer,
       keycloakSubject,
       displayName: student.fullName,
+      role,
       now: ctx.now,
     });
     return {

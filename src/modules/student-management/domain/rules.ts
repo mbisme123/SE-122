@@ -85,6 +85,7 @@ export function toStudentRecordDto(
 ): StudentRecordDto {
   const hasAvatar = Boolean(row.avatarStorageKey);
   return {
+    ...(row.teacher ? { teacher: row.teacher } : {}),
     id: row.id,
     studentCode: row.studentCode,
     email: row.email,

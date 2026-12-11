@@ -170,26 +170,22 @@ export async function syncKeycloakRealm(
     "update user profile",
   );
 
-  // 3. Ensure 'student' realm role exists
-  const roleRes = await fetch(
-    `${config.baseUrl}/admin/realms/${encodeURIComponent(config.realm)}/roles/student`,
-    { headers, signal: AbortSignal.timeout(10_000) },
-  );
-  if (roleRes.status === 404) {
-    await fetchJson<void>(
-      `${config.baseUrl}/admin/realms/${encodeURIComponent(config.realm)}/roles`,
-      {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          name: "student",
-          description: "Học sinh THPT trong môi trường lab T23",
-        }),
-      },
-      "create student role",
-    );
-  } else if (!roleRes.ok) {
-    throw new Error(`Keycloak read student role failed (${roleRes.status})`);
+  // 3. Ensure admission realm roles exist
+  const rolesUrl = `${config.baseUrl}/admin/realms/${encodeURIComponent(config.realm)}/roles`;
+  for (const role of ["student", "teacher"] as const) {
+    const roleRes = await fetch(`${rolesUrl}/${role}`, {
+      headers,
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (roleRes.status === 404) {
+      await fetchJson<void>(
+        rolesUrl,
+        { method: "POST", headers, body: JSON.stringify({ name: role }) },
+        `create ${role} role`,
+      );
+    } else if (!roleRes.ok) {
+      throw new Error(`Keycloak read ${role} role failed (${roleRes.status})`);
+    }
   }
 
   // 4. Upsert confidential service-account client doan2-student-provisioner

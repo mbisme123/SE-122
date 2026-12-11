@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 type User = {
   id: string;
   displayName: string;
-  role: "student" | "staff";
+  role: "student" | "teacher" | "staff";
   csrfToken: string;
 };
 export default function Account() {
@@ -53,14 +53,23 @@ export default function Account() {
       {user ? (
         <>
           <h2>{user.displayName}</h2>
-          <p>Vai trò: {user.role === "staff" ? "Cán bộ" : "Học sinh"}</p>
+          <p>
+            Vai trò:{" "}
+            {
+              { staff: "Cán bộ", teacher: "Giáo viên", student: "Học sinh" }[
+                user.role
+              ]
+            }
+          </p>
           <div className="action-group" aria-label="Thao tác tài khoản">
             <a className="primary-button" href="/chat">
               Hỏi đáp học vụ
             </a>
-            <a className="source-link" href="/tickets">
-              Phiếu tư vấn
-            </a>
+            {user.role !== "teacher" ? (
+              <a className="source-link" href="/tickets">
+                Phiếu tư vấn
+              </a>
+            ) : null}
             {user.role === "student" ? (
               <a className="source-link" href="/academic">
                 Kiểm tra học vụ
@@ -72,7 +81,7 @@ export default function Account() {
                   Quản lý tài liệu
                 </a>
                 <a className="secondary-button" href="/students">
-                  Quản lý học sinh
+                  Quản lý học sinh và giáo viên
                 </a>
               </>
             ) : null}

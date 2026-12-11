@@ -674,6 +674,52 @@ test("T23 student management integration: single admission, avatar lock, ZIP imp
             .length > 0,
         );
 
+        const teacherCode = `GV-${runTag}`;
+        const teacherZip = buildZipArchive([
+          {
+            name: "students.csv",
+            data: new TextEncoder().encode(
+              [
+                "teacher_code,email,full_name,birth_year,gender,class_code,school_year,avatar_file,qualification,subject",
+                `${teacherCode},gv-${runTag}@example.invalid,Nguyễn Minh Lan,1989,nu,10A1,2026-2027,avatars/e.jpg,Thạc sĩ Sư phạm,Ngữ văn`,
+                `BAD-GV-${runTag},bad-gv-${runTag}@example.invalid,Thiếu Bằng Cấp,1990,nu,10A1,2026-2027,avatars/e.jpg,,Toán`,
+              ].join("\n"),
+            ),
+          },
+          { name: "avatars/e.jpg", data: jpgBytes },
+        ]);
+        const teacherBatch = await previewStudentImport(
+          admin1Ctx,
+          { filename: "teacher.zip", bytes: teacherZip },
+          deps,
+        );
+        createdBatchIds.push(teacherBatch.id);
+        assert.equal(teacherBatch.validRows, 1);
+        assert.ok(teacherBatch.rows[1]?.fieldErrors.qualification);
+        const teacherResult = await confirmStudentImport(
+          admin1Ctx,
+          teacherBatch.id,
+          deps,
+        );
+        assert.equal(teacherResult.createdCount, 1);
+        const teacherId = teacherResult.rows[0]!.createdStudentId!;
+        createdStudentIds.push(teacherId);
+        const catalogue = await studentsGet(
+          makeReq("/api/students", admin1Session),
+        );
+        const { data } = await catalogue.json();
+        assert.ok(
+          !data.students.some((row: { id: string }) => row.id === teacherId),
+        );
+        assert.deepEqual(
+          data.teachers.find((row: { id: string }) => row.id === teacherId)
+            ?.teacher,
+          {
+            qualification: "Thạc sĩ Sư phạm",
+            subject: "Ngữ văn",
+          },
+        );
+
         // Concurrent confirm by two admins with the same student code creates exactly 1 student
         const raceCode = `RACE-${runTag}`;
         const raceZipA = buildZipArchive([
@@ -838,7 +884,7 @@ test("T23 student management integration: single admission, avatar lock, ZIP imp
             }
             return { subject: sub };
           },
-          async ensureStudentRoleAssigned() {
+          async ensureAdmissionRoleAssigned() {
             // no-op in mock
           },
         };

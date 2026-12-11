@@ -1,4 +1,4 @@
-export type Role = "student" | "staff";
+export type Role = "student" | "teacher" | "staff";
 export type Permission = "students:manage";
 
 export type RequestContext = {

@@ -2,6 +2,7 @@ import type { RequestContext } from "../../../contracts/identity.ts";
 import {
   MAX_AVATAR_BYTES,
   validateStudentFields,
+  validateTeacherDetails,
   type CreateSingleStudentInput,
   type StudentAvatarMediaType,
   type StudentClassOption,
@@ -32,6 +33,7 @@ export async function listStudentsAndCatalog(
   deps: Pick<StudentServiceDeps, "store">,
 ): Promise<{
   students: StudentRecordDto[];
+  teachers: StudentRecordDto[];
   classes: StudentClassOption[];
 }> {
   assertManageStudentsPermission(ctx);
@@ -39,16 +41,18 @@ export async function listStudentsAndCatalog(
     deps.store.listStudents(),
     deps.store.listActiveClasses(),
   ]);
+  const records = rows.map((row) =>
+    toStudentRecordDto({
+      ...row,
+      createdAt: row.createdAt.toISOString(),
+      avatarLockedAt: row.avatarLockedAt
+        ? row.avatarLockedAt.toISOString()
+        : null,
+    }),
+  );
   return {
-    students: rows.map((row) =>
-      toStudentRecordDto({
-        ...row,
-        createdAt: row.createdAt.toISOString(),
-        avatarLockedAt: row.avatarLockedAt
-          ? row.avatarLockedAt.toISOString()
-          : null,
-      }),
-    ),
+    students: records.filter((row) => !row.teacher),
+    teachers: records.filter((row) => row.teacher),
     classes,
   };
 }
@@ -80,6 +84,14 @@ export async function createSingleStudent(
     );
   }
   const fields = fieldsResult.value;
+  const teacher = input.teacher && validateTeacherDetails(input.teacher);
+  if (teacher && Object.keys(teacher.fieldErrors).length) {
+    throw new StudentManagementError(
+      "INVALID_STUDENT",
+      "Thông tin giáo viên không hợp lệ.",
+      teacher.fieldErrors,
+    );
+  }
 
   if (!input.avatar || input.avatar.bytes.byteLength === 0) {
     throw new StudentManagementError(
@@ -116,6 +128,7 @@ export async function createSingleStudent(
   const avatarStorageKey = await deps.avatarStorage.write(processed.bytes);
   try {
     const saved = await deps.store.createSingleStudentTx(ctx, {
+      teacher: teacher?.value,
       studentCode: fields.studentCode,
       email: fields.email,
       emailNormalized: fields.emailNormalized,
