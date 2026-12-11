@@ -28,10 +28,12 @@ export type {
   AuditLogInput,
   ClassRosterStore,
   CreateStudentRecordInput,
+  StoredDeactivationJob,
   StoredImportBatch,
   StoredImportRow,
   StoredProvisioningRow,
   StoredStudentRow,
+  StudentListFilter,
   StudentManagementStore,
 } from "./ports/store.ts";
 export type { ParsedZipArchive, ZipParser } from "./ports/zip.ts";
@@ -40,8 +42,16 @@ export {
   createSingleStudent,
   listStudentsAndCatalog,
   readStudentAvatar,
+  updateStudentProfile,
   type StudentServiceDeps,
 } from "./application/students.ts";
+export {
+  archiveStudentProfile,
+  processKeycloakDeactivationJob,
+  processPendingKeycloakDeactivations,
+  retryKeycloakDeactivation,
+  type DeactivationServiceDeps,
+} from "./application/deactivations.ts";
 export {
   confirmStudentImport,
   previewStudentImport,
@@ -60,5 +70,6 @@ export {
   getClassRoster,
   listClassesOverview,
   previewClassRosterImport,
+  removeStudentFromClass,
   type ClassRosterServiceDeps,
 } from "./application/rosters.ts";

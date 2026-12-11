@@ -119,7 +119,7 @@ export async function provisionLab(
         "REVOKE ALL ON public.config_versions, public.corpus_versions, public.corpus_version_chunks FROM doan2_app",
       );
       await client.query(
-        "REVOKE ALL ON public.user_permissions, public.thpt_classes, public.student_import_batches, public.student_import_rows, public.student_account_provisionings, public.student_management_audit_logs, public.class_homeroom_assignments, public.class_roster_imports, public.class_roster_import_rows, public.student_class_transfer_logs FROM doan2_app",
+        "REVOKE ALL ON public.user_permissions, public.thpt_classes, public.student_import_batches, public.student_import_rows, public.student_account_provisionings, public.student_account_deactivations, public.student_management_audit_logs, public.class_homeroom_assignments, public.class_roster_imports, public.class_roster_import_rows, public.student_class_transfer_logs FROM doan2_app",
       );
       await client.query("GRANT USAGE ON SCHEMA public TO doan2_app");
       await client.query("GRANT SELECT ON public.users TO doan2_app");
@@ -168,10 +168,13 @@ export async function provisionLab(
         "GRANT SELECT, INSERT ON public.thpt_students TO doan2_app",
       );
       await client.query(
-        "GRANT UPDATE (user_id, account_provisioning_status, class_name, revision) ON public.thpt_students TO doan2_app",
+        "GRANT UPDATE (user_id, account_provisioning_status, class_name, revision, full_name, birth_year, gender, email, email_normalized, teacher_qualification, teacher_subject) ON public.thpt_students TO doan2_app",
       );
       await client.query(
-        "GRANT SELECT, INSERT, UPDATE ON public.student_import_batches, public.student_import_rows, public.student_account_provisionings, public.class_homeroom_assignments, public.class_roster_imports, public.class_roster_import_rows TO doan2_app",
+        "GRANT SELECT, INSERT, UPDATE ON public.student_import_batches, public.student_import_rows, public.student_account_provisionings, public.student_account_deactivations, public.class_homeroom_assignments, public.class_roster_imports, public.class_roster_import_rows TO doan2_app",
+      );
+      await client.query(
+        "GRANT EXECUTE ON FUNCTION public.archive_thpt_profile_with_account(uuid, integer, uuid, text, timestamptz) TO doan2_app",
       );
       await client.query(
         "GRANT SELECT, INSERT ON public.student_management_audit_logs, public.student_class_transfer_logs TO doan2_app",

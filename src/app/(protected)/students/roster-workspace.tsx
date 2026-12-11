@@ -14,12 +14,17 @@ import {
   type ClassSummaryDto,
   type ClassesOverviewResponseDto,
   type EnrollSingleStudentResultDto,
+  type RemoveStudentFromClassResultDto,
   type RosterImportConfirmResultDto,
   type RosterImportDto,
+  type RosterStudentDto,
 } from "../../../contracts/rosters.ts";
+import type { StudentRecordDto } from "../../../contracts/students.ts";
+import ProfileEditForm from "./profile-edit-form.tsx";
 
 type Props = {
   csrf: string;
+  initialClassId?: string | null;
   onSwitchToAdmission?: () => void;
   onRosterChanged?: () => Promise<void> | void;
 };
@@ -43,14 +48,17 @@ function formatClassOriginLabel(classCode: string | null): string {
 
 export default function RosterWorkspace({
   csrf,
+  initialClassId,
   onSwitchToAdmission,
   onRosterChanged,
 }: Props) {
   const [overview, setOverview] = useState<ClassesOverviewResponseDto | null>(
     null,
   );
-  const [selectedClassId, setSelectedClassId] = useState<string>("");
-  const selectedClassRef = useRef("");
+  const [selectedClassId, setSelectedClassId] = useState<string>(
+    initialClassId ?? "",
+  );
+  const selectedClassRef = useRef(initialClassId ?? "");
   const rosterRequest = useRef<AbortController | null>(null);
   const [roster, setRoster] = useState<ClassRosterResponseDto | null>(null);
   const [loadingOverview, setLoadingOverview] = useState(true);
@@ -61,6 +69,16 @@ export default function RosterWorkspace({
   const [selectedStudentId, setSelectedStudentId] = useState<string>("");
   const [pendingTransfer, setPendingTransfer] =
     useState<PendingTransferPrompt | null>(null);
+
+  const [editingProfileRecord, setEditingProfileRecord] =
+    useState<StudentRecordDto | null>(null);
+  const [transferringStudent, setTransferringStudent] =
+    useState<RosterStudentDto | null>(null);
+  const [transferTargetClassId, setTransferTargetClassId] =
+    useState<string>("");
+  const [removingStudent, setRemovingStudent] =
+    useState<RosterStudentDto | null>(null);
+  const [removeReason, setRemoveReason] = useState<string>("");
 
   const [csvImportBatch, setCsvImportBatch] = useState<RosterImportDto | null>(
     null,
@@ -161,8 +179,142 @@ export default function RosterWorkspace({
     setCsvImportBatch(null);
     setConfirmedTransferCodes({});
     setPendingTransfer(null);
+    setEditingProfileRecord(null);
+    setTransferringStudent(null);
+    setTransferTargetClassId("");
+    setRemovingStudent(null);
+    setRemoveReason("");
     setStudentQuery("");
     await loadRoster(classId);
+  }
+
+  async function openProfileEditorById(personId: string) {
+    if (busyRef.current) return;
+    setError("");
+    setMessage("");
+    setTransferringStudent(null);
+    setRemovingStudent(null);
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const response = await fetch("/api/students?status=active", {
+        cache: "no-store",
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(payload?.error?.message ?? "Không thể tải chi tiết hồ sơ.");
+        return;
+      }
+      const all: StudentRecordDto[] = [
+        ...(payload.data?.students ?? []),
+        ...(payload.data?.teachers ?? []),
+      ];
+      const found = all.find((item) => item.id === personId);
+      if (!found) {
+        setError("Hồ sơ không còn hoạt động hoặc không tìm thấy.");
+        return;
+      }
+      setEditingProfileRecord(found);
+    } catch {
+      setError("Không thể kết nối khi mở form sửa hồ sơ.");
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirmRowTransfer() {
+    if (!transferringStudent || !transferTargetClassId || busyRef.current)
+      return;
+    setError("");
+    setMessage("");
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const response = await fetch(
+        `/api/classes/${transferTargetClassId}/enrollments`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-csrf-token": csrf,
+          },
+          body: JSON.stringify({
+            studentId: transferringStudent.id,
+            expectedStudentRevision: transferringStudent.revision,
+          }),
+        },
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(
+          payload?.error?.message ?? "Không thể chuyển lớp cho học sinh.",
+        );
+        return;
+      }
+      const result = payload.data as EnrollSingleStudentResultDto;
+      setTransferringStudent(null);
+      setTransferTargetClassId("");
+      setMessage(
+        `Đã chuyển học sinh ${result.student.fullName} (${result.student.studentCode}) sang lớp ${result.classInfo.classCode}.`,
+      );
+      await loadOverview();
+      await onRosterChanged?.();
+    } catch {
+      setError("Không thể kết nối khi chuyển lớp.");
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirmRemoveFromClass() {
+    if (!roster || !removingStudent || busyRef.current) return;
+    const trimmedReason = removeReason.trim();
+    if (!trimmedReason) {
+      setError("Vui lòng nhập lý do đưa học sinh ra khỏi lớp.");
+      return;
+    }
+    setError("");
+    setMessage("");
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const response = await fetch(
+        `/api/classes/${roster.classInfo.id}/enrollments/${removingStudent.id}/removals`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-csrf-token": csrf,
+          },
+          body: JSON.stringify({
+            expectedStudentRevision: removingStudent.revision,
+            reason: trimmedReason,
+          }),
+        },
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(
+          payload?.error?.message ?? "Không thể đưa học sinh ra khỏi lớp.",
+        );
+        return;
+      }
+      const result = payload.data as RemoveStudentFromClassResultDto;
+      setRemovingStudent(null);
+      setRemoveReason("");
+      setMessage(
+        `Đã đưa học sinh ${result.student.fullName} (${result.student.studentCode}) về ${formatClassOriginLabel(result.unassignedPoolClassCode)}. Tài khoản đăng nhập vẫn hoạt động bình thường.`,
+      );
+      await loadOverview();
+      await onRosterChanged?.();
+    } catch {
+      setError("Không thể kết nối khi đưa học sinh ra khỏi lớp.");
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   }
 
   async function handleSaveHomeroomTeacher() {
@@ -675,6 +827,20 @@ export default function RosterWorkspace({
                 >
                   Lưu giáo viên chủ nhiệm
                 </button>
+                {selectedClass.homeroomTeacher ? (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={busy}
+                    onClick={() =>
+                      void openProfileEditorById(
+                        selectedClass.homeroomTeacher!.teacherId,
+                      )
+                    }
+                  >
+                    Sửa hồ sơ GVCN
+                  </button>
+                ) : null}
               </div>
             )}
           </div>
@@ -964,6 +1130,149 @@ export default function RosterWorkspace({
             </div>
           ) : null}
 
+          {editingProfileRecord ? (
+            <ProfileEditForm
+              key={`${editingProfileRecord.id}-${editingProfileRecord.revision}`}
+              csrf={csrf}
+              record={editingProfileRecord}
+              onSaved={async (updated) => {
+                setEditingProfileRecord(null);
+                setMessage(
+                  `Đã cập nhật hồ sơ ${updated.studentCode} (${updated.fullName}).`,
+                );
+                await loadOverview();
+                await onRosterChanged?.();
+              }}
+              onCancel={() => setEditingProfileRecord(null)}
+            />
+          ) : null}
+
+          {transferringStudent ? (
+            <div
+              className="rounded border-2 border-blue-600 bg-blue-50 p-4 text-sm space-y-3"
+              aria-label="Xác nhận chuyển lớp"
+            >
+              <h3 className="font-semibold">
+                Chuyển lớp cho học sinh {transferringStudent.fullName} (
+                {transferringStudent.studentCode})
+              </h3>
+              <p>
+                Lớp nguồn: <strong>{selectedClass.classCode}</strong> · Khối{" "}
+                {selectedClass.gradeLevel} ({selectedClass.schoolYear})
+              </p>
+              <label className="block">
+                <span className="block font-medium">Chọn lớp đích</span>
+                <select
+                  aria-label="Chọn lớp đích để chuyển"
+                  value={transferTargetClassId}
+                  onChange={(e) => setTransferTargetClassId(e.target.value)}
+                  disabled={busy}
+                  className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2"
+                >
+                  <option value="">-- Chọn lớp đích --</option>
+                  {(overview?.classes ?? [])
+                    .filter(
+                      (cls) =>
+                        cls.gradeLevel === selectedClass.gradeLevel &&
+                        cls.id !== selectedClass.id,
+                    )
+                    .map((cls) => {
+                      const remaining = Math.max(
+                        0,
+                        cls.maxCapacity - cls.activeStudentCount,
+                      );
+                      const disabled = !cls.homeroomTeacher || remaining === 0;
+                      return (
+                        <option key={cls.id} value={cls.id} disabled={disabled}>
+                          {cls.classCode} ·{" "}
+                          {cls.homeroomTeacher
+                            ? `GVCN: ${cls.homeroomTeacher.fullName} · Còn ${remaining} chỗ`
+                            : "Chưa có GVCN"}
+                        </option>
+                      );
+                    })}
+                </select>
+              </label>
+              <div className="action-group">
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={busy || !transferTargetClassId}
+                  onClick={() => void handleConfirmRowTransfer()}
+                >
+                  Xác nhận chuyển lớp đích
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={busy}
+                  onClick={() => {
+                    setTransferringStudent(null);
+                    setTransferTargetClassId("");
+                  }}
+                >
+                  Hủy
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {removingStudent ? (
+            <div
+              className="rounded border-2 border-amber-600 bg-amber-50 p-4 text-sm space-y-3"
+              aria-label="Xác nhận đưa học sinh ra khỏi lớp"
+            >
+              <h3 className="font-semibold">
+                Đưa học sinh {removingStudent.fullName} (
+                {removingStudent.studentCode}) ra khỏi lớp{" "}
+                {selectedClass.classCode}
+              </h3>
+              <p>
+                Học sinh sẽ chuyển về nhóm chờ{" "}
+                <strong>
+                  Chưa xếp lớp (Khối {removingStudent.gradeLevel})
+                </strong>{" "}
+                và giảm sĩ số lớp {selectedClass.classCode} xuống 1 chỗ. Tài
+                khoản đăng nhập của học sinh vẫn hoạt động bình thường và có thể
+                được xếp lại vào lớp khác sau này.
+              </p>
+              <label className="block">
+                <span className="block font-medium">Lý do đưa ra khỏi lớp</span>
+                <input
+                  aria-label="Lý do đưa ra khỏi lớp"
+                  type="text"
+                  maxLength={500}
+                  value={removeReason}
+                  onChange={(e) => setRemoveReason(e.target.value)}
+                  placeholder="Ví dụ: Tạm tách để sắp xếp lại lớp"
+                  disabled={busy}
+                  className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2"
+                />
+              </label>
+              <div className="action-group">
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={busy}
+                  onClick={() => void handleConfirmRemoveFromClass()}
+                >
+                  {busy ? "Đang xử lý…" : "Xác nhận đưa ra khỏi lớp"}
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={busy}
+                  onClick={() => {
+                    setRemovingStudent(null);
+                    setRemoveReason("");
+                  }}
+                >
+                  Hủy
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           {/* Class Roster Table */}
           <div className="space-y-2">
             <h3 className="font-semibold">
@@ -984,6 +1293,7 @@ export default function RosterWorkspace({
                       <th className="p-2">Họ và tên</th>
                       <th className="p-2">Email</th>
                       <th className="p-2">Tài khoản</th>
+                      <th className="p-2">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -994,6 +1304,46 @@ export default function RosterWorkspace({
                         <td className="p-2">{st.fullName}</td>
                         <td className="p-2">{st.email || "—"}</td>
                         <td className="p-2">{st.accountProvisioningStatus}</td>
+                        <td className="p-2">
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              disabled={busy}
+                              onClick={() => void openProfileEditorById(st.id)}
+                            >
+                              Sửa hồ sơ
+                            </button>
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              disabled={busy}
+                              onClick={() => {
+                                setTransferringStudent(st);
+                                setTransferTargetClassId("");
+                                setRemovingStudent(null);
+                                setEditingProfileRecord(null);
+                                setError("");
+                              }}
+                            >
+                              Chuyển lớp
+                            </button>
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              disabled={busy}
+                              onClick={() => {
+                                setRemovingStudent(st);
+                                setRemoveReason("");
+                                setTransferringStudent(null);
+                                setEditingProfileRecord(null);
+                                setError("");
+                              }}
+                            >
+                              Đưa ra khỏi lớp
+                            </button>
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -1015,6 +1365,7 @@ export default function RosterWorkspace({
                       <th className="p-1.5">Từ lớp</th>
                       <th className="p-1.5">Sang lớp</th>
                       <th className="p-1.5">Nguồn</th>
+                      <th className="p-1.5">Lý do</th>
                       <th className="p-1.5">Người thực hiện</th>
                       <th className="p-1.5">Thời gian</th>
                     </tr>
@@ -1025,10 +1376,17 @@ export default function RosterWorkspace({
                         <td className="p-1.5 font-mono">{log.studentCode}</td>
                         <td className="p-1.5">{log.fullName}</td>
                         <td className="p-1.5">{log.fromClassCode}</td>
-                        <td className="p-1.5">{log.toClassCode}</td>
                         <td className="p-1.5">
-                          {log.source === "csv_import" ? "CSV" : "Thủ công"}
+                          {formatClassOriginLabel(log.toClassCode)}
                         </td>
+                        <td className="p-1.5">
+                          {log.source === "csv_import"
+                            ? "CSV"
+                            : log.source === "removal"
+                              ? "Đưa ra lớp"
+                              : "Thủ công"}
+                        </td>
+                        <td className="p-1.5">{log.reason ?? "—"}</td>
                         <td className="p-1.5">{log.actorName}</td>
                         <td className="p-1.5">
                           {new Date(log.createdAt).toLocaleString("vi-VN")}

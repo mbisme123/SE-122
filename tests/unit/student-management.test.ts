@@ -324,6 +324,14 @@ test("provisionStudentAccount does not call Keycloak or reset password when alre
     async ensureAdmissionRoleAssigned() {
       keycloakCalls += 1;
     },
+    async disableUser() {
+      keycloakCalls += 1;
+      return "disabled" as const;
+    },
+    async logoutUserSessions() {
+      keycloakCalls += 1;
+      return "revoked" as const;
+    },
   };
 
   const store = {

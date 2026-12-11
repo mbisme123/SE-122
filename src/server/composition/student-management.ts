@@ -5,12 +5,15 @@ import type {
   ClassSummaryDto,
   ClassesOverviewResponseDto,
   EnrollSingleStudentResultDto,
+  RemoveStudentFromClassResultDto,
   RosterImportConfirmResultDto,
   RosterImportDto,
 } from "../../contracts/rosters.ts";
 import type {
+  ArchiveStudentProfileResultDto,
   BatchProvisionAccountsResultDto,
   CreateSingleStudentInput,
+  KeycloakDeactivationRetryResultDto,
   ProvisionAccountResultDto,
   StudentAvatarMediaType,
   StudentClassOption,
@@ -28,6 +31,7 @@ import { createPostgresClassRosterStore } from "../../modules/student-management
 import { createSharpImageProcessor } from "../../modules/student-management/infrastructure/sharp-image-processor.ts";
 import { createNodeZipParser } from "../../modules/student-management/infrastructure/zip-parser.ts";
 import {
+  archiveStudentProfile as archiveStudentProfileUseCase,
   assignHomeroomTeacher as assignHomeroomTeacherUseCase,
   confirmClassRosterImport as confirmClassRosterImportUseCase,
   confirmStudentImport as confirmStudentImportUseCase,
@@ -38,10 +42,15 @@ import {
   listStudentsAndCatalog as listStudentsAndCatalogUseCase,
   previewClassRosterImport as previewClassRosterImportUseCase,
   previewStudentImport as previewStudentImportUseCase,
+  processPendingKeycloakDeactivations as processPendingKeycloakDeactivationsUseCase,
   provisionStudentAccount as provisionStudentAccountUseCase,
   provisionStudentAccountsBatch as provisionStudentAccountsBatchUseCase,
   readStagedImportAvatar as readStagedImportAvatarUseCase,
   readStudentAvatar as readStudentAvatarUseCase,
+  removeStudentFromClass as removeStudentFromClassUseCase,
+  retryKeycloakDeactivation as retryKeycloakDeactivationUseCase,
+  updateStudentProfile as updateStudentProfileUseCase,
+  type StudentListFilter,
 } from "../../modules/student-management/public.ts";
 import { getPool } from "../db/pool.ts";
 
@@ -86,12 +95,65 @@ function getKeycloakProvisioner() {
   return cachedKeycloak;
 }
 
-export function listStudentsAndCatalog(ctx: RequestContext): Promise<{
+export function listStudentsAndCatalog(
+  ctx: RequestContext,
+  filter?: StudentListFilter,
+): Promise<{
   students: StudentRecordDto[];
   teachers: StudentRecordDto[];
   classes: StudentClassOption[];
 }> {
-  return listStudentsAndCatalogUseCase(ctx, { store: defaultStore });
+  return listStudentsAndCatalogUseCase(ctx, { store: defaultStore }, filter);
+}
+
+export function updateStudentProfile(
+  ctx: RequestContext,
+  studentId: string,
+  patch: Record<string, unknown>,
+): Promise<StudentRecordDto> {
+  return updateStudentProfileUseCase(
+    ctx,
+    { studentId, patch },
+    { store: defaultStore },
+  );
+}
+
+export function archiveStudentProfile(
+  ctx: RequestContext,
+  input: {
+    studentId: string;
+    expectedRevision: number;
+    reason: unknown;
+  },
+): Promise<ArchiveStudentProfileResultDto> {
+  return archiveStudentProfileUseCase(ctx, input, {
+    store: defaultStore,
+    keycloak: getKeycloakProvisioner(),
+  });
+}
+
+export function retryKeycloakDeactivation(
+  ctx: RequestContext,
+  input: {
+    studentId: string;
+    jobId?: string;
+  },
+): Promise<KeycloakDeactivationRetryResultDto> {
+  return retryKeycloakDeactivationUseCase(ctx, input, {
+    store: defaultStore,
+    keycloak: getKeycloakProvisioner(),
+  });
+}
+
+export function processPendingKeycloakDeactivations(limit?: number) {
+  return processPendingKeycloakDeactivationsUseCase(
+    undefined,
+    {
+      store: defaultStore,
+      keycloak: getKeycloakProvisioner(),
+    },
+    limit,
+  );
 }
 
 export function createSingleStudent(
@@ -241,6 +303,20 @@ export function confirmClassRosterImport(
   },
 ): Promise<RosterImportConfirmResultDto> {
   return confirmClassRosterImportUseCase(ctx, input, {
+    store: defaultRosterStore,
+  });
+}
+
+export function removeStudentFromClass(
+  ctx: RequestContext,
+  input: {
+    classId: string;
+    studentId: string;
+    expectedStudentRevision: number;
+    reason: unknown;
+  },
+): Promise<RemoveStudentFromClassResultDto> {
+  return removeStudentFromClassUseCase(ctx, input, {
     store: defaultRosterStore,
   });
 }

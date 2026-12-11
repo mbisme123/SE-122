@@ -14,6 +14,7 @@ import {
   validCsrf,
 } from "./composition/identity.ts";
 import {
+  archiveStudentProfile,
   assignHomeroomTeacher,
   confirmClassRosterImport,
   confirmStudentImport,
@@ -28,6 +29,9 @@ import {
   provisionStudentAccountsBatch,
   readStagedImportAvatar,
   readStudentAvatar,
+  removeStudentFromClass,
+  retryKeycloakDeactivation,
+  updateStudentProfile,
 } from "./composition/student-management.ts";
 import { StudentManagementError } from "../modules/student-management/public.ts";
 import { SESSION_COOKIE } from "./next-adapter.ts";
@@ -144,12 +148,20 @@ function mapFailure(cause: unknown) {
     const statuses: Record<StudentManagementErrorCode, number> = {
       FORBIDDEN: 403,
       NOT_FOUND: 404,
+      INVALID_REQUEST: 400,
       INVALID_STUDENT: 422,
       INVALID_AVATAR: 422,
       AVATAR_TOO_LARGE: 413,
       AVATAR_LOCKED: 409,
       DUPLICATE_STUDENT_CODE: 409,
       DUPLICATE_EMAIL: 409,
+      EMAIL_LOCKED: 409,
+      PROFILE_ARCHIVED: 409,
+      TEACHER_HAS_HOMEROOM: 409,
+      ARCHIVE_BLOCKED_PROVISIONING: 409,
+      CANNOT_ARCHIVE_PRIVILEGED_ACCOUNT: 403,
+      STUDENT_NOT_IN_CLASS: 409,
+      KEYCLOAK_LOCK_INVALID_STATE: 409,
       INVALID_CLASS: 422,
       INVALID_ZIP: 422,
       ZIP_TOO_LARGE: 413,
@@ -210,7 +222,42 @@ export async function studentsGet(request: NextRequest) {
         "Bạn chưa đăng nhập hoặc phiên đã hết hạn.",
       );
     }
-    const result = await listStudentsAndCatalog(ctx);
+    const rawStatus = request.nextUrl.searchParams.get("status")?.trim();
+    let status: "active" | "archived" | "all" = "active";
+    if (rawStatus !== undefined && rawStatus !== "") {
+      if (
+        rawStatus === "active" ||
+        rawStatus === "archived" ||
+        rawStatus === "all"
+      ) {
+        status = rawStatus;
+      } else {
+        return error(400, "INVALID_REQUEST", "Tham số status không hợp lệ.");
+      }
+    }
+    const rawLimit = request.nextUrl.searchParams.get("limit")?.trim();
+    const rawOffset = request.nextUrl.searchParams.get("offset")?.trim();
+    let limit: number | undefined;
+    let offset: number | undefined;
+    if (rawLimit) {
+      const parsedLimit = Number(rawLimit);
+      if (
+        !Number.isInteger(parsedLimit) ||
+        parsedLimit < 1 ||
+        parsedLimit > 500
+      ) {
+        return error(400, "INVALID_REQUEST", "Tham số limit không hợp lệ.");
+      }
+      limit = parsedLimit;
+    }
+    if (rawOffset) {
+      const parsedOffset = Number(rawOffset);
+      if (!Number.isInteger(parsedOffset) || parsedOffset < 0) {
+        return error(400, "INVALID_REQUEST", "Tham số offset không hợp lệ.");
+      }
+      offset = parsedOffset;
+    }
+    const result = await listStudentsAndCatalog(ctx, { status, limit, offset });
     return json({ data: result, requestId: ctx.requestId });
   } catch (cause) {
     return mapFailure(cause);
@@ -399,11 +446,84 @@ export async function studentPatch(request: NextRequest, id: string) {
         "Ảnh đại diện đã bị khóa sau khi tạo hồ sơ và không thể thay đổi.",
       );
     }
-    return error(
-      400,
-      "INVALID_REQUEST",
-      "Thao tác cập nhật này không được hỗ trợ trong phạm vi T23.",
-    );
+    const updated = await updateStudentProfile(ctx, id, body);
+    return json({ data: updated, requestId: ctx.requestId });
+  } catch (cause) {
+    return mapFailure(cause);
+  }
+}
+
+export async function studentArchivePost(request: NextRequest, id: string) {
+  try {
+    const auth = await requireRosterAdmin(request, { mutate: true });
+    if (auth.failure) return auth.failure;
+    if (!UUID.test(id)) {
+      return error(400, "INVALID_REQUEST", "Mã hồ sơ không hợp lệ.");
+    }
+    const body = await readJsonObject(request, 16 * 1024);
+    for (const key of Object.keys(body)) {
+      if (key !== "expectedRevision" && key !== "reason") {
+        return error(
+          400,
+          "INVALID_REQUEST",
+          `Trường "${key}" không được phép gửi khi lưu trữ hồ sơ.`,
+        );
+      }
+    }
+    if (
+      typeof body.expectedRevision !== "number" ||
+      !Number.isInteger(body.expectedRevision) ||
+      body.expectedRevision < 0
+    ) {
+      return error(
+        400,
+        "INVALID_REQUEST",
+        "expectedRevision phải là số nguyên không âm.",
+      );
+    }
+    const data = await archiveStudentProfile(auth.ctx, {
+      studentId: id,
+      expectedRevision: body.expectedRevision,
+      reason: body.reason,
+    });
+    return json({ data, requestId: auth.ctx.requestId });
+  } catch (cause) {
+    return mapFailure(cause);
+  }
+}
+
+export async function studentArchiveKeycloakRetryPost(
+  request: NextRequest,
+  id: string,
+) {
+  try {
+    const auth = await requireRosterAdmin(request, { mutate: true });
+    if (auth.failure) return auth.failure;
+    if (!UUID.test(id)) {
+      return error(400, "INVALID_REQUEST", "Mã hồ sơ không hợp lệ.");
+    }
+    let jobId: string | undefined;
+    if (
+      (request.headers.get("content-type") ?? "").includes("application/json")
+    ) {
+      const body = await readJsonObject(request, 8 * 1024);
+      for (const key of Object.keys(body)) {
+        if (key !== "jobId") {
+          return error(400, "INVALID_REQUEST", `Trường "${key}" không hợp lệ.`);
+        }
+      }
+      if (body.jobId !== undefined) {
+        if (typeof body.jobId !== "string" || !UUID.test(body.jobId)) {
+          return error(400, "INVALID_REQUEST", "jobId không hợp lệ.");
+        }
+        jobId = body.jobId;
+      }
+    }
+    const data = await retryKeycloakDeactivation(auth.ctx, {
+      studentId: id,
+      jobId,
+    });
+    return json({ data, requestId: auth.ctx.requestId });
   } catch (cause) {
     return mapFailure(cause);
   }
@@ -968,6 +1088,50 @@ export async function classRosterImportConfirmPost(
       classId,
       importId,
       confirmedTransferStudentCodes,
+    });
+    return json({ data, requestId: auth.ctx.requestId });
+  } catch (cause) {
+    return mapFailure(cause);
+  }
+}
+
+export async function classEnrollmentRemovalPost(
+  request: NextRequest,
+  classId: string,
+  studentId: string,
+) {
+  try {
+    const auth = await requireRosterAdmin(request, { mutate: true });
+    if (auth.failure) return auth.failure;
+    if (!UUID.test(classId) || !UUID.test(studentId)) {
+      return error(404, "NOT_FOUND", "Không tìm thấy lớp hoặc học sinh.");
+    }
+    const body = await readJsonObject(request, 16 * 1024);
+    for (const key of Object.keys(body)) {
+      if (key !== "expectedStudentRevision" && key !== "reason") {
+        return error(
+          400,
+          "INVALID_REQUEST",
+          `Trường "${key}" không được phép gửi khi đưa học sinh ra khỏi lớp.`,
+        );
+      }
+    }
+    if (
+      typeof body.expectedStudentRevision !== "number" ||
+      !Number.isInteger(body.expectedStudentRevision) ||
+      body.expectedStudentRevision < 0
+    ) {
+      return error(
+        400,
+        "INVALID_REQUEST",
+        "expectedStudentRevision phải là số nguyên không âm.",
+      );
+    }
+    const data = await removeStudentFromClass(auth.ctx, {
+      classId,
+      studentId,
+      expectedStudentRevision: body.expectedStudentRevision,
+      reason: body.reason,
     });
     return json({ data, requestId: auth.ctx.requestId });
   } catch (cause) {

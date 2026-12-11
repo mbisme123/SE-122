@@ -16,6 +16,7 @@ type KeycloakRawUser = {
   id?: string;
   username?: string;
   email?: string;
+  enabled?: boolean;
   attributes?: Record<string, string[]>;
 };
 
@@ -25,6 +26,7 @@ function mapRawUser(raw: KeycloakRawUser): KeycloakUserRecord | null {
     id: raw.id,
     username: raw.username,
     email: raw.email ?? null,
+    ...(typeof raw.enabled === "boolean" ? { enabled: raw.enabled } : {}),
     attributes: raw.attributes ?? {},
   };
 }
@@ -285,6 +287,33 @@ export function createKeycloakProvisioner(
         if (!enabled.ok)
           throw new StudentManagementError("KEYCLOAK_UNAVAILABLE");
       }
+    },
+
+    async disableUser(subject: string): Promise<"disabled" | "not_found"> {
+      const res = await adminFetch(`/users/${encodeURIComponent(subject)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: false }),
+      });
+      if (res.status === 404) return "not_found";
+      if (!res.ok) {
+        throw new StudentManagementError("KEYCLOAK_UNAVAILABLE");
+      }
+      return "disabled";
+    },
+
+    async logoutUserSessions(
+      subject: string,
+    ): Promise<"revoked" | "not_found"> {
+      const res = await adminFetch(
+        `/users/${encodeURIComponent(subject)}/logout`,
+        { method: "POST" },
+      );
+      if (res.status === 404) return "not_found";
+      if (!res.ok) {
+        throw new StudentManagementError("KEYCLOAK_UNAVAILABLE");
+      }
+      return "revoked";
     },
   };
 }

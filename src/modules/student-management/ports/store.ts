@@ -4,11 +4,13 @@ import type {
   ClassSummaryDto,
   ClassesOverviewResponseDto,
   EnrollSingleStudentResultDto,
+  RemoveStudentFromClassResultDto,
   RosterImportConfirmResultDto,
   RosterImportDto,
 } from "../../../contracts/rosters.ts";
 import type {
   ImportRowOutcome,
+  KeycloakLockStatus,
   StudentAdmissionSource,
   StudentAvatarMediaType,
   StudentClassOption,
@@ -16,6 +18,28 @@ import type {
   StudentProvisioningStatus,
   TeacherDetails,
 } from "../../../contracts/students.ts";
+
+export interface StoredDeactivationJob {
+  id: string;
+  studentId: string;
+  userId: string;
+  targetIssuer: string;
+  keycloakSubject: string;
+  status: Exclude<KeycloakLockStatus, "not_applicable">;
+  requestedBy: string;
+  attemptCount: number;
+  lastErrorCode: string | null;
+  nextRetryAt: Date | null;
+  completedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface StudentListFilter {
+  status?: "active" | "archived" | "all";
+  limit?: number;
+  offset?: number;
+}
 
 export interface StoredStudentRow {
   teacher?: TeacherDetails;
@@ -40,6 +64,13 @@ export interface StoredStudentRow {
   avatarLockedAt: Date | null;
   revision: number;
   createdAt: Date;
+  archivedAt: Date | null;
+  archiveReason: string | null;
+  keycloakLockStatus: KeycloakLockStatus;
+  keycloakLockJobId: string | null;
+  keycloakLockErrorCode: string | null;
+  emailEditable: boolean;
+  emailLockedReason: string | null;
 }
 
 export interface StoredImportRow {
@@ -116,7 +147,14 @@ export type AuditAction =
   | "student_class_assigned"
   | "student_class_transferred"
   | "roster_import_previewed"
-  | "roster_import_confirmed";
+  | "roster_import_confirmed"
+  | "profile_updated"
+  | "student_class_removed"
+  | "profile_archived"
+  | "account_keycloak_lock_queued"
+  | "account_keycloak_locked"
+  | "account_keycloak_lock_retry_required"
+  | "account_keycloak_lock_failed";
 
 export interface AuditLogInput {
   action: AuditAction;
@@ -167,7 +205,7 @@ export interface StudentManagementStore {
       hasHomeroomTeacher: boolean;
     }>
   >;
-  listStudents(): Promise<StoredStudentRow[]>;
+  listStudents(filter?: StudentListFilter): Promise<StoredStudentRow[]>;
   findStudentById(studentId: string): Promise<StoredStudentRow | null>;
   findExistingCodesAndEmails(
     studentCodes: readonly string[],
@@ -303,6 +341,70 @@ export interface StudentManagementStore {
       now: Date;
     },
   ): Promise<void>;
+
+  updateStudentProfileTx(
+    ctx: RequestContext,
+    params: {
+      studentId: string;
+      expectedRevision: number;
+      fullName?: string;
+      birthYear?: number;
+      gender?: StudentGender;
+      email?: string;
+      emailNormalized?: string;
+      qualification?: string;
+      subject?: string;
+      now: Date;
+    },
+  ): Promise<StoredStudentRow>;
+
+  archiveStudentProfileTx(
+    ctx: RequestContext,
+    params: {
+      studentId: string;
+      expectedRevision: number;
+      reason: string;
+      expectedIssuer: string;
+      now: Date;
+    },
+  ): Promise<{
+    student: StoredStudentRow;
+    releasedClassCode: string | null;
+    deactivationJob: StoredDeactivationJob | null;
+  }>;
+
+  claimDeactivationJobTx(params: {
+    studentId: string;
+    staleAfterMs: number;
+    now: Date;
+  }): Promise<StoredDeactivationJob | null>;
+
+  markDeactivationJobOutcomeTx(params: {
+    jobId: string;
+    attemptCount: number;
+    studentId: string;
+    actorUserId: string;
+    status: "locked" | "retry_required" | "failed";
+    errorCode?: string | null;
+    nextRetryAt?: Date | null;
+    now: Date;
+  }): Promise<boolean>;
+
+  requeueDeactivationJobTx(
+    ctx: RequestContext,
+    params: {
+      studentId: string;
+      jobId?: string;
+      staleAfterMs: number;
+      now: Date;
+    },
+  ): Promise<StoredDeactivationJob>;
+
+  listDueDeactivationJobStudentIds(
+    now: Date,
+    staleAfterMs: number,
+    limit: number,
+  ): Promise<string[]>;
 }
 
 export interface ClassRosterStore {
@@ -357,4 +459,15 @@ export interface ClassRosterStore {
       now: Date;
     },
   ): Promise<RosterImportConfirmResultDto>;
+
+  removeStudentFromClassTx(
+    ctx: RequestContext,
+    params: {
+      classId: string;
+      studentId: string;
+      expectedStudentRevision: number;
+      reason: string;
+      now: Date;
+    },
+  ): Promise<RemoveStudentFromClassResultDto>;
 }

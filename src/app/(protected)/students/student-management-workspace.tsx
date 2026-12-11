@@ -4,12 +4,16 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   MAX_AVATAR_BYTES,
   MAX_ZIP_BYTES,
+  type ArchiveStudentProfileResultDto,
   type BatchProvisionAccountsResultDto,
+  type KeycloakDeactivationRetryResultDto,
+  type KeycloakLockStatus,
   type StudentClassOption,
   type StudentImportBatchDto,
   type StudentProvisioningStatus,
   type StudentRecordDto,
 } from "../../../contracts/students.ts";
+import ProfileEditForm from "./profile-edit-form.tsx";
 import RosterWorkspace from "./roster-workspace.tsx";
 
 type Props = {
@@ -32,6 +36,15 @@ const GENDER_LABELS: Record<string, string> = {
   khong_cung_cap: "Không cung cấp",
 };
 
+const KEYCLOAK_LOCK_LABELS: Record<KeycloakLockStatus, string> = {
+  not_applicable: "Chưa cấp tài khoản",
+  pending: "Chờ khóa Keycloak",
+  processing: "Chờ khóa Keycloak",
+  locked: "Đã khóa",
+  retry_required: "Chờ khóa Keycloak",
+  failed: "Cần xử lý",
+};
+
 export default function StudentManagementWorkspace({
   csrf,
   initialStudents,
@@ -40,7 +53,28 @@ export default function StudentManagementWorkspace({
   const [mode, setMode] = useState<"single" | "zip" | "roster">("single");
   const [teacher, setTeacher] = useState(false);
   const [showTeachers, setShowTeachers] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<"active" | "archived">(
+    "active",
+  );
   const [students, setStudents] = useState<StudentRecordDto[]>(initialStudents);
+  const statusRef = useRef<"active" | "archived">("active");
+  const listRequest = useRef<AbortController | null>(null);
+  const [listLoading, setListLoading] = useState(false);
+  const [listError, setListError] = useState("");
+  const [editingRecord, setEditingRecord] = useState<StudentRecordDto | null>(
+    null,
+  );
+  const [archivingTarget, setArchivingTarget] =
+    useState<StudentRecordDto | null>(null);
+  const [archiveReason, setArchiveReason] = useState("");
+  const [homeroomBlockClasses, setHomeroomBlockClasses] = useState<Array<{
+    classId: string;
+    classCode: string;
+    schoolYear: string;
+  }> | null>(null);
+  const [rosterInitialClassId, setRosterInitialClassId] = useState<
+    string | null
+  >(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
 
@@ -79,11 +113,150 @@ export default function StudentManagementWorkspace({
     };
   }, [previewObjectUrl]);
 
+  useEffect(() => () => listRequest.current?.abort(), []);
+
   async function refreshStudents() {
-    const response = await fetch("/api/students", { cache: "no-store" });
-    if (!response.ok) return;
-    const payload = await response.json();
-    setStudents([...payload.data.students, ...payload.data.teachers]);
+    const targetStatus = statusRef.current;
+    listRequest.current?.abort();
+    const controller = new AbortController();
+    listRequest.current = controller;
+    setListLoading(true);
+    setListError("");
+    try {
+      const response = await fetch(`/api/students?status=${targetStatus}`, {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      const payload = await response.json();
+      if (controller.signal.aborted) return;
+      if (!response.ok) {
+        setListError(
+          payload?.error?.message ?? "Không thể tải danh sách hồ sơ.",
+        );
+        return;
+      }
+      setStudents([...payload.data.students, ...payload.data.teachers]);
+    } catch {
+      if (!controller.signal.aborted)
+        setListError("Không thể tải danh sách hồ sơ.");
+    } finally {
+      if (listRequest.current === controller && !controller.signal.aborted) {
+        listRequest.current = null;
+        setListLoading(false);
+      }
+    }
+  }
+
+  async function handleStatusFilterChange(nextStatus: "active" | "archived") {
+    statusRef.current = nextStatus;
+    setStatusFilter(nextStatus);
+    setEditingRecord(null);
+    setArchivingTarget(null);
+    setHomeroomBlockClasses(null);
+    await refreshStudents();
+  }
+
+  async function executeArchiveProfile() {
+    if (!archivingTarget || busyRef.current) return;
+    const trimmedReason = archiveReason.trim();
+    if (!trimmedReason) {
+      setError("Vui lòng nhập lý do lưu trữ hồ sơ.");
+      return;
+    }
+    setError("");
+    setMessage("");
+    setHomeroomBlockClasses(null);
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const response = await fetch(
+        `/api/students/${archivingTarget.id}/archive`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-csrf-token": csrf,
+          },
+          body: JSON.stringify({
+            expectedRevision: archivingTarget.revision,
+            reason: trimmedReason,
+          }),
+        },
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (
+        response.status === 409 &&
+        payload?.error?.code === "TEACHER_HAS_HOMEROOM"
+      ) {
+        setHomeroomBlockClasses(payload?.error?.details?.classes ?? []);
+        setError(
+          payload?.error?.message ??
+            "Giáo viên vẫn đang được phân công chủ nhiệm lớp.",
+        );
+        return;
+      }
+      if (!response.ok) {
+        setError(payload?.error?.message ?? "Không thể lưu trữ hồ sơ.");
+        return;
+      }
+      const result = payload.data as ArchiveStudentProfileResultDto;
+      const lockText = KEYCLOAK_LOCK_LABELS[result.keycloakLockStatus];
+      setArchivingTarget(null);
+      setArchiveReason("");
+      setEditingRecord(null);
+      setMessage(
+        `Đã lưu trữ hồ sơ ${result.student.studentCode} (${result.student.fullName}). Trạng thái tài khoản: ${lockText}.${result.releasedClassCode ? ` Đã giải phóng 1 chỗ lớp ${result.releasedClassCode}.` : ""}`,
+      );
+      await refreshStudents();
+    } catch {
+      setError("Không thể kết nối khi lưu trữ hồ sơ.");
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function handleRetryKeycloakLock(student: StudentRecordDto) {
+    if (busyRef.current) return;
+    setError("");
+    setMessage("");
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const response = await fetch(
+        `/api/students/${student.id}/archive/keycloak-retries`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-csrf-token": csrf,
+          },
+          body: JSON.stringify(
+            student.keycloakLockJobId
+              ? { jobId: student.keycloakLockJobId }
+              : {},
+          ),
+        },
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(
+          payload?.error?.message ??
+            "Chưa thể khóa tài khoản Keycloak lúc này.",
+        );
+        return;
+      }
+      const result = payload.data as KeycloakDeactivationRetryResultDto;
+      setMessage(
+        `Trạng thái khóa Keycloak cho ${result.student.studentCode}: ${KEYCLOAK_LOCK_LABELS[result.keycloakLockStatus]}.`,
+      );
+      await refreshStudents();
+    } catch {
+      setError("Không thể kết nối để thử khóa lại Keycloak.");
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   }
 
   function handleAvatarChange(file: File | undefined) {
@@ -789,34 +962,171 @@ export default function StudentManagementWorkspace({
         </section>
       ) : (
         <RosterWorkspace
+          key={rosterInitialClassId ?? "default"}
           csrf={csrf}
+          initialClassId={rosterInitialClassId}
           onSwitchToAdmission={() => setMode("single")}
           onRosterChanged={refreshStudents}
         />
       )}
 
+      {editingRecord && statusFilter === "active" ? (
+        <ProfileEditForm
+          key={`${editingRecord.id}-${editingRecord.revision}`}
+          csrf={csrf}
+          record={editingRecord}
+          onSaved={async (updated) => {
+            setEditingRecord(null);
+            setMessage(
+              `Đã cập nhật hồ sơ ${updated.studentCode} (${updated.fullName}).`,
+            );
+            await refreshStudents();
+          }}
+          onCancel={() => setEditingRecord(null)}
+        />
+      ) : null}
+
+      {archivingTarget ? (
+        <section
+          className="panel border-2 border-red-600 space-y-3"
+          aria-label="Xác nhận lưu trữ hồ sơ"
+        >
+          <h2 className="font-semibold">
+            Xác nhận lưu trữ hồ sơ{" "}
+            <span className="font-mono">{archivingTarget.studentCode}</span>
+          </h2>
+          <p className="text-sm">
+            Hồ sơ: <strong>{archivingTarget.fullName}</strong> ·{" "}
+            {archivingTarget.teacher ? "Giáo viên" : "Học sinh"} · Lớp hiện tại:{" "}
+            <strong>{archivingTarget.className}</strong> (
+            {archivingTarget.schoolYear})
+          </p>
+          <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded p-2">
+            {archivingTarget.userId
+              ? "Tài khoản đăng nhập liên kết sẽ bị chặn truy cập ứng dụng ngay lập tức (thu hồi mọi phiên hiện có) và đồng bộ vô hiệu hóa trên Keycloak."
+              : "Hồ sơ chưa liên kết tài khoản đăng nhập sẽ chuyển sang trạng thái Đã lưu trữ ngay và rời danh sách hoạt động."}
+          </p>
+          {homeroomBlockClasses && homeroomBlockClasses.length > 0 ? (
+            <div className="rounded border border-red-300 bg-red-50 p-3 text-sm space-y-2">
+              <p className="font-medium text-red-900">
+                Giáo viên đang chủ nhiệm các lớp sau — cần đổi GVCN trước khi
+                lưu trữ:
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {homeroomBlockClasses.map((cls) => (
+                  <button
+                    key={cls.classId}
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => {
+                      setRosterInitialClassId(cls.classId);
+                      setMode("roster");
+                      setArchivingTarget(null);
+                    }}
+                  >
+                    Đổi GVCN lớp {cls.classCode} ({cls.schoolYear})
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+          <label className="block">
+            <span className="block text-sm font-medium">Lý do lưu trữ</span>
+            <input
+              aria-label="Lý do lưu trữ"
+              type="text"
+              maxLength={500}
+              value={archiveReason}
+              onChange={(e) => setArchiveReason(e.target.value)}
+              placeholder="Ví dụ: Chuyển trường / Nghỉ việc"
+              className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
+              disabled={busy}
+            />
+          </label>
+          <div className="action-group">
+            <button
+              type="button"
+              className="primary-button"
+              disabled={busy}
+              onClick={() => void executeArchiveProfile()}
+            >
+              {busy ? "Đang lưu trữ…" : "Xác nhận lưu trữ hồ sơ"}
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={busy}
+              onClick={() => {
+                setArchivingTarget(null);
+                setArchiveReason("");
+                setHomeroomBlockClasses(null);
+              }}
+            >
+              Hủy
+            </button>
+          </div>
+        </section>
+      ) : null}
+
       <section className="panel" aria-labelledby="students-list-heading">
-        <h2 id="students-list-heading">
-          {showTeachers ? "Danh sách giáo viên" : "Danh sách học sinh"} (
-          {
-            students.filter((row) => Boolean(row.teacher) === showTeachers)
-              .length
-          }
-          )
-        </h2>
-        <label>
-          <span className="mr-2">Xem danh sách</span>
-          <select
-            value={showTeachers ? "teacher" : "student"}
-            onChange={(event) =>
-              setShowTeachers(event.target.value === "teacher")
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <h2 id="students-list-heading">
+            {showTeachers ? "Danh sách giáo viên" : "Danh sách học sinh"} (
+            {
+              (listLoading || listError ? [] : students).filter(
+                (row) =>
+                  row.status === statusFilter &&
+                  Boolean(row.teacher) === showTeachers,
+              ).length
             }
-            className="rounded border border-gray-300 px-2 py-1"
-          >
-            <option value="student">Học sinh</option>
-            <option value="teacher">Giáo viên</option>
-          </select>
-        </label>
+            )
+          </h2>
+          <div className="flex flex-wrap items-center gap-3">
+            <label>
+              <span className="mr-2">Loại</span>
+              <select
+                aria-label="Danh mục đang xem"
+                value={showTeachers ? "teacher" : "student"}
+                onChange={(event) =>
+                  setShowTeachers(event.target.value === "teacher")
+                }
+                className="rounded border border-gray-300 px-2 py-1"
+              >
+                <option value="student">Học sinh</option>
+                <option value="teacher">Giáo viên</option>
+              </select>
+            </label>
+            <label>
+              <span className="mr-2">Trạng thái</span>
+              <select
+                aria-label="Lọc trạng thái hồ sơ"
+                value={statusFilter}
+                onChange={(event) =>
+                  void handleStatusFilterChange(
+                    event.target.value === "archived" ? "archived" : "active",
+                  )
+                }
+                className="rounded border border-gray-300 px-2 py-1"
+              >
+                <option value="active">Hoạt động</option>
+                <option value="archived">Đã lưu trữ</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        {listLoading ? <p role="status">Đang tải danh sách hồ sơ…</p> : null}
+        {listError ? (
+          <p role="alert">
+            {listError}{" "}
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => void refreshStudents()}
+            >
+              Tải lại
+            </button>
+          </p>
+        ) : null}
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
@@ -834,8 +1144,12 @@ export default function StudentManagementWorkspace({
               </tr>
             </thead>
             <tbody>
-              {students
-                .filter((row) => Boolean(row.teacher) === showTeachers)
+              {(listLoading || listError ? [] : students)
+                .filter(
+                  (row) =>
+                    row.status === statusFilter &&
+                    Boolean(row.teacher) === showTeachers,
+                )
                 .map((student) => (
                   <tr
                     key={student.id}
@@ -876,36 +1190,107 @@ export default function StudentManagementWorkspace({
                         : "—"}
                     </td>
                     <td className="p-2">
-                      {PROVISIONING_LABELS[student.accountProvisioningStatus]}
+                      <div>
+                        {PROVISIONING_LABELS[student.accountProvisioningStatus]}
+                      </div>
+                      {statusFilter === "archived" ? (
+                        <div className="mt-1 text-xs">
+                          <span className="font-medium">
+                            {
+                              KEYCLOAK_LOCK_LABELS[
+                                student.keycloakLockStatus ?? "not_applicable"
+                              ]
+                            }
+                          </span>
+                          {student.archiveReason ? (
+                            <p className="text-gray-600">
+                              Lý do: {student.archiveReason}
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : null}
                     </td>
                     <td className="p-2">
-                      {student.email &&
-                      student.accountProvisioningStatus !== "provisioned" ? (
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          disabled={busy}
-                          onClick={() =>
-                            setConfirmingProvisionTarget({
-                              kind: "single",
-                              studentId: student.id,
-                              studentCode: student.studentCode,
-                              email: student.email!,
-                            })
-                          }
-                        >
-                          {student.accountProvisioningStatus ===
-                          "retry_required"
-                            ? "Thử lại cấp tài khoản"
-                            : "Cấp tài khoản"}
-                        </button>
-                      ) : student.accountProvisioningStatus ===
-                        "provisioned" ? (
-                        <span className="text-xs text-emerald-800">
-                          Đã liên kết
-                        </span>
+                      {statusFilter === "active" ? (
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            disabled={busy}
+                            onClick={() => {
+                              setEditingRecord(student);
+                              setArchivingTarget(null);
+                              setError("");
+                            }}
+                          >
+                            Sửa
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            disabled={busy}
+                            onClick={() => {
+                              setArchivingTarget(student);
+                              setArchiveReason("");
+                              setHomeroomBlockClasses(null);
+                              setEditingRecord(null);
+                              setError("");
+                            }}
+                          >
+                            Lưu trữ hồ sơ
+                          </button>
+                          {student.email &&
+                          student.accountProvisioningStatus !==
+                            "provisioned" ? (
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              disabled={busy}
+                              onClick={() =>
+                                setConfirmingProvisionTarget({
+                                  kind: "single",
+                                  studentId: student.id,
+                                  studentCode: student.studentCode,
+                                  email: student.email!,
+                                })
+                              }
+                            >
+                              {student.accountProvisioningStatus ===
+                              "retry_required"
+                                ? "Thử lại cấp tài khoản"
+                                : "Cấp tài khoản"}
+                            </button>
+                          ) : student.accountProvisioningStatus ===
+                            "provisioned" ? (
+                            <span className="text-xs text-emerald-800 self-center">
+                              Đã liên kết
+                            </span>
+                          ) : null}
+                        </div>
                       ) : (
-                        <span className="text-xs text-gray-500">—</span>
+                        <div className="flex flex-wrap gap-2">
+                          {student.keycloakLockStatus === "retry_required" ||
+                          student.keycloakLockStatus === "pending" ||
+                          student.keycloakLockStatus === "processing" ||
+                          (student.keycloakLockStatus === "failed" &&
+                            student.keycloakLockErrorCode !==
+                              "ISSUER_MISMATCH") ? (
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              disabled={busy}
+                              onClick={() =>
+                                void handleRetryKeycloakLock(student)
+                              }
+                            >
+                              Thử khóa lại Keycloak
+                            </button>
+                          ) : (
+                            <span className="text-xs text-gray-600">
+                              Chỉ đọc
+                            </span>
+                          )}
+                        </div>
                       )}
                     </td>
                   </tr>

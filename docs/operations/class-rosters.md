@@ -42,7 +42,13 @@ student_code
 | `HOMEROOM_TEACHER_REQUIRED` | 409 | Lớp chưa được lưu GVCN | Chọn GVCN và nhấn **Lưu giáo viên chủ nhiệm** trước |
 | `HOMEROOM_TEACHER_CONFLICT` | 409 | Giáo viên đang chủ nhiệm lớp khác cùng năm | Chọn giáo viên khác hoặc đổi GVCN ở lớp kia trước |
 | `CLASS_CAPACITY_EXCEEDED` | 409 | Lớp đã đủ 20 học sinh hoặc lô CSV vượt chỗ trống | Bỏ bớt dòng chuyển lớp, chọn lớp khác, hoặc chia nhỏ lô |
-| `CLASS_TRANSFER_CONFIRMATION_REQUIRED` | 409 | Học sinh đang thuộc một lớp thực tế khác | Xác nhận chuyển lớp trên giao diện |
+| `CLASS_TRANSFER_CONFIRMATION_REQUIRED` | 409 | Học sinh đang thuộc một lớp thực tế khác hoặc revision thay đổi | Tải lại và xác nhận chuyển lớp trên giao diện |
 | `ROSTER_IMPORT_INVALID_STATE` | 409 | Bản xem trước CSV đã cũ hoặc không còn hợp lệ | Tải lại CSV để xem trước |
+| `STUDENT_NOT_IN_CLASS` | 409 | Học sinh không còn thuộc lớp nguồn khi đưa ra khỏi lớp | Tải lại danh sách lớp để xem vị trí hiện tại |
+| `TEACHER_HAS_HOMEROOM` | 409 | Đang lưu trữ giáo viên vẫn làm GVCN | Dùng nút **Đổi GVCN** để chuyển lớp sang giáo viên khác trước |
 | `CLASS_GRADE_MISMATCH` / `CLASS_YEAR_MISMATCH` | 422 | Sai khối hoặc năm học | Chọn đúng lớp cùng khối và năm học `2026-2027` |
 | `ROSTER_IMPORT_EXPIRED` | 409 | Bản xem trước CSV quá 30 phút | Tải tệp CSV lên lại để tạo bản xem trước mới |
+
+## Đưa học sinh ra khỏi lớp & chuyển lớp tại màn hình lớp
+- Trên tab **Xếp lớp**, từng dòng học sinh trong lớp hỗ trợ **Sửa hồ sơ**, **Chuyển lớp**, và **Đưa ra khỏi lớp**.
+- **Đưa ra khỏi lớp (`POST /api/classes/:id/enrollments/:studentId/removals`)**: yêu cầu `expectedStudentRevision` và lý do; đưa học sinh về nhóm `CHUA_XEP_<khối>`, giảm sĩ số lớp xuống 1 chỗ và ghi log `source = 'removal'` vào `student_class_transfer_logs`. Tài khoản đăng nhập của học sinh vẫn hoạt động bình thường và có thể xếp lớp lại.

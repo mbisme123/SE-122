@@ -80,3 +80,19 @@ npm run lab:keycloak:sync
 - **Keycloak đã tạo nhưng ghi PostgreSQL lỗi**: Trạng thái về `retry_required` kèm `keycloak_subject` đã lưu; lần thử lại tiếp tục hoàn tất liên kết `users` + `thpt_students.user_id` mà không đặt lại mật khẩu.
 - **Xung đột email từ ngoài thao tác T23 (`409 EMAIL_CONFLICT`)**: Email đã tồn tại trên Keycloak nhưng không mang đúng cặp `doan2_t23_student_id` + `doan2_t23_operation_id`. Quản trị viên cần kiểm tra lại tài khoản Keycloak trùng email trước khi xử lý tiếp.
 - **Tài khoản đã cấp (`provisioned`)**: Mọi yêu cầu cấp lại đều trả về kết quả idempotent (`alreadyProvisioned: true`) và không gọi Keycloak để đặt lại mật khẩu của học sinh.
+
+## 5. Sửa, lưu trữ hồ sơ và xử lý tài khoản chờ khóa Keycloak
+
+- **Sửa hồ sơ (`PATCH /api/students/:id`)**:
+  - Cần gửi kèm `expectedRevision`; nếu phiên khác vừa cập nhật sẽ trả `409 CONFLICT` để tải lại revision mới nhất mà không làm mất bản nháp trên UI.
+  - `Email` chỉ sửa được khi hồ sơ chưa liên kết tài khoản (`user_id IS NULL`) và chưa bắt đầu cấp tài khoản; sau thời điểm đó hệ thống trả `409 EMAIL_LOCKED`.
+  - Mã hồ sơ, loại hồ sơ, lớp/khối/năm học và ảnh đại diện luôn bị khóa (`AVATAR_LOCKED` / lỗi trường khóa).
+- **Lưu trữ hồ sơ (`POST /api/students/:id/archive`)**:
+  - Hàm PostgreSQL `archive_thpt_profile_with_account` chuyển đúng hồ sơ sang `archived`. Danh sách hoạt động bỏ hồ sơ này và bộ lọc `status=archived` cho phép tra cứu chỉ đọc. Nếu học sinh đang ở một trong sáu lớp chuẩn năm học `2026-2027`, lớp có thêm một chỗ trống. Lịch sử học vụ vẫn tra cứu được.
+  - Giáo viên đang chủ nhiệm lớp hoạt động sẽ bị chặn (`409 TEACHER_HAS_HOMEROOM`) và cần đổi GVCN sang người khác trước khi lưu trữ.
+  - Nếu hồ sơ đã liên kết tài khoản đăng nhập (`user_id`), hệ thống đặt `users.active = false` và xóa toàn bộ `auth_sessions` ngay trong giao dịch lưu trữ, đồng thời ghi yêu cầu vào `public.student_account_deactivations` để vô hiệu hóa (`enabled = false`) và thu hồi phiên trên Keycloak.
+  - Chặn tự lưu trữ tài khoản đang thao tác hoặc tài khoản `staff` / có quyền quản trị (`403 CANNOT_ARCHIVE_PRIVILEGED_ACCOUNT`), và chặn lưu trữ khi quá trình cấp tài khoản chưa đối soát (`409 ARCHIVE_BLOCKED_PROVISIONING`).
+- **Đồng bộ & thử lại khóa Keycloak (`POST /api/students/:id/archive/keycloak-retries`, `npm run lab:sync-deactivations`)**:
+  - Các trạng thái hiển thị gồm **Đã khóa**, **Chờ khóa Keycloak**, **Cần xử lý** và **Chưa cấp tài khoản**. Khi Keycloak gián đoạn, ứng dụng vẫn chặn đăng nhập tức thì. Máy chủ Next.js có cấu hình Keycloak quét công việc mỗi 30 giây và thử lại theo khoảng chờ tăng dần. Công việc đang xử lý được nhận lại sau 2 phút nếu tiến trình trước dừng giữa chừng.
+  - Admin có thể bấm **Thử khóa lại Keycloak** hoặc chạy một lượt quét bằng `npm run lab:sync-deactivations`. Lệnh thử lại giữ nguyên lượt đang chạy. Nếu Keycloak đã vô hiệu hóa tài khoản nhưng lần thu hồi phiên bị lỗi, lượt tiếp theo tiếp tục thu hồi phiên.
+  - Sau khi áp dụng migration `015-archive-profile-account-scope`, chạy `npm run db:provision` để cấp quyền cho hàm lưu trữ gắn với đúng hồ sơ.

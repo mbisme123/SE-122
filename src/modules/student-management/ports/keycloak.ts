@@ -2,6 +2,7 @@ export interface KeycloakUserRecord {
   id: string;
   username: string;
   email: string | null;
+  enabled?: boolean;
   attributes: Readonly<Record<string, readonly string[]>>;
 }
 
@@ -28,4 +29,6 @@ export interface KeycloakProvisioner {
     subject: string,
     role?: "student" | "teacher",
   ): Promise<void>;
+  disableUser(subject: string): Promise<"disabled" | "not_found">;
+  logoutUserSessions(subject: string): Promise<"revoked" | "not_found">;
 }

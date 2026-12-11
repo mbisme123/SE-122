@@ -8,6 +8,7 @@ import {
   type ClassesOverviewResponseDto,
   type HomeroomAssignmentDto,
   type OutOfScopeClassPopulationDto,
+  type RemoveStudentFromClassResultDto,
   type RosterImportPreviewAction,
   type RosterImportPreviewRowDto,
   type RosterImportRowOutcome,
@@ -95,7 +96,8 @@ type DbTransferLogRow = {
   school_year: string;
   from_class_code: string;
   to_class_code: string;
-  source: "single" | "csv_import";
+  source: "single" | "csv_import" | "removal";
+  reason?: string | null;
   actor_name: string;
   created_at: Date;
 };
@@ -182,6 +184,7 @@ function mapTransferLog(row: DbTransferLogRow): StudentTransferLogDto {
     fromClassCode: row.from_class_code,
     toClassCode: row.to_class_code,
     source: row.source,
+    reason: row.reason ?? null,
     actorName: row.actor_name,
     createdAt: new Date(row.created_at).toISOString(),
   };
@@ -504,7 +507,7 @@ export function createPostgresClassRosterStore(
         const logsRes = await client.query<DbTransferLogRow>(
           `SELECT l.id, l.student_id, s.student_code, s.full_name,
                   l.school_year, l.from_class_code, l.to_class_code, l.source,
-                  u.display_name AS actor_name, l.created_at
+                  l.reason, u.display_name AS actor_name, l.created_at
            FROM public.student_class_transfer_logs l
            JOIN public.thpt_students s ON s.id = l.student_id
            JOIN public.users u ON u.id = l.actor_user_id
@@ -1631,6 +1634,186 @@ export function createPostgresClassRosterStore(
           alreadyInClassCount: alreadyInClassRows.length,
           skippedCount: skippedRows.length,
           transferLogs,
+        };
+      } catch (error) {
+        if (inTx) {
+          await client.query("ROLLBACK").catch(() => undefined);
+        }
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+
+    async removeStudentFromClassTx(
+      ctx,
+      params,
+    ): Promise<RemoveStudentFromClassResultDto> {
+      assertUuid(params.classId, "NOT_FOUND");
+      assertUuid(params.studentId, "NOT_FOUND");
+
+      const client = await resolvePool(poolOrGetter).connect();
+      let inTx = false;
+      try {
+        await client.query("BEGIN");
+        inTx = true;
+        await assertAdminInTx(client, ctx);
+
+        await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+          `roster-class:${params.classId}`,
+        ]);
+        const sourceClass = await queryClassSummary(client, params.classId);
+        if (!sourceClass) {
+          throw new StudentManagementError(
+            "NOT_FOUND",
+            "Không tìm thấy lớp thuộc phạm vi xếp lớp.",
+          );
+        }
+
+        const studentRes = await client.query<
+          DbRosterStudentRow & {
+            status: string;
+            teacher_qualification: string | null;
+            teacher_subject: string | null;
+          }
+        >(
+          `SELECT id, student_code, full_name, email, birth_year, gender,
+                  class_name, school_year, grade_level, account_provisioning_status, revision,
+                  status, teacher_qualification, teacher_subject
+           FROM public.thpt_students
+           WHERE id = $1
+           FOR UPDATE`,
+          [params.studentId],
+        );
+        const student = studentRes.rows[0];
+        if (!student) {
+          throw new StudentManagementError(
+            "NOT_FOUND",
+            "Không tìm thấy học sinh.",
+          );
+        }
+        if (
+          student.teacher_qualification !== null ||
+          student.teacher_subject !== null
+        ) {
+          throw new StudentManagementError(
+            "INVALID_STUDENT",
+            "Thao tác đưa ra khỏi lớp chỉ áp dụng cho hồ sơ học sinh.",
+          );
+        }
+        if (student.status !== "active") {
+          throw new StudentManagementError(
+            "PROFILE_ARCHIVED",
+            "Hồ sơ học sinh đã lưu trữ, không thể thực hiện thao tác đưa khỏi lớp.",
+          );
+        }
+        if (
+          student.school_year !== sourceClass.schoolYear ||
+          student.class_name !== sourceClass.classCode
+        ) {
+          throw new StudentManagementError(
+            "STUDENT_NOT_IN_CLASS",
+            `Học sinh ${student.full_name} hiện không thuộc lớp ${sourceClass.classCode}.`,
+            undefined,
+            {
+              currentClassCode: student.class_name,
+              targetClassCode: sourceClass.classCode,
+            },
+          );
+        }
+        if (Number(student.revision) !== params.expectedStudentRevision) {
+          throw new StudentManagementError(
+            "CONFLICT",
+            "Thông tin học sinh vừa thay đổi ở phiên khác. Vui lòng tải lại lớp.",
+            undefined,
+            { currentRevision: Number(student.revision) },
+          );
+        }
+
+        const poolRes = await client.query<{ class_code: string }>(
+          `SELECT class_code
+           FROM public.thpt_classes
+           WHERE school_year = $1
+             AND grade_level = $2
+             AND is_unassigned_pool = true
+             AND active = true
+           ORDER BY class_code ASC
+           LIMIT 1`,
+          [sourceClass.schoolYear, Number(student.grade_level)],
+        );
+        const unassignedPool = poolRes.rows[0]?.class_code;
+        if (!unassignedPool) {
+          throw new StudentManagementError(
+            "UNASSIGNED_CLASS_POOL_NOT_FOUND",
+            `Không tìm thấy nhóm chờ xếp lớp đang hoạt động cho khối ${student.grade_level} (${sourceClass.schoolYear}).`,
+          );
+        }
+
+        const updatedRes = await client.query<DbRosterStudentRow>(
+          `UPDATE public.thpt_students
+           SET class_name = $2,
+               revision = revision + 1
+           WHERE id = $1
+           RETURNING id, student_code, full_name, email, birth_year, gender,
+                     class_name, school_year, grade_level, account_provisioning_status, revision`,
+          [student.id, unassignedPool],
+        );
+
+        const actorName = await loadActorDisplayName(client, ctx.actor.id);
+        const logRes = await client.query<{ id: string; created_at: Date }>(
+          `INSERT INTO public.student_class_transfer_logs (
+             student_id, school_year, from_class_code, to_class_code,
+             source, reason, actor_user_id, created_at
+           ) VALUES ($1, $2, $3, $4, 'removal', $5, $6, $7)
+           RETURNING id, created_at`,
+          [
+            student.id,
+            sourceClass.schoolYear,
+            sourceClass.classCode,
+            unassignedPool,
+            params.reason,
+            ctx.actor.id,
+            params.now,
+          ],
+        );
+
+        const transferLog: StudentTransferLogDto = {
+          id: logRes.rows[0]!.id,
+          studentId: student.id,
+          studentCode: student.student_code,
+          fullName: student.full_name,
+          schoolYear: sourceClass.schoolYear,
+          fromClassCode: sourceClass.classCode,
+          toClassCode: unassignedPool,
+          source: "removal",
+          reason: params.reason,
+          actorName,
+          createdAt: new Date(logRes.rows[0]!.created_at).toISOString(),
+        };
+
+        await insertAuditLog(client, {
+          action: "student_class_removed",
+          actorUserId: ctx.actor.id,
+          studentId: student.id,
+          status: "removed",
+          metadata: {
+            fromClassCode: sourceClass.classCode,
+            toClassCode: unassignedPool,
+            schoolYear: sourceClass.schoolYear,
+            reason: params.reason,
+          },
+          now: params.now,
+        });
+
+        const refreshedClass = await queryClassSummary(client, sourceClass.id);
+        await client.query("COMMIT");
+        inTx = false;
+
+        return {
+          student: mapRosterStudent(updatedRes.rows[0]!),
+          classInfo: refreshedClass!,
+          unassignedPoolClassCode: unassignedPool,
+          transferLog,
         };
       } catch (error) {
         if (inTx) {

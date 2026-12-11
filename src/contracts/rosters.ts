@@ -74,7 +74,8 @@ export interface StudentTransferLogDto {
   schoolYear: string;
   fromClassCode: string;
   toClassCode: string;
-  source: "single" | "csv_import";
+  source: "single" | "csv_import" | "removal";
+  reason?: string | null;
   actorName: string;
   createdAt: string;
 }
@@ -91,6 +92,13 @@ export interface EnrollSingleStudentResultDto {
   classInfo: ClassSummaryDto;
   transferredFromClassCode: string | null;
   transferLog: StudentTransferLogDto | null;
+}
+
+export interface RemoveStudentFromClassResultDto {
+  student: RosterStudentDto;
+  classInfo: ClassSummaryDto;
+  unassignedPoolClassCode: string;
+  transferLog: StudentTransferLogDto;
 }
 
 export type RosterImportPreviewAction =

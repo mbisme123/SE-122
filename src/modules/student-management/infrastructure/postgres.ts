@@ -4,6 +4,7 @@ import type { RequestContext } from "../../../contracts/identity.ts";
 import { ROSTER_MAX_CLASS_CAPACITY } from "../../../contracts/rosters.ts";
 import type {
   ImportRowOutcome,
+  KeycloakLockStatus,
   StudentAdmissionSource,
   StudentAvatarMediaType,
   StudentClassOption,
@@ -18,14 +19,16 @@ import {
   StudentAvatarCommitUnknownError,
   StudentManagementError,
 } from "../domain/errors.ts";
-import { sanitizeAuditErrorCode } from "../domain/rules.ts";
+import { sanitizeAuditErrorCode, toStudentRecordDto } from "../domain/rules.ts";
 import type {
   AuditLogInput,
   CreateStudentRecordInput,
+  StoredDeactivationJob,
   StoredImportBatch,
   StoredImportRow,
   StoredProvisioningRow,
   StoredStudentRow,
+  StudentListFilter,
   StudentManagementStore,
 } from "../ports/store.ts";
 
@@ -57,7 +60,47 @@ type DbStudentRow = {
   avatar_locked_at: Date | null;
   revision: number;
   created_at: Date;
+  archived_at?: Date | null;
+  archive_reason?: string | null;
+  deactivation_job_id?: string | null;
+  deactivation_status?: Exclude<KeycloakLockStatus, "not_applicable"> | null;
+  deactivation_error_code?: string | null;
+  provisioning_row_status?: string | null;
 };
+
+type DbDeactivationRow = {
+  id: string;
+  student_id: string;
+  user_id: string;
+  target_issuer: string;
+  keycloak_subject: string;
+  status: Exclude<KeycloakLockStatus, "not_applicable">;
+  requested_by: string;
+  attempt_count: number;
+  last_error_code: string | null;
+  next_retry_at: Date | null;
+  completed_at: Date | null;
+  created_at: Date;
+  updated_at: Date;
+};
+
+function mapDeactivationRow(row: DbDeactivationRow): StoredDeactivationJob {
+  return {
+    id: row.id,
+    studentId: row.student_id,
+    userId: row.user_id,
+    targetIssuer: row.target_issuer,
+    keycloakSubject: row.keycloak_subject,
+    status: row.status,
+    requestedBy: row.requested_by,
+    attemptCount: Number(row.attempt_count),
+    lastErrorCode: row.last_error_code,
+    nextRetryAt: row.next_retry_at,
+    completedAt: row.completed_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
 
 type DbImportBatchRow = {
   id: string;
@@ -103,7 +146,32 @@ type DbImportRowRow = {
   created_student_id: string | null;
 };
 
+function computeEmailLock(row: DbStudentRow): {
+  emailEditable: boolean;
+  emailLockedReason: string | null;
+} {
+  if (row.user_id) {
+    return {
+      emailEditable: false,
+      emailLockedReason:
+        "Email bị khóa vì hồ sơ đã liên kết với tài khoản đăng nhập.",
+    };
+  }
+  if (
+    row.account_provisioning_status !== "not_provisioned" ||
+    Boolean(row.provisioning_row_status)
+  ) {
+    return {
+      emailEditable: false,
+      emailLockedReason:
+        "Email bị khóa vì hồ sơ đã bắt đầu hoặc đang chờ cấp tài khoản.",
+    };
+  }
+  return { emailEditable: true, emailLockedReason: null };
+}
+
 function mapStudentRow(row: DbStudentRow): StoredStudentRow {
+  const emailLock = computeEmailLock(row);
   return {
     ...(row.teacher_qualification !== null && row.teacher_subject !== null
       ? {
@@ -135,6 +203,13 @@ function mapStudentRow(row: DbStudentRow): StoredStudentRow {
     avatarLockedAt: row.avatar_locked_at,
     revision: Number(row.revision),
     createdAt: row.created_at,
+    archivedAt: row.archived_at ?? null,
+    archiveReason: row.archive_reason ?? null,
+    keycloakLockStatus: row.deactivation_status ?? "not_applicable",
+    keycloakLockJobId: row.deactivation_job_id ?? null,
+    keycloakLockErrorCode: row.deactivation_error_code ?? null,
+    emailEditable: emailLock.emailEditable,
+    emailLockedReason: emailLock.emailLockedReason,
   };
 }
 
@@ -201,12 +276,19 @@ function mapImportBatch(
 }
 
 const STUDENT_SELECT = `
-  SELECT id, student_code, email, email_normalized, full_name, birth_year, gender,
-         grade_level, class_name, school_year, status, admission_source,
-         account_provisioning_status, user_id, avatar_storage_key,
-         avatar_media_type, avatar_byte_size, avatar_sha256, avatar_locked_at,
-         revision, created_at, teacher_qualification, teacher_subject
-  FROM public.thpt_students`;
+  SELECT s.id, s.student_code, s.email, s.email_normalized, s.full_name, s.birth_year, s.gender,
+         s.grade_level, s.class_name, s.school_year, s.status, s.admission_source,
+         s.account_provisioning_status, s.user_id, s.avatar_storage_key,
+         s.avatar_media_type, s.avatar_byte_size, s.avatar_sha256, s.avatar_locked_at,
+         s.revision, s.created_at, s.teacher_qualification, s.teacher_subject,
+         s.archived_at, s.archive_reason,
+         d.id AS deactivation_job_id,
+         d.status AS deactivation_status,
+         d.last_error_code AS deactivation_error_code,
+         p.status AS provisioning_row_status
+  FROM public.thpt_students s
+  LEFT JOIN public.student_account_deactivations d ON d.student_id = s.id
+  LEFT JOIN public.student_account_provisionings p ON p.student_id = s.id`;
 
 export async function insertAuditLog(
   client: Pick<PoolClient, "query">,
@@ -509,16 +591,33 @@ export function createPostgresStudentManagementStore(
       }));
     },
 
-    async listStudents() {
+    async listStudents(filter?: StudentListFilter) {
+      const statusFilter = filter?.status ?? "active";
+      const params: unknown[] = [];
+      let whereSql = "";
+      if (statusFilter !== "all") {
+        params.push(statusFilter);
+        whereSql = `WHERE s.status = $${params.length}`;
+      }
+      let limitOffsetSql = "";
+      if (filter?.limit !== undefined) {
+        params.push(filter.limit);
+        limitOffsetSql += ` LIMIT $${params.length}`;
+      }
+      if (filter?.offset !== undefined && filter.offset > 0) {
+        params.push(filter.offset);
+        limitOffsetSql += ` OFFSET $${params.length}`;
+      }
       const { rows } = await resolvePool(poolOrGetter).query<DbStudentRow>(
-        `${STUDENT_SELECT} ORDER BY created_at DESC, student_code ASC`,
+        `${STUDENT_SELECT} ${whereSql} ORDER BY s.created_at DESC, s.student_code ASC${limitOffsetSql}`,
+        params,
       );
       return rows.map(mapStudentRow);
     },
 
     async findStudentById(studentId) {
       const { rows } = await resolvePool(poolOrGetter).query<DbStudentRow>(
-        `${STUDENT_SELECT} WHERE id = $1`,
+        `${STUDENT_SELECT} WHERE s.id = $1`,
         [studentId],
       );
       return rows[0] ? mapStudentRow(rows[0]) : null;
@@ -1177,7 +1276,7 @@ export function createPostgresStudentManagementStore(
         await assertAdminInTx(client, ctx);
 
         const studentRes = await client.query<DbStudentRow>(
-          `${STUDENT_SELECT} WHERE id = $1 FOR UPDATE`,
+          `${STUDENT_SELECT} WHERE s.id = $1 FOR UPDATE OF s`,
           [params.studentId],
         );
         const row = studentRes.rows[0];
@@ -1188,6 +1287,12 @@ export function createPostgresStudentManagementStore(
           );
         }
         const student = mapStudentRow(row);
+        if (student.status !== "active") {
+          throw new StudentManagementError(
+            "PROFILE_ARCHIVED",
+            "Hồ sơ đã được lưu trữ nên không thể cấp tài khoản.",
+          );
+        }
         if (!student.emailNormalized) {
           throw new StudentManagementError(
             "INVALID_STUDENT",
@@ -1483,6 +1588,660 @@ export function createPostgresStudentManagementStore(
       } finally {
         client.release();
       }
+    },
+
+    async updateStudentProfileTx(ctx, params) {
+      const client = await resolvePool(poolOrGetter).connect();
+      let inTx = false;
+      try {
+        await client.query("BEGIN");
+        inTx = true;
+        await assertAdminInTx(client, ctx);
+
+        const rowRes = await client.query<DbStudentRow>(
+          `${STUDENT_SELECT} WHERE s.id = $1 FOR UPDATE OF s`,
+          [params.studentId],
+        );
+        const row = rowRes.rows[0];
+        if (!row) {
+          throw new StudentManagementError(
+            "NOT_FOUND",
+            "Không tìm thấy hồ sơ cần cập nhật.",
+          );
+        }
+        const current = mapStudentRow(row);
+        if (current.status !== "active") {
+          throw new StudentManagementError(
+            "PROFILE_ARCHIVED",
+            "Hồ sơ đã lưu trữ chỉ hỗ trợ tra cứu, không thể chỉnh sửa.",
+          );
+        }
+        if (current.revision !== params.expectedRevision) {
+          throw new StudentManagementError(
+            "CONFLICT",
+            "Hồ sơ vừa được cập nhật ở phiên khác. Vui lòng tải dữ liệu mới.",
+            undefined,
+            {
+              currentRevision: current.revision,
+              serverRecord: toStudentRecordDto({
+                ...current,
+                createdAt: current.createdAt.toISOString(),
+                avatarLockedAt: current.avatarLockedAt?.toISOString() ?? null,
+                archivedAt: current.archivedAt?.toISOString() ?? null,
+              }),
+            },
+          );
+        }
+
+        const isTeacher = Boolean(current.teacher);
+        if (
+          !isTeacher &&
+          (params.qualification !== undefined || params.subject !== undefined)
+        ) {
+          throw new StudentManagementError(
+            "INVALID_STUDENT",
+            "Hồ sơ học sinh không có trường bằng cấp hoặc môn học.",
+          );
+        }
+
+        if (
+          params.emailNormalized !== undefined &&
+          params.emailNormalized !== current.emailNormalized &&
+          !current.emailEditable
+        ) {
+          throw new StudentManagementError(
+            "EMAIL_LOCKED",
+            current.emailLockedReason ??
+              "Không thể sửa email sau khi đã bắt đầu hoặc hoàn tất cấp tài khoản.",
+            {
+              email:
+                current.emailLockedReason ??
+                "Không thể sửa email ở trạng thái tài khoản hiện tại.",
+            },
+          );
+        }
+
+        const changedFields: string[] = [];
+        const sets: string[] = [];
+        const values: unknown[] = [current.id];
+
+        if (
+          params.fullName !== undefined &&
+          params.fullName !== current.fullName
+        ) {
+          values.push(params.fullName);
+          sets.push(`full_name = $${values.length}`);
+          changedFields.push("fullName");
+        }
+        if (
+          params.birthYear !== undefined &&
+          params.birthYear !== current.birthYear
+        ) {
+          values.push(params.birthYear);
+          sets.push(`birth_year = $${values.length}`);
+          changedFields.push("birthYear");
+        }
+        if (params.gender !== undefined && params.gender !== current.gender) {
+          values.push(params.gender);
+          sets.push(`gender = $${values.length}`);
+          changedFields.push("gender");
+        }
+        if (
+          params.email !== undefined &&
+          params.emailNormalized !== undefined &&
+          (params.emailNormalized !== current.emailNormalized ||
+            params.email !== current.email)
+        ) {
+          values.push(params.email);
+          sets.push(`email = $${values.length}`);
+          values.push(params.emailNormalized);
+          sets.push(`email_normalized = $${values.length}`);
+          changedFields.push("email");
+        }
+        if (
+          isTeacher &&
+          params.qualification !== undefined &&
+          params.qualification !== current.teacher?.qualification
+        ) {
+          values.push(params.qualification);
+          sets.push(`teacher_qualification = $${values.length}`);
+          changedFields.push("qualification");
+        }
+        if (
+          isTeacher &&
+          params.subject !== undefined &&
+          params.subject !== current.teacher?.subject
+        ) {
+          values.push(params.subject);
+          sets.push(`teacher_subject = $${values.length}`);
+          changedFields.push("subject");
+        }
+
+        if (changedFields.length === 0) {
+          await client.query("COMMIT");
+          inTx = false;
+          return current;
+        }
+
+        sets.push("revision = s.revision + 1");
+        await client.query(
+          `UPDATE public.thpt_students s
+           SET ${sets.join(", ")}
+           WHERE s.id = $1`,
+          values,
+        );
+
+        await insertAuditLog(client, {
+          action: "profile_updated",
+          actorUserId: ctx.actor.id,
+          studentId: current.id,
+          status: "updated",
+          metadata: { changedFields },
+          now: params.now,
+        });
+
+        const updatedRes = await client.query<DbStudentRow>(
+          `${STUDENT_SELECT} WHERE s.id = $1`,
+          [current.id],
+        );
+        await client.query("COMMIT");
+        inTx = false;
+        return mapStudentRow(updatedRes.rows[0]!);
+      } catch (error) {
+        if (inTx) {
+          await client.query("ROLLBACK").catch(() => undefined);
+        }
+        const mapped = mapPgConstraintError(error);
+        if (mapped) throw mapped;
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+
+    async archiveStudentProfileTx(ctx, params) {
+      const client = await resolvePool(poolOrGetter).connect();
+      let inTx = false;
+      try {
+        await client.query("BEGIN");
+        inTx = true;
+        await assertAdminInTx(client, ctx);
+
+        const precheckRes = await client.query<{
+          class_name: string;
+          school_year: string;
+          teacher_qualification: string | null;
+        }>(
+          `SELECT class_name, school_year, teacher_qualification
+           FROM public.thpt_students
+           WHERE id = $1`,
+          [params.studentId],
+        );
+        const precheck = precheckRes.rows[0];
+        if (!precheck) {
+          throw new StudentManagementError(
+            "NOT_FOUND",
+            "Không tìm thấy hồ sơ cần lưu trữ.",
+          );
+        }
+
+        let managedClassId: string | null = null;
+        if (precheck.teacher_qualification === null) {
+          const clsRes = await client.query<{ id: string }>(
+            `SELECT id
+             FROM public.thpt_classes
+             WHERE class_code = $1
+               AND school_year = $2
+               AND roster_managed = true
+               AND active = true`,
+            [precheck.class_name, precheck.school_year],
+          );
+          if (clsRes.rows[0]) {
+            managedClassId = clsRes.rows[0].id;
+            await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+              `roster-class:${managedClassId}`,
+            ]);
+          }
+        }
+
+        const rowRes = await client.query<DbStudentRow>(
+          `${STUDENT_SELECT} WHERE s.id = $1 FOR UPDATE OF s`,
+          [params.studentId],
+        );
+        const row = rowRes.rows[0];
+        if (!row) {
+          throw new StudentManagementError(
+            "NOT_FOUND",
+            "Không tìm thấy hồ sơ cần lưu trữ.",
+          );
+        }
+        const current = mapStudentRow(row);
+        if (current.status !== "active") {
+          throw new StudentManagementError(
+            "PROFILE_ARCHIVED",
+            "Hồ sơ này đã được lưu trữ trước đó.",
+          );
+        }
+        if (current.revision !== params.expectedRevision) {
+          throw new StudentManagementError(
+            "CONFLICT",
+            "Hồ sơ vừa thay đổi ở phiên khác. Vui lòng tải lại trước khi lưu trữ.",
+            undefined,
+            { currentRevision: current.revision },
+          );
+        }
+
+        if (current.className !== precheck.class_name && !current.teacher) {
+          throw new StudentManagementError(
+            "CONFLICT",
+            "Lớp của học sinh vừa thay đổi đồng thời. Vui lòng tải lại và thử lại.",
+          );
+        }
+
+        if (current.teacher) {
+          const homeroomRes = await client.query<{
+            class_id: string;
+            class_code: string;
+            school_year: string;
+          }>(
+            `SELECT ha.class_id, c.class_code, c.school_year
+             FROM public.class_homeroom_assignments ha
+             JOIN public.thpt_classes c ON c.id = ha.class_id
+             WHERE ha.teacher_id = $1 AND c.active = true
+             ORDER BY c.school_year DESC, c.class_code ASC
+             FOR UPDATE OF ha`,
+            [current.id],
+          );
+          if (homeroomRes.rows.length > 0) {
+            const classes = homeroomRes.rows.map((r) => ({
+              classId: r.class_id,
+              classCode: r.class_code,
+              schoolYear: r.school_year,
+            }));
+            throw new StudentManagementError(
+              "TEACHER_HAS_HOMEROOM",
+              `Không thể lưu trữ vì giáo viên đang chủ nhiệm lớp ${classes.map((c) => c.classCode).join(", ")}. Vui lòng đổi giáo viên chủ nhiệm trước.`,
+              undefined,
+              { classes },
+            );
+          }
+        }
+
+        const provRes = await client.query<{ status: string }>(
+          `SELECT status
+           FROM public.student_account_provisionings
+           WHERE student_id = $1
+           FOR UPDATE`,
+          [current.id],
+        );
+        const provStatus = provRes.rows[0]?.status ?? null;
+        if (
+          current.accountProvisioningStatus === "provisioning" ||
+          provStatus === "provisioning" ||
+          provStatus === "conflict" ||
+          (provStatus === "retry_required" && !current.userId)
+        ) {
+          throw new StudentManagementError(
+            "ARCHIVE_BLOCKED_PROVISIONING",
+            "Hồ sơ đang cấp tài khoản hoặc có kết quả chưa đối soát. Vui lòng hoàn tất đối soát trước khi lưu trữ.",
+            undefined,
+            {
+              provisioningStatus:
+                provStatus ?? current.accountProvisioningStatus,
+            },
+          );
+        }
+
+        let deactivatedUser: { issuer: string; subject: string } | undefined;
+        try {
+          const result = await client.query<{
+            issuer: string;
+            subject: string;
+          }>(
+            "SELECT issuer, subject FROM public.archive_thpt_profile_with_account($1, $2, $3, $4, $5)",
+            [
+              current.id,
+              params.expectedRevision,
+              ctx.actor.id,
+              params.reason,
+              params.now,
+            ],
+          );
+          deactivatedUser = result.rows[0];
+        } catch (err) {
+          const pgCode =
+            err && typeof err === "object" && "code" in err
+              ? String(err.code)
+              : "";
+          if (pgCode === "42501") {
+            throw new StudentManagementError(
+              "CANNOT_ARCHIVE_PRIVILEGED_ACCOUNT",
+              "Không thể lưu trữ chính tài khoản đang thao tác hoặc tài khoản có quyền quản trị.",
+            );
+          }
+          if (pgCode === "40001") {
+            throw new StudentManagementError(
+              "CONFLICT",
+              "Hồ sơ vừa thay đổi. Vui lòng tải lại.",
+            );
+          }
+          if (pgCode === "23503") {
+            throw new StudentManagementError(
+              "TEACHER_HAS_HOMEROOM",
+              "Giáo viên vẫn đang được phân công chủ nhiệm lớp.",
+            );
+          }
+          if (pgCode === "22023") {
+            throw new StudentManagementError(
+              "PROFILE_ARCHIVED",
+              "Hồ sơ đã lưu trữ hoặc lý do không hợp lệ.",
+            );
+          }
+          throw err;
+        }
+
+        let deactivationJob: StoredDeactivationJob | null = null;
+        if (current.userId && deactivatedUser) {
+          const issuerMatches =
+            deactivatedUser.issuer === params.expectedIssuer;
+          const initialJobStatus = issuerMatches ? "pending" : "failed";
+          const initialErrorCode = issuerMatches ? null : "ISSUER_MISMATCH";
+
+          const deactRes = await client.query<DbDeactivationRow>(
+            `INSERT INTO public.student_account_deactivations (
+               student_id, user_id, target_issuer, keycloak_subject,
+               status, requested_by, attempt_count, last_error_code,
+               next_retry_at, created_at, updated_at
+             ) VALUES (
+               $1, $2, $3, $4, $5, $6, 0, $7, $8, $9, $9
+             )
+             RETURNING id, student_id, user_id, target_issuer, keycloak_subject,
+                       status, requested_by, attempt_count, last_error_code,
+                       next_retry_at, completed_at, created_at, updated_at`,
+            [
+              current.id,
+              current.userId,
+              deactivatedUser.issuer,
+              deactivatedUser.subject,
+              initialJobStatus,
+              ctx.actor.id,
+              initialErrorCode,
+              issuerMatches ? params.now : null,
+              params.now,
+            ],
+          );
+          deactivationJob = mapDeactivationRow(deactRes.rows[0]!);
+
+          await insertAuditLog(client, {
+            action: issuerMatches
+              ? "account_keycloak_lock_queued"
+              : "account_keycloak_lock_failed",
+            actorUserId: ctx.actor.id,
+            studentId: current.id,
+            status: initialJobStatus,
+            errorCode: initialErrorCode,
+            metadata: { userId: current.userId },
+            now: params.now,
+          });
+        }
+
+        const releasedClassCode =
+          !current.teacher && managedClassId ? current.className : null;
+        await insertAuditLog(client, {
+          action: "profile_archived",
+          actorUserId: ctx.actor.id,
+          studentId: current.id,
+          status: "archived",
+          metadata: {
+            releasedClassCode,
+            hasLinkedAccount: Boolean(current.userId),
+          },
+          now: params.now,
+        });
+
+        const archivedRes = await client.query<DbStudentRow>(
+          `${STUDENT_SELECT} WHERE s.id = $1`,
+          [current.id],
+        );
+        await client.query("COMMIT");
+        inTx = false;
+
+        return {
+          student: mapStudentRow(archivedRes.rows[0]!),
+          releasedClassCode,
+          deactivationJob,
+        };
+      } catch (error) {
+        if (inTx) {
+          await client.query("ROLLBACK").catch(() => undefined);
+        }
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+
+    async claimDeactivationJobTx(params) {
+      const client = await resolvePool(poolOrGetter).connect();
+      let inTx = false;
+      try {
+        await client.query("BEGIN");
+        inTx = true;
+
+        const jobRes = await client.query<DbDeactivationRow>(
+          `SELECT id, student_id, user_id, target_issuer, keycloak_subject,
+                  status, requested_by, attempt_count, last_error_code,
+                  next_retry_at, completed_at, created_at, updated_at
+           FROM public.student_account_deactivations
+           WHERE student_id = $1
+           FOR UPDATE`,
+          [params.studentId],
+        );
+        const job = jobRes.rows[0];
+        if (!job) {
+          await client.query("COMMIT");
+          inTx = false;
+          return null;
+        }
+        if (job.status === "locked" || job.status === "failed") {
+          await client.query("COMMIT");
+          inTx = false;
+          return null;
+        }
+        if (
+          job.status === "processing" &&
+          params.now.getTime() - new Date(job.updated_at).getTime() <
+            params.staleAfterMs
+        ) {
+          await client.query("COMMIT");
+          inTx = false;
+          return null;
+        }
+        if (
+          job.status !== "processing" &&
+          job.next_retry_at &&
+          new Date(job.next_retry_at).getTime() > params.now.getTime()
+        ) {
+          await client.query("COMMIT");
+          inTx = false;
+          return null;
+        }
+
+        const updatedRes = await client.query<DbDeactivationRow>(
+          `UPDATE public.student_account_deactivations
+           SET status = 'processing',
+               attempt_count = attempt_count + 1,
+               updated_at = $2
+           WHERE id = $1
+           RETURNING id, student_id, user_id, target_issuer, keycloak_subject,
+                     status, requested_by, attempt_count, last_error_code,
+                     next_retry_at, completed_at, created_at, updated_at`,
+          [job.id, params.now],
+        );
+        await client.query("COMMIT");
+        inTx = false;
+        return mapDeactivationRow(updatedRes.rows[0]!);
+      } catch (error) {
+        if (inTx) {
+          await client.query("ROLLBACK").catch(() => undefined);
+        }
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+
+    async markDeactivationJobOutcomeTx(params) {
+      const client = await resolvePool(poolOrGetter).connect();
+      let inTx = false;
+      try {
+        await client.query("BEGIN");
+        inTx = true;
+
+        const safeCode = params.errorCode
+          ? (sanitizeAuditErrorCode(params.errorCode) ?? "UNKNOWN_ERROR")
+          : null;
+        const updated = await client.query(
+          `UPDATE public.student_account_deactivations
+           SET status = $2,
+               last_error_code = $3,
+               next_retry_at = $4,
+               completed_at = CASE WHEN $2 = 'locked' THEN $5 ELSE completed_at END,
+               updated_at = $5
+            WHERE id = $1 AND status = 'processing' AND attempt_count = $6`,
+          [
+            params.jobId,
+            params.status,
+            safeCode,
+            params.nextRetryAt ?? null,
+            params.now,
+            params.attemptCount,
+          ],
+        );
+        if (updated.rowCount === 0) {
+          await client.query("COMMIT");
+          inTx = false;
+          return false;
+        }
+
+        const auditAction =
+          params.status === "locked"
+            ? "account_keycloak_locked"
+            : params.status === "retry_required"
+              ? "account_keycloak_lock_retry_required"
+              : "account_keycloak_lock_failed";
+        await insertAuditLog(client, {
+          action: auditAction,
+          actorUserId: params.actorUserId,
+          studentId: params.studentId,
+          status: params.status,
+          errorCode: safeCode,
+          metadata: { jobId: params.jobId },
+          now: params.now,
+        });
+
+        await client.query("COMMIT");
+        inTx = false;
+        return true;
+      } catch (error) {
+        if (inTx) {
+          await client.query("ROLLBACK").catch(() => undefined);
+        }
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+
+    async requeueDeactivationJobTx(ctx, params) {
+      const client = await resolvePool(poolOrGetter).connect();
+      let inTx = false;
+      try {
+        await client.query("BEGIN");
+        inTx = true;
+        await assertAdminInTx(client, ctx);
+
+        const jobRes = await client.query<DbDeactivationRow>(
+          `SELECT id, student_id, user_id, target_issuer, keycloak_subject,
+                  status, requested_by, attempt_count, last_error_code,
+                  next_retry_at, completed_at, created_at, updated_at
+           FROM public.student_account_deactivations
+           WHERE student_id = $1
+           FOR UPDATE`,
+          [params.studentId],
+        );
+        const job = jobRes.rows[0];
+        if (!job || (params.jobId && job.id !== params.jobId)) {
+          throw new StudentManagementError(
+            "NOT_FOUND",
+            "Không tìm thấy yêu cầu khóa tài khoản Keycloak cho hồ sơ này.",
+          );
+        }
+        if (
+          job.status === "locked" ||
+          (job.status === "processing" &&
+            params.now.getTime() - new Date(job.updated_at).getTime() <
+              params.staleAfterMs)
+        ) {
+          await client.query("COMMIT");
+          inTx = false;
+          return mapDeactivationRow(job);
+        }
+        if (job.last_error_code === "ISSUER_MISMATCH") {
+          throw new StudentManagementError(
+            "KEYCLOAK_LOCK_INVALID_STATE",
+            "Tài khoản thuộc realm khác với cấu hình máy chủ hiện tại nên không thể tự động khóa lại.",
+          );
+        }
+
+        const updatedRes = await client.query<DbDeactivationRow>(
+          `UPDATE public.student_account_deactivations
+           SET status = 'pending',
+               next_retry_at = $2,
+               updated_at = $2
+           WHERE id = $1
+           RETURNING id, student_id, user_id, target_issuer, keycloak_subject,
+                     status, requested_by, attempt_count, last_error_code,
+                     next_retry_at, completed_at, created_at, updated_at`,
+          [job.id, params.now],
+        );
+        await insertAuditLog(client, {
+          action: "account_keycloak_lock_queued",
+          actorUserId: ctx.actor.id,
+          studentId: params.studentId,
+          status: "requeued",
+          metadata: { jobId: job.id },
+          now: params.now,
+        });
+
+        await client.query("COMMIT");
+        inTx = false;
+        return mapDeactivationRow(updatedRes.rows[0]!);
+      } catch (error) {
+        if (inTx) {
+          await client.query("ROLLBACK").catch(() => undefined);
+        }
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+
+    async listDueDeactivationJobStudentIds(now, staleAfterMs, limit) {
+      const { rows } = await resolvePool(poolOrGetter).query<{
+        student_id: string;
+      }>(
+        `SELECT student_id
+         FROM public.student_account_deactivations
+          WHERE (status IN ('pending', 'retry_required')
+                 AND (next_retry_at IS NULL OR next_retry_at <= $1))
+             OR (status = 'processing' AND updated_at <= $3)
+          ORDER BY CASE WHEN status = 'processing' THEN updated_at
+                        ELSE COALESCE(next_retry_at, created_at) END ASC, id ASC
+         LIMIT $2`,
+        [now, limit, new Date(now.getTime() - staleAfterMs)],
+      );
+      return rows.map((r) => r.student_id);
     },
   };
 }

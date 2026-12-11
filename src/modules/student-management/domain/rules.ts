@@ -104,5 +104,12 @@ export function toStudentRecordDto(
     avatarUrl: hasAvatar ? buildStudentAvatarUrl(row.id) : null,
     revision: row.revision,
     createdAt: row.createdAt,
+    archivedAt: row.archivedAt ?? null,
+    archiveReason: row.archiveReason ?? null,
+    keycloakLockStatus: row.keycloakLockStatus ?? "not_applicable",
+    keycloakLockJobId: row.keycloakLockJobId ?? null,
+    keycloakLockErrorCode: row.keycloakLockErrorCode ?? null,
+    emailEditable: row.emailEditable ?? !row.userId,
+    emailLockedReason: row.emailLockedReason ?? null,
   };
 }

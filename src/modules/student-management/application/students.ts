@@ -1,6 +1,7 @@
 import type { RequestContext } from "../../../contracts/identity.ts";
 import {
   MAX_AVATAR_BYTES,
+  validateProfilePatchInput,
   validateStudentFields,
   validateTeacherDetails,
   type CreateSingleStudentInput,
@@ -19,7 +20,10 @@ import {
 } from "../domain/rules.ts";
 import type { ImageProcessor } from "../ports/image.ts";
 import type { AvatarStorage } from "../ports/storage.ts";
-import type { StudentManagementStore } from "../ports/store.ts";
+import type {
+  StudentListFilter,
+  StudentManagementStore,
+} from "../ports/store.ts";
 import { assertManageStudentsPermission } from "./shared.ts";
 
 export interface StudentServiceDeps {
@@ -31,6 +35,7 @@ export interface StudentServiceDeps {
 export async function listStudentsAndCatalog(
   ctx: RequestContext,
   deps: Pick<StudentServiceDeps, "store">,
+  filter?: StudentListFilter,
 ): Promise<{
   students: StudentRecordDto[];
   teachers: StudentRecordDto[];
@@ -38,7 +43,7 @@ export async function listStudentsAndCatalog(
 }> {
   assertManageStudentsPermission(ctx);
   const [rows, classes] = await Promise.all([
-    deps.store.listStudents(),
+    deps.store.listStudents(filter),
     deps.store.listActiveClasses(),
   ]);
   const records = rows.map((row) =>
@@ -48,6 +53,7 @@ export async function listStudentsAndCatalog(
       avatarLockedAt: row.avatarLockedAt
         ? row.avatarLockedAt.toISOString()
         : null,
+      archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
     }),
   );
   return {
@@ -152,6 +158,7 @@ export async function createSingleStudent(
       avatarLockedAt: saved.avatarLockedAt
         ? saved.avatarLockedAt.toISOString()
         : null,
+      archivedAt: saved.archivedAt ? saved.archivedAt.toISOString() : null,
     });
   } catch (error) {
     if (!(error instanceof StudentAvatarCommitUnknownError)) {
@@ -159,6 +166,52 @@ export async function createSingleStudent(
     }
     throw error;
   }
+}
+
+export async function updateStudentProfile(
+  ctx: RequestContext,
+  input: {
+    studentId: string;
+    patch: Record<string, unknown>;
+  },
+  deps: Pick<StudentServiceDeps, "store">,
+): Promise<StudentRecordDto> {
+  assertManageStudentsPermission(ctx);
+  const existing = await deps.store.findStudentById(input.studentId);
+  if (!existing) {
+    throw new StudentManagementError("NOT_FOUND", "Không tìm thấy hồ sơ.");
+  }
+  const validated = validateProfilePatchInput(input.patch, {
+    isTeacher: Boolean(existing.teacher),
+    now: ctx.now,
+  });
+  if (!validated.ok) {
+    throw new StudentManagementError(
+      validated.code,
+      validated.message,
+      validated.fieldErrors,
+    );
+  }
+  const updated = await deps.store.updateStudentProfileTx(ctx, {
+    studentId: existing.id,
+    expectedRevision: validated.value.expectedRevision,
+    fullName: validated.value.fullName,
+    birthYear: validated.value.birthYear,
+    gender: validated.value.gender,
+    email: validated.value.email,
+    emailNormalized: validated.value.emailNormalized,
+    qualification: validated.value.qualification,
+    subject: validated.value.subject,
+    now: ctx.now,
+  });
+  return toStudentRecordDto({
+    ...updated,
+    createdAt: updated.createdAt.toISOString(),
+    avatarLockedAt: updated.avatarLockedAt
+      ? updated.avatarLockedAt.toISOString()
+      : null,
+    archivedAt: updated.archivedAt ? updated.archivedAt.toISOString() : null,
+  });
 }
 
 export async function readStudentAvatar(

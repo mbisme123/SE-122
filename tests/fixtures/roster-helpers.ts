@@ -146,6 +146,10 @@ export async function cleanupRosterTestArtifacts(
   }
   if (studentIds.length > 0) {
     await admin.query(
+      "DELETE FROM public.student_account_deactivations WHERE student_id = ANY($1::uuid[])",
+      [studentIds],
+    );
+    await admin.query(
       "DELETE FROM public.student_management_audit_logs WHERE student_id = ANY($1::uuid[])",
       [studentIds],
     );

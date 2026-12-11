@@ -23,6 +23,7 @@
     "db:prune-confirmations": "node --conditions=react-server --env-file-if-exists=.env scripts/prune-confirmations.ts",
     "lab:keycloak": "node --env-file-if-exists=.env scripts/setup-keycloak.ts",
     "lab:keycloak:sync": "node --env-file-if-exists=.env scripts/sync-keycloak-realm.ts",
+    "lab:sync-deactivations": "node --conditions=react-server --env-file-if-exists=.env scripts/process-keycloak-deactivations.ts",
     "lab:seed": "node --env-file-if-exists=.env scripts/seed-lab.ts",
     "lab:knowledge-smoke": "node --conditions=react-server --env-file-if-exists=.env scripts/smoke-knowledge.ts",
     "lab:chat-smoke": "node --conditions=react-server --env-file-if-exists=.env scripts/smoke-chat.ts",

@@ -6,9 +6,11 @@ import {
   type ClassSummaryDto,
   type ClassesOverviewResponseDto,
   type EnrollSingleStudentResultDto,
+  type RemoveStudentFromClassResultDto,
   type RosterImportConfirmResultDto,
   type RosterImportDto,
 } from "../../../contracts/rosters.ts";
+import { normalizeArchiveOrRemovalReason } from "../../../contracts/students.ts";
 import { parseRosterStudentCodesCsv } from "../domain/csv.ts";
 import { StudentManagementError } from "../domain/errors.ts";
 import type { ClassRosterStore } from "../ports/store.ts";
@@ -136,6 +138,41 @@ export async function confirmClassRosterImport(
     classId: input.classId.trim(),
     importId: input.importId.trim(),
     confirmedTransferStudentCodes: input.confirmedTransferStudentCodes,
+    now: ctx.now,
+  });
+}
+
+export async function removeStudentFromClass(
+  ctx: RequestContext,
+  input: {
+    classId: string;
+    studentId: string;
+    expectedStudentRevision: number;
+    reason: unknown;
+  },
+  deps: ClassRosterServiceDeps,
+): Promise<RemoveStudentFromClassResultDto> {
+  assertManageStudentsPermission(ctx);
+  if (!input.classId.trim() || !input.studentId.trim()) {
+    throw new StudentManagementError(
+      "NOT_FOUND",
+      "Không tìm thấy lớp hoặc học sinh.",
+    );
+  }
+  const checkedReason = normalizeArchiveOrRemovalReason(
+    input.reason,
+    "Lý do đưa ra khỏi lớp",
+  );
+  if (!checkedReason.ok) {
+    throw new StudentManagementError("INVALID_STUDENT", checkedReason.error, {
+      reason: checkedReason.error,
+    });
+  }
+  return deps.store.removeStudentFromClassTx(ctx, {
+    classId: input.classId.trim(),
+    studentId: input.studentId.trim(),
+    expectedStudentRevision: input.expectedStudentRevision,
+    reason: checkedReason.value,
     now: ctx.now,
   });
 }

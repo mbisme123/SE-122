@@ -30,15 +30,31 @@ export function validateTeacherDetails(input: TeacherDetails) {
   return { value: { qualification, subject }, fieldErrors };
 }
 
+export type KeycloakLockStatus =
+  | "not_applicable"
+  | "pending"
+  | "processing"
+  | "locked"
+  | "retry_required"
+  | "failed";
+
 export type StudentManagementErrorCode =
   | "FORBIDDEN"
   | "NOT_FOUND"
+  | "INVALID_REQUEST"
   | "INVALID_STUDENT"
   | "INVALID_AVATAR"
   | "AVATAR_TOO_LARGE"
   | "AVATAR_LOCKED"
   | "DUPLICATE_STUDENT_CODE"
   | "DUPLICATE_EMAIL"
+  | "EMAIL_LOCKED"
+  | "PROFILE_ARCHIVED"
+  | "TEACHER_HAS_HOMEROOM"
+  | "ARCHIVE_BLOCKED_PROVISIONING"
+  | "CANNOT_ARCHIVE_PRIVILEGED_ACCOUNT"
+  | "STUDENT_NOT_IN_CLASS"
+  | "KEYCLOAK_LOCK_INVALID_STATE"
   | "INVALID_CLASS"
   | "INVALID_ZIP"
   | "ZIP_TOO_LARGE"
@@ -91,6 +107,39 @@ export interface StudentRecordDto {
   avatarUrl: string | null;
   revision: number;
   createdAt: string;
+  archivedAt?: string | null;
+  archiveReason?: string | null;
+  keycloakLockStatus?: KeycloakLockStatus;
+  keycloakLockJobId?: string | null;
+  keycloakLockErrorCode?: string | null;
+  emailEditable?: boolean;
+  emailLockedReason?: string | null;
+}
+
+export interface UpdateStudentProfileInput {
+  expectedRevision: number;
+  fullName?: string;
+  birthYear?: number;
+  gender?: StudentGender;
+  email?: string;
+  qualification?: string;
+  subject?: string;
+}
+
+export interface ArchiveStudentProfileInput {
+  expectedRevision: number;
+  reason: string;
+}
+
+export interface ArchiveStudentProfileResultDto {
+  student: StudentRecordDto;
+  keycloakLockStatus: KeycloakLockStatus;
+  releasedClassCode: string | null;
+}
+
+export interface KeycloakDeactivationRetryResultDto {
+  student: StudentRecordDto;
+  keycloakLockStatus: KeycloakLockStatus;
 }
 
 export interface CreateSingleStudentInput {
@@ -414,4 +463,235 @@ export function validateStudentFields(
       ).schoolYear,
     },
   };
+}
+
+const PATCH_AVATAR_LOCKED_KEYS = new Set([
+  "avatar",
+  "avatarStorageKey",
+  "avatar_storage_key",
+  "avatarMediaType",
+  "avatar_media_type",
+  "avatarByteSize",
+  "avatar_byte_size",
+  "avatarSha256",
+  "avatar_sha256",
+  "avatarLockedAt",
+  "avatar_locked_at",
+]);
+
+const PATCH_LOCKED_PROFILE_KEYS = new Set([
+  "studentCode",
+  "student_code",
+  "classCode",
+  "class_code",
+  "className",
+  "class_name",
+  "schoolYear",
+  "school_year",
+  "gradeLevel",
+  "grade_level",
+  "status",
+  "role",
+  "teacher",
+  "admissionSource",
+  "admission_source",
+  "userId",
+  "user_id",
+  "accountProvisioningStatus",
+  "account_provisioning_status",
+]);
+
+const PATCH_ALLOWED_KEYS = new Set([
+  "expectedRevision",
+  "fullName",
+  "birthYear",
+  "gender",
+  "email",
+  "qualification",
+  "subject",
+]);
+
+export interface ValidatedProfilePatchFields {
+  expectedRevision: number;
+  fullName?: string;
+  birthYear?: number;
+  gender?: StudentGender;
+  email?: string;
+  emailNormalized?: string;
+  qualification?: string;
+  subject?: string;
+}
+
+export function validateProfilePatchInput(
+  body: Record<string, unknown>,
+  options: { isTeacher: boolean; now?: Date },
+):
+  | { ok: true; value: ValidatedProfilePatchFields }
+  | {
+      ok: false;
+      code: "AVATAR_LOCKED" | "INVALID_STUDENT" | "INVALID_REQUEST";
+      message: string;
+      fieldErrors?: Record<string, string>;
+    } {
+  const keys = Object.keys(body);
+  if (keys.some((key) => PATCH_AVATAR_LOCKED_KEYS.has(key))) {
+    return {
+      ok: false,
+      code: "AVATAR_LOCKED",
+      message:
+        "Ảnh đại diện đã bị khóa sau khi tạo hồ sơ và không thể thay đổi.",
+    };
+  }
+
+  const lockedFieldErrors: Record<string, string> = {};
+  for (const key of keys) {
+    if (PATCH_LOCKED_PROFILE_KEYS.has(key)) {
+      lockedFieldErrors[key] = "Trường này bị khóa và không thể sửa trực tiếp.";
+    } else if (!PATCH_ALLOWED_KEYS.has(key)) {
+      return {
+        ok: false,
+        code: "INVALID_REQUEST",
+        message: `Trường "${key}" không được phép gửi trong yêu cầu cập nhật.`,
+      };
+    }
+  }
+  if (Object.keys(lockedFieldErrors).length > 0) {
+    return {
+      ok: false,
+      code: "INVALID_STUDENT",
+      message: "Có trường khóa không thể chỉnh sửa.",
+      fieldErrors: lockedFieldErrors,
+    };
+  }
+
+  if (
+    typeof body.expectedRevision !== "number" ||
+    !Number.isInteger(body.expectedRevision) ||
+    body.expectedRevision < 0
+  ) {
+    return {
+      ok: false,
+      code: "INVALID_REQUEST",
+      message: "expectedRevision phải là số nguyên không âm.",
+    };
+  }
+
+  const fieldErrors: Record<string, string> = {};
+  const result: ValidatedProfilePatchFields = {
+    expectedRevision: body.expectedRevision,
+  };
+  let hasUpdate = false;
+
+  if (Object.hasOwn(body, "fullName")) {
+    hasUpdate = true;
+    const nameRes = normalizeFullName(body.fullName);
+    if (!nameRes.ok) fieldErrors.full_name = nameRes.error;
+    else result.fullName = nameRes.value;
+  }
+
+  if (Object.hasOwn(body, "birthYear")) {
+    hasUpdate = true;
+    const yearRes = parseBirthYear(body.birthYear, options.now);
+    if (!yearRes.ok) fieldErrors.birth_year = yearRes.error;
+    else result.birthYear = yearRes.value;
+  }
+
+  if (Object.hasOwn(body, "gender")) {
+    hasUpdate = true;
+    const genderRes = normalizeGender(body.gender, {
+      allowEmptyAsUnspecified: false,
+    });
+    if (!genderRes.ok) fieldErrors.gender = genderRes.error;
+    else result.gender = genderRes.value;
+  }
+
+  if (Object.hasOwn(body, "email")) {
+    hasUpdate = true;
+    const emailRes = normalizeStudentEmail(body.email);
+    if (!emailRes.ok) fieldErrors.email = emailRes.error;
+    else {
+      result.email = emailRes.email;
+      result.emailNormalized = emailRes.normalized;
+    }
+  }
+
+  if (Object.hasOwn(body, "qualification") || Object.hasOwn(body, "subject")) {
+    if (!options.isTeacher) {
+      if (Object.hasOwn(body, "qualification")) {
+        fieldErrors.qualification = "Hồ sơ học sinh không có trường bằng cấp.";
+      }
+      if (Object.hasOwn(body, "subject")) {
+        fieldErrors.subject = "Hồ sơ học sinh không có trường môn học.";
+      }
+    } else {
+      hasUpdate = true;
+      if (Object.hasOwn(body, "qualification")) {
+        if (typeof body.qualification !== "string") {
+          fieldErrors.qualification = "Bằng cấp phải là chuỗi ký tự.";
+        } else {
+          const check = validateTeacherDetails({
+            qualification: body.qualification,
+            subject: "Hợp lệ",
+          });
+          if (check.fieldErrors.qualification) {
+            fieldErrors.qualification = check.fieldErrors.qualification;
+          } else {
+            result.qualification = check.value.qualification;
+          }
+        }
+      }
+      if (Object.hasOwn(body, "subject")) {
+        if (typeof body.subject !== "string") {
+          fieldErrors.subject = "Môn học phải là chuỗi ký tự.";
+        } else {
+          const check = validateTeacherDetails({
+            qualification: "Hợp lệ",
+            subject: body.subject,
+          });
+          if (check.fieldErrors.subject) {
+            fieldErrors.subject = check.fieldErrors.subject;
+          } else {
+            result.subject = check.value.subject;
+          }
+        }
+      }
+    }
+  }
+
+  if (Object.keys(fieldErrors).length > 0) {
+    return {
+      ok: false,
+      code: "INVALID_STUDENT",
+      message: "Thông tin cập nhật hồ sơ không hợp lệ.",
+      fieldErrors,
+    };
+  }
+
+  if (!hasUpdate) {
+    return {
+      ok: false,
+      code: "INVALID_REQUEST",
+      message: "Cần cung cấp ít nhất một trường hợp lệ để cập nhật.",
+    };
+  }
+
+  return { ok: true, value: result };
+}
+
+export function normalizeArchiveOrRemovalReason(
+  value: unknown,
+  label = "Lý do",
+): { ok: true; value: string } | { ok: false; error: string } {
+  if (typeof value !== "string" || value.includes("\0")) {
+    return { ok: false, error: `${label} không hợp lệ.` };
+  }
+  const normalized = value.normalize("NFC").replace(/\s+/gu, " ").trim();
+  const len = Array.from(normalized).length;
+  if (len < 1 || len > 500 || /[\u0000-\u001f\u007f]/.test(normalized)) {
+    return {
+      ok: false,
+      error: `${label} phải có từ 1 đến 500 ký tự hợp lệ.`,
+    };
+  }
+  return { ok: true, value: normalized };
 }

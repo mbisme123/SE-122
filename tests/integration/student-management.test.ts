@@ -942,6 +942,12 @@ test("T23 student management integration: single admission, avatar lock, ZIP imp
           async ensureAdmissionRoleAssigned() {
             // no-op in mock
           },
+          async disableUser(subject) {
+            return kcUsers.has(subject) ? "disabled" : "not_found";
+          },
+          async logoutUserSessions(subject) {
+            return kcUsers.has(subject) ? "revoked" : "not_found";
+          },
         };
 
         // 1. Success & owner avatar ACL
