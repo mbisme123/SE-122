@@ -9,6 +9,8 @@ export {
   hashToken,
   generateOpaqueToken,
   isValidOpaqueToken,
+  hasPermission,
+  requirePermission,
   requireRole,
   type AuthConfig,
 } from "./domain/rules.ts";

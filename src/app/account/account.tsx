@@ -67,9 +67,14 @@ export default function Account() {
               </a>
             ) : null}
             {user.role === "staff" ? (
-              <a className="secondary-button" href="/documents">
-                Quản lý tài liệu
-              </a>
+              <>
+                <a className="secondary-button" href="/documents">
+                  Quản lý tài liệu
+                </a>
+                <a className="secondary-button" href="/students">
+                  Quản lý học sinh
+                </a>
+              </>
             ) : null}
             <button
               className="secondary-button"

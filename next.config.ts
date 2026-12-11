@@ -1,7 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["chromadb"],
+  distDir:
+    process.env.DOAN2_E2E_PORT !== "3000" &&
+    /^[1-9][0-9]{3,4}$/.test(process.env.DOAN2_E2E_PORT ?? "")
+      ? `.data/e2e-next-${process.env.DOAN2_E2E_PORT}`
+      : ".next",
+  serverExternalPackages: ["chromadb", "sharp"],
   logging: { incomingRequests: { ignore: [/^\/auth\//] } },
   async headers() {
     return [

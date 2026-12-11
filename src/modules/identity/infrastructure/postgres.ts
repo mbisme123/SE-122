@@ -1,5 +1,9 @@
 import type { Pool } from "pg";
-import type { OidcRequest, Role } from "../../../contracts/identity.ts";
+import type {
+  OidcRequest,
+  Permission,
+  Role,
+} from "../../../contracts/identity.ts";
 import { connectBeforeDeadline } from "../../../server/db/deadline.ts";
 import { TOUCH_TIMEOUT_MS } from "../domain/rules.ts";
 import type { IdentityStore } from "../ports/store.ts";
@@ -92,12 +96,22 @@ export function createPostgresIdentityStore(
       const { rows } = await resolvePool(poolOrGetter).query<{
         id: string;
         role: Role;
+        permissions: Permission[];
       }>(
         `UPDATE public.auth_sessions AS s
          SET last_seen_at = GREATEST(s.last_seen_at, $2) FROM public.users AS u
          WHERE s.token_hash = $1 AND s.status = 'authenticated' AND s.user_id = u.id AND u.active = true
            AND s.created_at <= $2 AND s.expires_at > $2 AND s.last_seen_at > $2 - interval '30 minutes'
-         RETURNING u.id, u.role`,
+         RETURNING u.id, u.role,
+           COALESCE(
+             ARRAY(
+               SELECT up.permission
+               FROM public.user_permissions up
+               WHERE up.user_id = u.id
+               ORDER BY up.permission
+             ),
+             ARRAY[]::text[]
+           ) AS permissions`,
         [sessionBindingHash, now],
       );
       return rows[0] ?? null;
@@ -107,8 +121,18 @@ export function createPostgresIdentityStore(
       const { rows } = await resolvePool(poolOrGetter).query<{
         id: string;
         role: Role;
+        permissions: Permission[];
       }>(
-        `SELECT u.id, u.role
+        `SELECT u.id, u.role,
+           COALESCE(
+             ARRAY(
+               SELECT up.permission
+               FROM public.user_permissions up
+               WHERE up.user_id = u.id
+               ORDER BY up.permission
+             ),
+             ARRAY[]::text[]
+           ) AS permissions
          FROM public.auth_sessions s JOIN public.users u ON u.id = s.user_id
          WHERE s.token_hash = $1 AND s.status = 'authenticated' AND u.active
            AND s.created_at <= $2 AND s.expires_at > $2

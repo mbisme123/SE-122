@@ -34,6 +34,7 @@ services:
       LAB_STUDENT2_PASSWORD: ${LAB_STUDENT2_PASSWORD:?Run npm run lab:keycloak first}
       LAB_STAFF1_PASSWORD: ${LAB_STAFF1_PASSWORD:?Run npm run lab:keycloak first}
       LAB_STAFF2_PASSWORD: ${LAB_STAFF2_PASSWORD:?Run npm run lab:keycloak first}
+      KEYCLOAK_PROVISIONER_CLIENT_SECRET: ${KEYCLOAK_PROVISIONER_CLIENT_SECRET:?Run npm run lab:keycloak first}
     ports:
       - "127.0.0.1:8080:8080"
     volumes:

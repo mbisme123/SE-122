@@ -1,5 +1,6 @@
 import type {
   OidcRequest,
+  Permission,
   Role,
   VerifiedIdentity,
 } from "../../../contracts/identity.ts";
@@ -7,6 +8,7 @@ import type {
 export type IdentitySessionActor = {
   id: string;
   role: Role;
+  permissions?: readonly Permission[];
 };
 
 export type IdentityUserProfile = {

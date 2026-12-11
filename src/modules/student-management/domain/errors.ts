@@ -1,0 +1,26 @@
+import type { StudentManagementErrorCode } from "../../../contracts/students.ts";
+
+export class StudentManagementError extends Error {
+  readonly code: StudentManagementErrorCode;
+  readonly fieldErrors?: Readonly<Record<string, string>>;
+
+  constructor(
+    code: StudentManagementErrorCode,
+    message?: string,
+    fieldErrors?: Readonly<Record<string, string>>,
+  ) {
+    super(message ?? code);
+    this.name = "StudentManagementError";
+    this.code = code;
+    this.fieldErrors = fieldErrors;
+  }
+}
+
+export class StudentAvatarCommitUnknownError extends StudentManagementError {
+  constructor() {
+    super(
+      "DEPENDENCY_UNAVAILABLE",
+      "Chưa xác định được kết quả lưu hồ sơ. Kiểm tra danh sách hoặc thử lại phiên nhập.",
+    );
+  }
+}

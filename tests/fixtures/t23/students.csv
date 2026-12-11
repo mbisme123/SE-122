@@ -1,0 +1,3 @@
+student_code,email,full_name,birth_year,gender,class_code,school_year,avatar_file
+00101,hs00101.sample@example.invalid,"Nguyễn Minh An, Jr",2010,nam,10A1,2026-2027,avatars/00101.jpg
+HS002,hs002.sample@example.invalid,Trần Thị Bình,2010,,10A1,2026-2027,avatars/HS002.png

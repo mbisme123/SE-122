@@ -13,11 +13,15 @@ export async function setupKeycloak(envOnly = false): Promise<void> {
     OIDC_ISSUER: "http://127.0.0.1:8080/realms/doan2-lab",
     OIDC_CLIENT_ID: "doan2-web",
     AUTH_ALLOW_LOOPBACK_HTTP: "true",
+    KEYCLOAK_ADMIN_BASE_URL: "http://127.0.0.1:8080",
+    KEYCLOAK_REALM: "doan2-lab",
+    KEYCLOAK_PROVISIONER_CLIENT_ID: "doan2-student-provisioner",
   };
   for (const name of [
     "AUTH_CSRF_SECRET",
     "KEYCLOAK_DB_PASSWORD",
     "KEYCLOAK_ADMIN_PASSWORD",
+    "KEYCLOAK_PROVISIONER_CLIENT_SECRET",
     "LAB_STUDENT1_PASSWORD",
     "LAB_STUDENT2_PASSWORD",
     "LAB_STAFF1_PASSWORD",

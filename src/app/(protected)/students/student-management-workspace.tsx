@@ -1,0 +1,798 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  MAX_AVATAR_BYTES,
+  MAX_ZIP_BYTES,
+  type BatchProvisionAccountsResultDto,
+  type StudentClassOption,
+  type StudentImportBatchDto,
+  type StudentProvisioningStatus,
+  type StudentRecordDto,
+} from "../../../contracts/students.ts";
+
+type Props = {
+  csrf: string;
+  initialStudents: StudentRecordDto[];
+  classes: StudentClassOption[];
+};
+
+const PROVISIONING_LABELS: Record<StudentProvisioningStatus, string> = {
+  not_provisioned: "Chưa cấp",
+  provisioning: "Đang xử lý",
+  provisioned: "Đã cấp",
+  retry_required: "Cần thử lại",
+};
+
+const GENDER_LABELS: Record<string, string> = {
+  nam: "Nam",
+  nu: "Nữ",
+  khac: "Khác",
+  khong_cung_cap: "Không cung cấp",
+};
+
+export default function StudentManagementWorkspace({
+  csrf,
+  initialStudents,
+  classes,
+}: Props) {
+  const [mode, setMode] = useState<"single" | "zip">("single");
+  const [students, setStudents] = useState<StudentRecordDto[]>(initialStudents);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  // Single admission state
+  const defaultClass = classes[0] ?? {
+    classCode: "10A1",
+    schoolYear: "2026-2027",
+    gradeLevel: 10 as const,
+  };
+  const [selectedClassKey, setSelectedClassKey] = useState(
+    `${defaultClass.schoolYear}::${defaultClass.classCode}`,
+  );
+  const [previewObjectUrl, setPreviewObjectUrl] = useState<string | null>(null);
+  const [avatarConfirmed, setAvatarConfirmed] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+
+  // ZIP import state
+  const [importBatch, setImportBatch] = useState<StudentImportBatchDto | null>(
+    null,
+  );
+  const [batchProvisionResult, setBatchProvisionResult] =
+    useState<BatchProvisionAccountsResultDto | null>(null);
+  const [confirmingProvisionTarget, setConfirmingProvisionTarget] = useState<
+    | { kind: "single"; studentId: string; studentCode: string; email: string }
+    | { kind: "batch"; studentIds: string[] }
+    | null
+  >(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+    };
+  }, [previewObjectUrl]);
+
+  async function refreshStudents() {
+    const response = await fetch("/api/students", { cache: "no-store" });
+    if (!response.ok) return;
+    const payload = await response.json();
+    setStudents(payload.data.students as StudentRecordDto[]);
+  }
+
+  function handleAvatarChange(file: File | undefined) {
+    if (previewObjectUrl) {
+      URL.revokeObjectURL(previewObjectUrl);
+      setPreviewObjectUrl(null);
+    }
+    setAvatarConfirmed(false);
+    if (!file) return;
+    if (file.size > MAX_AVATAR_BYTES) {
+      setError("Ảnh đại diện vượt quá giới hạn 2 MiB.");
+      return;
+    }
+    setError("");
+    setPreviewObjectUrl(URL.createObjectURL(file));
+  }
+
+  async function handleSingleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busyRef.current) return;
+    setError("");
+    setMessage("");
+    setFieldErrors({});
+
+    if (!avatarConfirmed) {
+      setError(
+        "Vui lòng kiểm tra ảnh xem trước và đánh dấu xác nhận trước khi lưu.",
+      );
+      return;
+    }
+
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const [schoolYear, classCode] = selectedClassKey.split("::");
+    form.delete("classPair");
+    form.set("schoolYear", schoolYear ?? "");
+    form.set("classCode", classCode ?? "");
+
+    const avatarFile = form.get("avatar");
+    if (!(avatarFile instanceof File) || avatarFile.size === 0) {
+      setError("Vui lòng chọn ảnh đại diện JPEG hoặc PNG.");
+      return;
+    }
+    if (avatarFile.size > MAX_AVATAR_BYTES) {
+      setError("Ảnh đại diện vượt quá giới hạn 2 MiB.");
+      return;
+    }
+
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const response = await fetch("/api/students", {
+        method: "POST",
+        headers: { "x-csrf-token": csrf },
+        body: form,
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(payload?.error?.message ?? "Không thể lưu hồ sơ học sinh.");
+        if (payload?.error?.fieldErrors) {
+          setFieldErrors(payload.error.fieldErrors);
+        }
+        return;
+      }
+      const created = payload.data as StudentRecordDto;
+      setMessage(
+        `Đã lưu hồ sơ ${created.studentCode} (${created.fullName}) và khóa ảnh đại diện.`,
+      );
+      formElement.reset();
+      if (avatarInputRef.current) avatarInputRef.current.value = "";
+      if (previewObjectUrl) {
+        URL.revokeObjectURL(previewObjectUrl);
+        setPreviewObjectUrl(null);
+      }
+      setAvatarConfirmed(false);
+      await refreshStudents();
+    } catch {
+      setError("Không thể kết nối tới máy chủ khi lưu hồ sơ.");
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function handleZipPreview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busyRef.current) return;
+    setError("");
+    setMessage("");
+    setFieldErrors({});
+    setBatchProvisionResult(null);
+
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const file = form.get("file");
+    if (!(file instanceof File) || file.size === 0) {
+      setError("Vui lòng chọn tệp ZIP chứa students.csv và thư mục avatars/.");
+      return;
+    }
+    if (file.size > MAX_ZIP_BYTES) {
+      setError("Tệp ZIP vượt quá giới hạn 25 MiB.");
+      return;
+    }
+
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const response = await fetch("/api/student-imports", {
+        method: "POST",
+        headers: { "x-csrf-token": csrf },
+        body: form,
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(payload?.error?.message ?? "Không thể đọc tệp ZIP.");
+        return;
+      }
+      const batch = payload.data as StudentImportBatchDto;
+      setImportBatch(batch);
+      setMessage(
+        `Đã phân tích ${batch.totalRows} dòng: ${batch.validRows} hợp lệ, ${batch.invalidRows} có lỗi.`,
+      );
+    } catch {
+      setError("Không thể kết nối khi tải ZIP xem trước.");
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirmImport() {
+    if (!importBatch || busyRef.current) return;
+    setError("");
+    setMessage("");
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const response = await fetch(
+        `/api/student-imports/${importBatch.id}/confirmations`,
+        {
+          method: "POST",
+          headers: { "x-csrf-token": csrf },
+        },
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(
+          payload?.error?.message ?? "Không thể xác nhận nhập học sinh.",
+        );
+        return;
+      }
+      const confirmed = payload.data as StudentImportBatchDto;
+      setImportBatch(confirmed);
+      setMessage(
+        `Hoàn tất nhập: ${confirmed.createdCount} thành công, ${confirmed.alreadyExistsCount} đã tồn tại, ${confirmed.failedCount} thất bại/bỏ qua.`,
+      );
+      await refreshStudents();
+    } catch {
+      setError("Không thể kết nối khi xác nhận bản nhập.");
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function executeConfirmedProvision() {
+    if (!confirmingProvisionTarget || busyRef.current) return;
+    setError("");
+    setMessage("");
+    busyRef.current = true;
+    setBusy(true);
+    const target = confirmingProvisionTarget;
+    setConfirmingProvisionTarget(null);
+
+    try {
+      if (target.kind === "single") {
+        const response = await fetch(
+          `/api/students/${target.studentId}/account-provisioning`,
+          {
+            method: "POST",
+            headers: { "x-csrf-token": csrf },
+          },
+        );
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          setError(
+            payload?.error?.message ??
+              "Cấp tài khoản chưa thành công. Vui lòng thử lại.",
+          );
+          await refreshStudents();
+          return;
+        }
+        setMessage(
+          payload.data?.alreadyProvisioned
+            ? `Học sinh ${target.studentCode} đã được cấp tài khoản trước đó.`
+            : `Đã cấp tài khoản cho ${target.studentCode}. Học sinh dùng mật khẩu tạm 123456 ở lần đăng nhập đầu.`,
+        );
+        await refreshStudents();
+      } else {
+        const response = await fetch("/api/students/account-provisioning", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-csrf-token": csrf,
+          },
+          body: JSON.stringify({ studentIds: target.studentIds }),
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          setError(
+            payload?.error?.message ?? "Không thể cấp tài khoản cho lô.",
+          );
+          await refreshStudents();
+          return;
+        }
+        const batchRes = payload.data as BatchProvisionAccountsResultDto;
+        setBatchProvisionResult(batchRes);
+        setMessage(
+          `Kết quả cấp tài khoản cho lô: ${batchRes.provisionedCount} mới, ${batchRes.alreadyProvisionedCount} đã có, ${batchRes.conflictCount} xung đột email, ${batchRes.retryRequiredCount} cần thử lại.`,
+        );
+        await refreshStudents();
+      }
+    } catch {
+      setError("Không thể kết nối khi cấp tài khoản.");
+      await refreshStudents();
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  const createdBatchStudentIds =
+    importBatch?.status === "completed"
+      ? importBatch.rows
+          .filter((r) => r.outcome === "created" && r.createdStudentId)
+          .map((r) => r.createdStudentId!)
+      : [];
+
+  return (
+    <div className="space-y-6">
+      <div
+        className="action-group"
+        role="tablist"
+        aria-label="Chế độ nhập học sinh"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "single"}
+          className={mode === "single" ? "primary-button" : "secondary-button"}
+          onClick={() => setMode("single")}
+        >
+          Thêm học sinh
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "zip"}
+          className={mode === "zip" ? "primary-button" : "secondary-button"}
+          onClick={() => setMode("zip")}
+        >
+          Nhập từ ZIP
+        </button>
+      </div>
+
+      {message ? (
+        <p
+          className="rounded border border-emerald-300 bg-emerald-50 p-3 text-emerald-900"
+          role="status"
+        >
+          {message}
+        </p>
+      ) : null}
+      {error ? (
+        <p
+          className="rounded border border-red-300 bg-red-50 p-3 text-red-900"
+          role="alert"
+        >
+          {error}
+        </p>
+      ) : null}
+
+      {confirmingProvisionTarget ? (
+        <section
+          className="panel border-2 border-blue-600"
+          aria-label="Xác nhận cấp tài khoản"
+        >
+          <h2>Xác nhận cấp tài khoản Keycloak</h2>
+          <p>
+            {confirmingProvisionTarget.kind === "single"
+              ? `Cấp tài khoản đăng nhập bằng email ${confirmingProvisionTarget.email} cho học sinh ${confirmingProvisionTarget.studentCode} với mật khẩu tạm 123456 (bắt buộc đổi ở lần đăng nhập đầu)?`
+              : `Cấp tài khoản cho ${confirmingProvisionTarget.studentIds.length} học sinh đã tạo trong lô với mật khẩu tạm 123456 (bắt buộc đổi ở lần đăng nhập đầu)?`}
+          </p>
+          <div className="action-group">
+            <button
+              type="button"
+              className="primary-button"
+              disabled={busy}
+              onClick={executeConfirmedProvision}
+            >
+              Xác nhận cấp tài khoản
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={busy}
+              onClick={() => setConfirmingProvisionTarget(null)}
+            >
+              Hủy
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {mode === "single" ? (
+        <section className="panel" aria-labelledby="single-student-heading">
+          <h2 id="single-student-heading">Thêm từng học sinh</h2>
+          <p>
+            Tạo hồ sơ và khóa ảnh đại diện ngay khi lưu. Thao tác cấp tài khoản
+            Keycloak được thực hiện riêng sau khi lưu hồ sơ.
+          </p>
+          <form onSubmit={handleSingleSubmit} className="space-y-4">
+            <div className="grid gap-4 md:grid-cols-2">
+              <label className="block">
+                <span className="block font-medium">Mã học sinh</span>
+                <input
+                  name="studentCode"
+                  type="text"
+                  required
+                  maxLength={32}
+                  placeholder="Ví dụ: 00101 hoặc HS001"
+                  className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
+                />
+                {fieldErrors.student_code ? (
+                  <span className="text-sm text-red-700">
+                    {fieldErrors.student_code}
+                  </span>
+                ) : null}
+              </label>
+
+              <label className="block">
+                <span className="block font-medium">Email đăng nhập</span>
+                <input
+                  name="email"
+                  type="email"
+                  required
+                  maxLength={254}
+                  placeholder="hs001@example.com"
+                  className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
+                />
+                {fieldErrors.email ? (
+                  <span className="text-sm text-red-700">
+                    {fieldErrors.email}
+                  </span>
+                ) : null}
+              </label>
+
+              <label className="block">
+                <span className="block font-medium">Họ và tên</span>
+                <input
+                  name="fullName"
+                  type="text"
+                  required
+                  maxLength={200}
+                  placeholder="Nguyễn Minh An"
+                  className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
+                />
+                {fieldErrors.full_name ? (
+                  <span className="text-sm text-red-700">
+                    {fieldErrors.full_name}
+                  </span>
+                ) : null}
+              </label>
+
+              <label className="block">
+                <span className="block font-medium">Năm sinh</span>
+                <input
+                  name="birthYear"
+                  type="number"
+                  required
+                  min={1900}
+                  max={2030}
+                  defaultValue={2010}
+                  className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
+                />
+                {fieldErrors.birth_year ? (
+                  <span className="text-sm text-red-700">
+                    {fieldErrors.birth_year}
+                  </span>
+                ) : null}
+              </label>
+
+              <label className="block">
+                <span className="block font-medium">Giới tính</span>
+                <select
+                  name="gender"
+                  defaultValue="nam"
+                  className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
+                >
+                  <option value="nam">Nam</option>
+                  <option value="nu">Nữ</option>
+                  <option value="khac">Khác</option>
+                  <option value="khong_cung_cap">Không cung cấp</option>
+                </select>
+                {fieldErrors.gender ? (
+                  <span className="text-sm text-red-700">
+                    {fieldErrors.gender}
+                  </span>
+                ) : null}
+              </label>
+
+              <label className="block">
+                <span className="block font-medium">Lớp và năm học</span>
+                <select
+                  value={selectedClassKey}
+                  onChange={(e) => setSelectedClassKey(e.target.value)}
+                  className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
+                >
+                  {classes.map((cls) => (
+                    <option
+                      key={`${cls.schoolYear}::${cls.classCode}`}
+                      value={`${cls.schoolYear}::${cls.classCode}`}
+                    >
+                      {cls.classCode} · Khối {cls.gradeLevel} · {cls.schoolYear}
+                    </option>
+                  ))}
+                </select>
+                {fieldErrors.class_code ? (
+                  <span className="text-sm text-red-700">
+                    {fieldErrors.class_code}
+                  </span>
+                ) : null}
+              </label>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block">
+                <span className="block font-medium">
+                  Ảnh đại diện (JPEG/PNG, tối đa 2 MiB)
+                </span>
+                <input
+                  ref={avatarInputRef}
+                  name="avatar"
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  required
+                  onChange={(e) => handleAvatarChange(e.target.files?.[0])}
+                  className="mt-1 block w-full"
+                />
+              </label>
+              {previewObjectUrl ? (
+                <div className="flex flex-wrap items-center gap-4 rounded border border-gray-200 p-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={previewObjectUrl}
+                    alt="Xem trước ảnh học sinh"
+                    className="h-24 w-24 rounded object-cover"
+                  />
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={avatarConfirmed}
+                      onChange={(e) => setAvatarConfirmed(e.target.checked)}
+                    />
+                    <span>
+                      Tôi đã đối chiếu ảnh khớp đúng người học sinh và hiểu ảnh
+                      sẽ bị khóa sau khi lưu.
+                    </span>
+                  </label>
+                </div>
+              ) : null}
+            </div>
+
+            <button type="submit" className="primary-button" disabled={busy}>
+              {busy ? "Đang lưu…" : "Lưu hồ sơ học sinh"}
+            </button>
+          </form>
+        </section>
+      ) : (
+        <section className="panel" aria-labelledby="zip-import-heading">
+          <h2 id="zip-import-heading">Nhập học sinh từ tệp ZIP</h2>
+          <a
+            href="/templates/t23-student-import.zip"
+            download="t23-student-import.zip"
+            className="secondary-button"
+          >
+            Tải ZIP mẫu
+          </a>
+          <p>
+            Tệp ZIP tối đa 25 MiB (giải nén tối đa 50 MiB, tối đa 100 dòng), gồm{" "}
+            <code>students.csv</code> ở gốc và các ảnh JPEG/PNG trong{" "}
+            <code>avatars/</code>.
+          </p>
+          <form onSubmit={handleZipPreview} className="space-y-4">
+            <label className="block">
+              <span className="block font-medium">Chọn tệp ZIP</span>
+              <input
+                name="file"
+                type="file"
+                accept=".zip,application/zip"
+                required
+                className="mt-1 block w-full"
+              />
+            </label>
+            <button type="submit" className="primary-button" disabled={busy}>
+              {busy ? "Đang kiểm tra ZIP…" : "Tải ZIP và xem trước"}
+            </button>
+          </form>
+
+          {importBatch ? (
+            <div className="mt-6 space-y-4">
+              <h3>
+                Xem trước bản nhập ({importBatch.sourceFilename}) —{" "}
+                {importBatch.validRows}/{importBatch.totalRows} dòng hợp lệ
+              </h3>
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-gray-300">
+                      <th className="p-2">Dòng</th>
+                      <th className="p-2">Ảnh</th>
+                      <th className="p-2">Mã HS</th>
+                      <th className="p-2">Họ và tên</th>
+                      <th className="p-2">Email</th>
+                      <th className="p-2">Lớp / Năm học</th>
+                      <th className="p-2">Trạng thái / Lỗi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {importBatch.rows.map((row) => {
+                      const errList = Object.entries(row.fieldErrors);
+                      return (
+                        <tr
+                          key={row.rowNumber}
+                          className="border-b border-gray-200 align-top"
+                        >
+                          <td className="p-2">{row.rowNumber}</td>
+                          <td className="p-2">
+                            {row.previewAvatarUrl ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={row.previewAvatarUrl}
+                                alt={`Xem trước dòng ${row.rowNumber}`}
+                                className="h-12 w-12 rounded object-cover"
+                              />
+                            ) : (
+                              <span className="text-xs text-gray-500">
+                                Không có
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-2">{row.studentCode || "—"}</td>
+                          <td className="p-2">{row.fullName || "—"}</td>
+                          <td className="p-2">{row.email || "—"}</td>
+                          <td className="p-2">
+                            {row.classCode} ({row.schoolYear})
+                          </td>
+                          <td className="p-2">
+                            {errList.length > 0 ? (
+                              <ul className="list-disc pl-4 text-red-700">
+                                {errList.map(([k, v]) => (
+                                  <li key={k}>
+                                    <strong>{k}:</strong> {v}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <span className="text-emerald-800">
+                                {row.outcome === "pending"
+                                  ? "Hợp lệ (chờ xác nhận)"
+                                  : row.outcome === "created"
+                                    ? "Đã lưu"
+                                    : row.outcome === "already_exists"
+                                      ? `Đã tồn tại (${row.outcomeCode ?? ""})`
+                                      : `Thất bại (${row.outcomeCode ?? ""})`}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="action-group">
+                {importBatch.status !== "completed" ? (
+                  <button
+                    type="button"
+                    className="primary-button"
+                    disabled={busy || importBatch.validRows === 0}
+                    onClick={handleConfirmImport}
+                  >
+                    Xác nhận nhập các dòng hợp lệ
+                  </button>
+                ) : null}
+
+                {createdBatchStudentIds.length > 0 ? (
+                  <button
+                    type="button"
+                    className="primary-button"
+                    disabled={busy}
+                    onClick={() =>
+                      setConfirmingProvisionTarget({
+                        kind: "batch",
+                        studentIds: createdBatchStudentIds,
+                      })
+                    }
+                  >
+                    Cấp tài khoản cho lô ({createdBatchStudentIds.length})
+                  </button>
+                ) : null}
+              </div>
+
+              {batchProvisionResult ? (
+                <p className="text-sm">
+                  Đã cấp: {batchProvisionResult.provisionedCount} · Đã có:{" "}
+                  {batchProvisionResult.alreadyProvisionedCount} · Xung đột:{" "}
+                  {batchProvisionResult.conflictCount} · Cần thử lại:{" "}
+                  {batchProvisionResult.retryRequiredCount}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      )}
+
+      <section className="panel" aria-labelledby="students-list-heading">
+        <h2 id="students-list-heading">
+          Danh sách học sinh ({students.length})
+        </h2>
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-gray-300">
+                <th className="p-2">Ảnh</th>
+                <th className="p-2">Mã HS</th>
+                <th className="p-2">Họ và tên</th>
+                <th className="p-2">Email</th>
+                <th className="p-2">Lớp / Năm học</th>
+                <th className="p-2">Giới tính / Năm sinh</th>
+                <th className="p-2">Tài khoản</th>
+                <th className="p-2">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {students.map((student) => (
+                <tr
+                  key={student.id}
+                  className="border-b border-gray-200 align-middle"
+                >
+                  <td className="p-2">
+                    {student.avatarUrl ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={student.avatarUrl}
+                        alt={`Ảnh ${student.fullName}`}
+                        className="h-12 w-12 rounded object-cover"
+                      />
+                    ) : (
+                      <span className="text-xs text-gray-500">Fixture cũ</span>
+                    )}
+                  </td>
+                  <td className="p-2 font-mono">{student.studentCode}</td>
+                  <td className="p-2">{student.fullName}</td>
+                  <td className="p-2">{student.email ?? "—"}</td>
+                  <td className="p-2">
+                    {student.className} (Khối {student.gradeLevel}) ·{" "}
+                    {student.schoolYear}
+                  </td>
+                  <td className="p-2">
+                    {student.gender
+                      ? `${GENDER_LABELS[student.gender] ?? student.gender} · ${student.birthYear ?? "—"}`
+                      : "—"}
+                  </td>
+                  <td className="p-2">
+                    {PROVISIONING_LABELS[student.accountProvisioningStatus]}
+                  </td>
+                  <td className="p-2">
+                    {student.email &&
+                    student.accountProvisioningStatus !== "provisioned" ? (
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={busy}
+                        onClick={() =>
+                          setConfirmingProvisionTarget({
+                            kind: "single",
+                            studentId: student.id,
+                            studentCode: student.studentCode,
+                            email: student.email!,
+                          })
+                        }
+                      >
+                        {student.accountProvisioningStatus === "retry_required"
+                          ? "Thử lại cấp tài khoản"
+                          : "Cấp tài khoản"}
+                      </button>
+                    ) : student.accountProvisioningStatus === "provisioned" ? (
+                      <span className="text-xs text-emerald-800">
+                        Đã liên kết
+                      </span>
+                    ) : (
+                      <span className="text-xs text-gray-500">—</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}

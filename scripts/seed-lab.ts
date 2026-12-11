@@ -811,10 +811,10 @@ export async function verifyAcademicSchemaAndGrants(
       has_table_privilege('doan2_app', 'public.thpt_students', 'SELECT') AND
       has_table_privilege('doan2_app', 'public.thpt_academic_snapshots', 'SELECT') AND
       has_table_privilege('doan2_app', 'public.thpt_rule_versions', 'SELECT') AND
-      NOT has_table_privilege('doan2_app', 'public.thpt_students', 'INSERT, UPDATE, DELETE, TRUNCATE') AND
+      NOT has_table_privilege('doan2_app', 'public.thpt_students', 'DELETE, TRUNCATE') AND
+      NOT has_column_privilege('doan2_app', 'public.thpt_students', 'status', 'UPDATE') AND
       NOT has_table_privilege('doan2_app', 'public.thpt_academic_snapshots', 'INSERT, UPDATE, DELETE, TRUNCATE') AND
       NOT has_table_privilege('doan2_app', 'public.thpt_rule_versions', 'INSERT, UPDATE, DELETE, TRUNCATE') AND
-      NOT has_any_column_privilege('doan2_app', 'public.thpt_students', 'INSERT, UPDATE') AND
       NOT has_any_column_privilege('doan2_app', 'public.thpt_academic_snapshots', 'INSERT, UPDATE') AND
       NOT has_any_column_privilege('doan2_app', 'public.thpt_rule_versions', 'INSERT, UPDATE')
     ) AS ok`,

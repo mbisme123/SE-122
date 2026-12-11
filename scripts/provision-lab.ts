@@ -118,6 +118,9 @@ export async function provisionLab(
       await client.query(
         "REVOKE ALL ON public.config_versions, public.corpus_versions, public.corpus_version_chunks FROM doan2_app",
       );
+      await client.query(
+        "REVOKE ALL ON public.user_permissions, public.thpt_classes, public.student_import_batches, public.student_import_rows, public.student_account_provisionings, public.student_management_audit_logs FROM doan2_app",
+      );
       await client.query("GRANT USAGE ON SCHEMA public TO doan2_app");
       await client.query("GRANT SELECT ON public.users TO doan2_app");
       await client.query(
@@ -156,7 +159,22 @@ export async function provisionLab(
         "GRANT UPDATE (status, content, model_id, config_key, input_tokens, output_tokens, latency_ms, error_code) ON public.chat_messages TO doan2_app",
       );
       await client.query(
-        "GRANT SELECT ON public.thpt_students, public.thpt_academic_snapshots, public.thpt_rule_versions TO doan2_app",
+        "GRANT SELECT ON public.thpt_academic_snapshots, public.thpt_rule_versions TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT ON public.user_permissions, public.thpt_classes TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.thpt_students TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (user_id, account_provisioning_status, revision) ON public.thpt_students TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT, UPDATE ON public.student_import_batches, public.student_import_rows, public.student_account_provisionings TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.student_management_audit_logs TO doan2_app",
       );
       await client.query(
         "GRANT SELECT, INSERT ON public.thpt_academic_checks, public.thpt_academic_check_citations TO doan2_app",
@@ -271,9 +289,15 @@ export async function main(): Promise<void> {
     } finally {
       await client.end();
     }
-  } else if (args.length && !(args[0] === "--staff" && args.length === 3)) {
+  } else if (
+    args.length &&
+    !(
+      (args[0] === "--staff" || args[0] === "--student-admin") &&
+      args.length === 3
+    )
+  ) {
     throw new Error(
-      "Usage: db:provision [-- --staff <exact-issuer> <exact-subject> | -- --test]",
+      "Usage: db:provision [-- --staff <exact-issuer> <exact-subject> | -- --student-admin <exact-issuer> <exact-subject> | -- --test]",
     );
   }
   await provisionLab(adminUrl, runtimeUrl);
@@ -292,6 +316,31 @@ export async function main(): Promise<void> {
         throw new Error(
           "An exact active identity must log in before staff provisioning",
         );
+    } finally {
+      await client.end();
+    }
+  } else if (args[0] === "--student-admin") {
+    const client = new Client({
+      connectionString: adminUrl,
+      connectionTimeoutMillis: 5000,
+    });
+    await client.connect();
+    try {
+      const userRes = await client.query<{ id: string; role: string }>(
+        "SELECT id, role FROM public.users WHERE issuer = $1 AND subject = $2 AND active = true",
+        [args[1], args[2]],
+      );
+      const user = userRes.rows[0];
+      if (!user || user.role !== "staff")
+        throw new Error(
+          "An exact active staff identity is required before granting students:manage",
+        );
+      await client.query(
+        `INSERT INTO public.user_permissions (user_id, permission, granted_by)
+         VALUES ($1, 'students:manage', 'db:provision')
+         ON CONFLICT (user_id, permission) DO NOTHING`,
+        [user.id],
+      );
     } finally {
       await client.end();
     }

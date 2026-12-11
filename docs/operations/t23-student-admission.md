@@ -1,0 +1,75 @@
+# Runbook vận hành T23 — Thêm học sinh, khóa ảnh và cấp tài khoản Keycloak
+
+Tài liệu hướng dẫn cấu hình Keycloak, cấp quyền quản trị viên học vụ, nhập hồ sơ học sinh (lẻ / ZIP) và đối soát cấp tài khoản trong môi trường lab `DoAn2`.
+
+## 1. Cấu hình Keycloak 26.8.1 cho luồng mật khẩu tạm `123456`
+
+### Thiết lập realm tái lập được (`doan2-lab`)
+
+- Ảnh Keycloak ghim trong `compose.yaml`: `quay.io/keycloak/keycloak:26.8.1`.
+- Nguồn cấu hình realm: `lab/keycloak/doan2-lab-realm.json` và script đồng bộ `scripts/sync-keycloak-realm.ts`:
+  - `loginWithEmailAllowed: true`, `duplicateEmailsAllowed: false`.
+  - `passwordPolicy: "length(8)"` (bắt buộc mật khẩu tối thiểu 8 ký tự khi người dùng đặt/đổi mật khẩu).
+  - Required action `VERIFY_PROFILE` tắt (`enabled: false`), `UPDATE_PASSWORD` bật (`enabled: true`).
+  - Realm role `student` được khai báo sẵn và gán cho mọi tài khoản học sinh tạo bởi T23.
+  - User Profile định nghĩa hai thuộc tính chỉ quản trị viên đọc/ghi (`view: ["admin"]`, `edit: ["admin"]`): `doan2_t23_student_id` và `doan2_t23_operation_id` để đối soát idempotent khi mất phản hồi.
+  - Client dịch vụ tối thiểu quyền: `doan2-student-provisioner` (`publicClient: false`, `serviceAccountsEnabled: true`, `standardFlowEnabled: false`), tài khoản dịch vụ chỉ giữ duy nhất client role `manage-users` của `realm-management`.
+
+Lệnh đồng bộ env và realm đang chạy:
+
+```bash
+npm run lab:keycloak -- --env-only
+npm run lab:keycloak:sync
+```
+
+### Kết quả kiểm chứng thực tế trên Keycloak 26.8.1 với `123456` + `length(8)`
+
+1. **Thử nghiệm A — Cấp mật khẩu tạm `123456` dạng plaintext qua Admin REST API**:
+   - `PUT /admin/realms/doan2-lab/users/{id}/reset-password` với `{"type":"password","value":"123456","temporary":true}` và `POST /users` kèm credential plaintext `"123456"` đều bị Keycloak 26.8.1 từ chối với **HTTP 400**:
+     `{"error":"invalidPasswordMinLengthMessage","error_description":"Invalid password: minimum length 8."}`
+   - Lý do: Keycloak áp dụng `PasswordPolicyManagerProvider` cho mọi mật khẩu plaintext gửi qua Admin API ngay cả khi `temporary: true`.
+2. **Giải pháp được kiểm chứng — Cấp credential pre-hashed PBKDF2-SHA256 kèm `requiredActions: ["UPDATE_PASSWORD"]` (không hạ `passwordPolicy`)**:
+   - Server tạo credential bằng `crypto.pbkdf2Sync("123456", randomBytes(16), 210000, 32, "sha256")`, gửi `credentialData` + `secretData` cùng `requiredActions: ["UPDATE_PASSWORD"]` qua `POST /admin/realms/doan2-lab/users`.
+   - Thao tác tạo user trả **HTTP 201** trong khi realm vẫn giữ nguyên `passwordPolicy: "length(8)"`.
+   - Kiểm chứng 4 ca chấp nhận qua OIDC trên trình duyệt thật:
+     1. Đăng nhập bằng email + `123456` dừng ở màn hình `UPDATE_PASSWORD` của Keycloak; trước khi đổi xong, `/api/me` trả `401` (chưa có phiên ứng dụng).
+     2. Nhập mật khẩu mới 7 ký tự (`abcdefg`) bị Keycloak từ chối: `Invalid password: minimum length 8.`.
+     3. Nhập mật khẩu mới 8 chữ thường (`abcdefgh`) được chấp nhận và chuyển về `/auth/callback` → `/account` (`200`, vai trò `student`).
+     4. Sau khi đăng xuất, mật khẩu tạm `123456` bị từ chối (`Invalid username or password.`) và mật khẩu mới `abcdefgh` đăng nhập thành công.
+
+## 2. Cấp quyền `students:manage` cho cán bộ quản lý
+
+1. Cán bộ đăng nhập OIDC ít nhất một lần và được nâng vai trò `staff`:
+   ```bash
+   npm run db:provision -- --staff <exact-issuer> <exact-subject>
+   ```
+2. Cấp quyền quản lý học sinh trong PostgreSQL (`public.user_permissions`):
+   ```bash
+   npm run db:provision -- --student-admin <exact-issuer> <exact-subject>
+   ```
+3. Quyền `students:manage` được kiểm tra lại trực tiếp trong giao dịch ghi PostgreSQL (`assertActiveStudentAdminInTx`).
+
+## 3. Giới hạn tệp, định dạng CSV/ZIP và khóa ảnh
+
+- **Ảnh đại diện (thêm lẻ & trong ZIP)**:
+  - Định dạng cho phép: JPEG hoặc PNG hợp lệ (kiểm tra magic bytes + giải mã bằng `sharp` với `limitInputPixels: 25_000_000`, tối đa `4096x4096`).
+  - Kích thước tối đa: `2 MiB` (`2,097,152` bytes).
+  - Ảnh được giải mã và mã hóa lại để loại bỏ toàn bộ metadata EXIF/XMP trước khi lưu vào kho tệp riêng ngoài `public/` theo khóa UUIDv4.
+  - Sau khi bản ghi `thpt_students` được lưu thành công (`avatar_locked_at IS NOT NULL`), cả API (`PUT/PATCH/DELETE /api/students/:id/avatar`, `PATCH /api/students/:id` kèm trường ảnh trả `409 AVATAR_LOCKED`), quyền cột của `doan2_app` và trigger PostgreSQL `thpt_students_lock_avatar_trg` đều chặn thay đổi hoặc xóa tham chiếu ảnh.
+- **Nhập hàng loạt bằng ZIP**:
+  - Tệp ZIP tối đa `25 MiB`, tổng dung lượng giải nén thực tế tối đa `50 MiB`, tối đa `250` entry và `100` dòng dữ liệu.
+  - Cấu trúc bắt buộc: `students.csv` ở gốc và ảnh nằm trực tiếp trong `avatars/` (từ chối `..`, đường dẫn tuyệt đối, thư mục con lồng, tệp `.zip` lồng, tệp mã hóa mật khẩu, trùng tên entry).
+  - Cột `students.csv` (UTF-8 có hoặc không BOM):
+    `student_code,email,full_name,birth_year,gender,class_code,school_year,avatar_file`
+  - Giới tính hợp lệ: `nam`, `nu`, `khac`, `khong_cung_cap` (CSV để trống tự chuẩn hóa thành `khong_cung_cap`).
+  - Tệp tạm xem trước gắn với ID admin tạo phiên và hết hạn sau `30 phút`. Tiến trình Next.js quét mỗi phút khi ứng dụng chạy để dọn ảnh tạm của lô hoàn tất hoặc đã hết hạn. Tệp dọn lỗi được thử lại ở lần quét tiếp theo.
+  - Màn hình nhập có nút **Tải ZIP mẫu** với CSV và ảnh giả lập. Bộ fixture tương ứng nằm tại `tests/fixtures/t23/`.
+  - Khi lỗi tạm thời làm gián đoạn xác nhận, thử lại trên cùng phiên nhập để xử lý các dòng còn chờ. Khi mất phản hồi lưu ảnh, đọc lại hồ sơ hoặc xác nhận lại bản nhập để đối chiếu kết quả. Ảnh được giữ lại nếu chưa xác định được trạng thái commit.
+
+## 4. Quy trình xử lý lỗi và đối soát cấp tài khoản
+
+- Bảng `public.student_account_provisionings` lưu `operation_id` trước khi gọi Keycloak và `keycloak_subject` ngay khi nhận được phản hồi tạo tài khoản.
+- **Mất phản hồi mạng khi tạo trên Keycloak**: Lần nhấn **Thử lại** giữ nguyên `operation_id`, tra cứu user theo email/username và đối chiếu thuộc tính `doan2_t23_student_id` + `doan2_t23_operation_id`; nếu khớp sẽ nhận lại `keycloak_subject` mà không tạo trùng hay đặt lại mật khẩu.
+- **Keycloak đã tạo nhưng ghi PostgreSQL lỗi**: Trạng thái về `retry_required` kèm `keycloak_subject` đã lưu; lần thử lại tiếp tục hoàn tất liên kết `users` + `thpt_students.user_id` mà không đặt lại mật khẩu.
+- **Xung đột email từ ngoài thao tác T23 (`409 EMAIL_CONFLICT`)**: Email đã tồn tại trên Keycloak nhưng không mang đúng cặp `doan2_t23_student_id` + `doan2_t23_operation_id`. Quản trị viên cần kiểm tra lại tài khoản Keycloak trùng email trước khi xử lý tiếp.
+- **Tài khoản đã cấp (`provisioned`)**: Mọi yêu cầu cấp lại đều trả về kết quả idempotent (`alreadyProvisioned: true`) và không gọi Keycloak để đặt lại mật khẩu của học sinh.

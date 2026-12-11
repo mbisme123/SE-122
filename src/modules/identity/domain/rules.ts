@@ -6,6 +6,7 @@ import {
 } from "node:crypto";
 import type {
   OidcRequest,
+  Permission,
   RequestContext,
   Role,
   VerifiedIdentity,
@@ -149,6 +150,22 @@ export function assertValidVerifiedIdentity(identity: VerifiedIdentity): void {
 
 export function requireRole(ctx: RequestContext, role: Role): void {
   if (ctx.actor.role !== role) {
+    throw new Error("Forbidden");
+  }
+}
+
+export function hasPermission(
+  ctx: RequestContext,
+  permission: Permission,
+): boolean {
+  return Boolean(ctx.actor.permissions?.includes(permission));
+}
+
+export function requirePermission(
+  ctx: RequestContext,
+  permission: Permission,
+): void {
+  if (!hasPermission(ctx, permission)) {
     throw new Error("Forbidden");
   }
 }

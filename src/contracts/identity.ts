@@ -1,7 +1,8 @@
 export type Role = "student" | "staff";
+export type Permission = "students:manage";
 
 export type RequestContext = {
-  actor: { id: string; role: Role };
+  actor: { id: string; role: Role; permissions?: readonly Permission[] };
   sessionBindingHash: string;
   requestId: string;
   now: Date;
