@@ -63,7 +63,15 @@ test("private chat creates a conversation and handles missing evidence", async (
     ).toBeVisible();
     await page.getByRole("button", { name: "Hội thoại mới" }).click();
     await page.getByLabel("Câu hỏi").fill("Nội dung giả lập không có nguồn");
+    const firstAnswerResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        /\/api\/conversations\/[^/]+\/messages$/.test(
+          new URL(response.url()).pathname,
+        ),
+    );
     await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
+    expect((await firstAnswerResponse).status()).toBe(201);
     await expect(
       page.getByText("Không tìm thấy đủ căn cứ để trả lời."),
     ).toBeVisible();
@@ -121,6 +129,27 @@ test("private chat creates a conversation and handles missing evidence", async (
       page.getByText("<img src=x onerror=alert(1)>", { exact: true }),
     ).toBeVisible();
     await expect(page.locator(".chat-message img")).toHaveCount(0);
+    // M1 provider outage and safety block: safe text is persisted, with no automatic retry.
+    for (const [marker, status, message] of [
+      ["[fixture:error]", "error", "Không thể tạo câu trả lời lúc này."],
+      ["[fixture:blocked]", "blocked", "Yêu cầu đã bị bộ lọc an toàn từ chối."],
+    ] as const) {
+      const generationsBefore = (
+        await (await request.get("http://127.0.0.1:11435/health")).json()
+      ).generationRequestCount;
+      await page.getByLabel("Câu hỏi").fill(marker);
+      await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
+      await expect(page.getByText(message, { exact: true })).toBeVisible();
+      const stored = await admin.query(
+        "SELECT status FROM public.chat_messages WHERE conversation_id=$1 AND role='assistant' ORDER BY created_at DESC LIMIT 1",
+        [conversation],
+      );
+      expect(stored.rows[0].status).toBe(status);
+      expect(
+        (await (await request.get("http://127.0.0.1:11435/health")).json())
+          .generationRequestCount,
+      ).toBe(generationsBefore + 1);
+    }
     await page.goto("/documents");
     const published = page.getByRole("region", {
       name: `${title} phiên bản 1`,

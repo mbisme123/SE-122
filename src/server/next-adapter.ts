@@ -1,20 +1,20 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { readAuthConfig, csrfToken, validCsrf } from "./auth-config.ts";
-import {
-  beginAuthentication,
-  consumeAuthentication,
-  completeAuthentication,
-  resolveSession,
-  getCurrentUser,
-  revokeSession,
-} from "./identity-access.ts";
 import {
   authorizationRequest,
-  verifyCallback,
+  beginAuthentication,
+  completeAuthentication,
+  consumeAuthentication,
+  csrfToken,
+  getCurrentUser,
   isOidcDependencyError,
-} from "./oidc.ts";
+  readAuthConfig,
+  resolveSession,
+  revokeSession,
+  validCsrf,
+  verifyCallback,
+} from "./composition/identity.ts";
 
 export const SESSION_COOKIE = "doan2_session";
 const PENDING_COOKIE = "doan2_pending";

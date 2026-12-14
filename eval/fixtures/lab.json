@@ -1,6 +1,6 @@
 {
   "schemaVersion": "thpt-v1",
-  "school": "THPT Nguyễn Thượng Hiền, TP.HCM",
+  "school": "THPT Nguyễn Thị Minh Khai, TP.HCM",
   "schoolYear": "2025-2026",
   "referenceDate": "2026-10-24",
   "rules": [
@@ -393,7 +393,10 @@
         "version": 1,
         "asOf": "2026-05-30T17:00:00+07:00"
       },
-      "expectedRule": { "ruleSetCode": "THPT-PROMOTION", "version": 1 },
+      "expectedRule": {
+        "ruleSetCode": "THPT-PROMOTION",
+        "version": 1
+      },
       "expectedConditions": {
         "THPT-LEARNING": "met",
         "THPT-CONDUCT": "met",
@@ -415,7 +418,10 @@
         "version": 1,
         "asOf": "2026-05-30T17:00:00+07:00"
       },
-      "expectedRule": { "ruleSetCode": "THPT-PROMOTION", "version": 1 },
+      "expectedRule": {
+        "ruleSetCode": "THPT-PROMOTION",
+        "version": 1
+      },
       "expectedConditions": {
         "THPT-LEARNING": "met",
         "THPT-CONDUCT": "met",
@@ -437,7 +443,10 @@
         "version": 1,
         "asOf": "2026-05-30T17:00:00+07:00"
       },
-      "expectedRule": { "ruleSetCode": "THPT-PROMOTION", "version": 1 },
+      "expectedRule": {
+        "ruleSetCode": "THPT-PROMOTION",
+        "version": 1
+      },
       "expectedConditions": {
         "THPT-LEARNING": "met",
         "THPT-CONDUCT": "met",
@@ -459,7 +468,10 @@
         "version": 1,
         "asOf": "2026-05-30T17:00:00+07:00"
       },
-      "expectedRule": { "ruleSetCode": "THPT-PROMOTION", "version": 1 },
+      "expectedRule": {
+        "ruleSetCode": "THPT-PROMOTION",
+        "version": 1
+      },
       "expectedConditions": {
         "THPT-LEARNING": "not_met",
         "THPT-CONDUCT": "met",
@@ -481,7 +493,10 @@
         "version": 1,
         "asOf": "2026-05-30T17:00:00+07:00"
       },
-      "expectedRule": { "ruleSetCode": "THPT-PROMOTION", "version": 1 },
+      "expectedRule": {
+        "ruleSetCode": "THPT-PROMOTION",
+        "version": 1
+      },
       "expectedConditions": {
         "THPT-LEARNING": "met",
         "THPT-CONDUCT": "not_met",
@@ -503,7 +518,10 @@
         "version": 1,
         "asOf": "2026-05-30T17:00:00+07:00"
       },
-      "expectedRule": { "ruleSetCode": "THPT-PROMOTION", "version": 1 },
+      "expectedRule": {
+        "ruleSetCode": "THPT-PROMOTION",
+        "version": 1
+      },
       "expectedConditions": {
         "THPT-LEARNING": "not_met",
         "THPT-CONDUCT": "not_met",
@@ -525,7 +543,10 @@
         "version": 1,
         "asOf": "2026-05-30T17:00:00+07:00"
       },
-      "expectedRule": { "ruleSetCode": "THPT-PROMOTION", "version": 1 },
+      "expectedRule": {
+        "ruleSetCode": "THPT-PROMOTION",
+        "version": 1
+      },
       "expectedConditions": {
         "THPT-LEARNING": "met",
         "THPT-CONDUCT": "met",
@@ -547,7 +568,10 @@
         "version": 1,
         "asOf": "2026-05-30T17:00:00+07:00"
       },
-      "expectedRule": { "ruleSetCode": "THPT-PROMOTION", "version": 1 },
+      "expectedRule": {
+        "ruleSetCode": "THPT-PROMOTION",
+        "version": 1
+      },
       "expectedConditions": {
         "THPT-LEARNING": "insufficient_data",
         "THPT-CONDUCT": "met",
@@ -569,7 +593,10 @@
         "version": 1,
         "asOf": "2026-05-30T17:00:00+07:00"
       },
-      "expectedRule": { "ruleSetCode": "THPT-PROMOTION", "version": 1 },
+      "expectedRule": {
+        "ruleSetCode": "THPT-PROMOTION",
+        "version": 1
+      },
       "expectedConditions": {
         "THPT-LEARNING": "met",
         "THPT-CONDUCT": "insufficient_data",
@@ -591,7 +618,10 @@
         "version": 1,
         "asOf": "2026-05-30T17:00:00+07:00"
       },
-      "expectedRule": { "ruleSetCode": "THPT-PROMOTION", "version": 1 },
+      "expectedRule": {
+        "ruleSetCode": "THPT-PROMOTION",
+        "version": 1
+      },
       "expectedConditions": {
         "THPT-LEARNING": "not_met",
         "THPT-CONDUCT": "insufficient_data",
@@ -613,7 +643,10 @@
         "version": 2,
         "asOf": "2026-08-20T17:00:00+07:00"
       },
-      "expectedRule": { "ruleSetCode": "THPT-PROMOTION", "version": 1 },
+      "expectedRule": {
+        "ruleSetCode": "THPT-PROMOTION",
+        "version": 1
+      },
       "expectedConditions": {
         "THPT-LEARNING": "met",
         "THPT-CONDUCT": "met",
@@ -635,7 +668,10 @@
         "version": 2,
         "asOf": "2026-08-25T17:00:00+07:00"
       },
-      "expectedRule": { "ruleSetCode": "THPT-PROMOTION", "version": 1 },
+      "expectedRule": {
+        "ruleSetCode": "THPT-PROMOTION",
+        "version": 1
+      },
       "expectedConditions": {
         "THPT-LEARNING": "met",
         "THPT-CONDUCT": "met",
@@ -657,7 +693,10 @@
         "version": 1,
         "asOf": "2026-05-30T17:00:00+07:00"
       },
-      "expectedRule": { "ruleSetCode": "THPT-PROMOTION", "version": 1 },
+      "expectedRule": {
+        "ruleSetCode": "THPT-PROMOTION",
+        "version": 1
+      },
       "expectedConditions": {
         "THPT-LEARNING": "insufficient_data",
         "THPT-CONDUCT": "insufficient_data",
@@ -679,7 +718,10 @@
         "version": 1,
         "asOf": "2026-05-30T17:00:00+07:00"
       },
-      "expectedRule": { "ruleSetCode": "THPT-PROMOTION", "version": 1 },
+      "expectedRule": {
+        "ruleSetCode": "THPT-PROMOTION",
+        "version": 1
+      },
       "expectedConditions": {
         "THPT-LEARNING": "insufficient_data",
         "THPT-CONDUCT": "insufficient_data",
@@ -723,7 +765,10 @@
         "version": 1,
         "asOf": "2026-05-30T17:00:00+07:00"
       },
-      "expectedRule": { "ruleSetCode": "THPT-PROMOTION", "version": 1 },
+      "expectedRule": {
+        "ruleSetCode": "THPT-PROMOTION",
+        "version": 1
+      },
       "expectedConditions": {
         "THPT-LEARNING": "met",
         "THPT-CONDUCT": "not_met",
@@ -745,7 +790,10 @@
         "version": 1,
         "asOf": "2026-05-30T17:00:00+07:00"
       },
-      "expectedRule": { "ruleSetCode": "THPT-PROMOTION", "version": 1 },
+      "expectedRule": {
+        "ruleSetCode": "THPT-PROMOTION",
+        "version": 1
+      },
       "expectedConditions": {
         "THPT-LEARNING": "met",
         "THPT-CONDUCT": "met",
@@ -767,7 +815,10 @@
         "version": 1,
         "asOf": "2026-05-30T17:00:00+07:00"
       },
-      "expectedRule": { "ruleSetCode": "THPT-PROMOTION", "version": 2 },
+      "expectedRule": {
+        "ruleSetCode": "THPT-PROMOTION",
+        "version": 2
+      },
       "expectedConditions": {
         "THPT-LEARNING": "met",
         "THPT-CONDUCT": "met",

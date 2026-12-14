@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getGenerationProvider } from "../../src/server/generation-provider.ts";
+import { getGenerationProvider } from "../../src/modules/chat/infrastructure/openai-generation.ts";
 
 test("T06 generation composition requires a key, valid OPENAI_BASE_URL and the approved model before I/O", (t) => {
   const fetcher = t.mock.method(globalThis, "fetch", async () => {

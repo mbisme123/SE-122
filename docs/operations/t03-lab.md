@@ -72,9 +72,10 @@ vừa tạo khi callback hoàn tất đồng thời. Không giữ transaction qu
 Outage HTTP5xx/429 hoặc lỗi mạng của IdP trả503; state/nonce/chữ ký sai vẫn từ chối400.
 
 Mở `/account`, chọn Đăng nhập để đến trang Keycloak chuẩn. Đăng xuất chỉ xóa phiên
-ứng dụng này; phiên SSO Keycloak có thể còn, nên lần đăng nhập tiếp theo có thể
-không hỏi lại mật khẩu. Muốn đổi người dùng, dùng cửa sổ riêng hoặc kết thúc phiên
-Keycloak. Không hứa đăng xuất toàn bộ SSO. Cookie HttpOnly/SameSite=Lax; Secure
+ứng dụng này; phiên SSO Keycloak có thể còn. Mỗi yêu cầu đăng nhập gửi
+`prompt=login` để hiện lại biểu mẫu xác thực. Nếu Keycloak giữ tên tài khoản cũ,
+chọn **Restart login** để nhập tài khoản khác trong cùng cửa sổ.
+Không hứa đăng xuất toàn bộ SSO. Cookie HttpOnly/SameSite=Lax; Secure
 khi APP_URL là HTTPS. Phiên có giới hạn 8 giờ/idle 30 phút; handshake 5 phút,
 dùng một lần. CSRF HMAC gắn hash phiên; đổi AUTH_CSRF_SECRET làm CSRF cũ hết hiệu lực.
 

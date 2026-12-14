@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 type User = {
   id: string;
   displayName: string;
-  role: "student" | "staff";
+  role: "student" | "teacher" | "staff";
   csrfToken: string;
 };
 export default function Account() {
@@ -53,18 +53,59 @@ export default function Account() {
       {user ? (
         <>
           <h2>{user.displayName}</h2>
-          <p>Vai trò: {user.role === "staff" ? "Cán bộ" : "Học sinh"}</p>
-          {user.role === "staff" ? (
-            <a className="source-link" href="/documents">
-              Quản lý tài liệu
-            </a>
-          ) : null}
-          <button className="source-link" disabled={loading} onClick={logout}>
-            Đăng xuất
-          </button>
           <p>
-            Đăng xuất kết thúc phiên tại ứng dụng này. Phiên đăng nhập tại nhà
-            cung cấp có thể vẫn còn.
+            Vai trò:{" "}
+            {
+              { staff: "Cán bộ", teacher: "Giáo viên", student: "Học sinh" }[
+                user.role
+              ]
+            }
+          </p>
+          <div className="action-group" aria-label="Thao tác tài khoản">
+            <a className="primary-button" href="/chat">
+              Hỏi đáp học vụ
+            </a>
+            {user.role === "teacher" ? (
+              <a className="primary-button" href="/grades">
+                Nhập điểm
+              </a>
+            ) : null}
+            {user.role !== "teacher" ? (
+              <a className="source-link" href="/tickets">
+                Phiếu tư vấn
+              </a>
+            ) : null}
+            {user.role === "student" ? (
+              <>
+                <a className="primary-button" href="/my-grades">
+                  Bảng điểm của tôi
+                </a>
+                <a className="source-link" href="/academic">
+                  Kiểm tra học vụ
+                </a>
+              </>
+            ) : null}
+            {user.role === "staff" ? (
+              <>
+                <a className="secondary-button" href="/documents">
+                  Quản lý tài liệu
+                </a>
+                <a className="secondary-button" href="/students">
+                  Quản lý học sinh và giáo viên
+                </a>
+              </>
+            ) : null}
+            <button
+              className="secondary-button"
+              disabled={loading}
+              onClick={logout}
+            >
+              Đăng xuất
+            </button>
+          </div>
+          <p>
+            Đăng xuất kết thúc phiên tại ứng dụng này. Khi đăng nhập lại, bạn có
+            thể nhập tài khoản khác.
           </p>
         </>
       ) : !loading ? (
@@ -73,6 +114,10 @@ export default function Account() {
           <a className="source-link" href="/auth/login">
             Đăng nhập
           </a>
+          <p>
+            Nếu màn hình đăng nhập vẫn hiện tên tài khoản cũ, chọn “Restart
+            login” để nhập tài khoản khác.
+          </p>
         </>
       ) : null}
     </>

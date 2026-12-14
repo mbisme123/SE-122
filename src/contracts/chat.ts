@@ -1,3 +1,6 @@
+export const CHAT_MAX_INPUT_TOKENS = 12_000;
+export const CHAT_MAX_OUTPUT_TOKENS = 1024;
+
 export type ChatAnswerStatus =
   | "answered"
   | "needs_clarification"

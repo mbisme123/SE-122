@@ -251,8 +251,8 @@ test("004-academic-thpt schema enforces THPT constraints and read-only runtime g
   );
 
   for (const sql of [
-    `INSERT INTO public.thpt_students (student_code, full_name, grade_level, class_name, school_year, status, created_at) VALUES ('X', 'X', 10, '10A1', '2025-2026', 'active', now())`,
     `UPDATE public.thpt_students SET status = 'archived' WHERE id = '${s1}'`,
+    `UPDATE public.thpt_students SET avatar_storage_key = NULL WHERE id = '${s1}'`,
     `DELETE FROM public.thpt_students WHERE id = '${s1}'`,
     `INSERT INTO public.thpt_academic_snapshots (student_id, school_year, grade_level, version, as_of, phase, snapshot_complete, checksum, created_at) VALUES ('${s1}', '2025-2026', 10, 99, now(), 'end_of_year', true, '${checksum}', now())`,
     `UPDATE public.thpt_academic_snapshots SET absences = 0 WHERE student_id = '${s1}'`,

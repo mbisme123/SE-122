@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   formatGeminiDocumentInput,
   formatGeminiQuestionInput,
-} from "../../src/server/embedding-input.ts";
+} from "../../src/modules/knowledge/public.ts";
 
 test("formats document and question retrieval inputs without changing original text", () => {
   const content = "Nội dung tài liệu";

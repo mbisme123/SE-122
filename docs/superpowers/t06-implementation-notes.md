@@ -1,5 +1,14 @@
 # T06 — Ghi chú trong quá trình triển khai
 
+## Cập nhật OpenAI — 01/12/2026
+
+- Các ghi chú Gemini phía dưới giữ làm lịch sử; hiện dùng `gpt-6-luna`/OpenAI-compatible và embedding `text-embedding-3-small`/1024 theo quyết định 26/11.
+- [Bằng chứng nghiệm thu mới](../research/evidence/2026-12-01-t05-t06-acceptance.md) ghi cả lượt live smoke thất bại (không xác định nguyên nhân từ thông báo cũ) lẫn lượt kế tiếp đạt answer/citation/source/redaction/cleanup. Không xóa lượt lỗi khỏi bằng chứng.
+- Đã bổ sung summary lỗi smoke không chứa bí mật và E2E provider503/safety block, kiểm trạng thái DB và không tự retry. Usage lượt thành công: 176 input, 57 output; delta token -42, giữ ngưỡng 7.680.
+- Phí/quota dashboard mới chưa quan sát; chi phí tính theo giá 26/11 chỉ là ước tính, không bao gồm lượt lỗi thiếu usage. M1 demo tự động và xác nhận buổi trình diễn trực tiếp được ghi riêng trong checklist.
+
+## Lịch sử triển khai Gemini
+
 - Task 3: `countTokens` đo văn bản prompt gửi tới Gemini; overhead do structured schema phía provider có thể không được tính. Cần dự phòng khi áp dụng ngưỡng đầu vào ở Task 6.
 - Task 5: cursor giữ đủ micro giây của PostgreSQL; test bao phủ nguồn bị thu hồi, hết hạn, staff và câu trả lời mất trích dẫn. Không đưa các lượt bị che vào lịch sử model.
 - Task 6 dùng ngưỡng prompt 7.680 token để dành 512 token cho overhead schema so với giới hạn 8.192. Đây là dự phòng, không chứng minh chính xác overhead phía Gemini; cần đo khi smoke thật. Prompt tối thiểu vượt ngưỡng được lưu thành lượt lỗi và trả validation; kết nối đang giữ khóa được tái sử dụng để tránh tắc khi pool chỉ có một kết nối.

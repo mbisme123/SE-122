@@ -1,16 +1,19 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { readAuthConfig, validCsrf } from "./auth-config.ts";
-import { resolveSession } from "./identity-access.ts";
-import { SESSION_COOKIE } from "./next-adapter.ts";
-import { ChatError } from "./chat-errors.ts";
+import { ChatError } from "../modules/chat/public.ts";
 import {
   answerQuestion,
   createConversation,
   getConversation,
   listConversations,
-} from "./rag-chat.ts";
+} from "./composition/chat.ts";
+import {
+  readAuthConfig,
+  resolveSession,
+  validCsrf,
+} from "./composition/identity.ts";
+import { SESSION_COOKIE } from "./next-adapter.ts";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const headers = { "Cache-Control": "private, no-store" };

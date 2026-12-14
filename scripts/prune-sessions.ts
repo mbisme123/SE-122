@@ -1,8 +1,12 @@
-import { closePool } from "../src/server/db/pool.ts";
-import { purgeExpiredSessions } from "../src/server/identity-access.ts";
+import { createPostgresIdentityStore } from "../src/modules/identity/infrastructure/postgres.ts";
+import { purgeExpiredSessions } from "../src/modules/identity/public.ts";
+import { closePool, getPool } from "../src/server/db/pool.ts";
 
 try {
-  const removed = await purgeExpiredSessions(new Date());
+  const removed = await purgeExpiredSessions(
+    new Date(),
+    createPostgresIdentityStore(() => getPool()),
+  );
   console.log(`Expired identity sessions removed: ${removed}`);
 } catch {
   console.error(

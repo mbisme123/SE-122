@@ -3,29 +3,6 @@ import references from "../../data/academic-references.json";
 export default function Home() {
   return (
     <>
-      <a className="skip-link" href="#noi-dung">
-        Đến nội dung chính
-      </a>
-      <header className="site-header">
-        <div className="workspace flex flex-wrap items-center justify-between gap-4">
-          <p className="wordmark">
-            DoAn2 <span>/ Học vụ THPT</span>
-          </p>
-          <nav
-            className="flex flex-wrap items-center gap-4"
-            aria-label="Điều hướng"
-          >
-            <span className="research-label">Bản nghiên cứu</span>
-            <a className="source-link" href="/chat">
-              Hỏi đáp
-            </a>
-            <a className="source-link" href="/account">
-              Tài khoản
-            </a>
-          </nav>
-        </div>
-      </header>
-
       <main id="noi-dung" className="workspace">
         <div className="page-heading">
           <h1>Trợ lý học vụ</h1>

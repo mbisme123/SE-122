@@ -1,5 +1,7 @@
 # T05 Knowledge Lifecycle Implementation Plan
 
+> **Trạng thái hiện hành 01/12/2026:** T05/T05.7 đạt nghiệm thu kỹ thuật lab với provider OpenAI-compatible theo quyết định 26/11; xem [bằng chứng bổ sung](../../research/evidence/2026-12-01-t05-t06-acceptance.md) và `tasks/todo.md`. Các mô tả provider/cổng chi phí và checkbox triển khai bên dưới được giữ làm lịch sử, không thay thế kết quả kiểm chứng hiện hành. Phí/quota dashboard mới chưa quan sát; M1 trình diễn trực tiếp theo dõi riêng.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Cho can bo trich xuat va lap chi muc tai lieu nhap o T04, phat hanh/thu hoi co kiem soat, va cho nguoi dung da dang nhap truy xuat/xem dung nguon theo quyen hien tai.

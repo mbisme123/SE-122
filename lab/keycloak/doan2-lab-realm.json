@@ -5,8 +5,22 @@
   "sslRequired": "external",
   "registrationAllowed": false,
   "resetPasswordAllowed": false,
-  "loginWithEmailAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "passwordPolicy": "length(8)",
   "bruteForceProtected": true,
+  "roles": {
+    "realm": [
+      {
+        "name": "student",
+        "description": "Học sinh THPT trong môi trường lab T23"
+      },
+      {
+        "name": "teacher",
+        "description": "Giáo viên THPT trong môi trường lab"
+      }
+    ]
+  },
   "requiredActions": [
     {
       "alias": "VERIFY_PROFILE",
@@ -31,6 +45,17 @@
       "webOrigins": ["http://127.0.0.1:3000"],
       "attributes": { "pkce.code.challenge.method": "S256" },
       "defaultClientScopes": ["profile"]
+    },
+    {
+      "clientId": "doan2-student-provisioner",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": true,
+      "secret": "${KEYCLOAK_PROVISIONER_CLIENT_SECRET}"
     }
   ],
   "users": [
@@ -89,6 +114,14 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "service-account-doan2-student-provisioner",
+      "enabled": true,
+      "serviceAccountClientId": "doan2-student-provisioner",
+      "clientRoles": {
+        "realm-management": ["manage-users"]
+      }
     }
   ]
 }

@@ -10,6 +10,7 @@ export default defineConfig([
     "out/**",
     "next-env.d.ts",
     ".agents/**",
+    ".data/**",
     ".superpowers/**",
     ".taste-skill/**",
     "playwright-report/**",

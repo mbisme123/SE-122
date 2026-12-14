@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  csrfToken,
   readAuthConfig,
   validateEndpoint,
-  csrfToken,
   validCsrf,
-} from "../../src/server/auth-config.ts";
-import { authorizationRequest, verifyCallback } from "../../src/server/oidc.ts";
+} from "../../src/modules/identity/infrastructure/auth-config.ts";
+import {
+  authorizationRequest,
+  verifyCallback,
+} from "../../src/modules/identity/infrastructure/oidc.ts";
 import { testProvider } from "../fixtures/oidc-provider.ts";
 import { setupKeycloak } from "../../scripts/setup-keycloak.ts";
 
@@ -108,6 +111,18 @@ test("Keycloak setup rejects driver URL overrides before opening a database", as
     else process.env.MIGRATION_DATABASE_URL = previous.admin;
     if (previous.runtime === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = previous.runtime;
+  }
+});
+
+test("login requests credentials again so an existing SSO session can switch accounts", async () => {
+  const provider = await testProvider();
+  try {
+    const config = readAuthConfig({ ...env, OIDC_ISSUER: provider.issuer });
+    const started = await authorizationRequest(config);
+    assert.equal(started.url.searchParams.get("prompt"), "login");
+    assert.equal(started.url.searchParams.has("login_hint"), false);
+  } finally {
+    await provider.close();
   }
 });
 

@@ -1,0 +1,225 @@
+import { createHash } from "node:crypto";
+import type { RequestContext } from "../../../contracts/identity.ts";
+import type {
+  AccessLevel,
+  DocumentVersionDto,
+  RetrievedChunk,
+  SourceFile,
+} from "../../../contracts/knowledge.ts";
+import { formatGeminiQuestionInput } from "../domain/embedding-input.ts";
+import { KnowledgeError } from "../domain/errors.ts";
+import {
+  allowedAccessLevelsForActor,
+  isValidUuid,
+  isVersionReadable,
+  rankRetrievedChunks,
+  validateQueryText,
+  type KnowledgeVersionRecord,
+} from "../domain/lifecycle.ts";
+import type { EmbeddingProvider } from "../ports/embeddings.ts";
+import type { DocumentStorage } from "../ports/storage.ts";
+import type { KnowledgeStore } from "../ports/store.ts";
+import type { VectorIndex } from "../ports/vector-index.ts";
+
+export type RetrievalPolicy = {
+  externalPublicOnly?: boolean;
+  signal?: AbortSignal;
+  deadlineAt?: number;
+};
+
+export type KnowledgeRetrievalServices = {
+  store: KnowledgeStore;
+  embeddings: EmbeddingProvider;
+  vectors: VectorIndex;
+};
+
+export type KnowledgeSourceReadServices = {
+  store: KnowledgeStore;
+  storage: DocumentStorage;
+};
+
+async function waitForAbort<T>(
+  operation: () => Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  if (signal.aborted) throw new Error("Retrieval request timed out");
+  let onAbort: (() => void) | undefined;
+  try {
+    return await Promise.race([
+      operation(),
+      new Promise<never>((_, reject) => {
+        onAbort = () => reject(new Error("Retrieval request timed out"));
+        signal.addEventListener("abort", onAbort, { once: true });
+        if (signal.aborted) onAbort();
+      }),
+    ]);
+  } finally {
+    if (onAbort) signal.removeEventListener("abort", onAbort);
+  }
+}
+
+export async function retrieveSources(
+  ctx: RequestContext,
+  query: string,
+  referenceAt: Date,
+  services: KnowledgeRetrievalServices,
+  policy?: RetrievalPolicy,
+): Promise<RetrievedChunk[]> {
+  const actorLevels = allowedAccessLevelsForActor(ctx);
+  const levels: AccessLevel[] = policy?.externalPublicOnly
+    ? ["public"]
+    : actorLevels;
+  const normalized = validateQueryText(query, referenceAt);
+
+  try {
+    const timeoutSignal = AbortSignal.timeout(15_000);
+    const signal = policy?.signal
+      ? AbortSignal.any([policy.signal, timeoutSignal])
+      : timeoutSignal;
+    const embeddings = await waitForAbort(
+      () =>
+        services.embeddings.embed(
+          [formatGeminiQuestionInput(normalized)],
+          signal,
+        ),
+      signal,
+    );
+    if (
+      embeddings.length !== 1 ||
+      embeddings[0].length !== 1024 ||
+      embeddings[0].some((value) => !Number.isFinite(value))
+    ) {
+      throw new Error();
+    }
+    const vectorTimeout = AbortSignal.timeout(15_000);
+    const vectorSignal = policy?.signal
+      ? AbortSignal.any([policy.signal, vectorTimeout])
+      : vectorTimeout;
+    const candidates = await waitForAbort(
+      () =>
+        services.vectors.query(
+          {
+            embedding: embeddings[0],
+            limit: 60,
+            accessLevels: levels,
+            modelId: services.embeddings.modelId,
+            dimensions: services.embeddings.dimensions,
+          },
+          vectorSignal,
+        ),
+      vectorSignal,
+    );
+    const valid = candidates
+      .slice(0, 60)
+      .filter(
+        (candidate) =>
+          isValidUuid(candidate.chunkId) && Number.isFinite(candidate.distance),
+      );
+    policy?.signal?.throwIfAborted();
+    if (!valid.length) return [];
+
+    const rows = await services.store.readPublishedChunks({
+      chunkIds: valid.map((item) => item.chunkId),
+      levels,
+      referenceAt,
+      deadlineAt: policy?.deadlineAt,
+      signal: policy?.signal,
+    });
+
+    const distances = new Map<string, number>();
+    for (const candidate of valid) {
+      const id = candidate.chunkId.toLowerCase();
+      distances.set(
+        id,
+        Math.min(distances.get(id) ?? Infinity, candidate.distance),
+      );
+    }
+    return rankRetrievedChunks(rows, distances, normalized);
+  } catch {
+    throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
+  }
+}
+
+export async function readSource(
+  ctx: RequestContext,
+  versionId: string,
+  page: number | undefined,
+  services: KnowledgeSourceReadServices,
+): Promise<SourceFile> {
+  const levels = allowedAccessLevelsForActor(ctx);
+  if (
+    !isValidUuid(versionId) ||
+    (page !== undefined && (!Number.isSafeInteger(page) || page < 1)) ||
+    !(ctx.now instanceof Date) ||
+    !Number.isFinite(ctx.now.getTime())
+  ) {
+    throw new KnowledgeError("NOT_FOUND");
+  }
+
+  let row: KnowledgeVersionRecord | undefined;
+  try {
+    row = await services.store.findVersionById(versionId);
+  } catch {
+    throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
+  }
+
+  if (
+    !row ||
+    !isVersionReadable(row, levels, ctx.now) ||
+    (page !== undefined &&
+      (row.mediaType !== "application/pdf" ||
+        row.pageCount === null ||
+        page > row.pageCount))
+  ) {
+    throw new KnowledgeError("NOT_FOUND");
+  }
+
+  let bytes: Uint8Array;
+  try {
+    bytes = await services.storage.read(row.storageKey);
+    if (
+      bytes.byteLength !== row.byteLength ||
+      createHash("sha256").update(bytes).digest("hex") !== row.sha256
+    ) {
+      throw new Error();
+    }
+  } catch {
+    throw new KnowledgeError("SOURCE_INTEGRITY");
+  }
+
+  let current: KnowledgeVersionRecord | undefined;
+  try {
+    current = await services.store.findVersionById(versionId);
+  } catch {
+    throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
+  }
+
+  if (
+    !current ||
+    current.revision !== row.revision ||
+    current.storageKey !== row.storageKey ||
+    current.sha256 !== row.sha256 ||
+    current.byteLength !== row.byteLength ||
+    !isVersionReadable(current, levels, ctx.now)
+  ) {
+    throw new KnowledgeError("NOT_FOUND");
+  }
+
+  return {
+    title: current.title,
+    mediaType:
+      current.mediaType === "text/plain"
+        ? "text/plain; charset=utf-8"
+        : "application/pdf",
+    bytes: new Uint8Array(bytes),
+    pageCount: current.pageCount,
+  };
+}
+
+export async function listDocumentVersions(
+  ctx: RequestContext,
+  store: KnowledgeStore,
+): Promise<DocumentVersionDto[]> {
+  if (ctx.actor.role !== "staff") throw new Error("Forbidden");
+  return store.listDocumentVersions();
+}

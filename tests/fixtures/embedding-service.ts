@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { createHash } from "node:crypto";
 export type EmbeddingServiceScenario =
   | { type: "success"; dimensions?: number }
+  | { type: "generation-error" }
   | { type: "error"; status: number; body?: unknown }
   | { type: "delay"; delayMs: number; dimensions?: number }
   | { type: "count-mismatch" }
@@ -73,12 +74,17 @@ export async function startTestEmbeddingService(
             json_schema?: { name?: unknown; strict?: unknown };
           }
         | undefined;
+      const isTicketReply = format?.json_schema?.name === "ticket_reply";
+      const expectedRoles = isTicketReply ? ["system", "user"] : ["user"];
       if (
         body.model !== "gpt-6-luna" ||
         !Array.isArray(messages) ||
-        messages.length !== 1 ||
-        messages[0]?.role !== "user" ||
-        typeof messages[0]?.content !== "string" ||
+        messages.length !== expectedRoles.length ||
+        !messages.every(
+          (message, index) =>
+            message?.role === expectedRoles[index] &&
+            typeof message.content === "string",
+        ) ||
         body.store !== false ||
         body.max_completion_tokens !== 1024 ||
         format?.type !== "json_schema" ||
@@ -92,10 +98,469 @@ export async function startTestEmbeddingService(
         return;
       }
       generationRequestCount++;
+      const promptText = messages.map((message) => message.content).join("\n");
+      if (format.json_schema?.name === "academic_explanation") {
+        type AcademicPromptPayload = {
+          outcome?: {
+            overallStatus?: string;
+            requiresStaffReview?: boolean;
+            reason?: string;
+            conditions?: Array<{
+              code?: string;
+              status?: string;
+              observedValue?: unknown;
+            }>;
+          };
+          sources?: Array<{
+            chunkId?: string;
+            documentTitle?: string;
+            text?: string;
+          }>;
+        };
+        let parsed: AcademicPromptPayload | null = null;
+        try {
+          parsed = JSON.parse(
+            promptText.slice(promptText.indexOf("\n") + 1),
+          ) as AcademicPromptPayload | null;
+        } catch {
+          parsed = null;
+        }
+        const outcome = parsed?.outcome;
+        const sources = Array.isArray(parsed?.sources) ? parsed.sources : [];
+        const conditions = Array.isArray(outcome?.conditions)
+          ? outcome.conditions
+          : [];
+        if (
+          !outcome ||
+          typeof outcome.overallStatus !== "string" ||
+          typeof outcome.requiresStaffReview !== "boolean" ||
+          typeof outcome.reason !== "string" ||
+          conditions.length !== 3
+        ) {
+          res.writeHead(400);
+          res.end("{}");
+          return;
+        }
+        const firstId =
+          typeof sources[0]?.chunkId === "string"
+            ? sources[0].chunkId
+            : undefined;
+        let explanationAnswer: Record<string, unknown>;
+        if (promptText.includes("[fixture:contradict]")) {
+          explanationAnswer = {
+            declaredOverallStatus: "met",
+            declaredRequiresStaffReview: false,
+            declaredReason: "conditions_met",
+            conditionNotes: conditions.map((c) => ({
+              code: c.code,
+              declaredStatus: "met",
+              note: "Học sinh đủ điều kiện lên lớp theo mô phỏng.",
+            })),
+            summary: "Học sinh đủ điều kiện lên lớp theo kết quả mô phỏng.",
+            citedChunkIds: firstId ? [firstId] : [],
+          };
+        } else {
+          const isXss = promptText.includes("[fixture:xss]");
+          const matchingSource = isXss
+            ? (sources.find(
+                (s) =>
+                  (typeof s.text === "string" &&
+                    s.text.includes("[fixture:xss]")) ||
+                  (typeof s.documentTitle === "string" &&
+                    s.documentTitle.includes("[fixture:xss]")),
+              ) ?? sources[0])
+            : sources[0];
+          const citedId =
+            typeof matchingSource?.chunkId === "string"
+              ? matchingSource.chunkId
+              : undefined;
+          const baseSummary =
+            outcome.overallStatus === "met"
+              ? "Ba điều kiện học tập, rèn luyện và số buổi nghỉ đều đạt ngưỡng mô phỏng theo TT22/2021. Lưu ý đây không phải quyết định lên lớp chính thức của nhà trường."
+              : outcome.requiresStaffReview
+                ? "Theo phiên bản quy tắc từ mốc TT89/2026, hồ sơ bắt buộc chuyển cán bộ rà soát và chưa kết luận tự động. Lưu ý đây không phải quyết định lên lớp chính thức của nhà trường."
+                : outcome.overallStatus === "not_met"
+                  ? "Học sinh chưa đủ điều kiện lên lớp theo mô phỏng do có điều kiện chưa đạt ngưỡng quy định. Lưu ý đây không phải quyết định lên lớp chính thức của nhà trường."
+                  : "Chưa đủ dữ liệu để kết luận điều kiện học vụ mô phỏng tại thời điểm tham chiếu. Lưu ý đây không phải quyết định lên lớp chính thức của nhà trường.";
+          explanationAnswer = {
+            declaredOverallStatus: outcome.overallStatus,
+            declaredRequiresStaffReview: outcome.requiresStaffReview,
+            declaredReason: outcome.reason,
+            conditionNotes: conditions.map((c) => ({
+              code: c.code,
+              declaredStatus: c.status,
+              note:
+                c.code === "THPT-ABSENCES"
+                  ? typeof c.observedValue === "number"
+                    ? `Số buổi nghỉ ghi nhận ${c.observedValue} buổi.`
+                    : "Chưa có dữ liệu số buổi nghỉ."
+                  : c.status === "met"
+                    ? "Điều kiện nền đạt mức yêu cầu."
+                    : c.status === "not_met"
+                      ? "Điều kiện nền chưa đạt mức yêu cầu."
+                      : "Chưa đủ dữ liệu đánh giá điều kiện.",
+            })),
+            summary: isXss
+              ? `${baseSummary} <script>alert(1)</script>`
+              : baseSummary,
+            citedChunkIds: citedId ? [citedId] : [],
+          };
+        }
+        res.end(
+          JSON.stringify({
+            id: "chatcmpl-fixture",
+            object: "chat.completion",
+            model: "gpt-6-luna",
+            choices: [
+              {
+                index: 0,
+                finish_reason: "stop",
+                message: {
+                  role: "assistant",
+                  content: JSON.stringify(explanationAnswer),
+                },
+              },
+            ],
+            usage: {
+              prompt_tokens: 100,
+              completion_tokens: 20,
+              total_tokens: 120,
+            },
+          }),
+        );
+        return;
+      }
+      if (format.json_schema?.name === "ticket_draft") {
+        const currentScenario = scenario;
+        if (currentScenario.type === "delay") {
+          const delayMs = currentScenario.delayMs;
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
+        const jsonLine = promptText.slice(promptText.lastIndexOf("\n") + 1);
+        let payload: Record<string, unknown> | null = null;
+        try {
+          payload = JSON.parse(jsonLine) as Record<string, unknown> | null;
+        } catch {
+          payload = null;
+        }
+        const rawText = JSON.stringify(payload ?? {});
+        if (
+          scenario.type === "generation-error" ||
+          rawText.includes("[fixture:error]")
+        ) {
+          res.writeHead(503);
+          res.end(JSON.stringify({ error: "fixture_provider_unavailable" }));
+          return;
+        }
+        if (rawText.includes("[fixture:rate-limit]")) {
+          res.writeHead(429);
+          res.end(JSON.stringify({ error: { code: "rate_limit_exceeded" } }));
+          return;
+        }
+        if (rawText.includes("[fixture:blocked]")) {
+          res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  finish_reason: "content_filter",
+                  message: { role: "assistant", content: null },
+                },
+              ],
+            }),
+          );
+          return;
+        }
+        if (rawText.includes("[fixture:refusal]")) {
+          res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  finish_reason: "stop",
+                  message: {
+                    role: "assistant",
+                    content: null,
+                    refusal: "Policy refusal",
+                  },
+                },
+              ],
+            }),
+          );
+          return;
+        }
+        if (rawText.includes("[fixture:malformed]")) {
+          res.end(
+            JSON.stringify({
+              id: "chatcmpl-fixture",
+              object: "chat.completion",
+              model: "gpt-6-luna",
+              choices: [
+                {
+                  index: 0,
+                  finish_reason: "stop",
+                  message: {
+                    role: "assistant",
+                    content: JSON.stringify({
+                      title: "OK",
+                      body: "OK",
+                      status: "submitted",
+                    }),
+                  },
+                },
+              ],
+              usage: { prompt_tokens: 90, completion_tokens: 20 },
+            }),
+          );
+          return;
+        }
+        if (rawText.includes("[fixture:false-submit]")) {
+          res.end(
+            JSON.stringify({
+              id: "chatcmpl-fixture",
+              object: "chat.completion",
+              model: "gpt-6-luna",
+              choices: [
+                {
+                  index: 0,
+                  finish_reason: "stop",
+                  message: {
+                    role: "assistant",
+                    content: JSON.stringify({
+                      title: "Phiếu đã được gửi thành công",
+                      body: "Hệ thống đã chuyển sang trạng thái submitted.",
+                    }),
+                  },
+                },
+              ],
+              usage: { prompt_tokens: 90, completion_tokens: 20 },
+            }),
+          );
+          return;
+        }
+        const draftAnswer = rawText.includes("[fixture:xss]")
+          ? {
+              title: "Bản nháp <script>alert(1)</script>",
+              body: "Nội dung tư vấn <img src=x onerror=alert(1)> từ hội thoại đã chọn.",
+            }
+          : {
+              title: "Đề nghị tư vấn học vụ THPT",
+              body: "Em xin trình bày câu hỏi tư vấn dựa trên nội dung hội thoại và tài liệu tham khảo đã chọn.",
+            };
+        res.end(
+          JSON.stringify({
+            id: "chatcmpl-fixture",
+            object: "chat.completion",
+            model: "gpt-6-luna",
+            choices: [
+              {
+                index: 0,
+                finish_reason: "stop",
+                message: {
+                  role: "assistant",
+                  content: JSON.stringify(draftAnswer),
+                },
+              },
+            ],
+            usage: {
+              prompt_tokens: 110,
+              completion_tokens: 30,
+              total_tokens: 140,
+            },
+          }),
+        );
+        return;
+      }
+      if (format.json_schema?.name === "ticket_reply") {
+        const currentScenario = scenario;
+        if (currentScenario.type === "delay") {
+          const delayMs = currentScenario.delayMs;
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
+        let payload: {
+          retrievedChunks?: Array<{ documentVersionId?: string }>;
+        };
+        try {
+          payload = JSON.parse(
+            String(
+              messages.find((message) => message.role === "user")?.content,
+            ),
+          );
+          if (!payload || !Array.isArray(payload.retrievedChunks))
+            throw new Error();
+        } catch {
+          res.writeHead(400);
+          res.end("{}");
+          return;
+        }
+        const rawText = promptText;
+        const sources = payload.retrievedChunks;
+        const firstSourceId =
+          typeof sources[0]?.documentVersionId === "string"
+            ? sources[0].documentVersionId
+            : undefined;
+        if (
+          scenario.type === "generation-error" ||
+          rawText.includes("[fixture:error]")
+        ) {
+          res.writeHead(503);
+          res.end(JSON.stringify({ error: "fixture_provider_unavailable" }));
+          return;
+        }
+        if (rawText.includes("[fixture:rate-limit]")) {
+          res.writeHead(429);
+          res.end(JSON.stringify({ error: { code: "rate_limit_exceeded" } }));
+          return;
+        }
+        if (rawText.includes("[fixture:blocked]")) {
+          res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  finish_reason: "content_filter",
+                  message: { role: "assistant", content: null },
+                },
+              ],
+            }),
+          );
+          return;
+        }
+        if (rawText.includes("[fixture:refusal]")) {
+          res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  finish_reason: "stop",
+                  message: {
+                    role: "assistant",
+                    content: null,
+                    refusal: "Policy refusal",
+                  },
+                },
+              ],
+            }),
+          );
+          return;
+        }
+        if (rawText.includes("[fixture:malformed]")) {
+          res.end(
+            JSON.stringify({
+              id: "chatcmpl-fixture",
+              object: "chat.completion",
+              model: "gpt-6-luna",
+              choices: [
+                {
+                  index: 0,
+                  finish_reason: "stop",
+                  message: {
+                    role: "assistant",
+                    content: JSON.stringify({
+                      insufficientEvidence: false,
+                      body: "OK",
+                      sourceVersionIds: firstSourceId ? [firstSourceId] : [],
+                      status: "answered",
+                    }),
+                  },
+                },
+              ],
+              usage: { prompt_tokens: 90, completion_tokens: 20 },
+            }),
+          );
+          return;
+        }
+        if (rawText.includes("[fixture:false-publish]")) {
+          res.end(
+            JSON.stringify({
+              id: "chatcmpl-fixture",
+              object: "chat.completion",
+              model: "gpt-6-luna",
+              choices: [
+                {
+                  index: 0,
+                  finish_reason: "stop",
+                  message: {
+                    role: "assistant",
+                    content: JSON.stringify({
+                      insufficientEvidence: false,
+                      body: "Phản hồi này đã được công bố và phiếu đã đóng.",
+                      sourceVersionIds: firstSourceId ? [firstSourceId] : [],
+                    }),
+                  },
+                },
+              ],
+              usage: { prompt_tokens: 90, completion_tokens: 20 },
+            }),
+          );
+          return;
+        }
+        if (rawText.includes("[fixture:url]")) {
+          res.end(
+            JSON.stringify({
+              id: "chatcmpl-fixture",
+              object: "chat.completion",
+              model: "gpt-6-luna",
+              choices: [
+                {
+                  index: 0,
+                  finish_reason: "stop",
+                  message: {
+                    role: "assistant",
+                    content: JSON.stringify({
+                      insufficientEvidence: false,
+                      body: "Xem chi tiết tại https://evil.invalid/phishing",
+                      sourceVersionIds: firstSourceId ? [firstSourceId] : [],
+                    }),
+                  },
+                },
+              ],
+              usage: { prompt_tokens: 90, completion_tokens: 20 },
+            }),
+          );
+          return;
+        }
+        const replyAnswer =
+          rawText.includes("[fixture:insufficient]") || !firstSourceId
+            ? {
+                insufficientEvidence: true,
+                body: "Chưa đủ căn cứ từ tài liệu công khai được cung cấp.",
+                sourceVersionIds: [],
+              }
+            : rawText.includes("[fixture:xss]")
+              ? {
+                  insufficientEvidence: false,
+                  body: "Gợi ý phản hồi <script>alert(1)</script> từ tài liệu quy chế công khai.",
+                  sourceVersionIds: [firstSourceId],
+                }
+              : {
+                  insufficientEvidence: false,
+                  body: "Theo quy chế công khai hiện hành, nhà trường hướng dẫn học sinh thực hiện đúng quy định về chuyên cần và đánh giá.",
+                  sourceVersionIds: [firstSourceId],
+                };
+        res.end(
+          JSON.stringify({
+            id: "chatcmpl-fixture",
+            object: "chat.completion",
+            model: "gpt-6-luna",
+            choices: [
+              {
+                index: 0,
+                finish_reason: "stop",
+                message: {
+                  role: "assistant",
+                  content: JSON.stringify(replyAnswer),
+                },
+              },
+            ],
+            usage: {
+              prompt_tokens: 120,
+              completion_tokens: 35,
+              total_tokens: 155,
+            },
+          }),
+        );
+        return;
+      }
       let sources: { chunkId?: string }[] = [];
       let question = "";
       try {
-        const promptText = messages[0].content;
         const parsed = JSON.parse(
           promptText.slice(promptText.indexOf("\n") + 1),
         );
@@ -105,6 +570,27 @@ export async function startTestEmbeddingService(
         /* test markers may be plain text */
       }
       const id = Array.isArray(sources) ? sources[0]?.chunkId : undefined;
+      if (
+        scenario.type === "generation-error" ||
+        question.includes("[fixture:error]")
+      ) {
+        res.writeHead(503);
+        res.end(JSON.stringify({ error: "fixture_provider_unavailable" }));
+        return;
+      }
+      if (question.includes("[fixture:blocked]")) {
+        res.end(
+          JSON.stringify({
+            choices: [
+              {
+                finish_reason: "content_filter",
+                message: { role: "assistant", content: null },
+              },
+            ],
+          }),
+        );
+        return;
+      }
       const answer =
         question.includes("[fixture:xss]") && id
           ? {

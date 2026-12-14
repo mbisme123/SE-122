@@ -1,6 +1,33 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { startTestEmbeddingService } from "../fixtures/embedding-service.ts";
+import { createOpenAiGenerationAdapter } from "../../src/modules/chat/infrastructure/openai-generation.ts";
+
+test("chat fixture reproduces provider outage and safety block without leaking upstream text", async () => {
+  const service = await startTestEmbeddingService();
+  try {
+    const generator = createOpenAiGenerationAdapter({
+      endpoint: service.url,
+      apiKey: "fixture-key",
+    });
+    for (const [question, code] of [
+      ["[fixture:error]", "GENERATION_UNAVAILABLE"],
+      ["[fixture:blocked]", "GENERATION_BLOCKED"],
+    ]) {
+      await assert.rejects(
+        generator.generate({
+          question,
+          history: [],
+          sources: [],
+          maxOutputTokens: 1024,
+        }),
+        { code },
+      );
+    }
+  } finally {
+    await service.close();
+  }
+});
 
 test("embedding fixture health reports actual embedding and generation request counts", async () => {
   const service = await startTestEmbeddingService({ port: 0 });

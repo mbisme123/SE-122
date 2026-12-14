@@ -11,6 +11,10 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { validateLabUrls } from "./scripts/provision-lab.ts";
 
 process.loadEnvFile(".env");
+const port = Number(process.env.DOAN2_E2E_PORT ?? 3000);
+if (!Number.isInteger(port) || port < 1024 || port > 65535)
+  throw new Error("Invalid DOAN2_E2E_PORT");
+const appUrl = `http://127.0.0.1:${port}`;
 if (!process.env.TEST_DATABASE_URL || !process.env.TEST_MIGRATION_DATABASE_URL)
   throw new Error("Dedicated test database URLs are required for E2E");
 validateLabUrls(
@@ -69,7 +73,7 @@ export default defineConfig({
   reporter: "list",
   globalTeardown: "./tests/e2e/global-teardown.ts",
   use: {
-    baseURL: "http://127.0.0.1:3000",
+    baseURL: appUrl,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
@@ -88,17 +92,24 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      command: "npm run dev",
-      url: "http://127.0.0.1:3000",
+      command: `npm run build && npm run start -- --port ${port}`,
+      url: appUrl,
       reuseExistingServer: false,
-      timeout: 60_000,
+      timeout: 120_000,
       // Intercept the configured OpenAI host inside the test server process only.
       env: {
         ...process.env,
+        APP_URL: appUrl,
+        DOAN2_E2E_PORT: String(port),
         OPENAI_BASE_URL: "https://api.shopaikey.com/v1",
         OPENAI_API_KEY: "fixture-key",
         OPENAI_EMBEDDING_MODEL: "text-embedding-3-small",
         OPENAI_GENERATION_MODEL: "gpt-6-luna",
+        ACADEMIC_REFERENCE_AT: "2026-10-24T12:00:00+07:00",
+        TICKET_DEFAULT_STAFF_USER_ID: "",
+        TICKET_DEFAULT_STAFF_ISSUER:
+          "https://tickets-e2e-default-staff.invalid",
+        TICKET_DEFAULT_STAFF_SUBJECT: "default-staff",
         NODE_OPTIONS: `--require "${resolve("tests/fixtures/gemini-e2e-interceptor.cjs").replaceAll("\\", "/")}"`,
       },
     },

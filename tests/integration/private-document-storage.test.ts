@@ -4,7 +4,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
-import { createFileDocumentStorage } from "../../src/server/private-document-storage.ts";
+import { createFileDocumentStorage } from "../../src/modules/knowledge/infrastructure/file-storage.ts";
 
 test("T04 storage refuses relative and publicly served roots", () => {
   for (const root of [

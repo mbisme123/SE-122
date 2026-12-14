@@ -11,10 +11,13 @@ import { migrate } from "../../scripts/migrate.ts";
 import { provisionLab, validateLabUrls } from "../../scripts/provision-lab.ts";
 import type { RequestContext } from "../../src/contracts/identity.ts";
 import type { DocumentUploadInput } from "../../src/contracts/knowledge.ts";
-import { csrfToken, readAuthConfig } from "../../src/server/auth-config.ts";
+import {
+  csrfToken,
+  readAuthConfig,
+} from "../../src/modules/identity/infrastructure/auth-config.ts";
 import { closePool } from "../../src/server/db/pool.ts";
-import { createDocument } from "../../src/server/knowledge-base.ts";
-import { createFileDocumentStorage } from "../../src/server/private-document-storage.ts";
+import { createFileDocumentStorage } from "../../src/modules/knowledge/infrastructure/file-storage.ts";
+import { createDocument } from "../../src/server/composition/knowledge.ts";
 
 registerHooks({
   resolve(specifier, context, next) {
@@ -300,6 +303,44 @@ test("staff imports an immutable private draft", async (t) => {
           storage_key: objects[0].slice(0, -4),
           sha256: result.sha256,
         });
+      },
+    );
+
+    await t.test(
+      "retains the file when a committed upload loses its acknowledgement",
+      async () => {
+        const title = "Upload with lost commit acknowledgement";
+        const failingPool = {
+          async connect() {
+            const client = await runtime.connect();
+            return {
+              async query(sql: string, params?: unknown[]) {
+                const result = await client.query(sql, params);
+                if (sql === "COMMIT")
+                  throw new Error("Lost commit acknowledgement");
+                return result;
+              },
+              release(destroy?: boolean) {
+                client.release(destroy);
+              },
+            };
+          },
+        } as unknown as Pool;
+        await assert.rejects(
+          createDocument(context("staff"), valid({ title }), {
+            pool: failingPool,
+            storage,
+          }),
+          /Lost commit acknowledgement/,
+        );
+        const saved = await runtime.query<{ key: string }>(
+          `SELECT v.storage_key AS key
+         FROM public.document_versions v JOIN public.documents d ON d.id = v.document_id
+         WHERE d.title = $1 AND d.created_by = $2`,
+          [title, context("staff").actor.id],
+        );
+        assert.equal(saved.rowCount, 1);
+        assert.deepEqual(await storage.read(saved.rows[0].key), bytes);
       },
     );
 

@@ -7,17 +7,17 @@ import test from "node:test";
 import { Pool } from "pg";
 import { validateLabUrls, provisionLab } from "../../scripts/provision-lab.ts";
 import { migrate } from "../../scripts/migrate.ts";
+import { extractDocument } from "../../src/modules/knowledge/infrastructure/document-extraction.ts";
+import { createFileDocumentStorage } from "../../src/modules/knowledge/infrastructure/file-storage.ts";
+import { IndexingPermitPool } from "../../src/modules/knowledge/infrastructure/permits.ts";
 import {
   createDocument,
   createDocumentVersion,
+  indexDocumentVersion,
   publishDocumentVersion,
   revokeDocumentVersion,
-  indexDocumentVersion,
   type KnowledgeServices,
-} from "../../src/server/knowledge-base.ts";
-import { createFileDocumentStorage } from "../../src/server/private-document-storage.ts";
-import { extractDocument } from "../../src/server/document-extraction.ts";
-import { IndexingPermitPool } from "../../src/server/indexing-permits.ts";
+} from "../../src/server/composition/knowledge.ts";
 import type { RequestContext } from "../../src/contracts/identity.ts";
 import type { DocumentUploadInput } from "../../src/contracts/knowledge.ts";
 
@@ -436,6 +436,15 @@ test("knowledge lifecycle: append-only document version allocation", async (t) =
         return [];
       },
       async deleteByDocumentVersion() {},
+      async inspectCollection() {
+        return { collection: "test", space: "cosine" };
+      },
+      async getByIds() {
+        return new Map();
+      },
+      async listIdsByDocumentVersion() {
+        return [];
+      },
     },
     extract: extractDocument,
     permits: new IndexingPermitPool(),
@@ -523,6 +532,10 @@ test("knowledge lifecycle: append-only document version allocation", async (t) =
     "happy path and idempotency: indexed -> published -> revoked",
     async () => {
       const services = makeServices();
+      const deletedVectorVersions: string[] = [];
+      services.vectors.deleteByDocumentVersion = async (versionId) => {
+        deletedVectorVersions.push(versionId);
+      };
       const draft = await createDocument(
         context("staff"),
         makeInput({ title: "Tài liệu vòng đời publish revoke chuẩn" }),
@@ -599,13 +612,14 @@ test("knowledge lifecycle: append-only document version allocation", async (t) =
       // Revoke transition
       const revoked = await revokeDocumentVersion(
         context("staff"),
-        indexed.versionId,
+        indexed.versionId.toUpperCase(),
         2,
         services,
       );
       assert.equal(revoked.status, "revoked");
       assert.equal(revoked.revision, 3);
       assert.ok(revoked.revokedAt);
+      assert.deepEqual(deletedVectorVersions, [indexed.versionId]);
 
       // Verify DB row
       const { rows: revRows } = await runtime.query<{
@@ -753,6 +767,15 @@ test("knowledge lifecycle: append-only document version allocation", async (t) =
         },
         async deleteByDocumentVersion() {
           throw new Error("Chroma cluster network outage during delete");
+        },
+        async inspectCollection() {
+          return { collection: "test", space: "cosine" };
+        },
+        async getByIds() {
+          return new Map();
+        },
+        async listIdsByDocumentVersion() {
+          return [];
         },
       },
     });

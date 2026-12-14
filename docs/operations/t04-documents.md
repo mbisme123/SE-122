@@ -22,6 +22,6 @@ T04 cho cán bộ nhập PDF/TXT tối đa 10 MiB, tạo phiên bản `draft` v�
 ## Sao lưu và sự cố
 
 - Sao lưu PostgreSQL và `DOCUMENT_STORAGE_ROOT` cùng một mốc; `storage_key` trong DB liên kết tới tên object, còn `sha256` kiểm tra toàn vẹn.
-- Nếu transaction DB thất bại sau khi ghi object, ứng dụng xóa đúng object vừa tạo. Không tự xóa object khác khi xử lý lỗi.
+- Nếu ghi DB thất bại trước khi gửi `COMMIT`, ứng dụng dọn object vừa tạo. Nếu mất phản hồi `COMMIT`, ứng dụng giữ object vì bản nháp có thể đã được ghi. Khi xử lý sự cố này, đối chiếu `storage_key` trong PostgreSQL trước khi dọn tệp.
 - Nếu kho tệp hoặc DB không sẵn sàng, API trả lỗi chung 503 và không trả đường dẫn, storage key hay stack trace.
 - Không sửa migration `002-knowledge.ts` sau khi T04 được phát hành; thay đổi vòng đời tiếp theo dùng migration tiến `002b` của T05.

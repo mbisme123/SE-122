@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { csrfToken, readAuthConfig } from "../../../server/auth-config.ts";
-import { resolveSession } from "../../../server/identity-access.ts";
-import { listDocumentVersions } from "../../../server/knowledge-base.ts";
+import {
+  csrfToken,
+  readAuthConfig,
+  resolveSession,
+} from "../../../server/composition/identity.ts";
+import { listDocumentVersions } from "../../../server/composition/knowledge.ts";
 import { SESSION_COOKIE } from "../../../server/next-adapter.ts";
 import DocumentUploadForm from "./document-upload-form.tsx";
 
@@ -10,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 function Message({ children }: { children: React.ReactNode }) {
   return (
-    <main className="workspace">
+    <main id="noi-dung" className="workspace">
       <Link className="source-link" href="/">
         ← Trang chủ
       </Link>
@@ -58,11 +61,14 @@ export default async function DocumentsPage() {
       <Message>
         <h2>Chưa thể tải tài liệu</h2>
         <p>Vui lòng tải lại trang sau ít phút.</p>
+        <a className="secondary-button" href="/documents">
+          Thử lại
+        </a>
       </Message>
     );
   }
   return (
-    <main className="workspace">
+    <main id="noi-dung" className="workspace">
       <Link className="source-link" href="/">
         ← Trang chủ
       </Link>

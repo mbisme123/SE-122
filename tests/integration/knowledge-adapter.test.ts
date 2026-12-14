@@ -10,9 +10,12 @@ import { Pool } from "pg";
 import { ChromaClient } from "chromadb";
 import { migrate } from "../../scripts/migrate.ts";
 import { provisionLab, validateLabUrls } from "../../scripts/provision-lab.ts";
-import { csrfToken, readAuthConfig } from "../../src/server/auth-config.ts";
+import {
+  csrfToken,
+  readAuthConfig,
+} from "../../src/modules/identity/infrastructure/auth-config.ts";
 import { closePool } from "../../src/server/db/pool.ts";
-import { productionIndexingPermits } from "../../src/server/indexing-permits.ts";
+import { productionIndexingPermits } from "../../src/modules/knowledge/infrastructure/permits.ts";
 import { startTestEmbeddingService } from "../fixtures/embedding-service.ts";
 
 registerHooks({

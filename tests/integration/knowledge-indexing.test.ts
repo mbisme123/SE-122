@@ -8,17 +8,17 @@ import { Pool } from "pg";
 import { ChromaClient } from "chromadb";
 import { validateLabUrls, provisionLab } from "../../scripts/provision-lab.ts";
 import { migrate } from "../../scripts/migrate.ts";
-import {
-  createDocument,
-  indexDocumentVersion,
-} from "../../src/server/knowledge-base.ts";
-import { createFileDocumentStorage } from "../../src/server/private-document-storage.ts";
+import { getVectorIndex } from "../../src/modules/knowledge/infrastructure/chroma-vector-index.ts";
 import {
   DocumentExtractionError,
   extractDocument,
-} from "../../src/server/document-extraction.ts";
-import { IndexingPermitPool } from "../../src/server/indexing-permits.ts";
-import { getVectorIndex } from "../../src/server/vector-index.ts";
+} from "../../src/modules/knowledge/infrastructure/document-extraction.ts";
+import { createFileDocumentStorage } from "../../src/modules/knowledge/infrastructure/file-storage.ts";
+import { IndexingPermitPool } from "../../src/modules/knowledge/infrastructure/permits.ts";
+import {
+  createDocument,
+  indexDocumentVersion,
+} from "../../src/server/composition/knowledge.ts";
 import { closePool } from "../../src/server/db/pool.ts";
 import type { RequestContext } from "../../src/contracts/identity.ts";
 
@@ -127,7 +127,7 @@ test("indexes a draft with stable chunk IDs and bounded capacity", async (t) => 
   });
   held.forEach((release) => release());
   await t.test(
-    "source failure cannot change a version locked by another indexer",
+    "UUID case does not bypass the index lock even when source extraction fails",
     async () => {
       const blocker = await admin.connect();
       try {
@@ -136,7 +136,7 @@ test("indexes a draft with stable chunk IDs and bounded capacity", async (t) => 
           [draft.versionId],
         );
         await assert.rejects(
-          indexDocumentVersion(ctx, draft.versionId, {
+          indexDocumentVersion(ctx, draft.versionId.toUpperCase(), {
             ...services,
             storage: {
               ...storage,

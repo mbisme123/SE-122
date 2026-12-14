@@ -189,7 +189,7 @@ export default function ChatWorkspace({
                           <li key={citation.chunkId}>
                             <a
                               className="source-link"
-                              href={`/api/sources/${encodeURIComponent(citation.documentVersionId)}${citation.page ? `?page=${citation.page}` : ""}`}
+                              href={`/api/sources/${encodeURIComponent(citation.documentVersionId)}${citation.page ? `?page=${citation.page}#page=${citation.page}` : ""}`}
                               target="_blank"
                               rel="noreferrer"
                             >

@@ -5,6 +5,20 @@ import * as knowledge from "../migrations/002-knowledge.ts";
 import * as knowledgeIndexing from "../migrations/002b-knowledge-indexing.ts";
 import * as chat from "../migrations/003-chat.ts";
 import * as academicThpt from "../migrations/004-academic-thpt.ts";
+import * as academicChecks from "../migrations/005-academic-checks.ts";
+import * as tickets from "../migrations/006-tickets.ts";
+import * as ticketsHardening from "../migrations/006b-tickets-hardening.ts";
+import * as confirmations from "../migrations/007-confirmations.ts";
+import * as ticketRepliesHardening from "../migrations/008-ticket-replies-hardening.ts";
+import * as ticketRepliesAuditFixes from "../migrations/008b-ticket-replies-audit-fixes.ts";
+import * as evaluation from "../migrations/009-evaluation.ts";
+import * as studentManagement from "../migrations/010-student-management.ts";
+import * as teacherAdmission from "../migrations/011-teacher-admission.ts";
+import * as classRosters from "../migrations/012-class-rosters.ts";
+import * as rosterPreviewRevision from "../migrations/013-roster-preview-revision.ts";
+import * as profileMaintenance from "../migrations/014-profile-maintenance.ts";
+import * as archiveProfileAccountScope from "../migrations/015-archive-profile-account-scope.ts";
+import * as thptGrades from "../migrations/016-thpt-grades.ts";
 
 export async function migrate(pool: Pool): Promise<void> {
   const client = await pool.connect();
@@ -21,6 +35,20 @@ export async function migrate(pool: Pool): Promise<void> {
       knowledgeIndexing,
       chat,
       academicThpt,
+      academicChecks,
+      tickets,
+      ticketsHardening,
+      confirmations,
+      ticketRepliesHardening,
+      ticketRepliesAuditFixes,
+      evaluation,
+      studentManagement,
+      teacherAdmission,
+      classRosters,
+      rosterPreviewRevision,
+      profileMaintenance,
+      archiveProfileAccountScope,
+      thptGrades,
     ]) {
       const applied = await client.query(
         "SELECT 1 FROM public.schema_migrations WHERE version = $1",

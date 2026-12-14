@@ -1,10 +1,12 @@
 import { Client, Pool, escapeLiteral } from "pg";
 import { migrate } from "./migrate.ts";
 
+export const T12_RESTORE_DATABASE = /^doan2_t12_restore_[0-9a-f]{32}$/;
+
 export function validateLabUrls(
   adminUrl: string,
   runtimeUrl: string,
-  database?: "doan2_lab" | "doan2_identity_test",
+  database?: string,
 ): { admin: URL; runtime: URL } {
   let admin: URL;
   let runtime: URL;
@@ -25,7 +27,14 @@ export function validateLabUrls(
       throw new Error(
         "Lab database must use an explicit loopback PostgreSQL URL without query options",
       );
-    if (!["/doan2_lab", "/doan2_identity_test"].includes(url.pathname))
+    if (
+      !["/doan2_lab", "/doan2_identity_test"].includes(url.pathname) &&
+      !(
+        database &&
+        T12_RESTORE_DATABASE.test(database) &&
+        url.pathname === `/${database}`
+      )
+    )
       throw new Error("Lab database name is not allowed");
   }
   if (
@@ -51,8 +60,9 @@ export function validateLabUrls(
 export async function provisionLab(
   adminUrl: string,
   runtimeUrl: string,
+  database?: string,
 ): Promise<void> {
-  const { runtime } = validateLabUrls(adminUrl, runtimeUrl);
+  const { runtime } = validateLabUrls(adminUrl, runtimeUrl, database);
   const pool = new Pool({
     connectionString: adminUrl,
     connectionTimeoutMillis: 5000,
@@ -93,6 +103,27 @@ export async function provisionLab(
       await client.query(
         "REVOKE ALL ON public.thpt_students, public.thpt_academic_snapshots, public.thpt_rule_versions FROM doan2_app",
       );
+      await client.query(
+        "REVOKE ALL ON public.thpt_academic_checks, public.thpt_academic_check_citations FROM doan2_app",
+      );
+      await client.query(
+        "REVOKE ALL ON public.advisory_tickets, public.advisory_ticket_sources, public.advisory_ticket_dependencies, public.ticket_events, public.ticket_event_sources, public.ticket_event_dependencies, public.ticket_reply_draft_dependencies FROM doan2_app",
+      );
+      await client.query(
+        "REVOKE ALL ON public.action_confirmations, public.action_confirmation_sources, public.action_confirmation_dependencies FROM doan2_app",
+      );
+      await client.query(
+        "REVOKE ALL ON public.ticket_reply_drafts, public.ticket_reply_draft_provenance FROM doan2_app",
+      );
+      await client.query(
+        "REVOKE ALL ON public.config_versions, public.corpus_versions, public.corpus_version_chunks FROM doan2_app",
+      );
+      await client.query(
+        "REVOKE ALL ON public.user_permissions, public.thpt_classes, public.student_import_batches, public.student_import_rows, public.student_account_provisionings, public.student_account_deactivations, public.student_management_audit_logs, public.class_homeroom_assignments, public.class_roster_imports, public.class_roster_import_rows, public.student_class_transfer_logs FROM doan2_app",
+      );
+      await client.query(
+        "REVOKE ALL ON public.thpt_subjects, public.teaching_assignments, public.teaching_assignment_logs, public.thpt_subject_grades, public.grade_csv_imports, public.grade_csv_import_rows, public.thpt_grade_versions, public.thpt_term_grade_snapshots, public.grade_mutation_idempotency FROM doan2_app",
+      );
       await client.query("GRANT USAGE ON SCHEMA public TO doan2_app");
       await client.query("GRANT SELECT ON public.users TO doan2_app");
       await client.query(
@@ -110,8 +141,9 @@ export async function provisionLab(
       await client.query(
         `GRANT UPDATE
          (status, revision, page_count, index_model, index_dimensions,
-          index_chunk_count, index_manifest_sha256, indexed_at, published_by,
-          published_at, revoked_by, revoked_at, failure_code)
+          index_chunk_count, index_manifest_sha256, extraction_pipeline_version,
+          indexed_at, published_by, published_at, revoked_by, revoked_at,
+          failure_code)
          ON public.document_versions TO doan2_app`,
       );
       await client.query(
@@ -130,7 +162,104 @@ export async function provisionLab(
         "GRANT UPDATE (status, content, model_id, config_key, input_tokens, output_tokens, latency_ms, error_code) ON public.chat_messages TO doan2_app",
       );
       await client.query(
-        "GRANT SELECT ON public.thpt_students, public.thpt_academic_snapshots, public.thpt_rule_versions TO doan2_app",
+        "GRANT SELECT ON public.thpt_academic_snapshots, public.thpt_rule_versions TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT ON public.user_permissions, public.thpt_classes TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.thpt_students TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (user_id, account_provisioning_status, class_name, revision, full_name, birth_year, gender, email, email_normalized, teacher_qualification, teacher_subject) ON public.thpt_students TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT, UPDATE ON public.student_import_batches, public.student_import_rows, public.student_account_provisionings, public.student_account_deactivations, public.class_homeroom_assignments, public.class_roster_imports, public.class_roster_import_rows TO doan2_app",
+      );
+      await client.query(
+        "GRANT EXECUTE ON FUNCTION public.archive_thpt_profile_with_account(uuid, integer, uuid, text, timestamptz) TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.student_management_audit_logs, public.student_class_transfer_logs TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.thpt_academic_checks, public.thpt_academic_check_citations TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (explanation, explanation_mode, explanation_model_id, input_tokens, output_tokens, latency_ms, ai_warning) ON public.thpt_academic_checks TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.advisory_tickets TO doan2_app",
+      );
+      await client.query(
+        `GRANT UPDATE
+         (title, body, revision, status, assigned_staff_id,
+          submitted_content_sha256, updated_at, submitted_at, answered_at, closed_at)
+         ON public.advisory_tickets TO doan2_app`,
+      );
+      await client.query(
+        "GRANT SELECT, INSERT, DELETE ON public.advisory_ticket_sources TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.ticket_reply_drafts, public.ticket_reply_draft_provenance TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.ticket_reply_draft_dependencies TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.advisory_ticket_dependencies, public.ticket_events, public.ticket_event_sources, public.ticket_event_dependencies TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.action_confirmations, public.action_confirmation_sources, public.action_confirmation_dependencies TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (consumed_at, revoked_at) ON public.action_confirmations TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.config_versions TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (sha256, frozen_at) ON public.config_versions TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.corpus_versions TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (frozen_at) ON public.corpus_versions TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.corpus_version_chunks TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT ON public.thpt_subjects TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.teaching_assignments TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (teacher_id, revision, assigned_by, assigned_at) ON public.teaching_assignments TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.teaching_assignment_logs TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.thpt_subject_grades TO doan2_app",
+      );
+      await client.query(
+        `GRANT UPDATE
+         (oral_hundredths, oral_status, quiz_15m_hundredths, quiz_15m_status,
+          midterm_hundredths, midterm_status, final_hundredths, final_status,
+          subject_total_thousandths, revision, updated_by, updated_at)
+         ON public.thpt_subject_grades TO doan2_app`,
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.grade_csv_imports TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (status, receipt, confirmed_at) ON public.grade_csv_imports TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.grade_csv_import_rows, public.thpt_grade_versions, public.thpt_term_grade_snapshots, public.grade_mutation_idempotency TO doan2_app",
       );
       await client.query("COMMIT");
     } catch (error) {
@@ -197,9 +326,15 @@ export async function main(): Promise<void> {
     } finally {
       await client.end();
     }
-  } else if (args.length && !(args[0] === "--staff" && args.length === 3)) {
+  } else if (
+    args.length &&
+    !(
+      (args[0] === "--staff" || args[0] === "--student-admin") &&
+      args.length === 3
+    )
+  ) {
     throw new Error(
-      "Usage: db:provision [-- --staff <exact-issuer> <exact-subject> | -- --test]",
+      "Usage: db:provision [-- --staff <exact-issuer> <exact-subject> | -- --student-admin <exact-issuer> <exact-subject> | -- --test]",
     );
   }
   await provisionLab(adminUrl, runtimeUrl);
@@ -218,6 +353,31 @@ export async function main(): Promise<void> {
         throw new Error(
           "An exact active identity must log in before staff provisioning",
         );
+    } finally {
+      await client.end();
+    }
+  } else if (args[0] === "--student-admin") {
+    const client = new Client({
+      connectionString: adminUrl,
+      connectionTimeoutMillis: 5000,
+    });
+    await client.connect();
+    try {
+      const userRes = await client.query<{ id: string; role: string }>(
+        "SELECT id, role FROM public.users WHERE issuer = $1 AND subject = $2 AND active = true",
+        [args[1], args[2]],
+      );
+      const user = userRes.rows[0];
+      if (!user || user.role !== "staff")
+        throw new Error(
+          "An exact active staff identity is required before granting students:manage",
+        );
+      await client.query(
+        `INSERT INTO public.user_permissions (user_id, permission, granted_by)
+         VALUES ($1, 'students:manage', 'db:provision')
+         ON CONFLICT (user_id, permission) DO NOTHING`,
+        [user.id],
+      );
     } finally {
       await client.end();
     }

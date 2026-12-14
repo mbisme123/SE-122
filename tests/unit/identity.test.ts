@@ -5,7 +5,8 @@ import {
   beginAuthentication,
   completeAuthentication,
   requireRole,
-} from "../../src/server/identity-access.ts";
+  type IdentityStore,
+} from "../../src/modules/identity/public.ts";
 import type { RequestContext } from "../../src/contracts/identity.ts";
 import {
   main as provisionMain,
@@ -92,11 +93,22 @@ test("lab provisioning refuses unrelated, remote and administrator runtime targe
 });
 
 test("invalid identity and handshake inputs fail before opening a database", async () => {
+  const failingStore = new Proxy(
+    {},
+    {
+      get() {
+        return () => {
+          throw new Error("Database accessed before validation");
+        };
+      },
+    },
+  ) as unknown as IdentityStore;
   await assert.rejects(
     completeAuthentication(
       "a".repeat(43),
       { issuer: "", subject: "subject", displayName: "Name" },
       new Date(),
+      failingStore,
     ),
     /Invalid/,
   );
@@ -104,6 +116,7 @@ test("invalid identity and handshake inputs fail before opening a database", asy
     beginAuthentication(
       { state: "", nonce: "nonce", codeVerifier: "x".repeat(43) },
       new Date(),
+      failingStore,
     ),
     /Invalid/,
   );
@@ -112,6 +125,7 @@ test("invalid identity and handshake inputs fail before opening a database", asy
       "a".repeat(43),
       { issuer: "https://id.example", subject: "subject", displayName: "Name" },
       new Date("invalid"),
+      failingStore,
     ),
     /Invalid/,
   );

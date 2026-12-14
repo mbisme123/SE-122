@@ -5,6 +5,7 @@ import {
   validateChatSmoke,
   validateSmokeOwnership,
   summarizeTokenObservation,
+  summarizeChatPilot,
 } from "../../scripts/smoke-chat.ts";
 
 test("chat smoke refuses unsafe configuration before network calls", () => {
@@ -74,6 +75,20 @@ test("chat smoke refuses unsafe configuration before network calls", () => {
   );
   assert.notEqual(run.status, 0);
   assert.match(run.stderr, /confirm-live-openai/);
+});
+
+test("pilot reports nearest-rank p95 and accounts for token underestimates", () => {
+  const samples = Array.from({ length: 20 }, (_, index) => ({
+    elapsedMs: (index + 1) * 1000,
+    ...summarizeTokenObservation(100, index === 19 ? 120 : 90),
+  }));
+  assert.deepEqual(summarizeChatPilot(samples), {
+    sampleCount: 20,
+    p95Ms: 19000,
+    estimatedInputUnderCount: 1,
+    maxUnderestimate: 20,
+    budgetOverruns: 0,
+  });
 });
 
 test("token observation preserves positive, zero and negative deltas and rejects invalid counts", () => {

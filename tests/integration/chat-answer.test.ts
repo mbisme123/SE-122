@@ -4,13 +4,13 @@ import test from "node:test";
 import { Pool } from "pg";
 import { migrate } from "../../scripts/migrate.ts";
 import { provisionLab, validateLabUrls } from "../../scripts/provision-lab.ts";
+import { GenerationError } from "../../src/contracts/ai.ts";
 import {
   answerQuestion,
   createConversation,
   getConversation,
-} from "../../src/server/rag-chat.ts";
+} from "../../src/server/composition/chat.ts";
 import { GenerationPermitPool } from "../../src/server/generation-permits.ts";
-import { GenerationError } from "../../src/server/gemini-generation-adapter.ts";
 
 test("no evidence persists a safe answer without calling generation", async (t) => {
   const adminUrl = process.env.TEST_MIGRATION_DATABASE_URL;
@@ -354,7 +354,7 @@ test("no evidence persists a safe answer without calling generation", async (t) 
       }) => {
         sizes.push([request.history.length, request.sources.length]);
         return request.history.length || request.sources.length > 1
-          ? 8000
+          ? 12001
           : 100;
       },
       generate: valid.generator.generate,
@@ -442,7 +442,7 @@ test("no evidence persists a safe answer without calling generation", async (t) 
   }
   const oversized = {
     ...valid,
-    generator: { ...valid.generator, countTokens: async () => 10000 },
+    generator: { ...valid.generator, countTokens: async () => 13000 },
   };
   await assert.rejects(
     answerQuestion(
@@ -573,7 +573,7 @@ test("no evidence persists a safe answer without calling generation", async (t) 
   );
 
   await t.test(
-    "the 7680-token boundary generates once and caps context at six best sources",
+    "the 12000-token boundary generates once and caps context at six best sources",
     async () => {
       const isolated = await createConversation(ctx, {}, { pool });
       const sources = Array.from({ length: 7 }, (_, i) => ({
@@ -598,11 +598,14 @@ test("no evidence persists a safe answer without calling generation", async (t) 
                 [0.6, 0.5, 0.4, 0.3, 0.2, 0.1],
               );
               assert.equal(request.maxOutputTokens, 1024);
-              return 7680;
+              return 12000;
             },
             generate: async () => {
               generated++;
-              return valid.generator.generate();
+              return {
+                ...(await valid.generator.generate()),
+                inputTokens: 12000,
+              };
             },
           },
         },
@@ -610,6 +613,51 @@ test("no evidence persists a safe answer without calling generation", async (t) 
       assert.equal(bounded.status, "answered");
       assert.equal(counted, 1);
       assert.equal(generated, 1);
+    },
+  );
+
+  await t.test(
+    "discards replies over the reported token budget without retrying",
+    async () => {
+      for (const usage of [
+        { inputTokens: 12001, outputTokens: 1 },
+        { inputTokens: 12000, outputTokens: 1025 },
+      ]) {
+        const isolated = await createConversation(ctx, {}, { pool });
+        let calls = 0;
+        const answer = await answerQuestion(
+          ctx,
+          isolated.id,
+          { content: "Biên usage" },
+          {
+            ...valid,
+            generator: {
+              countTokens: async () => 218,
+              async generate() {
+                calls++;
+                return {
+                  ...(await valid.generator.generate()),
+                  ...usage,
+                  content: "Unaccepted model text",
+                };
+              },
+            },
+          },
+        );
+        assert.equal(answer.status, "error");
+        assert.deepEqual(answer.citations, []);
+        assert.notEqual(answer.content, "Unaccepted model text");
+        assert.equal(calls, 1);
+        const stored = await admin.query(
+          "SELECT error_code, input_tokens, output_tokens FROM public.chat_messages WHERE id=$1",
+          [answer.id],
+        );
+        assert.deepEqual(stored.rows[0], {
+          error_code: "GENERATION_BUDGET_EXCEEDED",
+          input_tokens: usage.inputTokens,
+          output_tokens: usage.outputTokens,
+        });
+      }
     },
   );
 
