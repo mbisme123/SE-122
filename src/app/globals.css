@@ -1187,3 +1187,89 @@ footer {
     max-width: 100%;
   }
 }
+
+.transcript-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.transcript-control-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.transcript-term-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.transcript-term-group .primary-button {
+  margin-top: 0;
+}
+
+.transcript-table {
+  margin-top: 14px;
+}
+
+.transcript-table th,
+.transcript-table td {
+  border-bottom: 1px solid var(--border);
+}
+
+.transcript-subject-name {
+  font-weight: 600;
+}
+
+.transcript-cell {
+  display: inline-block;
+  font-size: 14px;
+}
+
+.transcript-cell--scored {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.transcript-cell--empty {
+  color: var(--muted);
+}
+
+.transcript-cell--voided {
+  color: #92400e;
+  background: #fffbeb;
+  border: 1px solid #f59e0b;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-weight: 600;
+}
+
+.transcript-total-value {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.transcript-empty-note {
+  margin-top: 12px;
+}
+
+.transcript-formula-note {
+  margin-top: 12px;
+}
+
+@media (max-width: 640px) {
+  .transcript-control-actions,
+  .transcript-term-group {
+    width: 100%;
+  }
+
+  .transcript-control-actions > *,
+  .transcript-term-group > * {
+    flex: 1 1 130px;
+  }
+}

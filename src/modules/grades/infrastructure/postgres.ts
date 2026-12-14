@@ -19,6 +19,8 @@ import {
   type GradebookDto,
   type GradebookStudentRowDto,
   type SaveGradeResultDto,
+  type StudentTranscriptDto,
+  type StudentTranscriptSubjectRowDto,
   type SubjectCode,
   type TeacherGradebookClassDto,
   type TeacherGradebooksOverviewDto,
@@ -1812,6 +1814,230 @@ export function createPostgresGradesStore(
           checksum: row.checksum,
           subjects: row.subjects_state,
           createdAt: new Date(row.created_at).toISOString(),
+        };
+      } catch (err) {
+        if (inTx) await client.query("ROLLBACK").catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+
+    async getOwnTranscript(
+      ctx: RequestContext,
+      input: {
+        schoolYear: string;
+        term: Term;
+      },
+    ): Promise<StudentTranscriptDto> {
+      const client = await resolvePool(poolOrGetter).connect();
+      let inTx = false;
+      try {
+        await client.query(
+          "BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY",
+        );
+        inTx = true;
+
+        const authStatus = await verifyReadActorSession(client, ctx, ctx.now);
+        if (authStatus === "unauthenticated") {
+          throw new GradesError(
+            "UNAUTHENTICATED",
+            "Phiên đăng nhập không tồn tại hoặc đã hết hạn.",
+          );
+        }
+        if (authStatus === "forbidden" || ctx.actor.role !== "student") {
+          throw new GradesError(
+            "FORBIDDEN",
+            "Chỉ tài khoản học sinh đang hoạt động mới được xem bảng điểm cá nhân.",
+          );
+        }
+
+        const stuRes = await client.query<{
+          id: string;
+          student_code: string;
+          full_name: string;
+          grade_level: number;
+          class_name: string;
+          school_year: string;
+        }>(
+          `SELECT id, student_code, full_name, grade_level, class_name, school_year
+           FROM public.thpt_students
+           WHERE user_id = $1
+             AND school_year = $2
+             AND status = 'active'
+             AND teacher_qualification IS NULL`,
+          [ctx.actor.id, input.schoolYear],
+        );
+
+        const studentRow = stuRes.rows[0];
+        if (!studentRow) {
+          await client.query("COMMIT");
+          inTx = false;
+          return {
+            schoolYear: input.schoolYear,
+            term: input.term,
+            linked: false,
+            hasGrades: false,
+            student: null,
+            subjects: [],
+            completedSubjectCount: 0,
+            totalSubjectCount: SUBJECT_CODES.length,
+            isComplete: false,
+            termTotal: null,
+            termTotalFormatted: null,
+            updatedAt: null,
+          };
+        }
+
+        const gradeRes = await client.query<{
+          subject_code: SubjectCode;
+          oral_hundredths: number | null;
+          oral_status: GradeCellStatus;
+          quiz_15m_hundredths: number | null;
+          quiz_15m_status: GradeCellStatus;
+          midterm_hundredths: number | null;
+          midterm_status: GradeCellStatus;
+          final_hundredths: number | null;
+          final_status: GradeCellStatus;
+          subject_total_thousandths: number | null;
+          updated_at: Date;
+        }>(
+          `SELECT subject_code,
+                  oral_hundredths, oral_status,
+                  quiz_15m_hundredths, quiz_15m_status,
+                  midterm_hundredths, midterm_status,
+                  final_hundredths, final_status,
+                  subject_total_thousandths,
+                  updated_at
+           FROM public.thpt_subject_grades
+           WHERE student_id = $1
+             AND school_year = $2
+             AND term = $3`,
+          [studentRow.id, input.schoolYear, input.term],
+        );
+
+        const snapRes = await client.query<{
+          subjects_state: Record<SubjectCode, TermGradeSnapshotSubjectStateDto>;
+          completed_subject_count: number;
+          is_complete: boolean;
+          term_total_hundredths: number | null;
+          created_at: Date;
+        }>(
+          `SELECT subjects_state, completed_subject_count, is_complete,
+                  term_total_hundredths, created_at
+           FROM public.thpt_term_grade_snapshots
+           WHERE student_id = $1
+             AND school_year = $2
+             AND term = $3
+           ORDER BY revision DESC
+           LIMIT 1`,
+          [studentRow.id, input.schoolYear, input.term],
+        );
+
+        await client.query("COMMIT");
+        inTx = false;
+
+        const gradesBySubject = new Map(
+          gradeRes.rows.map((row) => [row.subject_code, row]),
+        );
+        const snapshotRow = snapRes.rows[0] ?? null;
+
+        let latestUpdatedMs: number | null = null;
+        for (const row of gradeRes.rows) {
+          const ts = new Date(row.updated_at).getTime();
+          if (Number.isFinite(ts) && (latestUpdatedMs === null || ts > latestUpdatedMs)) {
+            latestUpdatedMs = ts;
+          }
+        }
+        if (snapshotRow) {
+          const snapTs = new Date(snapshotRow.created_at).getTime();
+          if (Number.isFinite(snapTs) && (latestUpdatedMs === null || snapTs > latestUpdatedMs)) {
+            latestUpdatedMs = snapTs;
+          }
+        }
+
+        const subjects: StudentTranscriptSubjectRowDto[] = SUBJECT_CODES.map(
+          (subjectCode) => {
+            const gradeRow = gradesBySubject.get(subjectCode) ?? null;
+            const snapshotSubject = snapshotRow?.subjects_state?.[subjectCode];
+
+            const rawThousandths =
+              snapshotSubject !== undefined
+                ? snapshotSubject.subjectTotalThousandths
+                : gradeRow?.subject_total_thousandths ?? null;
+            const totalThousandths =
+              rawThousandths === null || rawThousandths === undefined
+                ? null
+                : Number(rawThousandths);
+
+            const subjectTotal =
+              totalThousandths === null
+                ? null
+                : roundHalfUpThousandthsToHundredths(totalThousandths) / 100;
+
+            return {
+              subjectCode,
+              subjectLabel: SUBJECT_LABELS[subjectCode],
+              cells: {
+                oral: mapCell(
+                  gradeRow?.oral_hundredths ?? null,
+                  gradeRow?.oral_status ?? null,
+                ),
+                quiz15m: mapCell(
+                  gradeRow?.quiz_15m_hundredths ?? null,
+                  gradeRow?.quiz_15m_status ?? null,
+                ),
+                midterm: mapCell(
+                  gradeRow?.midterm_hundredths ?? null,
+                  gradeRow?.midterm_status ?? null,
+                ),
+                final: mapCell(
+                  gradeRow?.final_hundredths ?? null,
+                  gradeRow?.final_status ?? null,
+                ),
+              },
+              subjectTotal,
+              subjectTotalFormatted: formatScoreTwoDecimals(subjectTotal),
+            };
+          },
+        );
+
+        const hasGrades = gradeRes.rows.length > 0 || snapshotRow !== null;
+        const completedSubjectCount = snapshotRow
+          ? Number(snapshotRow.completed_subject_count)
+          : subjects.filter((s) => s.subjectTotal !== null).length;
+        const isComplete = snapshotRow
+          ? Boolean(snapshotRow.is_complete)
+          : completedSubjectCount === SUBJECT_CODES.length;
+        const termTotal =
+          snapshotRow &&
+          snapshotRow.term_total_hundredths !== null &&
+          snapshotRow.term_total_hundredths !== undefined
+            ? Number(snapshotRow.term_total_hundredths) / 100
+            : null;
+
+        return {
+          schoolYear: input.schoolYear,
+          term: input.term,
+          linked: true,
+          hasGrades,
+          student: {
+            studentCode: studentRow.student_code,
+            fullName: studentRow.full_name,
+            gradeLevel: Number(studentRow.grade_level) as 10 | 11 | 12,
+            className: studentRow.class_name,
+            schoolYear: studentRow.school_year,
+          },
+          subjects,
+          completedSubjectCount,
+          totalSubjectCount: SUBJECT_CODES.length,
+          isComplete,
+          termTotal,
+          termTotalFormatted: formatScoreTwoDecimals(termTotal),
+          updatedAt:
+            latestUpdatedMs === null
+              ? null
+              : new Date(latestUpdatedMs).toISOString(),
         };
       } catch (err) {
         if (inTx) await client.query("ROLLBACK").catch(() => {});

@@ -76,9 +76,14 @@ export default function Account() {
               </a>
             ) : null}
             {user.role === "student" ? (
-              <a className="source-link" href="/academic">
-                Kiểm tra học vụ
-              </a>
+              <>
+                <a className="primary-button" href="/my-grades">
+                  Bảng điểm của tôi
+                </a>
+                <a className="source-link" href="/academic">
+                  Kiểm tra học vụ
+                </a>
+              </>
             ) : null}
             {user.role === "staff" ? (
               <>

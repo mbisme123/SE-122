@@ -5,6 +5,7 @@ import type {
   GradeScoreField,
   GradebookDto,
   SaveGradeResultDto,
+  StudentTranscriptDto,
   SubjectCode,
   TeacherGradebooksOverviewDto,
   TeachingAssignmentDto,
@@ -86,6 +87,14 @@ export interface GradesStore {
       term: Term;
     },
   ): Promise<TermGradeSnapshotDto | null>;
+
+  getOwnTranscript(
+    ctx: RequestContext,
+    input: {
+      schoolYear: string;
+      term: Term;
+    },
+  ): Promise<StudentTranscriptDto>;
 
   previewGradeImport(
     ctx: RequestContext,

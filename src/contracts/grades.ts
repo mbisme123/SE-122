@@ -298,3 +298,34 @@ export interface GradeImportConfirmResultDto {
   unchangedCount: number;
   updatedRows: GradebookStudentRowDto[];
 }
+
+export interface StudentTranscriptStudentDto {
+  studentCode: string;
+  fullName: string;
+  gradeLevel: 10 | 11 | 12;
+  className: string;
+  schoolYear: string;
+}
+
+export interface StudentTranscriptSubjectRowDto {
+  subjectCode: SubjectCode;
+  subjectLabel: string;
+  cells: Record<GradeScoreField, GradeCellDto>;
+  subjectTotal: number | null;
+  subjectTotalFormatted: string | null;
+}
+
+export interface StudentTranscriptDto {
+  schoolYear: string;
+  term: Term;
+  linked: boolean;
+  hasGrades: boolean;
+  student: StudentTranscriptStudentDto | null;
+  subjects: StudentTranscriptSubjectRowDto[];
+  completedSubjectCount: number;
+  totalSubjectCount: number;
+  isComplete: boolean;
+  termTotal: number | null;
+  termTotalFormatted: string | null;
+  updatedAt: string | null;
+}

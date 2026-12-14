@@ -1,10 +1,13 @@
 import type { RequestContext } from "../../../contracts/identity.ts";
-import type {
-  GradebookDto,
-  SaveGradeResultDto,
-  TeacherGradebooksOverviewDto,
-  TermGradeSnapshotDto,
-  VoidGradeResultDto,
+import {
+  GRADEBOOK_SCHOOL_YEAR,
+  type GradebookDto,
+  type SaveGradeResultDto,
+  type StudentTranscriptDto,
+  type TeacherGradebooksOverviewDto,
+  type Term,
+  type TermGradeSnapshotDto,
+  type VoidGradeResultDto,
 } from "../../../contracts/grades.ts";
 import { hasPermission } from "../../identity/public.ts";
 import { GradesError } from "../domain/errors.ts";
@@ -31,6 +34,15 @@ function assertTeacherRole(ctx: RequestContext): void {
     throw new GradesError(
       "FORBIDDEN",
       "Chỉ tài khoản giáo viên mới được truy cập bảng điểm.",
+    );
+  }
+}
+
+function assertStudentRole(ctx: RequestContext): void {
+  if (ctx.actor.role !== "student") {
+    throw new GradesError(
+      "FORBIDDEN",
+      "Chỉ tài khoản học sinh mới được xem bảng điểm cá nhân.",
     );
   }
 }
@@ -193,5 +205,18 @@ export async function getLatestTermGradeSnapshot(
     studentId: input.studentId,
     schoolYear,
     term,
+  });
+}
+
+export async function getOwnTranscript(
+  ctx: RequestContext,
+  term: unknown,
+  deps: GradesServiceDeps,
+): Promise<StudentTranscriptDto> {
+  assertStudentRole(ctx);
+  const parsedTerm: Term = term === undefined ? 1 : parseTerm(term);
+  return deps.store.getOwnTranscript(ctx, {
+    schoolYear: GRADEBOOK_SCHOOL_YEAR,
+    term: parsedTerm,
   });
 }

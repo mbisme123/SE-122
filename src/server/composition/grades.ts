@@ -5,6 +5,7 @@ import type {
   GradeImportPreviewDto,
   GradebookDto,
   SaveGradeResultDto,
+  StudentTranscriptDto,
   TeacherGradebooksOverviewDto,
   TeachingAssignmentDto,
   TeachingAssignmentsOverviewDto,
@@ -15,6 +16,7 @@ import { createPostgresGradesStore } from "../../modules/grades/infrastructure/p
 import {
   confirmGradeImport as confirmGradeImportUseCase,
   getLatestTermGradeSnapshot as getLatestTermGradeSnapshotUseCase,
+  getOwnTranscript as getOwnTranscriptUseCase,
   getTeacherGradebook as getTeacherGradebookUseCase,
   listTeacherGradebooks as listTeacherGradebooksUseCase,
   listTeachingAssignments as listTeachingAssignmentsUseCase,
@@ -111,6 +113,13 @@ export function getLatestTermGradeSnapshot(
   return getLatestTermGradeSnapshotUseCase(ctx, input, {
     store: defaultStore,
   });
+}
+
+export function getOwnTranscript(
+  ctx: RequestContext,
+  term?: unknown,
+): Promise<StudentTranscriptDto> {
+  return getOwnTranscriptUseCase(ctx, term, { store: defaultStore });
 }
 
 export function previewGradeImport(

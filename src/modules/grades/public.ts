@@ -15,6 +15,7 @@ export {
   parseScoreField,
   parseSubjectCode,
   parseTerm,
+  parseTranscriptQueryParams,
   roundHalfUpThousandthsToHundredths,
   validateGradeScorePatch,
   type ParsedGradeCsvRow,
@@ -27,6 +28,7 @@ export {
 } from "./application/assignments.ts";
 export {
   getLatestTermGradeSnapshot,
+  getOwnTranscript,
   getTeacherGradebook,
   listTeacherGradebooks,
   saveGrade,

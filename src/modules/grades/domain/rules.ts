@@ -175,6 +175,29 @@ export function parseTerm(raw: unknown): Term {
   );
 }
 
+export function parseTranscriptQueryParams(searchParams: URLSearchParams): Term {
+  for (const key of searchParams.keys()) {
+    if (key !== "term") {
+      throw new GradesError(
+        "INVALID_REQUEST",
+        "Tham số truy vấn không hợp lệ.",
+      );
+    }
+  }
+  const values = searchParams.getAll("term");
+  if (values.length === 0) {
+    return 1;
+  }
+  if (values.length > 1) {
+    throw new GradesError(
+      "INVALID_TERM",
+      "Chỉ được truyền một tham số học kỳ (1 hoặc 2).",
+      { term: "Không được lặp tham số term." },
+    );
+  }
+  return parseTerm(values[0]);
+}
+
 export function parseSchoolYear(raw: unknown): string {
   if (raw === undefined || raw === null || raw === "") {
     return GRADEBOOK_SCHOOL_YEAR;

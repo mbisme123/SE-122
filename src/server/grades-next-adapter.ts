@@ -5,7 +5,10 @@ import {
   GRADE_CSV_MAX_BYTES,
   type GradesErrorCode,
 } from "../contracts/grades.ts";
-import { GradesError } from "../modules/grades/public.ts";
+import {
+  GradesError,
+  parseTranscriptQueryParams,
+} from "../modules/grades/public.ts";
 import {
   hasPermission,
   readAuthConfig,
@@ -14,6 +17,7 @@ import {
 } from "./composition/identity.ts";
 import {
   confirmGradeImport,
+  getOwnTranscript,
   getTeacherGradebook,
   listTeacherGradebooks,
   listTeachingAssignments,
@@ -271,6 +275,43 @@ async function requireTeacherActor(
     };
   }
   return { ctx, failure: null };
+}
+
+async function requireStudentActor(request: NextRequest) {
+  const { ctx } = await authenticate(request);
+  if (!ctx) {
+    return {
+      ctx: null,
+      failure: error(
+        401,
+        "UNAUTHENTICATED",
+        "Bạn chưa đăng nhập hoặc phiên đã hết hạn.",
+      ),
+    };
+  }
+  if (ctx.actor.role !== "student") {
+    return {
+      ctx: null,
+      failure: error(
+        403,
+        "FORBIDDEN",
+        "Chỉ tài khoản học sinh mới được xem bảng điểm cá nhân.",
+      ),
+    };
+  }
+  return { ctx, failure: null };
+}
+
+export async function studentTranscriptGet(request: NextRequest) {
+  try {
+    const auth = await requireStudentActor(request);
+    if (auth.failure) return auth.failure;
+    const term = parseTranscriptQueryParams(request.nextUrl.searchParams);
+    const data = await getOwnTranscript(auth.ctx, term);
+    return json({ data, requestId: auth.ctx.requestId });
+  } catch (cause) {
+    return mapFailure(cause);
+  }
 }
 
 export async function teachingAssignmentsGet(request: NextRequest) {
