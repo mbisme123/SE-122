@@ -78,14 +78,14 @@ npm run lab:keycloak:sync
 - Bảng `public.student_account_provisionings` lưu `operation_id` trước khi gọi Keycloak và `keycloak_subject` ngay khi nhận được phản hồi tạo tài khoản.
 - **Mất phản hồi mạng khi tạo trên Keycloak**: Lần nhấn **Thử lại** giữ nguyên `operation_id`, tra cứu user theo email/username và đối chiếu thuộc tính `doan2_t23_student_id` + `doan2_t23_operation_id`; nếu khớp sẽ nhận lại `keycloak_subject` mà không tạo trùng hay đặt lại mật khẩu.
 - **Keycloak đã tạo nhưng ghi PostgreSQL lỗi**: Trạng thái về `retry_required` kèm `keycloak_subject` đã lưu; lần thử lại tiếp tục hoàn tất liên kết `users` + `thpt_students.user_id` mà không đặt lại mật khẩu.
-- **Xung đột email từ ngoài thao tác T23 (`409 EMAIL_CONFLICT`)**: Email đã tồn tại trên Keycloak nhưng không mang đúng cặp `doan2_t23_student_id` + `doan2_t23_operation_id`. Quản trị viên cần kiểm tra lại tài khoản Keycloak trùng email trước khi xử lý tiếp.
+- **Xung đột email từ ngoài thao tác T23 (`409 EMAIL_CONFLICT`)**: Khi hồ sơ chưa liên kết tài khoản và lần cấp bị xung đột chưa ghi nhận định danh Keycloak, cán bộ có thể mở **Sửa**, nhập email đúng và cấp lại. Lần cấp với email mới sử dụng mã thao tác mới. Cán bộ cũng có thể lưu trữ hồ sơ đó nếu không cần cấp tài khoản nữa.
 - **Tài khoản đã cấp (`provisioned`)**: Mọi yêu cầu cấp lại đều trả về kết quả idempotent (`alreadyProvisioned: true`) và không gọi Keycloak để đặt lại mật khẩu của học sinh.
 
 ## 5. Sửa, lưu trữ hồ sơ và xử lý tài khoản chờ khóa Keycloak
 
 - **Sửa hồ sơ (`PATCH /api/students/:id`)**:
   - Cần gửi kèm `expectedRevision`; nếu phiên khác vừa cập nhật sẽ trả `409 CONFLICT` để tải lại revision mới nhất mà không làm mất bản nháp trên UI.
-  - `Email` chỉ sửa được khi hồ sơ chưa liên kết tài khoản (`user_id IS NULL`) và chưa bắt đầu cấp tài khoản; sau thời điểm đó hệ thống trả `409 EMAIL_LOCKED`.
+  - `Email` chỉ sửa được khi chưa liên kết tài khoản và chưa bắt đầu cấp, hoặc khi có xung đột email đã xác định như trên. Các trạng thái còn lại trả `409 EMAIL_LOCKED`.
   - Mã hồ sơ, loại hồ sơ, lớp/khối/năm học và ảnh đại diện luôn bị khóa (`AVATAR_LOCKED` / lỗi trường khóa).
 - **Lưu trữ hồ sơ (`POST /api/students/:id/archive`)**:
   - Hàm PostgreSQL `archive_thpt_profile_with_account` chuyển đúng hồ sơ sang `archived`. Danh sách hoạt động bỏ hồ sơ này và bộ lọc `status=archived` cho phép tra cứu chỉ đọc. Nếu học sinh đang ở một trong sáu lớp chuẩn năm học `2026-2027`, lớp có thêm một chỗ trống. Lịch sử học vụ vẫn tra cứu được.

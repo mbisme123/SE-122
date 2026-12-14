@@ -134,7 +134,7 @@ export async function retrieveSources(
         Math.min(distances.get(id) ?? Infinity, candidate.distance),
       );
     }
-    return rankRetrievedChunks(rows, distances);
+    return rankRetrievedChunks(rows, distances, normalized);
   } catch {
     throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
   }

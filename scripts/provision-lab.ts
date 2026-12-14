@@ -121,6 +121,9 @@ export async function provisionLab(
       await client.query(
         "REVOKE ALL ON public.user_permissions, public.thpt_classes, public.student_import_batches, public.student_import_rows, public.student_account_provisionings, public.student_account_deactivations, public.student_management_audit_logs, public.class_homeroom_assignments, public.class_roster_imports, public.class_roster_import_rows, public.student_class_transfer_logs FROM doan2_app",
       );
+      await client.query(
+        "REVOKE ALL ON public.thpt_subjects, public.teaching_assignments, public.teaching_assignment_logs, public.thpt_subject_grades, public.grade_csv_imports, public.grade_csv_import_rows, public.thpt_grade_versions, public.thpt_term_grade_snapshots, public.grade_mutation_idempotency FROM doan2_app",
+      );
       await client.query("GRANT USAGE ON SCHEMA public TO doan2_app");
       await client.query("GRANT SELECT ON public.users TO doan2_app");
       await client.query(
@@ -226,6 +229,37 @@ export async function provisionLab(
       );
       await client.query(
         "GRANT SELECT, INSERT ON public.corpus_version_chunks TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT ON public.thpt_subjects TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.teaching_assignments TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (teacher_id, revision, assigned_by, assigned_at) ON public.teaching_assignments TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.teaching_assignment_logs TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.thpt_subject_grades TO doan2_app",
+      );
+      await client.query(
+        `GRANT UPDATE
+         (oral_hundredths, oral_status, quiz_15m_hundredths, quiz_15m_status,
+          midterm_hundredths, midterm_status, final_hundredths, final_status,
+          subject_total_thousandths, revision, updated_by, updated_at)
+         ON public.thpt_subject_grades TO doan2_app`,
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.grade_csv_imports TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (status, receipt, confirmed_at) ON public.grade_csv_imports TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.grade_csv_import_rows, public.thpt_grade_versions, public.thpt_term_grade_snapshots, public.grade_mutation_idempotency TO doan2_app",
       );
       await client.query("COMMIT");
     } catch (error) {

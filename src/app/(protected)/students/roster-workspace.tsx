@@ -21,6 +21,7 @@ import {
 } from "../../../contracts/rosters.ts";
 import type { StudentRecordDto } from "../../../contracts/students.ts";
 import ProfileEditForm from "./profile-edit-form.tsx";
+import TeachingAssignmentsPanel from "./teaching-assignments-panel.tsx";
 
 type Props = {
   csrf: string;
@@ -86,6 +87,8 @@ export default function RosterWorkspace({
   const [confirmedTransferCodes, setConfirmedTransferCodes] = useState<
     Record<string, boolean>
   >({});
+
+  const [showSubjectAssignments, setShowSubjectAssignments] = useState(false);
 
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -607,6 +610,29 @@ export default function RosterWorkspace({
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={!showSubjectAssignments ? "primary-button" : "secondary-button"}
+          style={{ marginTop: 0 }}
+          onClick={() => setShowSubjectAssignments(false)}
+        >
+          Xếp lớp &amp; GVCN
+        </button>
+        <button
+          type="button"
+          className={showSubjectAssignments ? "primary-button" : "secondary-button"}
+          style={{ marginTop: 0 }}
+          onClick={() => setShowSubjectAssignments(true)}
+        >
+          Phân công bộ môn
+        </button>
+      </div>
+
+      {showSubjectAssignments ? (
+        <TeachingAssignmentsPanel csrf={csrf} />
+      ) : (
+        <>
       <section className="panel" aria-labelledby="roster-overview-heading">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -1400,6 +1426,8 @@ export default function RosterWorkspace({
           ) : null}
         </section>
       ) : null}
+        </>
+      )}
     </div>
   );
 }

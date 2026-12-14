@@ -12,26 +12,29 @@ test("reference catalogue preserves provenance and versioned simulation rules", 
     { with: { type: "json" } }
   );
   const hosts = new Set([
-    "thptnguyenthuonghien.hcm.edu.vn",
-    "filethpt.hcm.edu.vn",
-    "adminthpt.hcm.edu.vn",
+    "thptnguyenthiminhkhai.hcm.edu.vn",
     "filethpt.hcm.shieldix.app",
+    "filethpt.hcm.shieldixcloud.com",
     "vanban.chinhphu.vn",
     "datafiles.chinhphu.vn",
     "chinhsachonline.chinhphu.vn",
   ]);
-  assert.equal(references.sources.length, 8);
+  assert.equal(references.school, "THPT Nguyễn Thị Minh Khai, TP.HCM");
+  assert.equal(references.sources.length, 11);
   const sourceIds = new Set(references.sources.map((source) => source.id));
   assert.equal(sourceIds.size, references.sources.length);
   assert.deepEqual([...sourceIds].sort(), [
+    "HCM-TRANSFER-2025",
     "MOET-13-2026",
     "MOET-22-2021",
     "MOET-24-2024",
     "MOET-89-2026",
     "MOET-GUIDANCE-2025",
-    "THPT-NTH-01",
-    "THPT-NTH-02",
-    "THPT-NTH-03",
+    "THPT-NTMK-01",
+    "THPT-NTMK-02",
+    "THPT-NTMK-03",
+    "THPT-NTMK-06",
+    "THPT-NTMK-15",
   ]);
   for (const source of references.sources) {
     assert.ok(source.id && source.title && source.scope && source.verification);
@@ -64,10 +67,15 @@ test("reference catalogue preserves provenance and versioned simulation rules", 
   assert.equal(future.temporalStatus, "future");
   assert.equal(future.verification, "official_text_summary_read");
   assert.equal(future.status, "verified_future_amendment");
-  const schoolRules = references.sources.find((s) => s.id === "THPT-NTH-01");
+  const schoolRules = references.sources.find((s) => s.id === "THPT-NTMK-01");
   assert.ok(schoolRules);
   assert.equal(schoolRules.effectiveDate, null);
   assert.equal(schoolRules.issuedDate, null);
+  const historicalPlan = references.sources.find(
+    (s) => s.id === "THPT-NTMK-15",
+  );
+  assert.ok(historicalPlan);
+  assert.equal(historicalPlan.temporalStatus, "historical");
   assert.equal(references.rules.length, 3);
   assert.equal(new Set(references.rules.map((rule) => rule.id)).size, 3);
   for (const rule of references.rules) {

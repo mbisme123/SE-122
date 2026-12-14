@@ -66,6 +66,8 @@ type DbStudentRow = {
   deactivation_status?: Exclude<KeycloakLockStatus, "not_applicable"> | null;
   deactivation_error_code?: string | null;
   provisioning_row_status?: string | null;
+  provisioning_keycloak_subject?: string | null;
+  provisioning_error_code?: string | null;
 };
 
 type DbDeactivationRow = {
@@ -146,6 +148,14 @@ type DbImportRowRow = {
   created_student_id: string | null;
 };
 
+function isRecoverableEmailConflict(
+  status: string | null | undefined,
+  errorCode: string | null | undefined,
+  subject: string | null | undefined,
+): boolean {
+  return status === "conflict" && errorCode === "EMAIL_CONFLICT" && !subject;
+}
+
 function computeEmailLock(row: DbStudentRow): {
   emailEditable: boolean;
   emailLockedReason: string | null;
@@ -156,6 +166,15 @@ function computeEmailLock(row: DbStudentRow): {
       emailLockedReason:
         "Email bị khóa vì hồ sơ đã liên kết với tài khoản đăng nhập.",
     };
+  }
+  if (
+    isRecoverableEmailConflict(
+      row.provisioning_row_status,
+      row.provisioning_error_code,
+      row.provisioning_keycloak_subject,
+    )
+  ) {
+    return { emailEditable: true, emailLockedReason: null };
   }
   if (
     row.account_provisioning_status !== "not_provisioned" ||
@@ -285,7 +304,9 @@ const STUDENT_SELECT = `
          d.id AS deactivation_job_id,
          d.status AS deactivation_status,
          d.last_error_code AS deactivation_error_code,
-         p.status AS provisioning_row_status
+         p.status AS provisioning_row_status,
+         p.keycloak_subject AS provisioning_keycloak_subject,
+         p.last_error_code AS provisioning_error_code
   FROM public.thpt_students s
   LEFT JOIN public.student_account_deactivations d ON d.student_id = s.id
   LEFT JOIN public.student_account_provisionings p ON p.student_id = s.id`;
@@ -1352,10 +1373,31 @@ export function createPostgresStudentManagementStore(
           );
         }
 
-        const operationId = existingProv
-          ? existingProv.operation_id
-          : randomUUID();
-        const attemptCount = existingProv
+        if (
+          existingProv &&
+          existingProv.target_email_normalized !== student.emailNormalized &&
+          !isRecoverableEmailConflict(
+            existingProv.status,
+            existingProv.last_error_code,
+            existingProv.keycloak_subject,
+          )
+        ) {
+          throw new StudentManagementError("EMAIL_LOCKED");
+        }
+        const resume =
+          existingProv &&
+          existingProv.target_email_normalized === student.emailNormalized;
+        if (
+          existingProv &&
+          existingProv.target_issuer !== params.targetIssuer
+        ) {
+          throw new StudentManagementError(
+            "KEYCLOAK_UNAVAILABLE",
+            "Cấu hình Keycloak đã thay đổi. Cần đối soát yêu cầu cấp tài khoản trước khi thử lại.",
+          );
+        }
+        const operationId = resume ? existingProv.operation_id : randomUUID();
+        const attemptCount = resume
           ? Number(existingProv.attempt_count) + 1
           : 1;
 
@@ -1383,10 +1425,17 @@ export function createPostgresStudentManagementStore(
            ON CONFLICT (student_id)
            DO UPDATE SET
              status = 'provisioning',
+             operation_id = EXCLUDED.operation_id,
              requested_by = EXCLUDED.requested_by,
              target_issuer = EXCLUDED.target_issuer,
              target_email_normalized = EXCLUDED.target_email_normalized,
              attempt_count = EXCLUDED.attempt_count,
+             keycloak_subject = CASE
+               WHEN student_account_provisionings.operation_id = EXCLUDED.operation_id
+               THEN student_account_provisionings.keycloak_subject END,
+             started_at = CASE
+               WHEN student_account_provisionings.operation_id = EXCLUDED.operation_id
+               THEN student_account_provisionings.started_at ELSE EXCLUDED.started_at END,
              last_error_code = NULL,
              updated_at = EXCLUDED.updated_at
            RETURNING id, student_id, operation_id, status, requested_by,
@@ -1454,15 +1503,19 @@ export function createPostgresStudentManagementStore(
     async checkpointProvisioningKeycloakSubject(
       studentId,
       operationId,
+      attemptCount,
       keycloakSubject,
       now,
     ) {
-      await resolvePool(poolOrGetter).query(
+      const result = await resolvePool(poolOrGetter).query(
         `UPDATE public.student_account_provisionings
-         SET keycloak_subject = $3, updated_at = $4
-         WHERE student_id = $1 AND operation_id = $2`,
-        [studentId, operationId, keycloakSubject, now],
+         SET keycloak_subject = $4, updated_at = GREATEST(updated_at, $5)
+         WHERE student_id = $1 AND operation_id = $2
+           AND attempt_count = $3 AND status = 'provisioning'`,
+        [studentId, operationId, attemptCount, keycloakSubject, now],
       );
+      if (!result.rowCount)
+        throw new StudentManagementError("PROVISIONING_IN_PROGRESS");
     },
 
     async completeAccountProvisioningTx(ctx, params) {
@@ -1472,6 +1525,27 @@ export function createPostgresStudentManagementStore(
         await client.query("BEGIN");
         inTx = true;
         await assertAdminInTx(client, ctx);
+
+        const profile = await client.query(
+          "SELECT id FROM public.thpt_students WHERE id = $1 AND status = 'active' FOR UPDATE",
+          [params.studentId],
+        );
+        const attempt = await client.query(
+          `SELECT id FROM public.student_account_provisionings
+           WHERE student_id = $1 AND operation_id = $2 AND attempt_count = $3
+             AND status = 'provisioning' AND target_issuer = $4 AND keycloak_subject = $5
+           FOR UPDATE`,
+          [
+            params.studentId,
+            params.operationId,
+            params.attemptCount,
+            params.issuer,
+            params.keycloakSubject,
+          ],
+        );
+        if (!profile.rowCount || !attempt.rowCount) {
+          throw new StudentManagementError("PROVISIONING_IN_PROGRESS");
+        }
 
         const userResult = await upsertProvisionedStudentUserInTx(client, {
           issuer: params.issuer,
@@ -1502,8 +1576,8 @@ export function createPostgresStudentManagementStore(
                keycloak_subject = $3,
                linked_user_id = $4,
                last_error_code = NULL,
-               completed_at = $5,
-               updated_at = $5
+               completed_at = GREATEST(updated_at, $5),
+               updated_at = GREATEST(updated_at, $5)
            WHERE student_id = $1 AND operation_id = $2`,
           [
             params.studentId,
@@ -1545,12 +1619,17 @@ export function createPostgresStudentManagementStore(
         const safeCode =
           sanitizeAuditErrorCode(params.errorCode) ?? "UNKNOWN_ERROR";
         await client.query(
+          "SELECT id FROM public.thpt_students WHERE id = $1 FOR UPDATE",
+          [params.studentId],
+        );
+        const attempt = await client.query(
           `UPDATE public.student_account_provisionings
            SET status = $3,
                last_error_code = $4,
                keycloak_subject = COALESCE($5, keycloak_subject),
-               updated_at = $6
-           WHERE student_id = $1 AND operation_id = $2`,
+               updated_at = GREATEST(updated_at, $6)
+           WHERE student_id = $1 AND operation_id = $2
+             AND attempt_count = $7 AND status = 'provisioning'`,
           [
             params.studentId,
             params.operationId,
@@ -1558,8 +1637,14 @@ export function createPostgresStudentManagementStore(
             safeCode,
             params.keycloakSubject ?? null,
             params.now,
+            params.attemptCount,
           ],
         );
+        if (!attempt.rowCount) {
+          await client.query("COMMIT");
+          inTx = false;
+          return;
+        }
         await client.query(
           `UPDATE public.thpt_students
            SET account_provisioning_status = 'retry_required'
@@ -1598,8 +1683,12 @@ export function createPostgresStudentManagementStore(
         inTx = true;
         await assertAdminInTx(client, ctx);
 
+        await client.query(
+          "SELECT id FROM public.thpt_students WHERE id = $1 FOR UPDATE",
+          [params.studentId],
+        );
         const rowRes = await client.query<DbStudentRow>(
-          `${STUDENT_SELECT} WHERE s.id = $1 FOR UPDATE OF s`,
+          `${STUDENT_SELECT} WHERE s.id = $1`,
           [params.studentId],
         );
         const row = rowRes.rows[0];
@@ -1867,18 +1956,28 @@ export function createPostgresStudentManagementStore(
           }
         }
 
-        const provRes = await client.query<{ status: string }>(
-          `SELECT status
+        const provRes = await client.query<{
+          status: string;
+          last_error_code: string | null;
+          keycloak_subject: string | null;
+        }>(
+          `SELECT status, last_error_code, keycloak_subject
            FROM public.student_account_provisionings
            WHERE student_id = $1
            FOR UPDATE`,
           [current.id],
         );
-        const provStatus = provRes.rows[0]?.status ?? null;
+        const provisioning = provRes.rows[0];
+        const provStatus = provisioning?.status ?? null;
         if (
           current.accountProvisioningStatus === "provisioning" ||
           provStatus === "provisioning" ||
-          provStatus === "conflict" ||
+          (provStatus === "conflict" &&
+            !isRecoverableEmailConflict(
+              provStatus,
+              provisioning?.last_error_code,
+              provisioning?.keycloak_subject,
+            )) ||
           (provStatus === "retry_required" && !current.userId)
         ) {
           throw new StudentManagementError(

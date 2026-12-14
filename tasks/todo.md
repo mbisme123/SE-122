@@ -47,6 +47,11 @@ Tên phần lịch sử giữ để truy vết. Nội dung mới dùng học sin
 case đại học bị thay thế, phải thiết kế lại THPT trước T24 và tích hợp T23/T25.
 
 - [ ] T23 — Thêm/tìm/sửa/lưu trữ sinh viên, liên kết tài khoản có kiểm soát và nhật ký.
+  - [ ] Sửa hồ sơ học sinh, giáo viên và xử lý xung đột phiên bản.
+  - [ ] Chuyển lớp và đưa học sinh về nhóm chờ theo khối.
+  - [ ] Lưu trữ hồ sơ, chặn truy cập ứng dụng và giữ lịch sử.
+  - [ ] Đồng bộ khóa Keycloak và hiển thị trạng thái xử lý.
+  - [ ] Nghiệm thu hồi quy T23 và xếp lớp với integration, E2E desktop/mobile. [Kế hoạch triển khai](../docs/superpowers/plans/2026-12-11-t23-sua-luu-tru-ho-so-va-thanh-vien-lop.md)
 - [ ] T24 — Nhập/sửa/hủy hiệu lực điểm có version, idempotency và snapshot nguyên tử.
 - [ ] T25 — Sinh viên xem bảng điểm riêng, lọc học kỳ, null/0/voided đúng nghĩa.
 

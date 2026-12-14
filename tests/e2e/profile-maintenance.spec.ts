@@ -466,6 +466,17 @@ test("T23 E2E profile maintenance: edit, class transfer, class removal, archive,
       .getByRole("button", { name: "Thử khóa lại Keycloak", exact: true })
       .click();
     await expect(archivedStudent).toContainText("Đã khóa");
+    const profileSearch = adminPage.getByRole("searchbox", {
+      name: "Tìm hồ sơ",
+    });
+    await profileSearch.fill("khong-khop-bat-ky-ho-so");
+    await expect(archivedStudent).toHaveCount(0);
+    await expect(
+      adminPage.getByText("Không tìm thấy hồ sơ phù hợp."),
+    ).toBeVisible();
+    await profileSearch.fill(stuCode.toLowerCase());
+    await expect(archivedStudent).toBeVisible();
+    await profileSearch.clear();
 
     // A delayed archived response must not replace the active list.
     const filter = adminPage.getByLabel("Lọc trạng thái hồ sơ");

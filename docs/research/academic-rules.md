@@ -1,7 +1,6 @@
 # Quy tắc học vụ THPT — đã xác minh cho mô phỏng
 
-Ngày tham chiếu **24/10/2026**; trường nghiên cứu: **THPT Nguyễn Thượng Hiền,
-TP.HCM**. Ba quy tắc dưới đây được xác minh từ TT22/2021 và hướng dẫn của Bộ để
+Ngày tham chiếu **24/10/2026**; trường nghiên cứu hiện hành (từ 10/12/2026): **THPT Nguyễn Thị Minh Khai, TP.HCM** (chuyển đổi từ bản nền THPT Nguyễn Thượng Hiền ngày 05/11/2026). Ba quy tắc dưới đây được xác minh từ TT22/2021 và hướng dẫn của Bộ để
 dùng với hồ sơ giả lập lớp 10–11 tại ngày tham chiếu; đây không phải phê duyệt
 của trường và không trao quyền quyết định cho phần mềm. Bản ghi trong
 [dữ liệu tham khảo](../../data/academic-references.json) dùng trạng thái
@@ -51,18 +50,13 @@ Không triển khai điều kiện dự thi/công nhận tốt nghiệp lớp 12
 
 ## Nội dung trường đã có căn cứ đọc
 
-THPT-NTH-01, PDF trang 2 Điều 2 khoản 4, 5, 7 nói về tự làm bài, xin phép ra
-ngoài và tham gia kiểm tra; trang 3 Điều 4 về ứng xử trên mạng và riêng tư;
-trang 4 Điều 5 về đồng phục. Dùng để soạn ca truy xuất có cảnh báo bản ký.
+- `THPT-NTMK-01`: PDF trang 7–8 (đánh giá thường xuyên, đánh giá bổ sung, rèn luyện trong kỳ nghỉ hè), trang 14–15 (nhập điểm và phúc khảo trong 07 ngày), trang 17 (sổ điểm điện tử).
+- `THPT-NTMK-02`: PDF trang 1–2 (kế hoạch chuyển đổi môn học lựa chọn/cụm chuyên đề 2026–2027, hạn nộp đơn 16g00 ngày 04/08/2026 tại phòng Học vụ, thi 14/08/2026, công bố 17/08/2026).
+- `HCM-TRANSFER-2025` (Sở GDĐT TP.HCM, trường đăng lại): PDF trang 3–4 (hồ sơ/thủ tục chuyển trường THPT), trang 6–7 (bảo lưu từng năm học và quy trình trực tuyến `chuyentruong.hcm.edu.vn`).
+- `THPT-NTMK-03`, `04`, `06`: chương trình học 2026–2027 (SGK Kết nối tri thức, 6 môn bắt buộc), tổ chức dạy học 2 buổi/ngày (52 phòng học, bán trú ~1.200 HS) và nhập học Đề án 5695 / tuyển thẳng lớp 10 năm 2026–2027.
+- `THPT-NTMK-05`, `15` (nguồn lịch sử 2025–2026): Quy chế chuyên môn 2025–2026 và Kế hoạch kiểm tra HKII 2025–2026 (Phụ lục 1 trang 5 thời lượng/tỉ lệ đề theo môn/khối). Không chuyển mốc 2025–2026 sang 2026–2027.
 
-THPT-NTH-02, trang 1–2 mục 2.1–2.3 phân loại tổ chức kiểm tra, trang 3 mục 3.2
-ghi thời lượng theo môn/khối. Riêng HKI 2025–2026, Tiếng Anh 50 phút; Vật lý,
-Hóa học, Lịch sử khối 12 là 50 phút, khối 10–11 là 45 phút. Không chuyển lịch
-này sang 2026–2027. QĐ58 mới được biết qua dẫn chiếu, chưa là nguồn gốc đã đọc.
-
-THPT-NTH-03, trang 6–7 mục VI–IX có thông tin hỗ trợ/cơ sở vật chất/liên hệ.
-Chỉ tiêu tuyển sinh còn dự kiến; không biến nội dung giới thiệu thành quyết định.
-URL và giới hạn từng tài liệu nằm trong [sổ nguồn](source-register.csv) và JSON.
+*Bản ghi lịch sử trước 10/12/2026 (THPT Nguyễn Thượng Hiền):* THPT-NTH-01 (trang 2–4 nội quy chưa xác nhận bản ký), THPT-NTH-02 (lịch kiểm tra HKI 2025–2026, Tiếng Anh 50p, Lý/Hóa/Sử khối 10–11 45p, khối 12 50p) và THPT-NTH-03 (chỉ tiêu dự kiến tuyển sinh 10) được giữ trong [manifest lưu trữ](evidence/2026-11-05-manifest-thpt-nth-archive.json). URL và giới hạn từng tài liệu hiện hành nằm trong [sổ nguồn](source-register.csv) và JSON.
 
 ## Quy tắc đại học đã bị thay thế
 

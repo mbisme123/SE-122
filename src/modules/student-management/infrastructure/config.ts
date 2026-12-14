@@ -42,9 +42,9 @@ export function readStudentStorageConfig(
   };
 }
 
-export function readKeycloakProvisionerConfig(
+export function readKeycloakTarget(
   env: Record<string, string | undefined> = process.env,
-): KeycloakProvisionerConfig {
+) {
   const loopbackHttp = env.AUTH_ALLOW_LOOPBACK_HTTP === "true";
   const baseUrl = (env.KEYCLOAK_ADMIN_BASE_URL ?? "http://127.0.0.1:8080")
     .trim()
@@ -53,6 +53,13 @@ export function readKeycloakProvisionerConfig(
   const issuer = (env.OIDC_ISSUER ?? `${baseUrl}/realms/${realm}`)
     .trim()
     .replace(/\/+$/, "");
+  return { baseUrl, realm, issuer, loopbackHttp };
+}
+
+export function readKeycloakProvisionerConfig(
+  env: Record<string, string | undefined> = process.env,
+): KeycloakProvisionerConfig {
+  const { baseUrl, realm, issuer, loopbackHttp } = readKeycloakTarget(env);
 
   validateEndpoint(baseUrl, { loopbackHttp });
   validateEndpoint(issuer, { loopbackHttp });

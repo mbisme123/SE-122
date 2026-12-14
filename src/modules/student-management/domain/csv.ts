@@ -45,35 +45,53 @@ export interface ParsedRosterCsvRow {
   studentCode: string;
 }
 
-function decodeUtf8Strict(
+export type ParseUtf8CsvTableResult =
+  | { ok: true; records: string[][] }
+  | {
+      ok: false;
+      code: "EMPTY" | "TOO_LARGE" | "INVALID_UTF8" | "INVALID_FORMAT";
+      message: string;
+    };
+
+function decodeUtf8StrictResult(
   bytes: Uint8Array,
-  errorCode: "INVALID_ZIP" | "INVALID_CSV" = "INVALID_ZIP",
   sourceLabel = "students.csv",
-): string {
+): { ok: true; text: string } | { ok: false; message: string } {
   try {
     let text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     if (text.startsWith("\uFEFF")) {
       text = text.slice(1);
     }
-    return text;
+    return { ok: true, text };
   } catch {
-    throw new StudentManagementError(
-      errorCode,
-      `Tệp ${sourceLabel} phải dùng mã hóa UTF-8 hợp lệ.`,
-    );
+    return {
+      ok: false,
+      message: `Tệp ${sourceLabel} phải dùng mã hóa UTF-8 hợp lệ.`,
+    };
   }
 }
 
-function parseCsvRecords(
-  text: string,
+function decodeUtf8Strict(
+  bytes: Uint8Array,
   errorCode: "INVALID_ZIP" | "INVALID_CSV" = "INVALID_ZIP",
   sourceLabel = "students.csv",
-): string[][] {
+): string {
+  const res = decodeUtf8StrictResult(bytes, sourceLabel);
+  if (!res.ok) {
+    throw new StudentManagementError(errorCode, res.message);
+  }
+  return res.text;
+}
+
+function parseCsvRecordsResult(
+  text: string,
+  sourceLabel = "students.csv",
+): { ok: true; records: string[][] } | { ok: false; message: string } {
   if (text.includes("\0")) {
-    throw new StudentManagementError(
-      errorCode,
-      `Tệp ${sourceLabel} chứa ký tự không hợp lệ.`,
-    );
+    return {
+      ok: false,
+      message: `Tệp ${sourceLabel} chứa ký tự không hợp lệ.`,
+    };
   }
   const rows: string[][] = [];
   let currentRow: string[] = [];
@@ -126,10 +144,10 @@ function parseCsvRecords(
         fieldStart = true;
         continue;
       }
-      throw new StudentManagementError(
-        errorCode,
-        `Định dạng dấu nháy kép trong ${sourceLabel} không hợp lệ.`,
-      );
+      return {
+        ok: false,
+        message: `Định dạng dấu nháy kép trong ${sourceLabel} không hợp lệ.`,
+      };
     }
 
     if (fieldStart && ch === '"') {
@@ -139,10 +157,10 @@ function parseCsvRecords(
     }
 
     if (ch === '"') {
-      throw new StudentManagementError(
-        errorCode,
-        `Định dạng dấu nháy kép trong ${sourceLabel} không hợp lệ.`,
-      );
+      return {
+        ok: false,
+        message: `Định dạng dấu nháy kép trong ${sourceLabel} không hợp lệ.`,
+      };
     }
 
     if (ch === ",") {
@@ -169,10 +187,10 @@ function parseCsvRecords(
   }
 
   if (inQuotes) {
-    throw new StudentManagementError(
-      errorCode,
-      `Tệp ${sourceLabel} có dấu nháy kép chưa được đóng.`,
-    );
+    return {
+      ok: false,
+      message: `Tệp ${sourceLabel} có dấu nháy kép chưa được đóng.`,
+    };
   }
 
   if (!fieldStart || currentRow.length > 0) {
@@ -181,7 +199,59 @@ function parseCsvRecords(
   }
 
   // Drop trailing blank lines (empty single-cell rows at end/anywhere)
-  return rows.filter((row) => !(row.length === 1 && row[0]!.trim() === ""));
+  return {
+    ok: true,
+    records: rows.filter((row) => !(row.length === 1 && row[0]!.trim() === "")),
+  };
+}
+
+function parseCsvRecords(
+  text: string,
+  errorCode: "INVALID_ZIP" | "INVALID_CSV" = "INVALID_ZIP",
+  sourceLabel = "students.csv",
+): string[][] {
+  const res = parseCsvRecordsResult(text, sourceLabel);
+  if (!res.ok) {
+    throw new StudentManagementError(errorCode, res.message);
+  }
+  return res.records;
+}
+
+export function parseUtf8CsvTable(
+  bytes: Uint8Array,
+  options: { maxBytes: number; sourceLabel: string },
+): ParseUtf8CsvTableResult {
+  if (bytes.byteLength === 0) {
+    return {
+      ok: false,
+      code: "EMPTY",
+      message: `Tệp ${options.sourceLabel} không được để trống.`,
+    };
+  }
+  if (bytes.byteLength > options.maxBytes) {
+    return {
+      ok: false,
+      code: "TOO_LARGE",
+      message: `Tệp ${options.sourceLabel} vượt quá giới hạn dung lượng cho phép.`,
+    };
+  }
+  const decoded = decodeUtf8StrictResult(bytes, options.sourceLabel);
+  if (!decoded.ok) {
+    return {
+      ok: false,
+      code: "INVALID_UTF8",
+      message: decoded.message,
+    };
+  }
+  const parsed = parseCsvRecordsResult(decoded.text, options.sourceLabel);
+  if (!parsed.ok) {
+    return {
+      ok: false,
+      code: "INVALID_FORMAT",
+      message: parsed.message,
+    };
+  }
+  return { ok: true, records: parsed.records };
 }
 
 export function parseStudentsCsv(bytes: Uint8Array): ParsedStudentCsvRow[] {

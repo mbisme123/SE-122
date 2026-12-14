@@ -1,7 +1,7 @@
 # DoAn2 · Trợ lý học vụ THPT
 
-Ứng dụng nghiên cứu Next.js dành cho học sinh và cán bộ THPT Nguyễn Thượng Hiền,
-TP.HCM. Đã có đăng nhập, quản lý tài liệu, chat RAG có nguồn và kiểm tra ba điều
+Ứng dụng nghiên cứu Next.js dành cho học sinh và cán bộ THPT Nguyễn Thị Minh Khai,
+275 Điện Biên Phủ, phường Xuân Hòa, TP.HCM (chuyển đổi từ bộ Nguyễn Thượng Hiền ngày 10/12/2026). Đã có đăng nhập, quản lý tài liệu, chat RAG có nguồn và kiểm tra ba điều
 kiện học vụ lớp 10–11 trên dữ liệu giả lập. Kết quả chỉ để tham khảo, không phải quyết định lên lớp chính thức. Đã có soạn/sửa nháp (T09)
 và xem trước/xác nhận gửi phiếu tư vấn nội bộ (T10), phản hồi cán bộ, xác nhận công bố
 và sinh viên đóng phiếu (T11) tại `/tickets` và `/api/tickets`.
@@ -167,14 +167,14 @@ không phải kênh tư vấn chính thức của nhà trường.
 [Dữ liệu JSON](data/academic-references.json) là nguồn duy nhất cho danh mục và
 ba kiểm tra trên trang server; không tải nguồn bên ngoài trong build/runtime.
 [Sổ nguồn CSV](docs/research/source-register.csv) là bản chụp để rà soát.
-T01 đã khóa snapshot ngày 05/11/2026 gồm 22 hồ sơ và 20 bản gốc kèm checksum tại
-[`data/corpus/manifest.json`](data/corpus/manifest.json). Bài kiểm tra corpus xác
+T01–chuyển đổi ngày 10/12/2026 khóa snapshot gồm 26 hồ sơ và 25 bản gốc kèm checksum tại
+[`data/corpus/manifest.json`](data/corpus/manifest.json) cho THPT Nguyễn Thị Minh Khai (16 nguồn trường, 1 nguồn Sở GDĐT TP.HCM, 11 nguồn Bộ/Quốc hội; bản gốc Nguyễn Thượng Hiền ngày 05/11/2026 được lưu đối chiếu tại [2026-11-05-manifest-thpt-nth-archive.json](docs/research/evidence/2026-11-05-manifest-thpt-nth-archive.json)). Bài kiểm tra corpus xác
 nhận URL chính thức, quyền lưu bản gốc và checksum. Các cấu hình AI lịch sử
 trong snapshot không thay thế quyết định OpenAI hiện hành.
 Ba điều kiện lớp 10–11 đã được xác minh cho mô phỏng từ TT22 và hướng dẫn Bộ;
 TT89 có hiệu lực 01/12/2026 nên kết quả từ mốc đó phải dùng phiên bản mới. Các
-nguồn khác vẫn giữ đúng mức xác minh riêng; hai PDF vượt 10 MiB không nhập T04
-nguyên trạng.
+nguồn khác vẫn giữ đúng mức xác minh riêng; `MOET-24-2024` vượt 10 MiB và
+`THPT-NTMK-07` là bản scan 0 ký tự nên không nhập T04/T05 nguyên trạng.
 
 Xem [decision log](docs/research/decisions.md), [quy tắc mô phỏng](docs/research/academic-rules.md),
 [protocol chưa có kết quả](docs/research/protocol.md) và

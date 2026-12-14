@@ -511,6 +511,29 @@ test("class rosters integration: GVCN prerequisite, single & CSV placement, tran
         const body1 = await assign1.json();
         assert.equal(body1.data.enrollmentEnabled, true);
         assert.equal(body1.data.homeroomTeacher.revision, 1);
+        for (const expectedRevision of [0, 1]) {
+          const replay = await homeroomPut(
+            makeReq(
+              `/api/classes/${id10A1}/homeroom-teacher`,
+              adminSession,
+              {
+                method: "PUT",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({
+                  teacherId: teacherIds[0],
+                  expectedRevision,
+                }),
+              },
+              true,
+            ),
+            { params: Promise.resolve({ id: id10A1 }) },
+          );
+          assert.equal(replay.status, 200);
+          assert.deepEqual(
+            (await replay.json()).data.homeroomTeacher,
+            body1.data.homeroomTeacher,
+          );
+        }
 
         const conflictSameYear = await homeroomPut(
           makeReq(

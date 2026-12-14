@@ -10,35 +10,37 @@
   },
   "items": [
     {
-      "id": "THPT-NTH-01",
-      "title": "Nội quy nhà trường 2026–2027",
-      "issuer": "THPT Nguyễn Thượng Hiền",
-      "officialUrl": "https://filethpt.hcm.shieldix.app/data/doc/2026/thptnguyenthuonghien/2026_9/6/0-noi-quy-nha-truong_69202619.pdf",
-      "landingUrl": "https://thptnguyenthuonghien.hcm.edu.vn/noi-quy-quy-che/quyet-dinh-ve-viec-ban-hanh-noi-qui-truong-thpt-nguyen-thuong-hien-nam-hoc-2026/ctfull/98269/574717",
+      "id": "THPT-NTMK-01",
+      "title": "Quy chế kiểm tra, đánh giá học sinh từ năm học 2025–2026",
+      "issuer": "THPT Nguyễn Thị Minh Khai",
+      "officialUrl": "https://filethpt.hcm.shieldix.app/data/doc/2025/thptnguyenthiminhkhai/2025_10/22/192qd-ban-hanh-quy-che-ktra-danh-gia2025-2026ct_2210202515.pdf",
+      "landingUrl": "https://filethpt.hcm.shieldix.app/data/doc/2025/thptnguyenthiminhkhai/2025_10/22/192qd-ban-hanh-quy-che-ktra-danh-gia2025-2026ct_2210202515.pdf",
       "documentDate": null,
-      "publicationDate": "2026-09-06",
-      "applicability": "Học sinh của trường, năm học 2026–2027; chưa xác nhận ngày ký và hiệu lực.",
-      "limitations": "Số quyết định và ngày ký trống trong văn bản trích xuất. Điều 2 của quyết định ghi hiệu lực từ ngày ký; ngày đăng không thay ngày ký. Chờ bản ký.",
+      "publicationDate": "2025-10-22",
+      "applicability": "Kiểm tra, đánh giá học sinh THPT Nguyễn Thị Minh Khai từ năm học 2025–2026.",
+      "limitations": "Số quyết định và ngày ký cụ thể để trống trong văn bản trích xuất; ngày đăng không thay ngày ký.",
       "locators": [
-        "PDF trang 2: Điều 2 khoản 4, 5, 7; trang 3: Điều 4; trang 4: Điều 5."
+        "PDF trang 1–2: Quyết định ban hành và Điều 1 phạm vi áp dụng.",
+        "PDF trang 7–8: kiểm tra thường xuyên, đánh giá bổ sung và rèn luyện hè.",
+        "PDF trang 14–15, 17: nhập điểm, chấm phúc khảo chậm nhất 07 ngày và cập nhật SĐĐT."
       ],
       "effective": {
         "from": null,
         "until": null,
         "status": "unconfirmed",
-        "basis": "Catalogue metadata; see academic-rules.md for the reviewed applicability chain."
+        "basis": "Decision header leaves decision number and day/month blank; publication date 2025-10-22 recorded without inferring signature date."
       },
-      "verification": "text_read_recheck_unavailable",
+      "verification": "text_read",
       "accessLevel": "public",
-      "localPath": "data/corpus/originals/THPT-NTH-01.pdf",
-      "provenance": "Official issuer/publisher URL; school CDN document linked by the school catalogue.",
-      "sha256": "a3c48272eaecef4b4a8b01552db24062d4822f876940696a6817e7de41d4657f",
+      "localPath": "data/corpus/originals/THPT-NTMK-01.pdf",
+      "provenance": "Direct official school CDN PDF URL verified in 2026-12-08 survey.",
+      "sha256": "73fae91819951696b776bf738596303df174ee386e95c5477be5b61a46b0e13e",
       "mediaType": "application/pdf",
       "amendments": [],
       "retrieval": {
         "status": 200,
-        "byteLength": 957699,
-        "finalUrl": "https://filethpt.hcm.shieldix.app/data/doc/2026/thptnguyenthuonghien/2026_9/6/0-noi-quy-nha-truong_69202619.pdf"
+        "byteLength": 963452,
+        "finalUrl": "https://filethpt.hcm.shieldix.app/data/doc/2025/thptnguyenthiminhkhai/2025_10/22/192qd-ban-hanh-quy-che-ktra-danh-gia2025-2026ct_2210202515.pdf"
       },
       "rights": {
         "status": "redistributable",
@@ -46,37 +48,204 @@
         "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
         "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
       },
-      "retrievedAt": "2026-11-05T14:44:29.3828957Z",
+      "retrievedAt": "2026-12-10T09:55:00.000Z",
       "supersedes": []
     },
     {
-      "id": "THPT-NTH-02",
-      "title": "Kế hoạch kiểm tra cuối học kỳ I 2025–2026",
-      "issuer": "THPT Nguyễn Thượng Hiền",
-      "officialUrl": "https://adminthpt.hcm.edu.vn/Data/doc/2025/thptnguyenthuonghien/admin/2025_11/21/0ke-hoach-kiem-tra-cuoi-ky-nam-hoc-2025-2026_211120257.pdf",
-      "landingUrl": "https://adminthpt.hcm.edu.vn/Data/doc/2025/thptnguyenthuonghien/admin/2025_11/21/0ke-hoach-kiem-tra-cuoi-ky-nam-hoc-2025-2026_211120257.pdf",
-      "documentDate": "2025-11-13",
-      "publicationDate": null,
-      "applicability": "Riêng học kỳ I, năm học 2025–2026, theo từng khối và môn; nguồn lịch sử.",
-      "limitations": "Không dùng lịch cũ cho năm 2026–2027. Số kế hoạch chưa xác nhận; QĐ 58/QĐ-THPTNTH ngày 29/09/2025 chỉ mới được biết qua dẫn chiếu trang 1.",
-      "locators": ["PDF trang 1–2, mục 2.1–2.3; trang 3, mục 3.2."],
+      "id": "THPT-NTMK-02",
+      "title": "Kế hoạch tổ chức ôn tập, kiểm tra, đánh giá các môn học chuyển đổi năm học 2026–2027",
+      "issuer": "THPT Nguyễn Thị Minh Khai",
+      "officialUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-to-chuc-on-tap-kiem-tra-danh-gia-cac-mon-hoc-chuyen-doi-nam-hoc-2026-2/ctmb/79787/575219",
+      "landingUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-to-chuc-on-tap-kiem-tra-danh-gia-cac-mon-hoc-chuyen-doi-nam-hoc-2026-2/ctmb/79787/575219",
+      "documentDate": null,
+      "publicationDate": "2026-08-05",
+      "applicability": "Chuyển đổi môn học lựa chọn và cụm chuyên đề học tập năm học 2026–2027 tại THPT Nguyễn Thị Minh Khai.",
+      "limitations": "Số kế hoạch và ngày ký để trống ở phần đầu văn bản; liên kết tải /tai/ thay đổi theo phiên nên dùng URL bài đăng ổn định.",
+      "locators": [
+        "PDF trang 1: Mục I–II đối tượng và nội dung chương trình kiểm tra chuyển đổi môn.",
+        "PDF trang 2: hạn nộp đơn 16g00 ngày 04/08/2026 tại phòng Học vụ, kiểm tra 14/08/2026, công bố kết quả 17/08/2026."
+      ],
+      "effective": {
+        "from": null,
+        "until": null,
+        "status": "unconfirmed",
+        "basis": "School portal post dated 2026-08-05; document header specifies month 08/2026 without exact day."
+      },
+      "verification": "text_read",
+      "accessLevel": "public",
+      "localPath": "data/corpus/originals/THPT-NTMK-02.pdf",
+      "provenance": "Official school portal article URL; PDF bytes retrieved via landing page signed /tai/ link and verified by SHA-256.",
+      "sha256": "dfeffb0fee1ad0aa51a9dfd581bc9f14fd90d922080c21a75347040be58ed6a0",
+      "mediaType": "application/pdf",
+      "amendments": [],
+      "retrieval": {
+        "status": 200,
+        "byteLength": 808823,
+        "finalUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-to-chuc-on-tap-kiem-tra-danh-gia-cac-mon-hoc-chuyen-doi-nam-hoc-2026-2/ctmb/79787/575219"
+      },
+      "rights": {
+        "status": "redistributable",
+        "restriction": null,
+        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
+        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
+      },
+      "retrievedAt": "2026-12-10T09:55:00.000Z",
+      "supersedes": []
+    },
+    {
+      "id": "HCM-TRANSFER-2025",
+      "title": "Hướng dẫn thực hiện hồ sơ, thủ tục chuyển trường, xin học lại, bảo lưu kết quả học tập học sinh phổ thông từ năm học 2025–2026",
+      "issuer": "Sở Giáo dục và Đào tạo TP.HCM",
+      "officialUrl": "https://filethpt.hcm.shieldix.app/data/doc/2025/thptnguyenthiminhkhai/kimthuong/2025_9/19/555huong-dan-chuyen-truong-tu-nam-hoc-2025-2026signedsigned18202515_199202515.pdf",
+      "landingUrl": "https://filethpt.hcm.shieldix.app/data/doc/2025/thptnguyenthiminhkhai/kimthuong/2025_9/19/555huong-dan-chuyen-truong-tu-nam-hoc-2025-2026signedsigned18202515_199202515.pdf",
+      "documentDate": null,
+      "publicationDate": "2025-09-19",
+      "applicability": "Hồ sơ, thủ tục chuyển trường, xin học lại, bảo lưu kết quả học tập học sinh phổ thông TP.HCM từ năm học 2025–2026 (do trường đăng lại).",
+      "limitations": "Số công văn và ngày ký để trống trong bản trích xuất; văn bản do Sở GDĐT TP.HCM ban hành, không thuộc thẩm quyền riêng của trường.",
+      "locators": [
+        "PDF trang 3–4: Mục II.1–II.2 hồ sơ và thủ tục chuyển trường THPT đến/đi TP.HCM.",
+        "PDF trang 6–7: bảo lưu kết quả theo từng năm học và quy trình trực tuyến tại chuyentruong.hcm.edu.vn."
+      ],
+      "effective": {
+        "from": null,
+        "until": null,
+        "status": "unconfirmed",
+        "basis": "Sở GDĐT TP.HCM guidance republished on school storage on 2025-09-19; header day/month left blank."
+      },
+      "verification": "text_read",
+      "accessLevel": "public",
+      "localPath": "data/corpus/originals/HCM-TRANSFER-2025.pdf",
+      "provenance": "Official Sở GDĐT TP.HCM document republished on school CDN; direct PDF URL verified by SHA-256.",
+      "sha256": "3caea929782bf2b388d164b775869a7fde9440f111e535985b0eb327d340b9e3",
+      "mediaType": "application/pdf",
+      "amendments": [],
+      "retrieval": {
+        "status": 200,
+        "byteLength": 794334,
+        "finalUrl": "https://filethpt.hcm.shieldix.app/data/doc/2025/thptnguyenthiminhkhai/kimthuong/2025_9/19/555huong-dan-chuyen-truong-tu-nam-hoc-2025-2026signedsigned18202515_199202515.pdf"
+      },
+      "rights": {
+        "status": "redistributable",
+        "restriction": null,
+        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
+        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
+      },
+      "retrievedAt": "2026-12-10T09:55:00.000Z",
+      "supersedes": []
+    },
+    {
+      "id": "THPT-NTMK-03",
+      "title": "Kế hoạch giáo dục nhà trường năm học 2026–2027",
+      "issuer": "THPT Nguyễn Thị Minh Khai",
+      "officialUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/giao-duc/ke-hoach-giao-duc-nha-truong-nam-hoc-2026-2027/ctmb/87067/584601",
+      "landingUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/giao-duc/ke-hoach-giao-duc-nha-truong-nam-hoc-2026-2027/ctmb/87067/584601",
+      "documentDate": null,
+      "publicationDate": "2026-11-17",
+      "applicability": "Chương trình giáo dục, môn học bắt buộc/lựa chọn và tổ chức dạy học năm học 2026–2027 tại THPT Nguyễn Thị Minh Khai.",
+      "limitations": "Bản đăng cập nhật lần 3 (16/11 theo tên tệp gốc); phần lịch công tác cuối văn bản ghi có thể điều chỉnh theo hướng dẫn Sở GDĐT.",
+      "locators": [
+        "PDF trang 4–5: Mục II.1 bộ SGK Kết nối tri thức, 6 môn bắt buộc và kiểm tra đánh giá theo TT22/2021.",
+        "PDF trang 6: định hướng tư vấn chọn tổ hợp môn và chuyên đề học tập khối 10–12."
+      ],
+      "effective": {
+        "from": null,
+        "until": null,
+        "status": "unconfirmed",
+        "basis": "School portal post dated 2026-11-17; effective interval not formally specified in document header."
+      },
+      "verification": "text_read",
+      "accessLevel": "public",
+      "localPath": "data/corpus/originals/THPT-NTMK-03.pdf",
+      "provenance": "Official school portal article URL; PDF bytes retrieved via landing page signed /tai/ link and verified by SHA-256.",
+      "sha256": "dd748d903734997afd838a2a3335e97fb7295359ae83da3660d88d9622179b82",
+      "mediaType": "application/pdf",
+      "amendments": [],
+      "retrieval": {
+        "status": 200,
+        "byteLength": 1006435,
+        "finalUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/giao-duc/ke-hoach-giao-duc-nha-truong-nam-hoc-2026-2027/ctmb/87067/584601"
+      },
+      "rights": {
+        "status": "redistributable",
+        "restriction": null,
+        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
+        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
+      },
+      "retrievedAt": "2026-12-10T09:55:00.000Z",
+      "supersedes": []
+    },
+    {
+      "id": "THPT-NTMK-04",
+      "title": "Kế hoạch tổ chức dạy học 2 buổi/ngày năm học 2026–2027",
+      "issuer": "THPT Nguyễn Thị Minh Khai",
+      "officialUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-to-chuc-day-hoc-2-buoingay-nam-hoc-2026-2027/ct/79787/582435",
+      "landingUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-to-chuc-day-hoc-2-buoingay-nam-hoc-2026-2027/ct/79787/582435",
+      "documentDate": "2026-10-29",
+      "publicationDate": "2026-10-29",
+      "applicability": "Tổ chức dạy học 2 buổi/ngày, cơ sở vật chất và bán trú năm học 2026–2027 tại THPT Nguyễn Thị Minh Khai.",
+      "limitations": "Trang 12–14 liệt kê danh sách giáo viên tham gia giảng dạy công khai; liên kết tải /tai/ thay đổi theo phiên.",
+      "locators": [
+        "PDF trang 3–4: điều kiện phòng học, bán trú và nội dung dạy học buổi 1–2.",
+        "PDF trang 12–14: Kế hoạch số 522/KH-NTMK ngày 29/10/2026 và danh sách giáo viên tham gia."
+      ],
+      "effective": {
+        "from": null,
+        "until": null,
+        "status": "unconfirmed",
+        "basis": "Document number 522/KH-NTMK dated 2026-10-29 in appendix page 12; formal effective range not stated."
+      },
+      "verification": "text_read",
+      "accessLevel": "public",
+      "localPath": "data/corpus/originals/THPT-NTMK-04.pdf",
+      "provenance": "Official school portal article URL; PDF bytes retrieved via landing page signed /tai/ link and verified by SHA-256.",
+      "sha256": "610d1f2c6bc56d019c2140dc125d4cb3f3f87b12b4a2a2a313b8df487e9d7194",
+      "mediaType": "application/pdf",
+      "amendments": [],
+      "retrieval": {
+        "status": 200,
+        "byteLength": 1007691,
+        "finalUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-to-chuc-day-hoc-2-buoingay-nam-hoc-2026-2027/ct/79787/582435"
+      },
+      "rights": {
+        "status": "redistributable",
+        "restriction": null,
+        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
+        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
+      },
+      "retrievedAt": "2026-12-10T09:55:00.000Z",
+      "supersedes": []
+    },
+    {
+      "id": "THPT-NTMK-05",
+      "title": "Quy chế chuyên môn năm học 2025–2026",
+      "issuer": "THPT Nguyễn Thị Minh Khai",
+      "officialUrl": "https://filethpt.hcm.shieldix.app/data/doc/2025/thptnguyenthiminhkhai/2025_10/22/195qc-chuyen-mon2025-2026ct_2210202515.pdf",
+      "landingUrl": "https://filethpt.hcm.shieldix.app/data/doc/2025/thptnguyenthiminhkhai/2025_10/22/195qc-chuyen-mon2025-2026ct_2210202515.pdf",
+      "documentDate": null,
+      "publicationDate": "2025-10-22",
+      "applicability": "Quy chế chuyên môn năm học 2025–2026; nguồn lịch sử dùng đối chiếu mốc năm cũ.",
+      "limitations": "Chỉ áp dụng cho năm học 2025–2026; không dùng thay thế quy định mới của năm học 2026–2027 khi chưa có xác nhận gia hạn.",
+      "locators": [
+        "PDF trang 2–5: Chương I–II phạm vi điều chỉnh và hồ sơ quản lý học sinh, giáo viên.",
+        "PDF trang 8: Điều 6 quy định chuyên môn."
+      ],
       "effective": {
         "from": null,
         "until": null,
         "status": "historical",
-        "basis": "Catalogue metadata; see academic-rules.md for the reviewed applicability chain."
+        "basis": "Title and text limit scope to school year 2025–2026; treated as historical baseline."
       },
       "verification": "text_read",
       "accessLevel": "public",
-      "localPath": "data/corpus/originals/THPT-NTH-02.pdf",
-      "provenance": "Official issuer/publisher URL; school CDN document linked by the school catalogue.",
-      "sha256": "5338147e354b4bb76c7a49a6e7cf019e883a822964761d59c87c2eb796ec3ff7",
+      "localPath": "data/corpus/originals/THPT-NTMK-05.pdf",
+      "provenance": "Direct official school CDN PDF URL verified by SHA-256.",
+      "sha256": "f3d211f746500085c5302522ff161910b66f6892595a6a1d1b082d7e13c84ffb",
       "mediaType": "application/pdf",
       "amendments": [],
       "retrieval": {
         "status": 200,
-        "byteLength": 638392,
-        "finalUrl": "https://adminthpt.hcm.edu.vn/Data/doc/2025/thptnguyenthuonghien/admin/2025_11/21/0ke-hoach-kiem-tra-cuoi-ky-nam-hoc-2025-2026_211120257.pdf"
+        "byteLength": 838691,
+        "finalUrl": "https://filethpt.hcm.shieldix.app/data/doc/2025/thptnguyenthiminhkhai/2025_10/22/195qc-chuyen-mon2025-2026ct_2210202515.pdf"
       },
       "rights": {
         "status": "redistributable",
@@ -84,47 +253,457 @@
         "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
         "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
       },
-      "retrievedAt": "2026-11-05T14:44:29.6638122Z",
+      "retrievedAt": "2026-12-10T09:55:00.000Z",
       "supersedes": []
     },
     {
-      "id": "THPT-NTH-03",
-      "title": "Thông tin nhà trường phục vụ tuyển sinh lớp 10 năm 2026–2027",
-      "issuer": "THPT Nguyễn Thượng Hiền",
-      "officialUrl": "https://thptnguyenthuonghien.hcm.edu.vn/tai/3QxKwTcJTjOyCGPjXyu8JqdNdfu6bh-t5dwYrzWNs4k7WjHBq9u_dbHwAzCAmOLgPN4a6uRwp0y10RUenL9SiZuvnb50KaH-YBg75El_gDiiDUSJyAetBF34N91CEQfuftDfVK3k6RGpDxoLF_za8G_djZlTauIWSlPy6idQ4oM9MGkrFZH4EDUh_jubyw6KibMw67KD/Mhme2c-KdpuDruVV9yFLQgxCX_yt7rK1pG5wyBwJBfZYyW9BbNFm1sw2sTxJS7uVyggB4xW-P1R6cJWHqs4_IxixLkajFOAHoTbPFOyexBDE/0nth-ts-10-thong-tin-can-biet-ve-nha-truong-263202623.pdf",
-      "landingUrl": "https://filethpt.hcm.edu.vn/data/doc/2026/thptnguyenthuonghien/2026_3/26/0nth-ts-10-thong-tin-can-biet-ve-nha-truong_263202623.pdf",
-      "documentDate": "2026-03-26",
-      "publicationDate": null,
-      "applicability": "Giới thiệu trường và tuyển sinh lớp 10 năm 2026–2027; chỉ tiêu còn dự kiến.",
-      "limitations": "Chỉ tiêu trang 7 là dự kiến, chờ duyệt; không coi tài liệu giới thiệu là quyết định tuyển sinh hoặc quy tắc học vụ.",
+      "id": "THPT-NTMK-06",
+      "title": "Thông báo xác nhận nhập học trực tuyến lớp 10 Đề án 5695 (Tích hợp) và nộp hồ sơ tuyển thẳng năm học 2026–2027",
+      "issuer": "THPT Nguyễn Thị Minh Khai",
+      "officialUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/tuyen-sinh-lop-10/thong-bao-ve-xac-nhan-nhap-hoc-truc-tuyen-cua-hoc-sinh-trung-tuyen-lop-10-theo/ct/91093/567873",
+      "landingUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/tuyen-sinh-lop-10/thong-bao-ve-xac-nhan-nhap-hoc-truc-tuyen-cua-hoc-sinh-trung-tuyen-lop-10-theo/ct/91093/567873",
+      "documentDate": null,
+      "publicationDate": "2026-06-20",
+      "applicability": "Tuyển sinh lớp 10 Đề án 5695 (Tiếng Anh tích hợp) và học sinh tuyển thẳng năm học 2026–2027 tại THPT Nguyễn Thị Minh Khai.",
+      "limitations": "Chỉ bao phủ diện Đề án 5695 (Tích hợp) và tuyển thẳng; không thay thế lịch nhập học lớp 10 đại trà.",
       "locators": [
-        "PDF trang 6–7, mục VI–IX; ngày 26/03/2026 ghi trực tiếp ở trang 1."
+        "PDF trang 1: điểm chuẩn Tiếng Anh tích hợp (NV1 34,25; NV2 35,25; NV3 35,50), xác nhận trực tuyến ts10.hcm.edu.vn trước 16g00 ngày 23/06/2026 và nộp hồ sơ tuyển thẳng ngày 21/06/2026 tại 275 Điện Biên Phủ."
       ],
       "effective": {
         "from": null,
         "until": null,
         "status": "unconfirmed",
-        "basis": "Catalogue metadata; see academic-rules.md for the reviewed applicability chain."
+        "basis": "School portal announcement posted 2026-06-20; header number and day left blank."
       },
       "verification": "text_read",
       "accessLevel": "public",
-      "localPath": null,
-      "provenance": "Official issuer/publisher URL; school CDN document linked by the school catalogue.",
-      "sha256": "0bdb15af632f91f03748dfb00625e7bbfbd29dda2e637960164899ed88874ae2",
+      "localPath": "data/corpus/originals/THPT-NTMK-06.pdf",
+      "provenance": "Official school portal article URL; PDF bytes retrieved via landing page signed /tai/ link and verified by SHA-256.",
+      "sha256": "6e78264094f0010c0dc59d4897186682608974ab28ec22d96fe03ce059332f94",
       "mediaType": "application/pdf",
       "amendments": [],
       "retrieval": {
         "status": 200,
-        "byteLength": 632672,
-        "finalUrl": "https://thptnguyenthuonghien.hcm.edu.vn/tai/3QxKwTcJTjOyCGPjXyu8JqdNdfu6bh-t5dwYrzWNs4k7WjHBq9u_dbHwAzCAmOLgPN4a6uRwp0y10RUenL9SiZuvnb50KaH-YBg75El_gDiiDUSJyAetBF34N91CEQfuftDfVK3k6RGpDxoLF_za8G_djZlTauIWSlPy6idQ4oM9MGkrFZH4EDUh_jubyw6KibMw67KD/Mhme2c-KdpuDruVV9yFLQgxCX_yt7rK1pG5wyBwJBfZYyW9BbNFm1sw2sTxJS7uVyggB4xW-P1R6cJWHqs4_IxixLkajFOAHoTbPFOyexBDE/0nth-ts-10-thong-tin-can-biet-ve-nha-truong-263202623.pdf"
+        "byteLength": 643763,
+        "finalUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/tuyen-sinh-lop-10/thong-bao-ve-xac-nhan-nhap-hoc-truc-tuyen-cua-hoc-sinh-trung-tuyen-lop-10-theo/ct/91093/567873"
       },
       "rights": {
-        "status": "restricted",
-        "restriction": "Do not commit original; only checksum observed in memory. Obtain explicit permission before redistribution.",
-        "evidenceUrl": "https://filethpt.hcm.edu.vn/data/doc/2026/thptnguyenthuonghien/2026_3/26/0nth-ts-10-thong-tin-can-biet-ve-nha-truong_263202623.pdf",
-        "basis": "Public availability does not establish redistribution permission for this editorial/brochchure content."
+        "status": "redistributable",
+        "restriction": null,
+        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
+        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
       },
-      "retrievedAt": "2026-11-05T14:44:29.9114120Z",
+      "retrievedAt": "2026-12-10T09:55:00.000Z",
+      "supersedes": []
+    },
+    {
+      "id": "THPT-NTMK-07",
+      "title": "Thông báo Lịch tuyển sinh lớp 10 năm học 2026–2027",
+      "issuer": "THPT Nguyễn Thị Minh Khai",
+      "officialUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/nam-hoc-2026-2027/thong-bao-lich-tuyen-sinh-lop-10-nam-hoc-2026-2027/ctmb/99595/568768",
+      "landingUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/nam-hoc-2026-2027/thong-bao-lich-tuyen-sinh-lop-10-nam-hoc-2026-2027/ctmb/99595/568768",
+      "documentDate": null,
+      "publicationDate": "2026-07-01",
+      "applicability": "Lịch tuyển sinh lớp 10 năm học 2026–2027; bản PDF gốc dạng ảnh scan chưa có lớp chữ.",
+      "limitations": "Bản scan 0 ký tự trích xuất (NO_TEXT); chỉ lưu tham chiếu, không nhập vào chỉ mục T05/T12.",
+      "locators": [
+        "PDF trang 1: thông báo ảnh scan lịch tuyển sinh lớp 10 năm học 2026–2027."
+      ],
+      "effective": {
+        "from": null,
+        "until": null,
+        "status": "unconfirmed",
+        "basis": "School portal post dated 2026-07-01; image-only PDF cannot be verified via text extraction."
+      },
+      "verification": "original_retrieved",
+      "accessLevel": "public",
+      "localPath": "data/corpus/originals/THPT-NTMK-07.pdf",
+      "provenance": "Official school portal article URL; PDF bytes retrieved via landing page signed /tai/ link and verified by SHA-256.",
+      "sha256": "65321aaf71c0a8e4fb12e35eb1b884c65a4e356d42271ddf5426949283a805e4",
+      "mediaType": "application/pdf",
+      "amendments": [],
+      "retrieval": {
+        "status": 200,
+        "byteLength": 641266,
+        "finalUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/nam-hoc-2026-2027/thong-bao-lich-tuyen-sinh-lop-10-nam-hoc-2026-2027/ctmb/99595/568768"
+      },
+      "rights": {
+        "status": "redistributable",
+        "restriction": null,
+        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
+        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
+      },
+      "retrievedAt": "2026-12-10T09:55:00.000Z",
+      "supersedes": []
+    },
+    {
+      "id": "THPT-NTMK-08",
+      "title": "Kế hoạch tổ chức Chương trình Hướng nghiệp – Tuyển sinh năm học 2026–2027",
+      "issuer": "THPT Nguyễn Thị Minh Khai",
+      "officialUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-to-chuc-chuong-trinh-huong-nghiep-tuyen-sinh-nam-hoc-2026-2027/ct/79787/575223",
+      "landingUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-to-chuc-chuong-trinh-huong-nghiep-tuyen-sinh-nam-hoc-2026-2027/ct/79787/575223",
+      "documentDate": null,
+      "publicationDate": "2026-08-27",
+      "applicability": "Hoạt động hướng nghiệp và tư vấn tuyển sinh cho học sinh THPT Nguyễn Thị Minh Khai năm học 2026–2027.",
+      "limitations": "Số kế hoạch và ngày ký để trống ở phần đầu văn bản; liên kết tải /tai/ thay đổi theo phiên.",
+      "locators": [
+        "PDF trang 2–4: Mục II–IV đối tượng, nội dung và tiến độ chương trình hướng nghiệp."
+      ],
+      "effective": {
+        "from": null,
+        "until": null,
+        "status": "unconfirmed",
+        "basis": "School portal post dated 2026-08-27; exact signature date not printed."
+      },
+      "verification": "text_read",
+      "accessLevel": "public",
+      "localPath": "data/corpus/originals/THPT-NTMK-08.pdf",
+      "provenance": "Official school portal article URL; PDF bytes retrieved via landing page signed /tai/ link and verified by SHA-256.",
+      "sha256": "7acdf25b11c68730d2855d5b40d39c42ad64cb041f5f0acf7ea81ebf9a668fca",
+      "mediaType": "application/pdf",
+      "amendments": [],
+      "retrieval": {
+        "status": 200,
+        "byteLength": 938517,
+        "finalUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-to-chuc-chuong-trinh-huong-nghiep-tuyen-sinh-nam-hoc-2026-2027/ct/79787/575223"
+      },
+      "rights": {
+        "status": "redistributable",
+        "restriction": null,
+        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
+        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
+      },
+      "retrievedAt": "2026-12-10T09:55:00.000Z",
+      "supersedes": []
+    },
+    {
+      "id": "THPT-NTMK-09",
+      "title": "Kế hoạch triển khai thực hiện chính sách miễn phí sách giáo khoa năm học 2026–2027",
+      "issuer": "THPT Nguyễn Thị Minh Khai",
+      "officialUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-trien-khai-thuc-hien-chinh-sach-mien-phi-sach-giao-khoa-nam-hoc-2026-2/ct/79787/575224",
+      "landingUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-trien-khai-thuc-hien-chinh-sach-mien-phi-sach-giao-khoa-nam-hoc-2026-2/ct/79787/575224",
+      "documentDate": null,
+      "publicationDate": "2026-09-08",
+      "applicability": "Triển khai chính sách miễn phí sách giáo khoa năm học 2026–2027 tại THPT Nguyễn Thị Minh Khai.",
+      "limitations": "Số kế hoạch và ngày ký để trống ở phần đầu văn bản; liên kết tải /tai/ thay đổi theo phiên.",
+      "locators": [
+        "PDF trang 2–3: Mục II–III đối tượng, phạm vi và quy trình cho mượn, thu hồi sách giáo khoa."
+      ],
+      "effective": {
+        "from": null,
+        "until": null,
+        "status": "unconfirmed",
+        "basis": "School portal post dated 2026-09-08; exact signature date not printed."
+      },
+      "verification": "text_read",
+      "accessLevel": "public",
+      "localPath": "data/corpus/originals/THPT-NTMK-09.pdf",
+      "provenance": "Official school portal article URL; PDF bytes retrieved via landing page signed /tai/ link and verified by SHA-256.",
+      "sha256": "65d115a8c176a5a436c6e675a79a51643614beac6838bc9bc62f480db2e84eaf",
+      "mediaType": "application/pdf",
+      "amendments": [],
+      "retrieval": {
+        "status": 200,
+        "byteLength": 758475,
+        "finalUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-trien-khai-thuc-hien-chinh-sach-mien-phi-sach-giao-khoa-nam-hoc-2026-2/ct/79787/575224"
+      },
+      "rights": {
+        "status": "redistributable",
+        "restriction": null,
+        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
+        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
+      },
+      "retrievedAt": "2026-12-10T09:55:00.000Z",
+      "supersedes": []
+    },
+    {
+      "id": "THPT-NTMK-10",
+      "title": "Kế hoạch triển khai thực hiện nhiệm vụ công tác học sinh năm học 2026–2027",
+      "issuer": "THPT Nguyễn Thị Minh Khai",
+      "officialUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-trien-khai-thuc-hien-nhiem-vu-cong-tac-hoc-sinh-nam-hoc-2026-2027/ct/79787/582636",
+      "landingUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-trien-khai-thuc-hien-nhiem-vu-cong-tac-hoc-sinh-nam-hoc-2026-2027/ct/79787/582636",
+      "documentDate": null,
+      "publicationDate": "2026-11-03",
+      "applicability": "Nhiệm vụ công tác học sinh năm học 2026–2027 tại THPT Nguyễn Thị Minh Khai.",
+      "limitations": "Số kế hoạch và ngày ký để trống ở phần đầu văn bản; liên kết tải /tai/ thay đổi theo phiên.",
+      "locators": [
+        "PDF trang 2–4, 14–16: chỉ tiêu, giải pháp và tiến độ triển khai công tác học sinh."
+      ],
+      "effective": {
+        "from": null,
+        "until": null,
+        "status": "unconfirmed",
+        "basis": "School portal post dated 2026-11-03; exact signature date not printed."
+      },
+      "verification": "text_read",
+      "accessLevel": "public",
+      "localPath": "data/corpus/originals/THPT-NTMK-10.pdf",
+      "provenance": "Official school portal article URL; PDF bytes retrieved via landing page signed /tai/ link and verified by SHA-256.",
+      "sha256": "a08841900411bdade35cef218c73c70f4e6417d4655460ce7d5629994bd8dbc8",
+      "mediaType": "application/pdf",
+      "amendments": [],
+      "retrieval": {
+        "status": 200,
+        "byteLength": 1003842,
+        "finalUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-trien-khai-thuc-hien-nhiem-vu-cong-tac-hoc-sinh-nam-hoc-2026-2027/ct/79787/582636"
+      },
+      "rights": {
+        "status": "redistributable",
+        "restriction": null,
+        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
+        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
+      },
+      "retrievedAt": "2026-12-10T09:55:00.000Z",
+      "supersedes": []
+    },
+    {
+      "id": "THPT-NTMK-11",
+      "title": "Kế hoạch phối hợp bảo đảm an toàn trường học; phòng, chống bạo lực học đường năm học 2026–2027",
+      "issuer": "THPT Nguyễn Thị Minh Khai",
+      "officialUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-phoi-hop-bao-dam-an-toan-truong-hoc-phong-chong-bao-luc-hoc-duong-xam/ct/79787/582644",
+      "landingUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-phoi-hop-bao-dam-an-toan-truong-hoc-phong-chong-bao-luc-hoc-duong-xam/ct/79787/582644",
+      "documentDate": null,
+      "publicationDate": "2026-11-03",
+      "applicability": "Bảo đảm an toàn trường học, phòng chống bạo lực học đường và mô hình tự quản năm học 2026–2027.",
+      "limitations": "Số kế hoạch và ngày ký để trống ở phần đầu văn bản; liên kết tải /tai/ thay đổi theo phiên.",
+      "locators": [
+        "PDF trang 2–7: Mục II–III chỉ tiêu và biện pháp bảo đảm an toàn trường học."
+      ],
+      "effective": {
+        "from": null,
+        "until": null,
+        "status": "unconfirmed",
+        "basis": "School portal post dated 2026-11-03; exact signature date not printed."
+      },
+      "verification": "text_read",
+      "accessLevel": "public",
+      "localPath": "data/corpus/originals/THPT-NTMK-11.pdf",
+      "provenance": "Official school portal article URL; PDF bytes retrieved via landing page signed /tai/ link and verified by SHA-256.",
+      "sha256": "229520535348f62954708bb85e687bf2edd15ed95591227c798dba2a4f59ea0f",
+      "mediaType": "application/pdf",
+      "amendments": [],
+      "retrieval": {
+        "status": 200,
+        "byteLength": 804981,
+        "finalUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-phoi-hop-bao-dam-an-toan-truong-hoc-phong-chong-bao-luc-hoc-duong-xam/ct/79787/582644"
+      },
+      "rights": {
+        "status": "redistributable",
+        "restriction": null,
+        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
+        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
+      },
+      "retrievedAt": "2026-12-10T09:55:00.000Z",
+      "supersedes": []
+    },
+    {
+      "id": "THPT-NTMK-12",
+      "title": "Kế hoạch tổ chức hoạt động câu lạc bộ, đội nhóm năm học 2026–2027",
+      "issuer": "THPT Nguyễn Thị Minh Khai",
+      "officialUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-to-chuc-hoat-dong-cau-lac-bo-doi-nhom-nam-hoc-2026-2027/ct/79787/582634",
+      "landingUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-to-chuc-hoat-dong-cau-lac-bo-doi-nhom-nam-hoc-2026-2027/ct/79787/582634",
+      "documentDate": null,
+      "publicationDate": "2026-11-03",
+      "applicability": "Tổ chức hoạt động câu lạc bộ, đội nhóm cho học sinh năm học 2026–2027.",
+      "limitations": "Số kế hoạch và ngày ký để trống ở phần đầu văn bản; liên kết tải /tai/ thay đổi theo phiên.",
+      "locators": [
+        "PDF trang 2–4: nguyên tắc tham gia tự nguyện, không quy đổi thành điểm số môn học và quy trình phê duyệt CLB."
+      ],
+      "effective": {
+        "from": null,
+        "until": null,
+        "status": "unconfirmed",
+        "basis": "School portal post dated 2026-11-03; exact signature date not printed."
+      },
+      "verification": "text_read",
+      "accessLevel": "public",
+      "localPath": "data/corpus/originals/THPT-NTMK-12.pdf",
+      "provenance": "Official school portal article URL; PDF bytes retrieved via landing page signed /tai/ link and verified by SHA-256.",
+      "sha256": "633b5537a2485d568395378c7a62740035b0a5a347c71bdba7f2d527e8226eec",
+      "mediaType": "application/pdf",
+      "amendments": [],
+      "retrieval": {
+        "status": 200,
+        "byteLength": 772013,
+        "finalUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-to-chuc-hoat-dong-cau-lac-bo-doi-nhom-nam-hoc-2026-2027/ct/79787/582634"
+      },
+      "rights": {
+        "status": "redistributable",
+        "restriction": null,
+        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
+        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
+      },
+      "retrievedAt": "2026-12-10T09:55:00.000Z",
+      "supersedes": []
+    },
+    {
+      "id": "THPT-NTMK-13",
+      "title": "Kế hoạch tuyên truyền và thực hiện chính sách bảo hiểm y tế học sinh năm học 2026–2027",
+      "issuer": "THPT Nguyễn Thị Minh Khai",
+      "officialUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-tuyen-truyen-va-thuc-hien-chinh-sach-bao-hiem-y-te-hoc-sinh-nam-hoc-20/ct/79787/575226",
+      "landingUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-tuyen-truyen-va-thuc-hien-chinh-sach-bao-hiem-y-te-hoc-sinh-nam-hoc-20/ct/79787/575226",
+      "documentDate": null,
+      "publicationDate": "2026-09-09",
+      "applicability": "Tuyên truyền và thực hiện bảo hiểm y tế học sinh năm học 2026–2027.",
+      "limitations": "Số kế hoạch và ngày ký để trống ở phần đầu văn bản; liên kết tải /tai/ thay đổi theo phiên.",
+      "locators": [
+        "PDF trang 2–3: chỉ tiêu 100% học sinh tham gia BHYT và nội dung hỗ trợ học sinh khó khăn."
+      ],
+      "effective": {
+        "from": null,
+        "until": null,
+        "status": "unconfirmed",
+        "basis": "School portal post dated 2026-09-09; exact signature date not printed."
+      },
+      "verification": "text_read",
+      "accessLevel": "public",
+      "localPath": "data/corpus/originals/THPT-NTMK-13.pdf",
+      "provenance": "Official school portal article URL; PDF bytes retrieved via landing page signed /tai/ link and verified by SHA-256.",
+      "sha256": "e9891099266ca815e1aebb7f72bcddcdeede36f343ffba8f0a84bbc16682ff81",
+      "mediaType": "application/pdf",
+      "amendments": [],
+      "retrieval": {
+        "status": 200,
+        "byteLength": 805311,
+        "finalUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-tuyen-truyen-va-thuc-hien-chinh-sach-bao-hiem-y-te-hoc-sinh-nam-hoc-20/ct/79787/575226"
+      },
+      "rights": {
+        "status": "redistributable",
+        "restriction": null,
+        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
+        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
+      },
+      "retrievedAt": "2026-12-10T09:55:00.000Z",
+      "supersedes": []
+    },
+    {
+      "id": "THPT-NTMK-14",
+      "title": "Kế hoạch triển khai Chương trình Sức khỏe học đường giai đoạn 2026–2035",
+      "issuer": "THPT Nguyễn Thị Minh Khai",
+      "officialUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-trien-khai-chuong-trinh-suc-khoe-hoc-duong-giai-doan-2026-2035/ct/79787/582698",
+      "landingUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-trien-khai-chuong-trinh-suc-khoe-hoc-duong-giai-doan-2026-2035/ct/79787/582698",
+      "documentDate": null,
+      "publicationDate": "2026-11-03",
+      "applicability": "Chương trình Sức khỏe học đường giai đoạn 2026–2035 tại THPT Nguyễn Thị Minh Khai.",
+      "limitations": "Số kế hoạch và ngày ký để trống ở phần đầu văn bản; liên kết tải /tai/ thay đổi theo phiên.",
+      "locators": [
+        "PDF trang 2–6: Mục II–IV đối tượng, chỉ tiêu và giải pháp chăm sóc sức khỏe học đường."
+      ],
+      "effective": {
+        "from": null,
+        "until": null,
+        "status": "unconfirmed",
+        "basis": "School portal post dated 2026-11-03; exact signature date not printed."
+      },
+      "verification": "text_read",
+      "accessLevel": "public",
+      "localPath": "data/corpus/originals/THPT-NTMK-14.pdf",
+      "provenance": "Official school portal article URL; PDF bytes retrieved via landing page signed /tai/ link and verified by SHA-256.",
+      "sha256": "a664fce03c5813f471d60ca28fc6b6abfa1f8d2f286604e97089200717d221e6",
+      "mediaType": "application/pdf",
+      "amendments": [],
+      "retrieval": {
+        "status": 200,
+        "byteLength": 1878571,
+        "finalUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ke-hoach-nha-truong/ke-hoach-trien-khai-chuong-trinh-suc-khoe-hoc-duong-giai-doan-2026-2035/ct/79787/582698"
+      },
+      "rights": {
+        "status": "redistributable",
+        "restriction": null,
+        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
+        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
+      },
+      "retrievedAt": "2026-12-10T09:55:00.000Z",
+      "supersedes": []
+    },
+    {
+      "id": "THPT-NTMK-15",
+      "title": "Kế hoạch kiểm tra, đánh giá cuối học kỳ II năm học 2025–2026",
+      "issuer": "THPT Nguyễn Thị Minh Khai",
+      "officialUrl": "https://filethpt.hcm.shieldixcloud.com/data/doc/2026/thptnguyenthiminhkhai/2026_4/9/1-ntmkkh-kiem-tra-hk2-25-26full_94202619.pdf",
+      "landingUrl": "https://filethpt.hcm.shieldixcloud.com/data/doc/2026/thptnguyenthiminhkhai/2026_4/9/1-ntmkkh-kiem-tra-hk2-25-26full_94202619.pdf",
+      "documentDate": "2026-04-08",
+      "publicationDate": "2026-04-09",
+      "applicability": "Riêng học kỳ II năm học 2025–2026 tại THPT Nguyễn Thị Minh Khai; nguồn lịch sử.",
+      "limitations": "Không áp dụng lịch và cấu trúc đề kiểm tra HKII 2025–2026 sang năm học 2026–2027.",
+      "locators": [
+        "PDF trang 2, 4: quy định kiểm tra học sinh hòa nhập (CV 1473), lịch phát bài 07–08/05/2026 và phúc khảo từ 08/05/2026.",
+        "PDF trang 5: Phụ lục 1 (kèm KH ngày 08/04/2026) hình thức, tỉ lệ câu hỏi và thời lượng làm bài theo môn/khối."
+      ],
+      "effective": {
+        "from": null,
+        "until": null,
+        "status": "historical",
+        "basis": "Scoped explicitly to Semester II of school year 2025–2026; retained as historical benchmark."
+      },
+      "verification": "text_read",
+      "accessLevel": "public",
+      "localPath": "data/corpus/originals/THPT-NTMK-15.pdf",
+      "provenance": "Direct official school CDN PDF URL verified by SHA-256.",
+      "sha256": "6b29caf40d026fcdf65871588090fb0d737c23916d3258720be7c46bacab98ec",
+      "mediaType": "application/pdf",
+      "amendments": [],
+      "retrieval": {
+        "status": 200,
+        "byteLength": 798618,
+        "finalUrl": "https://filethpt.hcm.shieldixcloud.com/data/doc/2026/thptnguyenthiminhkhai/2026_4/9/1-ntmkkh-kiem-tra-hk2-25-26full_94202619.pdf"
+      },
+      "rights": {
+        "status": "redistributable",
+        "restriction": null,
+        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
+        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
+      },
+      "retrievedAt": "2026-12-10T09:55:00.000Z",
+      "supersedes": []
+    },
+    {
+      "id": "THPT-NTMK-16",
+      "title": "Nội quy học sinh năm học 2026–2027 — THPT Nguyễn Thị Minh Khai",
+      "issuer": "THPT Nguyễn Thị Minh Khai",
+      "officialUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ban-giam-hieu/noi-quy-hoc-sinh-nam-hoc-2026-2027/ct/74364/576524",
+      "landingUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ban-giam-hieu/noi-quy-hoc-sinh-nam-hoc-2026-2027/ct/74364/576524",
+      "documentDate": null,
+      "publicationDate": "2026-09-03",
+      "applicability": "Nội quy học sinh THPT Nguyễn Thị Minh Khai trong năm học 2026–2027.",
+      "limitations": "Ngày đăng không thay cho ngày ký hoặc mốc hiệu lực theo ngày. PDF gốc có dấu trường và không có lớp chữ. Bản lập chỉ mục bổ sung lớp chữ OCR đã đối chiếu trực quan trên 6 trang; đối chiếu ảnh scan khi cần nguyên văn.",
+      "locators": [
+        "PDF trang 1–2: Điều 2, trang phục, áo dài và phù hiệu.",
+        "PDF trang 2: Điều 4 mục 1, giờ đóng cổng khi đến trường.",
+        "PDF trang 4: Điều 4 mục 3, xin phép vắng học; Điều 5, vệ sinh và tài sản chung.",
+        "PDF trang 5: Điều 6 mục 4, sử dụng điện thoại trong giờ học.",
+        "PDF trang 6: Điều 7, khen thưởng và kỷ luật; dẫn chiếu Thông tư 15/2026/TT-BGDĐT."
+      ],
+      "effective": {
+        "from": null,
+        "until": null,
+        "status": "unconfirmed",
+        "basis": "Bản scan ghi năm học 2026–2027, không ghi ngày hiệu lực cụ thể."
+      },
+      "verification": "text_read",
+      "accessLevel": "public",
+      "localPath": "data/corpus/originals/THPT-NTMK-16.pdf",
+      "provenance": "PDF scan gốc lấy từ tệp đính kèm của bài đăng chính thức. Bản dùng cho tra cứu giữ ảnh và số trang gốc, bổ sung OCR tiếng Việt; cả 6 ảnh trang dựng lại trùng bản gốc.",
+      "sha256": "00000832e906ddf0af04db262685e5c95d8933e1ab069b645e5e23bf7977d20d",
+      "mediaType": "application/pdf",
+      "amendments": [],
+      "retrieval": {
+        "status": 200,
+        "byteLength": 2530636,
+        "finalUrl": "https://thptnguyenthiminhkhai.hcm.edu.vn/ban-giam-hieu/noi-quy-hoc-sinh-nam-hoc-2026-2027/ct/74364/576524"
+      },
+      "originalScan": {
+        "localPath": "data/corpus/originals/THPT-NTMK-16-scan.pdf",
+        "byteLength": 2530636,
+        "sha256": "023d674b112de6176b412f751d875ed1d0b2903c7d68c17668b7ae7b0acb29eb"
+      },
+      "rights": {
+        "status": "redistributable",
+        "restriction": null,
+        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
+        "basis": "Khoản 2 Điều 15 Luật Sở hữu trí tuệ. Văn bản hành chính hoặc quy phạm pháp luật công khai, không sao chép giao diện trang đăng."
+      },
+      "retrievedAt": "2026-12-10T15:26:07.374Z",
       "supersedes": []
     },
     {
@@ -326,366 +905,6 @@
       "supersedes": []
     },
     {
-      "id": "THPT-NTH-04",
-      "title": "Quy chế tổ chức và hoạt động nhà trường",
-      "issuer": "THPT Nguyễn Thượng Hiền",
-      "officialUrl": "https://filethpt.hcm.shieldix.app/data/doc/2026/thptnguyenthuonghien/2026_6/7/122-quy-che-to-chuc-va-hoat-dong-nha-truong_76202610.pdf",
-      "landingUrl": "https://thptnguyenthuonghien.hcm.edu.vn/noi-quy-quy-che/cmb/98269",
-      "documentDate": null,
-      "publicationDate": "2026-06-07",
-      "applicability": "Tổ chức và trách nhiệm nhà trường",
-      "limitations": "Corpus candidate only; confirm signed issue details, amendments and application before operational use.",
-      "locators": [
-        "PDF page 1: document identity and scope; subsequent regulation attached."
-      ],
-      "effective": {
-        "from": null,
-        "until": null,
-        "status": "unconfirmed",
-        "basis": "No effective date inferred from upload date."
-      },
-      "verification": "original_retrieved",
-      "accessLevel": "public",
-      "localPath": "data/corpus/originals/THPT-NTH-04.pdf",
-      "provenance": "Official issuer/publisher URL; school CDN document linked by the school catalogue.",
-      "sha256": "67514701ca9e18504341a8c2fce0a8dd66886c8aa512185b920e793c8e04b6e1",
-      "mediaType": "application/pdf",
-      "amendments": [],
-      "retrieval": {
-        "status": 200,
-        "byteLength": 18692040,
-        "finalUrl": "https://filethpt.hcm.shieldix.app/data/doc/2026/thptnguyenthuonghien/2026_6/7/122-quy-che-to-chuc-va-hoat-dong-nha-truong_76202610.pdf"
-      },
-      "rights": {
-        "status": "redistributable",
-        "restriction": null,
-        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
-        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
-      },
-      "retrievedAt": "2026-11-05T14:44:46.0235034Z",
-      "supersedes": []
-    },
-    {
-      "id": "THPT-NTH-05",
-      "title": "Quy tắc ứng xử trong nhà trường",
-      "issuer": "THPT Nguyễn Thượng Hiền",
-      "officialUrl": "https://filethpt.hcm.shieldix.app/data/doc/2026/thptnguyenthuonghien/2026_6/2/13-quy-tac-ung-xu-trong-nha-truong_26202623.pdf",
-      "landingUrl": "https://thptnguyenthuonghien.hcm.edu.vn/noi-quy-quy-che/cmb/98269",
-      "documentDate": null,
-      "publicationDate": "2026-06-02",
-      "applicability": "Ứng xử của cán bộ, giáo viên, học sinh và phụ huynh",
-      "limitations": "Corpus candidate only; confirm signed issue details, amendments and application before operational use.",
-      "locators": [
-        "PDF page 1: document identity and scope; subsequent regulation attached."
-      ],
-      "effective": {
-        "from": null,
-        "until": null,
-        "status": "unconfirmed",
-        "basis": "No effective date inferred from upload date."
-      },
-      "verification": "original_retrieved",
-      "accessLevel": "public",
-      "localPath": "data/corpus/originals/THPT-NTH-05.pdf",
-      "provenance": "Official issuer/publisher URL; school CDN document linked by the school catalogue.",
-      "sha256": "9a2c27badca210e2fff9f14335ad326009f54aa3c7f9a9c1a6f13d7fd1b033dd",
-      "mediaType": "application/pdf",
-      "amendments": [],
-      "retrieval": {
-        "status": 200,
-        "byteLength": 774736,
-        "finalUrl": "https://filethpt.hcm.shieldix.app/data/doc/2026/thptnguyenthuonghien/2026_6/2/13-quy-tac-ung-xu-trong-nha-truong_26202623.pdf"
-      },
-      "rights": {
-        "status": "redistributable",
-        "restriction": null,
-        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
-        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
-      },
-      "retrievedAt": "2026-11-05T14:44:46.0852948Z",
-      "supersedes": []
-    },
-    {
-      "id": "THPT-NTH-06",
-      "title": "Quy chế quản lý, bảo mật dữ liệu cá nhân",
-      "issuer": "THPT Nguyễn Thượng Hiền",
-      "officialUrl": "https://filethpt.hcm.shieldix.app/data/doc/2026/thptnguyenthuonghien/2026_6/2/12-quy-che-quan-ly-bao-mat-du-lieu-ca-nhan_26202623.pdf",
-      "landingUrl": "https://thptnguyenthuonghien.hcm.edu.vn/noi-quy-quy-che/cmb/98269",
-      "documentDate": null,
-      "publicationDate": "2026-06-02",
-      "applicability": "Nguyên tắc bảo vệ dữ liệu trong trường",
-      "limitations": "Corpus candidate only; confirm signed issue details, amendments and application before operational use.",
-      "locators": [
-        "PDF page 1: document identity and scope; subsequent regulation attached."
-      ],
-      "effective": {
-        "from": null,
-        "until": null,
-        "status": "unconfirmed",
-        "basis": "No effective date inferred from upload date."
-      },
-      "verification": "original_retrieved",
-      "accessLevel": "public",
-      "localPath": "data/corpus/originals/THPT-NTH-06.pdf",
-      "provenance": "Official issuer/publisher URL; school CDN document linked by the school catalogue.",
-      "sha256": "ad2b63851e61d6a847c432fdfe1094942f4a1fcc7886c9db58e46eed2d82226d",
-      "mediaType": "application/pdf",
-      "amendments": [],
-      "retrieval": {
-        "status": 200,
-        "byteLength": 784052,
-        "finalUrl": "https://filethpt.hcm.shieldix.app/data/doc/2026/thptnguyenthuonghien/2026_6/2/12-quy-che-quan-ly-bao-mat-du-lieu-ca-nhan_26202623.pdf"
-      },
-      "rights": {
-        "status": "redistributable",
-        "restriction": null,
-        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
-        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
-      },
-      "retrievedAt": "2026-11-05T14:44:46.4262843Z",
-      "supersedes": []
-    },
-    {
-      "id": "THPT-NTH-07",
-      "title": "Quy chế đảm bảo an toàn thông tin mạng",
-      "issuer": "THPT Nguyễn Thượng Hiền",
-      "officialUrl": "https://filethpt.hcm.shieldix.app/data/doc/2026/thptnguyenthuonghien/2026_6/2/11-quy-che-dam-ban-an-toan-thong-tin-mang_26202623.pdf",
-      "landingUrl": "https://thptnguyenthuonghien.hcm.edu.vn/noi-quy-quy-che/cmb/98269",
-      "documentDate": null,
-      "publicationDate": "2026-06-02",
-      "applicability": "Trách nhiệm sử dụng thông tin trong trường",
-      "limitations": "Corpus candidate only; confirm signed issue details, amendments and application before operational use.",
-      "locators": [
-        "PDF page 1: document identity and scope; subsequent regulation attached."
-      ],
-      "effective": {
-        "from": null,
-        "until": null,
-        "status": "unconfirmed",
-        "basis": "No effective date inferred from upload date."
-      },
-      "verification": "original_retrieved",
-      "accessLevel": "public",
-      "localPath": "data/corpus/originals/THPT-NTH-07.pdf",
-      "provenance": "Official issuer/publisher URL; school CDN document linked by the school catalogue.",
-      "sha256": "9dc9c429e7c92819248c4b5494c4c8ccc776147200029ef76e6b9d25eb4061d8",
-      "mediaType": "application/pdf",
-      "amendments": [],
-      "retrieval": {
-        "status": 200,
-        "byteLength": 683993,
-        "finalUrl": "https://filethpt.hcm.shieldix.app/data/doc/2026/thptnguyenthuonghien/2026_6/2/11-quy-che-dam-ban-an-toan-thong-tin-mang_26202623.pdf"
-      },
-      "rights": {
-        "status": "redistributable",
-        "restriction": null,
-        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
-        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
-      },
-      "retrievedAt": "2026-11-05T14:44:46.7138374Z",
-      "supersedes": []
-    },
-    {
-      "id": "HCM-DIGITAL-2025",
-      "title": "Quy chế khai thác và sử dụng học liệu số của Sở GDĐT TP.HCM",
-      "issuer": "Sở Giáo dục và Đào tạo TP.HCM",
-      "officialUrl": "https://filethpt.hcm.shieldix.app/data/doc/2025/thptnguyenthuonghien/2025_12/9/8-quy-che-khai-thac-va-su-dung-hoc-lieu-so-cua-so-giao-duc_912202516.pdf",
-      "landingUrl": "https://thptnguyenthuonghien.hcm.edu.vn/noi-quy-quy-che/cmb/98269",
-      "documentDate": null,
-      "publicationDate": "2025-12-09",
-      "applicability": "Học liệu số tại các cơ sở giáo dục TP.HCM",
-      "limitations": "Corpus candidate only; confirm signed issue details, amendments and application before operational use.",
-      "locators": [
-        "PDF page 1: document identity and scope; subsequent regulation attached."
-      ],
-      "effective": {
-        "from": null,
-        "until": null,
-        "status": "unconfirmed",
-        "basis": "No effective date inferred from upload date."
-      },
-      "verification": "original_retrieved",
-      "accessLevel": "public",
-      "localPath": "data/corpus/originals/HCM-DIGITAL-2025.pdf",
-      "provenance": "Official issuer/publisher URL; school CDN document linked by the school catalogue.",
-      "sha256": "c78b00e4d383ee85e97f1a512f011922da0b0f437d01d2a3509060a06e5fdacf",
-      "mediaType": "application/pdf",
-      "amendments": [],
-      "retrieval": {
-        "status": 200,
-        "byteLength": 1239953,
-        "finalUrl": "https://filethpt.hcm.shieldix.app/data/doc/2025/thptnguyenthuonghien/2025_12/9/8-quy-che-khai-thac-va-su-dung-hoc-lieu-so-cua-so-giao-duc_912202516.pdf"
-      },
-      "rights": {
-        "status": "redistributable",
-        "restriction": null,
-        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
-        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
-      },
-      "retrievedAt": "2026-11-05T14:44:46.9782609Z",
-      "supersedes": []
-    },
-    {
-      "id": "THPT-NTH-08",
-      "title": "Quy chế bảo quản, lưu giữ, sử dụng, cấp phát giấy chứng nhận và bằng tốt nghiệp",
-      "issuer": "THPT Nguyễn Thượng Hiền",
-      "officialUrl": "https://filethpt.hcm.shieldix.app/data/doc/2025/thptnguyenthuonghien/2025_12/5/5-quy-che-quan-ly-van-bang_512202516.pdf",
-      "landingUrl": "https://thptnguyenthuonghien.hcm.edu.vn/noi-quy-quy-che/cmb/98269",
-      "documentDate": null,
-      "publicationDate": "2025-12-05",
-      "applicability": "Thủ tục văn bằng tại trường; không phải điều kiện tốt nghiệp",
-      "limitations": "Corpus candidate only; confirm signed issue details, amendments and application before operational use.",
-      "locators": [
-        "PDF page 1: document identity and scope; subsequent regulation attached."
-      ],
-      "effective": {
-        "from": null,
-        "until": null,
-        "status": "unconfirmed",
-        "basis": "No effective date inferred from upload date."
-      },
-      "verification": "original_retrieved",
-      "accessLevel": "public",
-      "localPath": "data/corpus/originals/THPT-NTH-08.pdf",
-      "provenance": "Official issuer/publisher URL; school CDN document linked by the school catalogue.",
-      "sha256": "2aa7fabcf8f5a1b308435a4cbaa63d3c2e72ae3ebd7acf4841e5ae0433bec1b6",
-      "mediaType": "application/pdf",
-      "amendments": [],
-      "retrieval": {
-        "status": 200,
-        "byteLength": 734292,
-        "finalUrl": "https://filethpt.hcm.shieldix.app/data/doc/2025/thptnguyenthuonghien/2025_12/5/5-quy-che-quan-ly-van-bang_512202516.pdf"
-      },
-      "rights": {
-        "status": "redistributable",
-        "restriction": null,
-        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
-        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
-      },
-      "retrievedAt": "2026-11-05T14:44:47.3264677Z",
-      "supersedes": []
-    },
-    {
-      "id": "THPT-NTH-09",
-      "title": "Quy chế thực hiện dân chủ trong hoạt động trường",
-      "issuer": "THPT Nguyễn Thượng Hiền",
-      "officialUrl": "https://filethpt.hcm.shieldix.app/data/doc/2025/thptnguyenthuonghien/2025_12/5/6-quy-che-dan-chu_51220257.pdf",
-      "landingUrl": "https://thptnguyenthuonghien.hcm.edu.vn/noi-quy-quy-che/cmb/98269",
-      "documentDate": null,
-      "publicationDate": "2025-12-05",
-      "applicability": "Quyền tham gia, công khai và trách nhiệm nhà trường",
-      "limitations": "Corpus candidate only; confirm signed issue details, amendments and application before operational use.",
-      "locators": [
-        "PDF page 1: document identity and scope; subsequent regulation attached."
-      ],
-      "effective": {
-        "from": null,
-        "until": null,
-        "status": "unconfirmed",
-        "basis": "No effective date inferred from upload date."
-      },
-      "verification": "original_retrieved",
-      "accessLevel": "public",
-      "localPath": "data/corpus/originals/THPT-NTH-09.pdf",
-      "provenance": "Official issuer/publisher URL; school CDN document linked by the school catalogue.",
-      "sha256": "17ac33a02aa876a08bf7a3c598dd3af58c62df53cea231de6d5bf41e73430bb6",
-      "mediaType": "application/pdf",
-      "amendments": [],
-      "retrieval": {
-        "status": 200,
-        "byteLength": 702819,
-        "finalUrl": "https://filethpt.hcm.shieldix.app/data/doc/2025/thptnguyenthuonghien/2025_12/5/6-quy-che-dan-chu_51220257.pdf"
-      },
-      "rights": {
-        "status": "redistributable",
-        "restriction": null,
-        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
-        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
-      },
-      "retrievedAt": "2026-11-05T14:44:47.5158783Z",
-      "supersedes": []
-    },
-    {
-      "id": "THPT-NTH-10",
-      "title": "Quy chế tiếp công dân",
-      "issuer": "THPT Nguyễn Thượng Hiền",
-      "officialUrl": "https://filethpt.hcm.shieldix.app/data/doc/2025/thptnguyenthuonghien/2025_11/13/00-quy-che-tiep-cong-dan_1311202513.pdf",
-      "landingUrl": "https://thptnguyenthuonghien.hcm.edu.vn/noi-quy-quy-che/cmb/98269",
-      "documentDate": null,
-      "publicationDate": "2025-11-13",
-      "applicability": "Tiếp nhận kiến nghị, khiếu nại tại trường",
-      "limitations": "Corpus candidate only; confirm signed issue details, amendments and application before operational use.",
-      "locators": [
-        "PDF page 1: document identity and scope; subsequent regulation attached."
-      ],
-      "effective": {
-        "from": null,
-        "until": null,
-        "status": "unconfirmed",
-        "basis": "No effective date inferred from upload date."
-      },
-      "verification": "original_retrieved",
-      "accessLevel": "public",
-      "localPath": "data/corpus/originals/THPT-NTH-10.pdf",
-      "provenance": "Official issuer/publisher URL; school CDN document linked by the school catalogue.",
-      "sha256": "ee45c77d62ce73eef599cc31d946f167541c62c9cf90fd1a1ce1ad8a50bf17f7",
-      "mediaType": "application/pdf",
-      "amendments": [],
-      "retrieval": {
-        "status": 200,
-        "byteLength": 983751,
-        "finalUrl": "https://filethpt.hcm.shieldix.app/data/doc/2025/thptnguyenthuonghien/2025_11/13/00-quy-che-tiep-cong-dan_1311202513.pdf"
-      },
-      "rights": {
-        "status": "redistributable",
-        "restriction": null,
-        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
-        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
-      },
-      "retrievedAt": "2026-11-05T14:44:47.5833121Z",
-      "supersedes": []
-    },
-    {
-      "id": "THPT-NTH-11",
-      "title": "Quy chế công tác văn thư, lưu trữ",
-      "issuer": "THPT Nguyễn Thượng Hiền",
-      "officialUrl": "https://filethpt.hcm.shieldix.app/data/doc/2026/thptnguyenthuonghien/2026_6/2/14-quy-che-van-thu-luu-tru_26202623.pdf",
-      "landingUrl": "https://thptnguyenthuonghien.hcm.edu.vn/noi-quy-quy-che/cmb/98269",
-      "documentDate": null,
-      "publicationDate": "2026-06-02",
-      "applicability": "Lưu trữ hồ sơ và trách nhiệm văn thư",
-      "limitations": "Corpus candidate only; confirm signed issue details, amendments and application before operational use.",
-      "locators": [
-        "PDF page 1: document identity and scope; subsequent regulation attached."
-      ],
-      "effective": {
-        "from": null,
-        "until": null,
-        "status": "unconfirmed",
-        "basis": "No effective date inferred from upload date."
-      },
-      "verification": "original_retrieved",
-      "accessLevel": "public",
-      "localPath": "data/corpus/originals/THPT-NTH-11.pdf",
-      "provenance": "Official issuer/publisher URL; school CDN document linked by the school catalogue.",
-      "sha256": "6c90573822ecabff0d4934218b3598f57b96821b0345eddb39107c42cc5beaab",
-      "mediaType": "application/pdf",
-      "amendments": [],
-      "retrieval": {
-        "status": 200,
-        "byteLength": 852829,
-        "finalUrl": "https://filethpt.hcm.shieldix.app/data/doc/2026/thptnguyenthuonghien/2026_6/2/14-quy-che-van-thu-luu-tru_26202623.pdf"
-      },
-      "rights": {
-        "status": "redistributable",
-        "restriction": null,
-        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
-        "basis": "Vietnam Intellectual Property Law Article 15(2): normative legal and administrative documents are outside copyright protection. Original official document only; no website design copied."
-      },
-      "retrievedAt": "2026-11-05T14:44:48.0390173Z",
-      "supersedes": []
-    },
-    {
       "id": "MOET-32-2020",
       "title": "Thông tư 32/2020/TT-BGDĐT — Điều lệ trường trung học",
       "issuer": "Bộ Giáo dục và Đào tạo",
@@ -693,16 +912,16 @@
       "landingUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2020/09/32-bgddt.signed.pdf",
       "documentDate": "2020-09-15",
       "publicationDate": null,
-      "applicability": "Trường THPT, nhiệm vụ và quyền của học sinh",
-      "limitations": "Corpus candidate only; confirm signed issue details, amendments and application before operational use.",
+      "applicability": "Điều lệ trường trung học trong thời kỳ văn bản còn hiệu lực.",
+      "limitations": "Nguồn lịch sử; bị thay thế từ 10/05/2026 bởi Thông tư 15/2026/TT-BGDĐT. PDF scan lỗi NO_TEXT, không có trong chỉ mục.",
       "locators": [
         "PDF page 1: document identity and scope; subsequent regulation attached."
       ],
       "effective": {
-        "from": null,
-        "until": null,
-        "status": "unconfirmed",
-        "basis": "No effective date inferred from upload date."
+        "from": "2020-11-01",
+        "until": "2026-05-10",
+        "status": "historical",
+        "basis": "Công báo ghi hiệu lực 01/11/2020; Điều 2 Thông tư 15/2026/TT-BGDĐT thay thế kể từ 10/05/2026."
       },
       "verification": "original_retrieved",
       "accessLevel": "public",
@@ -724,6 +943,53 @@
       },
       "retrievedAt": "2026-11-05T14:44:48.7377656Z",
       "supersedes": []
+    },
+    {
+      "id": "MOET-15-2026",
+      "title": "Thông tư 15/2026/TT-BGDĐT — Điều lệ trường phổ thông",
+      "issuer": "Bộ Giáo dục và Đào tạo",
+      "officialUrl": "https://congbao.chinhphu.vn/van-ban/thong-tu-so-15-2026-tt-bgddt-469365/64280.htm",
+      "landingUrl": "https://congbao.chinhphu.vn/van-ban/thong-tu-so-15-2026-tt-bgddt-469365/64280.htm",
+      "documentDate": "2026-03-24",
+      "publicationDate": "2026-04-23",
+      "applicability": "Điều lệ trường tiểu học, THCS, THPT và trường phổ thông nhiều cấp học. Nguồn cho quy định chung về nhiệm vụ, ứng xử và trang phục; điều khoản riêng của Minh Khai tra THPT-NTMK-16.",
+      "limitations": "Bản Công báo số 244 ngày 23/04/2026. Khi tra Điều 8, đối chiếu Quyết định 1240/QĐ-BGDĐT ngày 19/05/2026 về đính chính tổ chức Công đoàn. Điều 32 và Điều 38 dùng trong ca nghiệm thu không thuộc nội dung đính chính. Lớp chữ trên trang 20, 21 và 25 được hiệu chỉnh để tra cứu; số trang giữ theo PDF Công báo gốc.",
+      "locators": [
+        "PDF trang 1: Điều 2, hiệu lực 10/05/2026 và các văn bản được thay thế.",
+        "PDF trang 20–21: Điều 32, nhiệm vụ học sinh.",
+        "PDF trang 25: Điều 38, hành vi ứng xử và trang phục."
+      ],
+      "effective": {
+        "from": "2026-05-10",
+        "until": null,
+        "status": "effective",
+        "basis": "Điều 2 Thông tư 15/2026/TT-BGDĐT và thông tin hiệu lực trên Công báo."
+      },
+      "verification": "text_read",
+      "accessLevel": "public",
+      "localPath": "data/corpus/originals/MOET-15-2026.pdf",
+      "provenance": "PDF tải từ Công báo chính thức. Bản lập chỉ mục sửa lỗi tách dấu/ký tự bằng OCR đã đối chiếu trên trang 20, 21 và 25; bản Công báo gốc lưu riêng.",
+      "sha256": "6b90dc4d56af5137f4a877d5656d223e0e8000994578b7e4eeb4a4ec667cfd30",
+      "mediaType": "application/pdf",
+      "amendments": ["1240/QĐ-BGDĐT (19/05/2026), đính chính Điều 8"],
+      "retrieval": {
+        "status": 200,
+        "byteLength": 1029209,
+        "finalUrl": "https://congbao.chinhphu.vn/van-ban/thong-tu-so-15-2026-tt-bgddt-469365/64280.htm"
+      },
+      "rights": {
+        "status": "redistributable",
+        "restriction": null,
+        "evidenceUrl": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/9/155-vbhn-vpqh.pdf",
+        "basis": "Khoản 2 Điều 15 Luật Sở hữu trí tuệ. Văn bản hành chính hoặc quy phạm pháp luật công khai, không sao chép giao diện trang đăng."
+      },
+      "retrievedAt": "2026-12-10T15:28:55.725Z",
+      "supersedes": ["MOET-32-2020"],
+      "originalPdf": {
+        "localPath": "data/corpus/originals/MOET-15-2026-cong-bao.pdf",
+        "byteLength": 1029209,
+        "sha256": "251a721379ca5498b5369f680e55744eeb6eda24d789e310e2f8f023c2ff6a68"
+      }
     },
     {
       "id": "MOET-19-2025",
@@ -885,7 +1151,7 @@
     }
   ],
   "referenceDate": "2026-10-24",
-  "snapshotDate": "2026-11-05",
+  "snapshotDate": "2026-12-10",
   "provider": {
     "name": "ollama",
     "llmModel": "qwen3:1.7b",

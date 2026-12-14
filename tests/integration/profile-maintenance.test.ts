@@ -1097,7 +1097,45 @@ test("profile maintenance integration: edit, class removal/transfer, archive, ap
         assert.equal(idempotentRetry.status, 200);
         assert.equal(mockKc.getDisableCalls(), callsBefore);
 
-        // Un-provisioned student archive + self-admin privilege protection
+        const unlinked = await seedSyntheticStudent(admin, {
+          code: `UNLINKED-${runTag}`,
+          fullName: "Unlinked Student",
+          gradeLevel: 10,
+          classCode: "CHUA_XEP_10",
+          schoolYear: "2026-2027",
+        });
+        createdStudentIds.push(unlinked);
+        const provisionerSecret =
+          process.env.KEYCLOAK_PROVISIONER_CLIENT_SECRET;
+        delete process.env.KEYCLOAK_PROVISIONER_CLIENT_SECRET;
+        try {
+          const response = await studentArchivePost(
+            makeReq(
+              `/api/students/${unlinked}/archive`,
+              admin1Session,
+              {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({
+                  expectedRevision: 0,
+                  reason: "Test lưu trữ",
+                }),
+              },
+              true,
+            ),
+            { params: Promise.resolve({ id: unlinked }) },
+          );
+          assert.equal(response.status, 200);
+          const { data } = await response.json();
+          assert.equal(data.student.status, "archived");
+          assert.equal(data.keycloakLockStatus, "not_applicable");
+        } finally {
+          if (provisionerSecret !== undefined) {
+            process.env.KEYCLOAK_PROVISIONER_CLIENT_SECRET = provisionerSecret;
+          }
+        }
+
+        // Self-admin privilege protection
         const selfLinkedStudent = await seedSyntheticStudent(admin, {
           code: `SELF-${runTag}`,
           fullName: "Self Privileged Guard",

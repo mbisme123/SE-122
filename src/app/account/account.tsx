@@ -65,6 +65,11 @@ export default function Account() {
             <a className="primary-button" href="/chat">
               Hỏi đáp học vụ
             </a>
+            {user.role === "teacher" ? (
+              <a className="primary-button" href="/grades">
+                Nhập điểm
+              </a>
+            ) : null}
             {user.role !== "teacher" ? (
               <a className="source-link" href="/tickets">
                 Phiếu tư vấn

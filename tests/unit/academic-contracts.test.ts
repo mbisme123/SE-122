@@ -16,7 +16,7 @@ const allowedCorpusIds = new Set(manifest.items.map((item) => item.id));
 function makeValidRawFixture() {
   return {
     schemaVersion: "thpt-v1",
-    school: "THPT Nguyễn Thượng Hiền, TP.HCM",
+    school: "THPT Nguyễn Thị Minh Khai, TP.HCM",
     schoolYear: "2025-2026",
     referenceDate: "2026-10-24",
     rules: [
@@ -372,6 +372,7 @@ test("eval/fixtures/lab.json validates 15 THPT students, 17 snapshots, 2 rules a
   const rawText = readFileSync(labPath, "utf8");
   assert.doesNotMatch(rawText, /\b(credit|toeic|gpa)\b|tín chỉ/i);
   const parsed = parseAcademicLabFixture(JSON.parse(rawText), allowedCorpusIds);
+  assert.equal(parsed.school, "THPT Nguyễn Thị Minh Khai, TP.HCM");
   assert.equal(parsed.schoolYear, "2025-2026");
   assert.equal(parsed.referenceDate, "2026-10-24");
   assert.equal(parsed.students.length, 15);

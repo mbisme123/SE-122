@@ -613,6 +613,13 @@ export function createPostgresClassRosterStore(
           [cls.id],
         );
         const existingForClass = existingForClassRes.rows[0];
+        if (existingForClass?.teacher_id === teacher.id) {
+          const classInfo = await queryClassSummary(client, cls.id);
+          if (!classInfo) throw new StudentManagementError("NOT_FOUND");
+          await client.query("COMMIT");
+          inTx = false;
+          return classInfo;
+        }
         const currentRevision = existingForClass
           ? Number(existingForClass.revision)
           : 0;

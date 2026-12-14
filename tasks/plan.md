@@ -17,6 +17,8 @@ Kế hoạch T07 (hồ sơ học sinh THPT giả lập, quy tắc có phiên b�
 Kế hoạch T08 (kiểm tra ba điều kiện học vụ THPT xác định, lưu kết quả trước AI, giải thích `gpt-6-luna` có kiểm chứng và trang `/academic`):
 [T08 THPT academic eligibility & explanation](../docs/superpowers/plans/2026-11-30-t08-academic-eligibility-explanation.md).
 
+Kế hoạch mở rộng T23 ngày 11/12/2026. [Sửa, lưu trữ hồ sơ và quản lý thành viên lớp](../docs/superpowers/plans/2026-12-11-t23-sua-luu-tru-ho-so-va-thanh-vien-lop.md).
+
 Danh sách theo dõi: [todo.md](todo.md). Thứ tự phụ thuộc, tệp, giao diện, test và tiêu chí nghiệm thu nằm trong kế hoạch chính; không duy trì một bản kế hoạch thứ hai ở đây.
 
 Ngày 01/12/2026: T05.7/T06 đạt nghiệm thu kỹ thuật lab theo [bằng chứng bổ sung](../docs/research/evidence/2026-12-01-t05-t06-acceptance.md): chống bấm lặp/mất phản hồi, cleanup sau lỗi sau-index, lỗi generation an toàn; smoke gateway thật đạt trên tài nguyên test riêng. Cổng cuối: unit 92/92, integration 152/152, E2E 20/20, typecheck/lint/format/build đạt. M1 tự động đã có biên bản; M1 tổng thể vẫn chờ buổi trình diễn trực tiếp. Phí/quota dashboard mới và phí lượt live lỗi chưa quan sát; không tuyên bố hóa đơn bằng 0. Bước triển khai tiếp theo là T09.

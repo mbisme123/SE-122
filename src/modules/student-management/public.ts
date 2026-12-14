@@ -3,6 +3,8 @@ export {
   EXPECTED_STUDENT_CSV_HEADERS,
   parseRosterStudentCodesCsv,
   parseStudentsCsv,
+  parseUtf8CsvTable,
+  type ParseUtf8CsvTableResult,
   type ParsedRosterCsvRow,
   type ParsedStudentCsvRow,
 } from "./domain/csv.ts";

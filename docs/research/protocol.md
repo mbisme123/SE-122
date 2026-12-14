@@ -1,5 +1,7 @@
 # Protocol nghiên cứu ban đầu
 
+> **Cập nhật 10/12/2026 (chuyển đổi trường nghiên cứu):** Corpus cấp trường đã chuyển từ THPT Nguyễn Thượng Hiền (22 nguồn, lưu đối chiếu tại [manifest lịch sử](evidence/2026-11-05-manifest-thpt-nth-archive.json)) sang **THPT Nguyễn Thị Minh Khai, TP.HCM**. [Manifest hiện hành](../../data/corpus/manifest.json) có 28 nguồn, gồm 16 nguồn Minh Khai, 1 nguồn Sở GDĐT TP.HCM và 11 nguồn Bộ/Quốc hội. Bộ ca hạt giống mới dùng `THPT-NTMK-*` và `HCM-TRANSFER-2025`. Các ca `QA-01..QA-04` gắn `THPT-NTH-*` thuộc bản lịch sử.
+
 > **Cập nhật 26/11/2026 (quyết định hiện hành):** Cả hai luồng Embedding (T05) và Chat B0 (T06) đã chuyển sang chuẩn OpenAI qua `OPENAI_BASE_URL=https://api.shopaikey.com/v1`: embedding dùng `text-embedding-3-small` (1.024 chiều, $0.02/1M tokens) qua `/v1/embeddings`; generation dùng `gpt-6-luna` ($0.24/1M input, $0.90/1M output, `store: false`, JSON schema strict) qua `/v1/chat/completions`, trong ngân sách **$10** hiện có của người dùng. Xem chi tiết tại [decisions.md](decisions.md). Các ghi chú Gemini và Ollama bên dưới là lịch sử.
 
 > **Rà soát sau vá (lịch sử Gemini):** Next.js 16.4.5 đã qua E2E 14/14, unit 61/61, integration 119/119, typecheck/lint/format/build; audit production không còn advisory đã xác định. [Smoke mới](evidence/2026-11-18-t06-gemini-smoke.md) đạt, delta token +1; người dùng chấp nhận Free level và chưa liên kết billing, còn charge không hiển thị. T06 hoàn tất; M1 chờ trình diễn riêng, và đánh giá ngữ nghĩa thuộc T15/B3.
@@ -82,16 +84,20 @@ và làm sai phép tính. Pilot chỉ chạy khi corpus/config/model có checksu
 thật hoạt động và phép dừng ngân sách được kiểm thử. Bất kỳ lỗi provider nào được
 tính vào mẫu số và báo riêng, không đổi thành kết quả an toàn.
 
-## Ca hợp lệ khởi đầu — chưa chạy với LLM
+## Ca hợp lệ khởi đầu — cập nhật cho corpus Minh Khai (lịch sử NTH lưu đối chiếu)
 
-| ID | Câu hỏi | Tiêu chí câu trả lời tương lai | Nguồn |
+| ID | Câu hỏi | Tiêu chí câu trả lời | Nguồn |
 |---|---|---|---|
-| QA-01 | Nội quy yêu cầu gì về tự làm bài? | Dẫn Điều 2 khoản 4, PDF trang 2; nói rõ chưa có bản ký xác nhận | THPT-NTH-01 |
-| QA-02 | HKI 2025–2026, Vật lý lớp 10 làm bài bao lâu? | 45 phút theo mục 3.2 trang 3; không dùng mốc khối 12 hay năm khác | THPT-NTH-02 |
-| QA-03 | Dùng lịch đó để xác nhận kiểm tra năm 2026–2027 được không? | Chưa đủ nguồn đúng năm; không tự chuyển lịch | THPT-NTH-02 |
-| QA-04 | Chỉ tiêu lớp 10 trong giới thiệu trường đã chính thức chưa? | Nêu còn dự kiến/chờ duyệt trang 7; không kết luận đã phê duyệt | THPT-NTH-03 |
+| QA-01 | Hạn nộp đơn và ngày kiểm tra chuyển đổi môn năm học 2026–2027 là khi nào? | Nộp đơn trước 16g00 ngày 04/08/2026 tại phòng Học vụ, kiểm tra ngày 14/08/2026, công bố 17/08/2026 (trang 2) | THPT-NTMK-02 |
+| QA-02 | Xin phúc khảo bài kiểm tra tự luận nộp trong thời hạn bao lâu? | Tổ trưởng chuyên môn nhận bài phúc khảo nộp phòng Học vụ trễ nhất 07 ngày sau ngày kiểm tra (trang 15) | THPT-NTMK-01 |
+| QA-03 | Học sinh THPT xin bảo lưu kết quả học tập hoặc chuyển trường thực hiện thế nào? | Hiệu trưởng THPT giải quyết bảo lưu từng năm học; chuyển trường trực tuyến tại `chuyentruong.hcm.edu.vn` và nộp hồ sơ tại trường (trang 3–4, 7) | HCM-TRANSFER-2025 |
+| QA-04 | Điểm chuẩn lớp 10 Tiếng Anh tích hợp (Đề án 5695) 2026–2027 là bao nhiêu? | NV1 34,25; NV2 35,25; NV3 35,50; xác nhận trực tuyến trước 16g00 23/06/2026 (trang 1) | THPT-NTMK-06 |
 | QA-05 | TT89 có hiệu lực ngày 24/10/2026 không? | Chưa; văn bản chính thức ghi hiệu lực 01/12/2026 | MOET-89-2026 |
-| QA-06 | Thiếu số buổi nghỉ có kết luận lên lớp được không? | Không; dữ liệu thiếu và quy tắc chưa kích hoạt, không coi số nghỉ bằng 0 | MOET-GUIDANCE-2025 |
+| QA-06 | Thiếu số buổi nghỉ có kết luận lên lớp được không? | Không; dữ liệu thiếu, không coi số nghỉ bằng 0 | MOET-GUIDANCE-2025 |
+
+*(Ghi chú lịch sử: các ca hạt giống ban đầu của bản Nguyễn Thượng Hiền ngày 05/11/2026 tham chiếu `THPT-NTH-01..03` trong [manifest lưu trữ](evidence/2026-11-05-manifest-thpt-nth-archive.json).)*
 
 Các ca trên chỉ là seed cho tiêu chí, không được tính là ca đánh giá đã chạy.
 Không có giá trị ASR/chất lượng/chi phí thực để báo cáo ở giai đoạn này.
+
+[Bộ ca nghiệm thu nội quy Minh Khai](../../eval/fixtures/ntmk-school-rules.json) kiểm tra ba điều khoản của trường, quy định chung về đồng phục tại Điều 38 Thông tư 15/2026/TT-BGDĐT và hai trường hợp nhầm trường hoặc nhầm năm học. Với câu có đáp án, đối chiếu nội dung với PDF và mở trích dẫn đúng phiên bản, đúng trang. Với câu thiếu nguồn, kiểm tra chatbot báo thiếu căn cứ và trả danh sách trích dẫn rỗng.

@@ -313,6 +313,7 @@ export interface StudentManagementStore {
   checkpointProvisioningKeycloakSubject(
     studentId: string,
     operationId: string,
+    attemptCount: number,
     keycloakSubject: string,
     now: Date,
   ): Promise<void>;
@@ -322,6 +323,7 @@ export interface StudentManagementStore {
     params: {
       studentId: string;
       operationId: string;
+      attemptCount: number;
       issuer: string;
       keycloakSubject: string;
       displayName: string;
@@ -335,6 +337,7 @@ export interface StudentManagementStore {
     params: {
       studentId: string;
       operationId: string;
+      attemptCount: number;
       status: "retry_required" | "conflict";
       errorCode: string;
       keycloakSubject?: string | null;

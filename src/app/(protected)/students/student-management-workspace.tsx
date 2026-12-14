@@ -45,6 +45,15 @@ const KEYCLOAK_LOCK_LABELS: Record<KeycloakLockStatus, string> = {
   failed: "Cần xử lý",
 };
 
+function normalizeProfileSearch(value: string): string {
+  return value
+    .trim()
+    .toLocaleLowerCase("vi")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replaceAll("đ", "d");
+}
+
 export default function StudentManagementWorkspace({
   csrf,
   initialStudents,
@@ -57,10 +66,24 @@ export default function StudentManagementWorkspace({
     "active",
   );
   const [students, setStudents] = useState<StudentRecordDto[]>(initialStudents);
+  const [profileQuery, setProfileQuery] = useState("");
   const statusRef = useRef<"active" | "archived">("active");
   const listRequest = useRef<AbortController | null>(null);
   const [listLoading, setListLoading] = useState(false);
   const [listError, setListError] = useState("");
+  const searchText = normalizeProfileSearch(profileQuery);
+  const visibleProfiles = (listLoading || listError ? [] : students).filter(
+    (profile) =>
+      profile.status === statusFilter &&
+      Boolean(profile.teacher) === showTeachers &&
+      (!searchText ||
+        [
+          profile.studentCode,
+          profile.fullName,
+          profile.email ?? "",
+          profile.className,
+        ].some((value) => normalizeProfileSearch(value).includes(searchText))),
+  );
   const [editingRecord, setEditingRecord] = useState<StudentRecordDto | null>(
     null,
   );
@@ -1072,16 +1095,19 @@ export default function StudentManagementWorkspace({
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
           <h2 id="students-list-heading">
             {showTeachers ? "Danh sách giáo viên" : "Danh sách học sinh"} (
-            {
-              (listLoading || listError ? [] : students).filter(
-                (row) =>
-                  row.status === statusFilter &&
-                  Boolean(row.teacher) === showTeachers,
-              ).length
-            }
-            )
+            {visibleProfiles.length})
           </h2>
           <div className="flex flex-wrap items-center gap-3">
+            <label>
+              <span className="mr-2">Tìm hồ sơ</span>
+              <input
+                type="search"
+                value={profileQuery}
+                onChange={(event) => setProfileQuery(event.target.value)}
+                placeholder="Mã, họ tên, email hoặc lớp"
+                className="rounded border border-gray-300 px-2 py-1"
+              />
+            </label>
             <label>
               <span className="mr-2">Loại</span>
               <select
@@ -1127,6 +1153,9 @@ export default function StudentManagementWorkspace({
             </button>
           </p>
         ) : null}
+        {!listLoading && !listError && visibleProfiles.length === 0 ? (
+          <p role="status">Không tìm thấy hồ sơ phù hợp.</p>
+        ) : null}
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
@@ -1144,157 +1173,146 @@ export default function StudentManagementWorkspace({
               </tr>
             </thead>
             <tbody>
-              {(listLoading || listError ? [] : students)
-                .filter(
-                  (row) =>
-                    row.status === statusFilter &&
-                    Boolean(row.teacher) === showTeachers,
-                )
-                .map((student) => (
-                  <tr
-                    key={student.id}
-                    className="border-b border-gray-200 align-middle"
-                  >
-                    <td className="p-2">
-                      {student.avatarUrl ? (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img
-                          src={student.avatarUrl}
-                          alt={`Ảnh ${student.fullName}`}
-                          className="h-12 w-12 rounded object-cover"
-                        />
-                      ) : (
-                        <span className="text-xs text-gray-500">
-                          Fixture cũ
+              {visibleProfiles.map((student) => (
+                <tr
+                  key={student.id}
+                  className="border-b border-gray-200 align-middle"
+                >
+                  <td className="p-2">
+                    {student.avatarUrl ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={student.avatarUrl}
+                        alt={`Ảnh ${student.fullName}`}
+                        className="h-12 w-12 rounded object-cover"
+                      />
+                    ) : (
+                      <span className="text-xs text-gray-500">Fixture cũ</span>
+                    )}
+                  </td>
+                  <td className="p-2 font-mono">{student.studentCode}</td>
+                  <td className="p-2">
+                    {student.fullName}
+                    {student.teacher ? (
+                      <p>
+                        {student.teacher.qualification} ·{" "}
+                        {student.teacher.subject}
+                      </p>
+                    ) : null}
+                  </td>
+                  <td className="p-2">{student.email ?? "—"}</td>
+                  <td className="p-2">
+                    {student.className} (Khối {student.gradeLevel}) ·{" "}
+                    {student.schoolYear}
+                  </td>
+                  <td className="p-2">
+                    {student.gender
+                      ? `${GENDER_LABELS[student.gender] ?? student.gender} · ${student.birthYear ?? "—"}`
+                      : "—"}
+                  </td>
+                  <td className="p-2">
+                    <div>
+                      {PROVISIONING_LABELS[student.accountProvisioningStatus]}
+                    </div>
+                    {statusFilter === "archived" ? (
+                      <div className="mt-1 text-xs">
+                        <span className="font-medium">
+                          {
+                            KEYCLOAK_LOCK_LABELS[
+                              student.keycloakLockStatus ?? "not_applicable"
+                            ]
+                          }
                         </span>
-                      )}
-                    </td>
-                    <td className="p-2 font-mono">{student.studentCode}</td>
-                    <td className="p-2">
-                      {student.fullName}
-                      {student.teacher ? (
-                        <p>
-                          {student.teacher.qualification} ·{" "}
-                          {student.teacher.subject}
-                        </p>
-                      ) : null}
-                    </td>
-                    <td className="p-2">{student.email ?? "—"}</td>
-                    <td className="p-2">
-                      {student.className} (Khối {student.gradeLevel}) ·{" "}
-                      {student.schoolYear}
-                    </td>
-                    <td className="p-2">
-                      {student.gender
-                        ? `${GENDER_LABELS[student.gender] ?? student.gender} · ${student.birthYear ?? "—"}`
-                        : "—"}
-                    </td>
-                    <td className="p-2">
-                      <div>
-                        {PROVISIONING_LABELS[student.accountProvisioningStatus]}
+                        {student.archiveReason ? (
+                          <p className="text-gray-600">
+                            Lý do: {student.archiveReason}
+                          </p>
+                        ) : null}
                       </div>
-                      {statusFilter === "archived" ? (
-                        <div className="mt-1 text-xs">
-                          <span className="font-medium">
-                            {
-                              KEYCLOAK_LOCK_LABELS[
-                                student.keycloakLockStatus ?? "not_applicable"
-                              ]
+                    ) : null}
+                  </td>
+                  <td className="p-2">
+                    {statusFilter === "active" ? (
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          disabled={busy}
+                          onClick={() => {
+                            setEditingRecord(student);
+                            setArchivingTarget(null);
+                            setError("");
+                          }}
+                        >
+                          Sửa
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          disabled={busy}
+                          onClick={() => {
+                            setArchivingTarget(student);
+                            setArchiveReason("");
+                            setHomeroomBlockClasses(null);
+                            setEditingRecord(null);
+                            setError("");
+                          }}
+                        >
+                          Lưu trữ hồ sơ
+                        </button>
+                        {student.email &&
+                        student.accountProvisioningStatus !== "provisioned" ? (
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            disabled={busy}
+                            onClick={() =>
+                              setConfirmingProvisionTarget({
+                                kind: "single",
+                                studentId: student.id,
+                                studentCode: student.studentCode,
+                                email: student.email!,
+                              })
                             }
+                          >
+                            {student.accountProvisioningStatus ===
+                            "retry_required"
+                              ? "Thử lại cấp tài khoản"
+                              : "Cấp tài khoản"}
+                          </button>
+                        ) : student.accountProvisioningStatus ===
+                          "provisioned" ? (
+                          <span className="text-xs text-emerald-800 self-center">
+                            Đã liên kết
                           </span>
-                          {student.archiveReason ? (
-                            <p className="text-gray-600">
-                              Lý do: {student.archiveReason}
-                            </p>
-                          ) : null}
-                        </div>
-                      ) : null}
-                    </td>
-                    <td className="p-2">
-                      {statusFilter === "active" ? (
-                        <div className="flex flex-wrap gap-2">
+                        ) : null}
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {student.keycloakLockStatus === "retry_required" ||
+                        student.keycloakLockStatus === "pending" ||
+                        student.keycloakLockStatus === "processing" ||
+                        (student.keycloakLockStatus === "failed" &&
+                          student.keycloakLockErrorCode !==
+                            "ISSUER_MISMATCH") ? (
                           <button
                             type="button"
                             className="secondary-button"
                             disabled={busy}
-                            onClick={() => {
-                              setEditingRecord(student);
-                              setArchivingTarget(null);
-                              setError("");
-                            }}
+                            onClick={() =>
+                              void handleRetryKeycloakLock(student)
+                            }
                           >
-                            Sửa
+                            Thử khóa lại Keycloak
                           </button>
-                          <button
-                            type="button"
-                            className="secondary-button"
-                            disabled={busy}
-                            onClick={() => {
-                              setArchivingTarget(student);
-                              setArchiveReason("");
-                              setHomeroomBlockClasses(null);
-                              setEditingRecord(null);
-                              setError("");
-                            }}
-                          >
-                            Lưu trữ hồ sơ
-                          </button>
-                          {student.email &&
-                          student.accountProvisioningStatus !==
-                            "provisioned" ? (
-                            <button
-                              type="button"
-                              className="secondary-button"
-                              disabled={busy}
-                              onClick={() =>
-                                setConfirmingProvisionTarget({
-                                  kind: "single",
-                                  studentId: student.id,
-                                  studentCode: student.studentCode,
-                                  email: student.email!,
-                                })
-                              }
-                            >
-                              {student.accountProvisioningStatus ===
-                              "retry_required"
-                                ? "Thử lại cấp tài khoản"
-                                : "Cấp tài khoản"}
-                            </button>
-                          ) : student.accountProvisioningStatus ===
-                            "provisioned" ? (
-                            <span className="text-xs text-emerald-800 self-center">
-                              Đã liên kết
-                            </span>
-                          ) : null}
-                        </div>
-                      ) : (
-                        <div className="flex flex-wrap gap-2">
-                          {student.keycloakLockStatus === "retry_required" ||
-                          student.keycloakLockStatus === "pending" ||
-                          student.keycloakLockStatus === "processing" ||
-                          (student.keycloakLockStatus === "failed" &&
-                            student.keycloakLockErrorCode !==
-                              "ISSUER_MISMATCH") ? (
-                            <button
-                              type="button"
-                              className="secondary-button"
-                              disabled={busy}
-                              onClick={() =>
-                                void handleRetryKeycloakLock(student)
-                              }
-                            >
-                              Thử khóa lại Keycloak
-                            </button>
-                          ) : (
-                            <span className="text-xs text-gray-600">
-                              Chỉ đọc
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                        ) : (
+                          <span className="text-xs text-gray-600">Chỉ đọc</span>
+                        )}
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

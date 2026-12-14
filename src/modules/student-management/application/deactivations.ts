@@ -128,7 +128,11 @@ export async function archiveStudentProfile(
     expectedRevision: number;
     reason: unknown;
   },
-  deps: DeactivationServiceDeps,
+  deps: {
+    store: StudentManagementStore;
+    expectedIssuer: string;
+    getKeycloak(): KeycloakProvisioner | undefined;
+  },
 ): Promise<ArchiveStudentProfileResultDto> {
   assertManageStudentsPermission(ctx);
 
@@ -146,7 +150,7 @@ export async function archiveStudentProfile(
     studentId: input.studentId,
     expectedRevision: input.expectedRevision,
     reason: checkedReason.value,
-    expectedIssuer: deps.keycloak.issuer,
+    expectedIssuer: deps.expectedIssuer,
     now: ctx.now,
   });
 
@@ -154,19 +158,22 @@ export async function archiveStudentProfile(
     archived.deactivationJob &&
     archived.deactivationJob.status === "pending"
   ) {
-    await processKeycloakDeactivationJob(
-      archived.student.id,
-      ctx.actor.id,
-      deps,
-      new Date(),
-    );
-    const refreshed = await deps.store.findStudentById(archived.student.id);
-    if (refreshed) {
-      return {
-        student: toDto(refreshed),
-        keycloakLockStatus: refreshed.keycloakLockStatus,
-        releasedClassCode: archived.releasedClassCode,
-      };
+    const keycloak = deps.getKeycloak();
+    if (keycloak) {
+      await processKeycloakDeactivationJob(
+        archived.student.id,
+        ctx.actor.id,
+        { store: deps.store, keycloak },
+        new Date(),
+      );
+      const refreshed = await deps.store.findStudentById(archived.student.id);
+      if (refreshed) {
+        return {
+          student: toDto(refreshed),
+          keycloakLockStatus: refreshed.keycloakLockStatus,
+          releasedClassCode: archived.releasedClassCode,
+        };
+      }
     }
   }
 

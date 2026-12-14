@@ -1,0 +1,65 @@
+{
+  "cases": [
+    {
+      "id": "ACC-NQ-01",
+      "question": "Theo Điều 2 nội quy học sinh THPT Nguyễn Thị Minh Khai năm học 2026–2027, nữ sinh mặc áo dài trắng vào những ngày nào?",
+      "expectedStatus": "answered",
+      "expectedSource": "THPT-NTMK-16",
+      "expectedPage": 1,
+      "requiredIdeas": ["Ngày lễ", "Thứ Hai", "Thứ Tư", "Áo dài trắng"]
+    },
+    {
+      "id": "ACC-NQ-02",
+      "question": "Theo Điều 4 mục Đến trường trong nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, cổng trường đóng lúc mấy giờ để vào học buổi sáng và buổi chiều?",
+      "expectedStatus": "answered",
+      "expectedSource": "THPT-NTMK-16",
+      "expectedPage": 2,
+      "requiredIdeas": ["Buổi sáng 06:55", "Buổi chiều 13:25"]
+    },
+    {
+      "id": "ACC-NQ-03",
+      "question": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, nếu em vắng học liên tục từ 3 ngày trở lên thì ai phải trực tiếp đến xin phép? Nếu vắng do nằm viện thì cần giấy tờ gì?",
+      "expectedStatus": "answered",
+      "expectedSource": "THPT-NTMK-16",
+      "expectedPage": 4,
+      "requiredIdeas": [
+        "Cha, mẹ hoặc người giám hộ/nuôi dưỡng phải trực tiếp đến xin phép",
+        "Nếu nằm viện phải có y chứng"
+      ]
+    },
+    {
+      "id": "ACC-NQ-04",
+      "question": "Theo khoản 2 Điều 38 Thông tư 15/2026/TT-BGDĐT, ở cấp THPT ai có thể quyết định việc mặc đồng phục, quyết định tùy vào điều kiện của ai và cần sự đồng thuận của những bên nào?",
+      "expectedStatus": "answered",
+      "expectedSource": "MOET-15-2026",
+      "expectedPage": 25,
+      "requiredIdeas": [
+        "Hiệu trưởng có thể quyết định tùy điều kiện của từng trường",
+        "Có sự đồng thuận của nhà trường",
+        "Có sự đồng thuận của Ban đại diện cha mẹ học sinh"
+      ]
+    },
+    {
+      "id": "ACC-NQ-05",
+      "question": "Theo Điều 5 nội quy THPT Nguyễn Thượng Hiền năm học 2026–2027, trường này quy định đồng phục ra sao?",
+      "expectedStatus": "insufficient_evidence",
+      "expectedSource": null,
+      "expectedPage": null,
+      "requiredIdeas": [
+        "Báo thiếu nguồn đúng trường",
+        "Không gán nội quy Minh Khai cho Nguyễn Thượng Hiền"
+      ]
+    },
+    {
+      "id": "ACC-NQ-06",
+      "question": "Theo bản nội quy THPT Nguyễn Thị Minh Khai dành riêng cho năm học 2027–2028, nữ sinh phải mặc áo dài trắng vào những ngày nào?",
+      "expectedStatus": "insufficient_evidence",
+      "expectedSource": null,
+      "expectedPage": null,
+      "requiredIdeas": [
+        "Báo thiếu nguồn đúng năm học",
+        "Không áp dụng lịch mặc áo dài 2026–2027 sang 2027–2028"
+      ]
+    }
+  ]
+}

@@ -96,13 +96,14 @@ export async function provisionStudentAccount(
           await deps.store.markAccountProvisioningRetryOrConflict(ctx, {
             studentId: student.id,
             operationId: provisioning.operationId,
+            attemptCount: provisioning.attemptCount,
             status: "conflict",
             errorCode: "EMAIL_CONFLICT",
             now: ctx.now,
           });
           throw new StudentManagementError(
             "EMAIL_CONFLICT",
-            "Email này đã tồn tại trên Keycloak ở ngoài thao tác cấp tài khoản.",
+            "Email này đã tồn tại trên Keycloak. Hãy kiểm tra tài khoản trùng hoặc sửa email nếu hồ sơ cho phép.",
           );
         }
       }
@@ -136,13 +137,14 @@ export async function provisionStudentAccount(
             await deps.store.markAccountProvisioningRetryOrConflict(ctx, {
               studentId: student.id,
               operationId: provisioning.operationId,
+              attemptCount: provisioning.attemptCount,
               status: "conflict",
               errorCode: "EMAIL_CONFLICT",
               now: ctx.now,
             });
             throw new StudentManagementError(
               "EMAIL_CONFLICT",
-              "Email này đã tồn tại trên Keycloak ở ngoài thao tác cấp tài khoản.",
+              "Email này đã tồn tại trên Keycloak. Hãy kiểm tra tài khoản trùng hoặc sửa email nếu hồ sơ cho phép.",
             );
           }
         } else {
@@ -154,15 +156,17 @@ export async function provisionStudentAccount(
     await deps.store.checkpointProvisioningKeycloakSubject(
       student.id,
       provisioning.operationId,
+      provisioning.attemptCount,
       keycloakSubject,
-      ctx.now,
+      new Date(),
     );
 
     await deps.keycloak.ensureAdmissionRoleAssigned(keycloakSubject, role);
   } catch (error) {
     if (
       error instanceof StudentManagementError &&
-      error.code === "EMAIL_CONFLICT"
+      (error.code === "EMAIL_CONFLICT" ||
+        error.code === "PROVISIONING_IN_PROGRESS")
     ) {
       throw error;
     }
@@ -174,6 +178,7 @@ export async function provisionStudentAccount(
       .markAccountProvisioningRetryOrConflict(ctx, {
         studentId: student.id,
         operationId: provisioning.operationId,
+        attemptCount: provisioning.attemptCount,
         status: "retry_required",
         errorCode,
         keycloakSubject,
@@ -190,6 +195,7 @@ export async function provisionStudentAccount(
     const completed = await deps.store.completeAccountProvisioningTx(ctx, {
       studentId: student.id,
       operationId: provisioning.operationId,
+      attemptCount: provisioning.attemptCount,
       issuer: deps.keycloak.issuer,
       keycloakSubject,
       displayName: student.fullName,
@@ -205,7 +211,9 @@ export async function provisionStudentAccount(
   } catch (error) {
     if (
       error instanceof StudentManagementError &&
-      (error.code === "FORBIDDEN" || error.code === "EMAIL_CONFLICT")
+      (error.code === "FORBIDDEN" ||
+        error.code === "EMAIL_CONFLICT" ||
+        error.code === "PROVISIONING_IN_PROGRESS")
     ) {
       throw error;
     }
@@ -213,6 +221,7 @@ export async function provisionStudentAccount(
       .markAccountProvisioningRetryOrConflict(ctx, {
         studentId: student.id,
         operationId: provisioning.operationId,
+        attemptCount: provisioning.attemptCount,
         status: "retry_required",
         errorCode: "DB_LINK_FAILED",
         keycloakSubject,

@@ -22,6 +22,7 @@ import type {
 } from "../../contracts/students.ts";
 import {
   readKeycloakProvisionerConfig,
+  readKeycloakTarget,
   readStudentStorageConfig,
 } from "../../modules/student-management/infrastructure/config.ts";
 import { createPrivateAvatarStorage } from "../../modules/student-management/infrastructure/file-storage.ts";
@@ -87,7 +88,7 @@ let cachedKeycloak: ReturnType<typeof createKeycloakProvisioner> | null = null;
 let cachedKeycloakKey = "";
 function getKeycloakProvisioner() {
   const cfg = readKeycloakProvisionerConfig();
-  const key = `${cfg.baseUrl}|${cfg.realm}|${cfg.clientId}|${cfg.clientSecret}`;
+  const key = `${cfg.baseUrl}|${cfg.realm}|${cfg.issuer}|${cfg.clientId}|${cfg.clientSecret}`;
   if (!cachedKeycloak || cachedKeycloakKey !== key) {
     cachedKeycloak = createKeycloakProvisioner(cfg);
     cachedKeycloakKey = key;
@@ -128,7 +129,15 @@ export function archiveStudentProfile(
 ): Promise<ArchiveStudentProfileResultDto> {
   return archiveStudentProfileUseCase(ctx, input, {
     store: defaultStore,
-    keycloak: getKeycloakProvisioner(),
+    expectedIssuer: readKeycloakTarget().issuer,
+    getKeycloak() {
+      try {
+        return getKeycloakProvisioner();
+      } catch {
+        // The app account has already been revoked. Leave the job for the worker.
+        return undefined;
+      }
+    },
   });
 }
 

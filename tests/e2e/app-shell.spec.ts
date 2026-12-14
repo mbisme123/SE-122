@@ -12,13 +12,13 @@ test("T02 keyboard users can skip navigation and open source details", async ({
   await expect(page).toHaveURL(/#noi-dung$/);
   const main = page.getByRole("main");
   await expect(main).toBeInViewport();
-  const details = page.locator("#THPT-NTH-01 details");
+  const details = page.locator("#THPT-NTMK-01 details");
   const summary = details.locator("summary");
   await summary.focus();
   await page.keyboard.press("Enter");
   await expect(details).toHaveAttribute("open", "");
   await expect(
-    details.getByRole("link", { name: "Tệp PDF · THPT-NTH-01" }),
+    details.getByRole("link", { name: "Tệp PDF · THPT-NTMK-01" }),
   ).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(details).not.toHaveAttribute("open");
@@ -56,6 +56,9 @@ test("Vietnamese academic shell is usable and honest", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Trợ lý học vụ", exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByText(/THPT Nguyễn Thị Minh Khai, TP\.HCM/),
+  ).toBeVisible();
   await expect(page.getByText("Bản nghiên cứu", { exact: true })).toBeVisible();
   await expect(page.getByText(/học sinh và cán bộ/)).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveCount(0);
@@ -81,16 +84,19 @@ test("source catalogue exposes provenance and research-only rules", async ({
     name: "Nguồn tài liệu",
     exact: true,
   });
-  await expect(catalogue.getByRole("listitem")).toHaveCount(8);
+  await expect(catalogue.getByRole("listitem")).toHaveCount(11);
   await expect(page.getByText(/Ngày tham chiếu: 2026-10-24/)).toBeVisible();
   await page.screenshot({
     path: `.superpowers/sdd/2026-10-24-nextjs-source-bootstrap/screenshots/task-2-${testInfo.project.name}-viewport.png`,
   });
 
   for (const id of [
-    "THPT-NTH-01",
-    "THPT-NTH-02",
-    "THPT-NTH-03",
+    "THPT-NTMK-01",
+    "THPT-NTMK-02",
+    "HCM-TRANSFER-2025",
+    "THPT-NTMK-03",
+    "THPT-NTMK-06",
+    "THPT-NTMK-15",
     "MOET-22-2021",
     "MOET-GUIDANCE-2025",
     "MOET-89-2026",
@@ -109,10 +115,10 @@ test("source catalogue exposes provenance and research-only rules", async ({
   await expect(catalogue.locator('[id="MOET-89-2026"]')).toContainText(
     "chưa có hiệu lực tại ngày tham chiếu 24/10/2026",
   );
-  await expect(catalogue.locator('[id="THPT-NTH-01"]')).toContainText(
+  await expect(catalogue.locator('[id="THPT-NTMK-01"]')).toContainText(
     "Chưa xác nhận",
   );
-  await expect(catalogue.locator('[id="THPT-NTH-02"]')).toContainText(
+  await expect(catalogue.locator('[id="THPT-NTMK-15"]')).toContainText(
     "nguồn lịch sử",
   );
   await expect(catalogue.locator('[id="MOET-22-2021"]')).toContainText(
@@ -126,16 +132,16 @@ test("source catalogue exposes provenance and research-only rules", async ({
     "href",
     "https://vanban.chinhphu.vn/?docid=203926&pageid=27160",
   );
-  const internalRules = catalogue.locator('[id="THPT-NTH-01"]');
+  const internalRules = catalogue.locator('[id="THPT-NTMK-01"]');
   await internalRules.getByText("Xuất xứ và giới hạn", { exact: true }).click();
   await expect(
     internalRules.getByText(/ngày đăng không thay ngày ký/),
   ).toBeVisible();
   await expect(
-    internalRules.getByRole("link", { name: "Tệp PDF · THPT-NTH-01" }),
+    internalRules.getByRole("link", { name: "Tệp PDF · THPT-NTMK-01" }),
   ).toHaveAttribute(
     "href",
-    "https://filethpt.hcm.shieldix.app/data/doc/2026/thptnguyenthuonghien/2026_9/6/0-noi-quy-nha-truong_69202619.pdf",
+    "https://filethpt.hcm.shieldix.app/data/doc/2025/thptnguyenthiminhkhai/2025_10/22/192qd-ban-hanh-quy-che-ktra-danh-gia2025-2026ct_2210202515.pdf",
   );
 
   const rules = page.getByRole("region", { name: "Ba kiểm tra đang đề xuất" });

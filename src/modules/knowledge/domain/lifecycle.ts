@@ -239,7 +239,31 @@ export function rankRetrievedChunks(
     page: number | null;
   }>,
   distances: ReadonlyMap<string, number>,
+  query = "",
 ): RetrievedChunk[] {
+  const circularNumber = /\b\d{1,3}\/\d{4}\/TT-BGDĐT\b/iu;
+  const circular = query.match(circularNumber)?.[0].toUpperCase();
+  const article = query.match(/Điều\s+(\d{1,3})(?![\p{L}\d])/iu)?.[1];
+  const articleHeading =
+    circular && article
+      ? new RegExp(`(?:^|[.;]\\s+)Điều\\s+${article}[.:]\\s+`, "iu")
+      : null;
+  const citedPages = new Set<string>();
+  if (articleHeading) {
+    for (const row of rows) {
+      if (
+        row.page !== null &&
+        row.documentTitle.match(circularNumber)?.[0].toUpperCase() ===
+          circular &&
+        articleHeading.test(row.text)
+      ) {
+        citedPages.add(`${row.documentVersionId}:${row.page}`);
+      }
+    }
+  }
+  const matchesCitation = (row: (typeof rows)[number]) =>
+    Number(citedPages.has(`${row.documentVersionId}:${row.page}`));
+
   return rows
     .map((row) => ({
       ...row,
@@ -247,6 +271,7 @@ export function rankRetrievedChunks(
     }))
     .sort(
       (a, b) =>
+        matchesCitation(b) - matchesCitation(a) ||
         b.score - a.score ||
         (a.chunkId < b.chunkId ? -1 : a.chunkId > b.chunkId ? 1 : 0),
     )

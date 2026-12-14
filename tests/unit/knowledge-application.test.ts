@@ -8,6 +8,7 @@ import {
   indexDocumentVersion,
   KnowledgeError,
   publishDocumentVersion,
+  rankRetrievedChunks,
   retrieveSources,
   revokeDocumentVersion,
   type DocumentStorage,
@@ -16,6 +17,31 @@ import {
   type KnowledgeVersionRecord,
   type VectorRecord,
 } from "../../src/modules/knowledge/public.ts";
+
+test("retrieval keeps an explicitly requested circular and article in the context", () => {
+  const title = "Thông tư 15/2026/TT-BGDĐT — Điều lệ trường phổ thông";
+  const rows = Array.from({ length: 8 }, (_, index) => ({
+    chunkId: String(index),
+    documentVersionId: VERSION_ID,
+    documentTitle: title,
+    accessLevel: "public" as const,
+    text: `Điều ${index + 20}. Nội dung khác.`,
+    page: index + 1,
+  }));
+  rows[6].text = "Điều 380. Nội dung khác.";
+  rows[7].text = "Hết mục trước. Điều 38. Trang phục của học sinh.";
+  rows[7].page = 25;
+  const distances = new Map(rows.map((row, i) => [row.chunkId, i / 10]));
+
+  assert.equal(rankRetrievedChunks(rows, distances)[0].chunkId, "0");
+  const explicit = rankRetrievedChunks(
+    rows,
+    distances,
+    "Theo khoản 2 Điều 38 Thông tư 15/2026/TT-BGDĐT, ai quyết định đồng phục?",
+  );
+  assert.equal(explicit[0].page, 25);
+  assert.equal(explicit.length, 6);
+});
 
 const STAFF_ID = "11111111-1111-4111-8111-111111111111";
 const STUDENT_ID = "22222222-2222-4222-8222-222222222222";

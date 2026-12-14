@@ -10,13 +10,13 @@ const manifestPath = resolve(root, "data/corpus/manifest.json");
 const referencesPath = resolve(root, "data/academic-references.json");
 const sourceRegisterPath = resolve(root, "docs/research/source-register.csv");
 const officialHosts = new Set([
-  "thptnguyenthuonghien.hcm.edu.vn",
-  "filethpt.hcm.edu.vn",
-  "adminthpt.hcm.edu.vn",
+  "thptnguyenthiminhkhai.hcm.edu.vn",
   "filethpt.hcm.shieldix.app",
+  "filethpt.hcm.shieldixcloud.com",
   "vanban.chinhphu.vn",
   "datafiles.chinhphu.vn",
   "chinhsachonline.chinhphu.vn",
+  "congbao.chinhphu.vn",
 ]);
 
 test("corpus rejects missing provenance, duplicate documents and unsafe storage", () => {
@@ -165,7 +165,16 @@ test("T01 locks the source register, verified simulation rules and planning limi
   assert.equal(manifest.project.realPersonalDataAllowed, false);
 
   for (const item of manifest.items) {
+    assert.ok(!item.id.startsWith("THPT-NTH-"), `Old school ID ${item.id}`);
+    assert.doesNotMatch(item.officialUrl, /nguyenthuonghien/i);
     assert.match(sourceRegister, new RegExp(`"${item.id}"`));
+  }
+  for (const historicalId of ["THPT-NTMK-05", "THPT-NTMK-15"]) {
+    const item = manifest.items.find(
+      (entry: { id: string }) => entry.id === historicalId,
+    );
+    assert.ok(item, `${historicalId} must exist in manifest`);
+    assert.equal(item.effective.status, "historical", historicalId);
   }
 
   assert.equal(references.rules.length, 3);

@@ -1188,6 +1188,77 @@ test("T23 student management integration: single admission, avatar lock, ZIP imp
         assert.equal(batchSummary.alreadyProvisionedCount, 1);
         assert.equal(batchSummary.conflictCount, 1);
 
+        const conflicted = (await store.findStudentById(conflictStudent.id))!;
+        assert.equal(conflicted.emailEditable, true);
+        const correctedEmail = `fixed-${runTag}@example.invalid`;
+        await store.updateStudentProfileTx(admin1Ctx, {
+          studentId: conflictStudent.id,
+          expectedRevision: conflicted.revision,
+          email: correctedEmail,
+          emailNormalized: correctedEmail,
+          now: admin1Ctx.now,
+        });
+        const claim = {
+          studentId: conflictStudent.id,
+          targetIssuer: mockKc.issuer,
+          staleAfterMs: 0,
+        };
+        const old = await store.beginAccountProvisioningTx(admin1Ctx, claim);
+        const current = await store.beginAccountProvisioningTx(
+          admin1Ctx,
+          claim,
+        );
+        assert.equal(old.kind, "ready");
+        assert.equal(current.kind, "ready");
+        assert.equal(old.provisioning.attemptCount, 1);
+        assert.equal(current.provisioning.attemptCount, 2);
+        assert.equal(
+          old.provisioning.operationId,
+          current.provisioning.operationId,
+        );
+        await assert.rejects(
+          store.checkpointProvisioningKeycloakSubject(
+            conflictStudent.id,
+            old.provisioning.operationId,
+            1,
+            "stale-subject",
+            new Date(),
+          ),
+          { code: "PROVISIONING_IN_PROGRESS" },
+        );
+        await store.markAccountProvisioningRetryOrConflict(admin1Ctx, {
+          studentId: conflictStudent.id,
+          operationId: old.provisioning.operationId,
+          attemptCount: 1,
+          status: "retry_required",
+          errorCode: "KEYCLOAK_UNAVAILABLE",
+          now: admin1Ctx.now,
+        });
+        assert.equal(
+          (await store.findStudentById(conflictStudent.id))
+            ?.accountProvisioningStatus,
+          "provisioning",
+        );
+        await store.markAccountProvisioningRetryOrConflict(admin1Ctx, {
+          studentId: conflictStudent.id,
+          operationId: current.provisioning.operationId,
+          attemptCount: 2,
+          status: "retry_required",
+          errorCode: "KEYCLOAK_UNAVAILABLE",
+          now: admin1Ctx.now,
+        });
+        const corrected = await provisionStudentAccount(
+          admin1Ctx,
+          conflictStudent.id,
+          { store, keycloak: mockKc },
+        );
+        createdUserIds.push(corrected.userId);
+        assert.equal(corrected.status, "provisioned");
+        assert.equal(
+          kcUsers.get("external-sub")?.email,
+          `conf-${runTag}@example.invalid`,
+        );
+
         // 7. Audit logs contain only actor, IDs, status, sanitized error code and never password 123456
         const logs = await admin.query<{
           action: string;
