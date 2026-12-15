@@ -25,6 +25,7 @@
     "lab:keycloak:sync": "node --env-file-if-exists=.env scripts/sync-keycloak-realm.ts",
     "lab:sync-deactivations": "node --conditions=react-server --env-file-if-exists=.env scripts/process-keycloak-deactivations.ts",
     "lab:seed": "node --env-file-if-exists=.env scripts/seed-lab.ts",
+    "lab:seed:teaching": "node --env-file-if-exists=.env scripts/seed-teaching.ts",
     "lab:knowledge-smoke": "node --conditions=react-server --env-file-if-exists=.env scripts/smoke-knowledge.ts",
     "lab:chat-smoke": "node --conditions=react-server --env-file-if-exists=.env scripts/smoke-chat.ts",
     "lab:freeze-corpus": "node --conditions=react-server --env-file-if-exists=.env scripts/freeze-corpus.ts",

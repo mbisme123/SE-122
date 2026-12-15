@@ -72,6 +72,19 @@ nếu chưa có; không xóa dữ liệu cũ. `test:integration` bắt buộc ha
 từ chối database khác/host ngoài loopback, chỉ dọn các identity riêng của lượt kiểm tra.
 Nếu database chưa sẵn sàng, lệnh thất bại rõ ràng. `npm test` vẫn chạy độc lập dịch vụ.
 
+### Dữ liệu mẫu T23–T26
+
+Sau `npm run db:provision`, chọn một trong hai lệnh sau để khởi tạo năm học 2026–2027 trên PostgreSQL lab cục bộ.
+
+| Lệnh | Dữ liệu tạo |
+| --- | --- |
+| `npm run lab:seed:teaching` | 12 giáo viên GV001–GV012 và 36 phân công. Mỗi môn có hai giáo viên phụ trách lần lượt nhóm A1 và A2 của ba khối. |
+| `npm run lab:seed:teaching -- --with-roster` | Thêm cả 6 phân công chủ nhiệm GV001–GV006 theo thứ tự 10A1 đến 12A2 và 2 học sinh mẫu mỗi lớp (12 học sinh). |
+
+Migration 012 và 016 đã tạo lớp và môn. Có thể chạy lại seed hoặc bổ sung danh sách lớp sau. Nếu trùng hồ sơ, phân công khác mẫu hay vượt sĩ số, giao dịch sẽ hoàn tác. Khi đã có thời khóa biểu hoặc CSV điểm đang xem trước, hãy bổ sung phân công còn thiếu trong giao diện quản lý.
+
+Seed dùng định danh ghi nhật ký bị vô hiệu hóa, không cấp quyền, tạo tài khoản Keycloak, nhập điểm hay công bố lịch. Để dùng màn hình quản lý, cấp quyền theo [hướng dẫn T23](docs/operations/t23-student-admission.md). Lệnh `npm run lab:seed` vẫn dành riêng cho bộ kiểm tra học vụ 2025–2026 trong `eval/fixtures/lab.json`, cần hai danh tính học sinh tương ứng đã đăng nhập.
+
 Sau lần đăng nhập OIDC hợp lệ đầu tiên, cấp cán bộ bằng admin CLI và **đúng cặp
 issuer/subject** (không dùng email hoặc role từ nhà cung cấp danh tính):
 
