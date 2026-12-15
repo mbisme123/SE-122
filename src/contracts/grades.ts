@@ -98,11 +98,15 @@ export type GradesErrorCode =
   | "IMPORT_HAS_INVALID_ROWS"
   | "STALE_IMPORT_PREVIEW"
   | "CONFLICT"
+  | "TIMETABLE_CONFLICT"
   | "DEPENDENCY_UNAVAILABLE";
 
 export interface TeachingAssignmentDto {
   id: string;
   schoolYear: string;
+  classId: string;
+  classCode: string;
+  gradeLevel: 10 | 11 | 12;
   subjectCode: SubjectCode;
   subjectLabel: string;
   teacherId: string;
@@ -115,10 +119,18 @@ export interface TeachingAssignmentDto {
   assignedAt: string;
 }
 
+export interface TeachingAssignmentClassDto {
+  id: string;
+  classCode: string;
+  gradeLevel: 10 | 11 | 12;
+}
+
 export interface TeachingAssignmentSlotDto {
+  classId: string;
+  classCode: string;
+  gradeLevel: 10 | 11 | 12;
   subjectCode: SubjectCode;
   subjectLabel: string;
-  scopeClasses: readonly string[];
   scopeTerms: readonly Term[];
   assignment: TeachingAssignmentDto | null;
 }
@@ -133,11 +145,14 @@ export interface TeachingAssignmentTeacherOptionDto {
   userLinked: boolean;
   assignedSubjectCode: SubjectCode | null;
   assignedSubjectLabel: string | null;
+  assignedClassCodes: string[];
 }
 
 export interface TeachingAssignmentLogDto {
   id: string;
   schoolYear: string;
+  classId: string | null;
+  classCode: string | null;
   subjectCode: SubjectCode;
   subjectLabel: string;
   previousTeacherId: string | null;
@@ -154,6 +169,7 @@ export interface TeachingAssignmentLogDto {
 export interface TeachingAssignmentsOverviewDto {
   schoolYear: string;
   scopeClasses: readonly string[];
+  classes: TeachingAssignmentClassDto[];
   missingClassCodes: string[];
   slots: TeachingAssignmentSlotDto[];
   teachers: TeachingAssignmentTeacherOptionDto[];
@@ -178,6 +194,7 @@ export interface TeacherGradebooksOverviewDto {
     declaredSubject: string;
   } | null;
   assignment: TeachingAssignmentDto | null;
+  assignments: TeachingAssignmentDto[];
   classes: TeacherGradebookClassDto[];
   terms: readonly Term[];
   missingClassCodes: string[];

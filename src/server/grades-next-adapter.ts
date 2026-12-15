@@ -197,6 +197,7 @@ function mapFailure(cause: unknown) {
       IMPORT_HAS_INVALID_ROWS: 422,
       STALE_IMPORT_PREVIEW: 409,
       CONFLICT: 409,
+      TIMETABLE_CONFLICT: 409,
       DEPENDENCY_UNAVAILABLE: 503,
     };
     return error(
@@ -334,6 +335,7 @@ export async function teachingAssignmentsPut(request: NextRequest) {
     const body = await readJsonObject(request);
     const allowedKeys = new Set([
       "schoolYear",
+      "classId",
       "subject",
       "teacherId",
       "expectedRevision",
@@ -362,6 +364,7 @@ export async function teachingAssignmentsPut(request: NextRequest) {
     const data = await setTeachingAssignment(auth.ctx, {
       schoolYear:
         typeof body.schoolYear === "string" ? body.schoolYear : undefined,
+      classId: body.classId,
       subject: body.subject,
       teacherId: body.teacherId,
       expectedRevision,

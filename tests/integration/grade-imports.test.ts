@@ -88,6 +88,7 @@ test("T24 Slice 4: CSV preview, BOM/leading-zero/empty-vs-0, stale checks, rollb
   const createdImportIds: string[] = [];
   let savedExistingAssignments: Array<{
     school_year: string;
+    class_id: string;
     subject_code: string;
     teacher_id: string;
     revision: number;
@@ -98,19 +99,20 @@ test("T24 Slice 4: CSV preview, BOM/leading-zero/empty-vs-0, stale checks, rollb
   try {
     const existingRes = await admin.query<{
       school_year: string;
+      class_id: string;
       subject_code: string;
       teacher_id: string;
       revision: number;
       assigned_by: string;
       assigned_at: Date;
     }>(
-      `SELECT school_year, subject_code, teacher_id, revision, assigned_by, assigned_at
+      `SELECT school_year, class_id, subject_code, teacher_id, revision, assigned_by, assigned_at
        FROM public.teaching_assignments
-       WHERE school_year = '2026-2027'`,
+       WHERE school_year = '2026-2027' AND is_legacy = false`,
     );
     savedExistingAssignments = existingRes.rows;
     await admin.query(
-      "DELETE FROM public.teaching_assignments WHERE school_year = '2026-2027'",
+      "DELETE FROM public.teaching_assignments WHERE school_year = '2026-2027' AND is_legacy = false",
     );
 
     const issuer = `https://grades-csv-int.invalid/${runTag}`;
@@ -248,7 +250,7 @@ test("T24 Slice 4: CSV preview, BOM/leading-zero/empty-vs-0, stale checks, rollb
       return form;
     }
 
-    // Assign Math teacher
+    // Assign Math teacher for 10A1 only (10A2 stays unassigned -> CSV preview on 10A2 must be 403)
     const assignRes = await teachingAssignmentsPut(
       makeReq(
         "/api/teaching-assignments",
@@ -258,6 +260,7 @@ test("T24 Slice 4: CSV preview, BOM/leading-zero/empty-vs-0, stale checks, rollb
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             schoolYear: "2026-2027",
+            classId: id10A1,
             subject: "MATH",
             teacherId: mathTeacherId,
             expectedRevision: 0,
@@ -267,6 +270,20 @@ test("T24 Slice 4: CSV preview, BOM/leading-zero/empty-vs-0, stale checks, rollb
       ),
     );
     assert.equal(assignRes.status, 200);
+
+    const forbiddenOtherClassCsv = await gradeImportsPost(
+      makeReq(
+        `/api/gradebooks/${id10A2}/terms/1/imports`,
+        mathSession,
+        {
+          method: "POST",
+          body: makeCsvForm(`student_code,oral,quiz_15m,midterm,final\n${stuOtherClassCode},8,8,8,8\n`),
+        },
+        true,
+      ),
+      { params: Promise.resolve({ classId: id10A2, term: "1" }) },
+    );
+    assert.equal(forbiddenOtherClassCsv.status, 403);
 
     // Seed existing oral=8 for stuA so we can verify blank CSV cell preserves 8!
     const preSaveRes = await gradeStudentPatch(
@@ -589,6 +606,7 @@ test("T24 Slice 4: CSV preview, BOM/leading-zero/empty-vs-0, stale checks, rollb
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
               schoolYear: "2026-2027",
+              classId: id10A1,
               subject: "MATH",
               teacherId: backupMathTeacherId,
               expectedRevision: 1,
@@ -598,6 +616,13 @@ test("T24 Slice 4: CSV preview, BOM/leading-zero/empty-vs-0, stale checks, rollb
         ),
       );
       assert.equal(replaceRes.status, 200);
+
+      // Verify old CSV preview was expired upon teacher replacement
+      const previewStatusRes = await admin.query<{ status: string }>(
+        "SELECT status FROM public.grade_csv_imports WHERE id = $1",
+        [prev3.id],
+      );
+      assert.equal(previewStatusRes.rows[0]?.status, "expired");
 
       const oldTeacherConfirm = await gradeImportConfirmPost(
         makeReq(
@@ -646,14 +671,15 @@ test("T24 Slice 4: CSV preview, BOM/leading-zero/empty-vs-0, stale checks, rollb
       [createdUserIds, createdStudentIds],
     ).catch(() => {});
     await admin.query(
-      "DELETE FROM public.teaching_assignments WHERE school_year = '2026-2027'",
+      "DELETE FROM public.teaching_assignments WHERE school_year = '2026-2027' AND is_legacy = false",
     ).catch(() => {});
     for (const prev of savedExistingAssignments) {
       await admin.query(
-        `INSERT INTO public.teaching_assignments (school_year, subject_code, teacher_id, revision, assigned_by, assigned_at)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
+        `INSERT INTO public.teaching_assignments (school_year, class_id, subject_code, teacher_id, revision, assigned_by, assigned_at, is_legacy)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, false)`,
         [
           prev.school_year,
+          prev.class_id,
           prev.subject_code,
           prev.teacher_id,
           prev.revision,

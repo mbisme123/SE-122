@@ -53,6 +53,7 @@ test("T25 E2E: student views read-only transcript from /account, switches terms,
   const createdStudentIds: string[] = [];
   let savedExistingAssignments: Array<{
     school_year: string;
+    class_id: string;
     subject_code: string;
     teacher_id: string;
     revision: number;
@@ -63,20 +64,21 @@ test("T25 E2E: student views read-only transcript from /account, switches terms,
   try {
     const existingRes = await admin.query<{
       school_year: string;
+      class_id: string;
       subject_code: string;
       teacher_id: string;
       revision: number;
       assigned_by: string;
       assigned_at: Date;
     }>(
-      `SELECT school_year, subject_code, teacher_id, revision, assigned_by, assigned_at
+      `SELECT school_year, class_id, subject_code, teacher_id, revision, assigned_by, assigned_at
        FROM public.teaching_assignments
-       WHERE school_year = $1`,
+       WHERE school_year = $1 AND is_legacy = false`,
       [GRADEBOOK_SCHOOL_YEAR],
     );
     savedExistingAssignments = existingRes.rows;
     await admin.query(
-      "DELETE FROM public.teaching_assignments WHERE school_year = $1",
+      "DELETE FROM public.teaching_assignments WHERE school_year = $1 AND is_legacy = false",
       [GRADEBOOK_SCHOOL_YEAR],
     );
 
@@ -204,6 +206,7 @@ test("T25 E2E: student views read-only transcript from /account, switches terms,
       },
       body: JSON.stringify({
         schoolYear: GRADEBOOK_SCHOOL_YEAR,
+        classId: id10A1,
         subject: "MATH" satisfies SubjectCode,
         teacherId: mathTeacherId,
         expectedRevision: 0,
@@ -561,17 +564,19 @@ test("T25 E2E: student views read-only transcript from /account, switches terms,
       )
       .catch(() => {});
     await admin
-      .query("DELETE FROM public.teaching_assignments WHERE school_year = $1", [
-        GRADEBOOK_SCHOOL_YEAR,
-      ])
+      .query(
+        "DELETE FROM public.teaching_assignments WHERE school_year = $1 AND is_legacy = false",
+        [GRADEBOOK_SCHOOL_YEAR],
+      )
       .catch(() => {});
     for (const prev of savedExistingAssignments) {
       await admin
         .query(
-          `INSERT INTO public.teaching_assignments (school_year, subject_code, teacher_id, revision, assigned_by, assigned_at)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
+          `INSERT INTO public.teaching_assignments (school_year, class_id, subject_code, teacher_id, revision, assigned_by, assigned_at, is_legacy)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, false)`,
           [
             prev.school_year,
+            prev.class_id,
             prev.subject_code,
             prev.teacher_id,
             prev.revision,

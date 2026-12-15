@@ -124,6 +124,9 @@ export async function provisionLab(
       await client.query(
         "REVOKE ALL ON public.thpt_subjects, public.teaching_assignments, public.teaching_assignment_logs, public.thpt_subject_grades, public.grade_csv_imports, public.grade_csv_import_rows, public.thpt_grade_versions, public.thpt_term_grade_snapshots, public.grade_mutation_idempotency FROM doan2_app",
       );
+      await client.query(
+        "REVOKE ALL ON public.timetable_versions, public.timetable_periods, public.timetable_grade_slots, public.timetable_quotas, public.timetable_lessons, public.timetable_events FROM doan2_app",
+      );
       await client.query("GRANT USAGE ON SCHEMA public TO doan2_app");
       await client.query("GRANT SELECT ON public.users TO doan2_app");
       await client.query(
@@ -260,6 +263,22 @@ export async function provisionLab(
       );
       await client.query(
         "GRANT SELECT, INSERT ON public.grade_csv_import_rows, public.thpt_grade_versions, public.thpt_term_grade_snapshots, public.grade_mutation_idempotency TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.timetable_versions TO doan2_app",
+      );
+      await client.query(
+        `GRANT UPDATE
+         (revision, status, active_days, stale_assignments, is_building,
+          source_version_id, updated_by, updated_at, published_by, published_at,
+          archived_by, archived_at)
+         ON public.timetable_versions TO doan2_app`,
+      );
+      await client.query(
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON public.timetable_periods, public.timetable_grade_slots, public.timetable_quotas, public.timetable_lessons TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.timetable_events TO doan2_app",
       );
       await client.query("COMMIT");
     } catch (error) {
