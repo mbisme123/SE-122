@@ -38,6 +38,7 @@ export async function setTeachingAssignment(
   ctx: RequestContext,
   input: {
     schoolYear?: string;
+    classId: unknown;
     subject: unknown;
     teacherId: unknown;
     expectedRevision?: number;
@@ -46,6 +47,13 @@ export async function setTeachingAssignment(
 ): Promise<TeachingAssignmentDto> {
   assertStudentAdmin(ctx);
   const schoolYear = parseSchoolYear(input.schoolYear);
+  if (typeof input.classId !== "string" || !UUID_RE.test(input.classId)) {
+    throw new GradesError(
+      "INVALID_REQUEST",
+      "Mã lớp học không hợp lệ.",
+      { classId: "Vui lòng chọn lớp học hợp lệ." },
+    );
+  }
   const subject = parseSubjectCode(input.subject);
 
   if (typeof input.teacherId !== "string" || !UUID_RE.test(input.teacherId)) {
@@ -69,6 +77,7 @@ export async function setTeachingAssignment(
 
   return deps.store.setTeachingAssignment(ctx, {
     schoolYear,
+    classId: input.classId,
     subject,
     teacherId: input.teacherId,
     expectedRevision: input.expectedRevision,

@@ -65,6 +65,9 @@ export default function Account() {
             <a className="primary-button" href="/chat">
               Hỏi đáp học vụ
             </a>
+            <a className="secondary-button" href="/timetable">
+              Thời khóa biểu
+            </a>
             {user.role === "teacher" ? (
               <a className="primary-button" href="/grades">
                 Nhập điểm

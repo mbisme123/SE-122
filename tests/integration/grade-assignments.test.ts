@@ -74,6 +74,7 @@ test("T24 Slice 2: teaching assignments, 6x2 gradebook scope, GVCN isolation, an
   const createdClassIds: string[] = [];
   let savedExistingAssignments: Array<{
     school_year: string;
+    class_id: string;
     subject_code: string;
     teacher_id: string;
     revision: number;
@@ -82,22 +83,23 @@ test("T24 Slice 2: teaching assignments, 6x2 gradebook scope, GVCN isolation, an
   }> = [];
 
   try {
-    // Snapshot & clear any pre-existing 2026-2027 teaching assignments so this test owns the 6 slots cleanly
+    // Snapshot & clear any pre-existing 2026-2027 active teaching assignments so this test owns the 36 slots cleanly
     const existingRes = await admin.query<{
       school_year: string;
+      class_id: string;
       subject_code: string;
       teacher_id: string;
       revision: number;
       assigned_by: string;
       assigned_at: Date;
     }>(
-      `SELECT school_year, subject_code, teacher_id, revision, assigned_by, assigned_at
+      `SELECT school_year, class_id, subject_code, teacher_id, revision, assigned_by, assigned_at
        FROM public.teaching_assignments
-       WHERE school_year = '2026-2027'`,
+       WHERE school_year = '2026-2027' AND is_legacy = false`,
     );
     savedExistingAssignments = existingRes.rows;
     await admin.query(
-      "DELETE FROM public.teaching_assignments WHERE school_year = '2026-2027'",
+      "DELETE FROM public.teaching_assignments WHERE school_year = '2026-2027' AND is_legacy = false",
     );
 
     const issuer = `https://grades-assign-int.invalid/${runTag}`;
@@ -346,6 +348,7 @@ test("T24 Slice 2: teaching assignments, 6x2 gradebook scope, GVCN isolation, an
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
               schoolYear: "2026-2027",
+              classId: id10A1,
               subject: "MATH",
               teacherId: archivedTeacherId,
             }),
@@ -355,25 +358,48 @@ test("T24 Slice 2: teaching assignments, 6x2 gradebook scope, GVCN isolation, an
       );
       assert.equal(archRes.status, 422);
 
-      // Assign all 6 subjects
-      for (const subject of SUBJECT_CODES) {
-        const putRes = await teachingAssignmentsPut(
-          makeReq(
-            "/api/teaching-assignments",
-            adminSession,
-            {
-              method: "PUT",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({
-                schoolYear: "2026-2027",
-                subject,
-                teacherId: teacherSessions.get(subject)!.teacherId,
-              }),
-            },
-            true,
-          ),
-        );
-        assert.equal(putRes.status, 200);
+      // Missing classId rejected with 400
+      const missingClassRes = await teachingAssignmentsPut(
+        makeReq(
+          "/api/teaching-assignments",
+          adminSession,
+          {
+            method: "PUT",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              schoolYear: "2026-2027",
+              subject: "MATH",
+              teacherId: teacherSessions.get("MATH")!.teacherId,
+            }),
+          },
+          true,
+        ),
+      );
+      assert.equal(missingClassRes.status, 400);
+
+      // Assign all 6 subjects across all 6 classes (36 slots)
+      for (const classCode of GRADEBOOK_CLASS_CODES) {
+        const classId = classIdByCode.get(classCode)!;
+        for (const subject of SUBJECT_CODES) {
+          const putRes = await teachingAssignmentsPut(
+            makeReq(
+              "/api/teaching-assignments",
+              adminSession,
+              {
+                method: "PUT",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({
+                  schoolYear: "2026-2027",
+                  classId,
+                  subject,
+                  teacherId: teacherSessions.get(subject)!.teacherId,
+                }),
+              },
+              true,
+            ),
+          );
+          assert.equal(putRes.status, 200);
+        }
       }
 
       // Duplicate teacher for second subject must fail 409
@@ -386,6 +412,7 @@ test("T24 Slice 2: teaching assignments, 6x2 gradebook scope, GVCN isolation, an
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
               schoolYear: "2026-2027",
+              classId: id10A1,
               subject: "CHEMISTRY",
               teacherId: teacherSessions.get("MATH")!.teacherId,
               expectedRevision: 1,
@@ -401,9 +428,10 @@ test("T24 Slice 2: teaching assignments, 6x2 gradebook scope, GVCN isolation, an
       );
       assert.equal(listRes.status, 200);
       const overview = (await listRes.json()).data as TeachingAssignmentsOverviewDto;
-      assert.equal(overview.slots.length, 6);
+      assert.equal(overview.classes.length, 6);
+      assert.equal(overview.slots.length, 36);
       assert.ok(overview.slots.every((s) => s.assignment !== null));
-      assert.equal(overview.logs.length >= 6, true);
+      assert.equal(overview.logs.length >= 36, true);
     });
 
     await t.test(
@@ -489,7 +517,10 @@ test("T24 Slice 2: teaching assignments, 6x2 gradebook scope, GVCN isolation, an
       },
     );
 
-    await t.test("Mid-year teacher replacement revokes old teacher and grants new teacher across all 6 classes & 2 terms", async () => {
+    await t.test("Per-class teacher replacement revokes only the changed class, supports split class teachers, and enforces concurrent subject uniqueness", async () => {
+      const id10A2 = classIdByCode.get("10A2")!;
+      const id11A1 = classIdByCode.get("11A1")!;
+
       // Stale expectedRevision rejected with 409
       const staleRes = await teachingAssignmentsPut(
         makeReq(
@@ -500,6 +531,7 @@ test("T24 Slice 2: teaching assignments, 6x2 gradebook scope, GVCN isolation, an
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
               schoolYear: "2026-2027",
+              classId: id10A1,
               subject: "PHYSICS",
               teacherId: extraTeacherId,
               expectedRevision: 99,
@@ -510,6 +542,7 @@ test("T24 Slice 2: teaching assignments, 6x2 gradebook scope, GVCN isolation, an
       );
       assert.equal(staleRes.status, 409);
 
+      // Replace Physics teacher ONLY for 10A1
       const replaceRes = await teachingAssignmentsPut(
         makeReq(
           "/api/teaching-assignments",
@@ -519,6 +552,7 @@ test("T24 Slice 2: teaching assignments, 6x2 gradebook scope, GVCN isolation, an
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
               schoolYear: "2026-2027",
+              classId: id10A1,
               subject: "PHYSICS",
               teacherId: extraTeacherId,
               expectedRevision: 1,
@@ -529,23 +563,108 @@ test("T24 Slice 2: teaching assignments, 6x2 gradebook scope, GVCN isolation, an
       );
       assert.equal(replaceRes.status, 200);
 
-      // Old Physics teacher loses access across 10A1..12A2
-      const oldTeacherRes = await gradebookTermGet(
+      // Old Physics teacher loses access to 10A1 immediately, but KEEPS 11A1 and 10A2!
+      const oldTeacher10A1Res = await gradebookTermGet(
         makeReq(`/api/gradebooks/${id10A1}/terms/1`, teacherSessions.get("PHYSICS")!.session),
         { params: Promise.resolve({ classId: id10A1, term: "1" }) },
       );
-      assert.equal(oldTeacherRes.status, 403);
+      assert.equal(oldTeacher10A1Res.status, 403);
 
-      // New Physics teacher opens 10A1 term 1 & 2 immediately
-      const newTeacherRes = await gradebookTermGet(
+      const oldTeacher11A1Res = await gradebookTermGet(
+        makeReq(`/api/gradebooks/${id11A1}/terms/1`, teacherSessions.get("PHYSICS")!.session),
+        { params: Promise.resolve({ classId: id11A1, term: "1" }) },
+      );
+      assert.equal(oldTeacher11A1Res.status, 200);
+
+      const oldOverview = (
+        await (
+          await gradebooksGet(
+            makeReq("/api/gradebooks?schoolYear=2026-2027", teacherSessions.get("PHYSICS")!.session),
+          )
+        ).json()
+      ).data as TeacherGradebooksOverviewDto;
+      assert.equal(oldOverview.classes.length, 5);
+      assert.equal(oldOverview.classes.some((c) => c.id === id10A1), false);
+
+      // New Physics teacher opens ONLY 10A1 (10A2 & 11A1 are forbidden 403)
+      const newTeacherOv = (
+        await (
+          await gradebooksGet(
+            makeReq("/api/gradebooks?schoolYear=2026-2027", extraTeacherSession),
+          )
+        ).json()
+      ).data as TeacherGradebooksOverviewDto;
+      assert.deepEqual(
+        newTeacherOv.classes.map((c) => c.classCode),
+        ["10A1"],
+      );
+
+      const newTeacher10A1Res = await gradebookTermGet(
         makeReq(`/api/gradebooks/${id10A1}/terms/2`, extraTeacherSession),
         { params: Promise.resolve({ classId: id10A1, term: "2" }) },
       );
-      assert.equal(newTeacherRes.status, 200);
-      const gb = (await newTeacherRes.json()).data as GradebookDto;
+      assert.equal(newTeacher10A1Res.status, 200);
+      const gb = (await newTeacher10A1Res.json()).data as GradebookDto;
       assert.equal(gb.assignment.subjectCode, "PHYSICS");
       assert.equal(gb.assignment.teacherId, extraTeacherId);
+      assert.equal(gb.assignment.classId, id10A1);
       assert.equal(gb.assignment.revision, 2);
+
+      const newTeacher10A2Res = await gradebookTermGet(
+        makeReq(`/api/gradebooks/${id10A2}/terms/1`, extraTeacherSession),
+        { params: Promise.resolve({ classId: id10A2, term: "1" }) },
+      );
+      assert.equal(newTeacher10A2Res.status, 403);
+
+      // Concurrent requests assigning a new teacher to two different subjects in the same year -> 1 succeeds, 1 gets 409
+      const concurrentTeacherId = await seedSyntheticTeacher(admin, {
+        code: `GV-CONC-${runTag}`,
+        email: `gv-conc-${runTag}@example.invalid`,
+        fullName: `GV Song Song ${runTag}`,
+        subject: "Toán",
+      });
+      createdStudentIds.push(concurrentTeacherId);
+
+      const [concA, concB] = await Promise.all([
+        teachingAssignmentsPut(
+          makeReq(
+            "/api/teaching-assignments",
+            adminSession,
+            {
+              method: "PUT",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                schoolYear: "2026-2027",
+                classId: id10A2,
+                subject: "MATH",
+                teacherId: concurrentTeacherId,
+                expectedRevision: 1,
+              }),
+            },
+            true,
+          ),
+        ),
+        teachingAssignmentsPut(
+          makeReq(
+            "/api/teaching-assignments",
+            adminSession,
+            {
+              method: "PUT",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                schoolYear: "2026-2027",
+                classId: id10A2,
+                subject: "BIOLOGY",
+                teacherId: concurrentTeacherId,
+                expectedRevision: 1,
+              }),
+            },
+            true,
+          ),
+        ),
+      ]);
+      const statuses = [concA.status, concB.status].sort();
+      assert.deepEqual(statuses, [200, 409]);
     });
   } finally {
     await admin.query(
@@ -553,14 +672,15 @@ test("T24 Slice 2: teaching assignments, 6x2 gradebook scope, GVCN isolation, an
       [createdUserIds, createdStudentIds],
     ).catch(() => {});
     await admin.query(
-      "DELETE FROM public.teaching_assignments WHERE school_year = '2026-2027'",
+      "DELETE FROM public.teaching_assignments WHERE school_year = '2026-2027' AND is_legacy = false",
     ).catch(() => {});
     for (const prev of savedExistingAssignments) {
       await admin.query(
-        `INSERT INTO public.teaching_assignments (school_year, subject_code, teacher_id, revision, assigned_by, assigned_at)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
+        `INSERT INTO public.teaching_assignments (school_year, class_id, subject_code, teacher_id, revision, assigned_by, assigned_at, is_legacy)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, false)`,
         [
           prev.school_year,
+          prev.class_id,
           prev.subject_code,
           prev.teacher_id,
           prev.revision,

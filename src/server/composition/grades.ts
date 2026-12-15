@@ -44,6 +44,7 @@ export function setTeachingAssignment(
   ctx: RequestContext,
   input: {
     schoolYear?: string;
+    classId: unknown;
     subject: unknown;
     teacherId: unknown;
     expectedRevision?: number;

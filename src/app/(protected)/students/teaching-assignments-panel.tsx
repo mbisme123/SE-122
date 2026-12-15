@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type {
-  SubjectCode,
   TeachingAssignmentDto,
+  TeachingAssignmentSlotDto,
   TeachingAssignmentsOverviewDto,
 } from "../../../contracts/grades.ts";
 
@@ -11,14 +11,19 @@ type Props = {
   csrf: string;
 };
 
+function slotKey(classId: string, subjectCode: string): string {
+  return `${classId}:${subjectCode}`;
+}
+
 export default function TeachingAssignmentsPanel({ csrf }: Props) {
   const [overview, setOverview] =
     useState<TeachingAssignmentsOverviewDto | null>(null);
+  const [selectedClassFilter, setSelectedClassFilter] = useState<string>("ALL");
   const [selectedTeachers, setSelectedTeachers] = useState<
-    Partial<Record<SubjectCode, string>>
+    Record<string, string>
   >({});
   const [loading, setLoading] = useState(true);
-  const [savingSubject, setSavingSubject] = useState<SubjectCode | null>(null);
+  const [savingKey, setSavingKey] = useState<string | null>(null);
   const [conflictNotice, setConflictNotice] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -41,9 +46,10 @@ export default function TeachingAssignmentsPanel({ csrf }: Props) {
       }
       const data = payload.data as TeachingAssignmentsOverviewDto;
       setOverview(data);
-      const nextSelected: Partial<Record<SubjectCode, string>> = {};
+      const nextSelected: Record<string, string> = {};
       for (const slot of data.slots) {
-        nextSelected[slot.subjectCode] = slot.assignment?.teacherId ?? "";
+        nextSelected[slotKey(slot.classId, slot.subjectCode)] =
+          slot.assignment?.teacherId ?? "";
       }
       setSelectedTeachers(nextSelected);
       setConflictNotice("");
@@ -67,15 +73,16 @@ export default function TeachingAssignmentsPanel({ csrf }: Props) {
   }, [loadAssignments]);
 
   async function handleSaveAssignment(
-    subject: SubjectCode,
+    slot: TeachingAssignmentSlotDto,
     currentAssignment: TeachingAssignmentDto | null,
   ) {
-    const teacherId = selectedTeachers[subject] ?? "";
+    const key = slotKey(slot.classId, slot.subjectCode);
+    const teacherId = selectedTeachers[key] ?? "";
     if (!teacherId) {
       setError("Vui lòng chọn hồ sơ giáo viên trước khi lưu phân công.");
       return;
     }
-    setSavingSubject(subject);
+    setSavingKey(key);
     setError("");
     setMessage("");
     setConflictNotice("");
@@ -88,7 +95,8 @@ export default function TeachingAssignmentsPanel({ csrf }: Props) {
         },
         body: JSON.stringify({
           schoolYear: overview?.schoolYear ?? "2026-2027",
-          subject,
+          classId: slot.classId,
+          subject: slot.subjectCode,
           teacherId,
           expectedRevision: currentAssignment?.revision ?? 0,
         }),
@@ -109,13 +117,13 @@ export default function TeachingAssignmentsPanel({ csrf }: Props) {
       }
       const saved = payload.data as TeachingAssignmentDto;
       setMessage(
-        `Đã lưu phân công môn ${saved.subjectLabel}: ${saved.teacherCode} — ${saved.teacherName} (áp dụng cho 6 lớp, học kỳ 1 & 2).`,
+        `Đã lưu phân công môn ${saved.subjectLabel} lớp ${saved.classCode}: ${saved.teacherCode} — ${saved.teacherName} (áp dụng cho học kỳ 1 & 2).`,
       );
       await loadAssignments();
     } catch {
       setError("Không thể kết nối khi lưu phân công.");
     } finally {
-      setSavingSubject(null);
+      setSavingKey(null);
     }
   }
 
@@ -127,52 +135,89 @@ export default function TeachingAssignmentsPanel({ csrf }: Props) {
     );
   }
 
-  const unassignedCount =
-    overview?.slots.filter((s) => s.assignment === null).length ?? 0;
-  const unlinkedAssigned =
-    overview?.slots.filter(
-      (s) => s.assignment !== null && !s.assignment.teacherUserLinked,
-    ) ?? [];
+  const slots = overview?.slots ?? [];
+  const filteredSlots =
+    selectedClassFilter === "ALL"
+      ? slots
+      : slots.filter((s) => s.classId === selectedClassFilter);
+
+  const unassignedCount = slots.filter((s) => s.assignment === null).length;
+  const unlinkedAssigned = slots.filter(
+    (s) => s.assignment !== null && !s.assignment.teacherUserLinked,
+  );
   const missingClasses = overview?.missingClassCodes ?? [];
 
   return (
-    <section className="panel space-y-4" aria-labelledby="teaching-assignments-heading">
+    <section
+      className="panel space-y-4"
+      aria-labelledby="teaching-assignments-heading"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 id="teaching-assignments-heading">
-            Phân công bộ môn năm học {overview?.schoolYear ?? "2026-2027"}
+            Phân công bộ môn theo lớp năm học{" "}
+            {overview?.schoolYear ?? "2026-2027"}
           </h2>
           <p className="text-sm text-gray-700">
-            Mỗi môn chọn một hồ sơ giáo viên hoạt động từ danh sách T23, áp dụng
-            cho cả 6 lớp (10A1, 10A2, 11A1, 11A2, 12A1, 12A2) và cả học kỳ 1, 2.
+            Mỗi cặp lớp – môn chọn một hồ sơ giáo viên hoạt động từ danh sách
+            T23 (mỗi giáo viên dạy tối đa một môn trong năm, áp dụng cho cả học
+            kỳ 1 và 2).
           </p>
         </div>
-        <button
-          type="button"
-          className="secondary-button"
-          disabled={loading || savingSubject !== null}
-          onClick={() => void loadAssignments()}
-        >
-          Tải lại
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-sm flex items-center gap-2">
+            <span>Lọc lớp:</span>
+            <select
+              aria-label="Lọc phân công theo lớp"
+              value={selectedClassFilter}
+              onChange={(e) => setSelectedClassFilter(e.target.value)}
+              className="min-h-[38px] rounded border border-gray-300 bg-white px-2 py-1"
+            >
+              <option value="ALL">
+                Tất cả ({overview?.classes.length ?? 0} lớp)
+              </option>
+              {(overview?.classes ?? []).map((cls) => (
+                <option key={cls.id} value={cls.id}>
+                  Lớp {cls.classCode}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={loading || savingKey !== null}
+            onClick={() => void loadAssignments()}
+          >
+            Tải lại
+          </button>
+        </div>
       </div>
 
-      {missingClasses.length > 0 || unassignedCount > 0 || unlinkedAssigned.length > 0 ? (
+      {missingClasses.length > 0 ||
+      unassignedCount > 0 ||
+      unlinkedAssigned.length > 0 ? (
         <div className="academic-stale-alert text-sm space-y-1" role="status">
           <p>
-            <strong>Cần cấu hình trước khi mở nhập điểm đầy đủ:</strong>
+            <strong>Cần cấu hình trước khi mở nhập điểm và thời khóa biểu đầy đủ:</strong>
           </p>
           {missingClasses.length > 0 ? (
             <p>Thiếu lớp chuẩn trong danh mục: {missingClasses.join(", ")}.</p>
           ) : null}
           {unassignedCount > 0 ? (
-            <p>Còn {unassignedCount} môn chưa được phân công giáo viên phụ trách.</p>
+            <p>
+              Còn {unassignedCount}/{slots.length} ô lớp–môn chưa được phân công
+              giáo viên phụ trách.
+            </p>
           ) : null}
           {unlinkedAssigned.length > 0 ? (
             <p>
-              Có giáo viên đã phân công nhưng chưa liên kết tài khoản đăng nhập:{" "}
+              Có phân công nhưng giáo viên chưa liên kết tài khoản đăng nhập:{" "}
               {unlinkedAssigned
-                .map((s) => `${s.subjectLabel} (${s.assignment!.teacherCode})`)
+                .map(
+                  (s) =>
+                    `${s.classCode} ${s.subjectLabel} (${s.assignment!.teacherCode})`,
+                )
                 .join(", ")}
               .
             </p>
@@ -209,27 +254,30 @@ export default function TeachingAssignmentsPanel({ csrf }: Props) {
         <table className="w-full border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-gray-300">
+              <th className="p-2">Lớp</th>
               <th className="p-2">Môn</th>
-              <th className="p-2">Phạm vi</th>
               <th className="p-2">Giáo viên đang phân công</th>
               <th className="p-2">Chọn hồ sơ giáo viên (theo mã)</th>
               <th className="p-2">Thao tác</th>
             </tr>
           </thead>
           <tbody>
-            {(overview?.slots ?? []).map((slot) => {
+            {filteredSlots.map((slot) => {
               const current = slot.assignment;
-              const selectedId = selectedTeachers[slot.subjectCode] ?? "";
+              const key = slotKey(slot.classId, slot.subjectCode);
+              const selectedId = selectedTeachers[key] ?? "";
               return (
                 <tr
-                  key={slot.subjectCode}
+                  key={key}
+                  data-assignment-key={`${slot.classCode}:${slot.subjectCode}`}
+                  data-class-code={slot.classCode}
                   data-subject-row={slot.subjectCode}
                   className="border-b border-gray-200 align-top"
                 >
-                  <td className="p-2 font-semibold">{slot.subjectLabel}</td>
-                  <td className="p-2 text-xs text-gray-700">
-                    6 lớp ({slot.scopeClasses.join(", ")}) · HK1 &amp; HK2
+                  <td className="p-2 font-mono font-semibold">
+                    {slot.classCode}
                   </td>
+                  <td className="p-2 font-semibold">{slot.subjectLabel}</td>
                   <td className="p-2">
                     {current ? (
                       <div className="space-y-0.5">
@@ -255,13 +303,13 @@ export default function TeachingAssignmentsPanel({ csrf }: Props) {
                   </td>
                   <td className="p-2">
                     <select
-                      aria-label={`Chọn giáo viên môn ${slot.subjectLabel}`}
+                      aria-label={`Chọn giáo viên môn ${slot.subjectLabel} lớp ${slot.classCode}`}
                       value={selectedId}
-                      disabled={savingSubject !== null}
+                      disabled={savingKey !== null}
                       onChange={(e) =>
                         setSelectedTeachers((prev) => ({
                           ...prev,
-                          [slot.subjectCode]: e.target.value,
+                          [key]: e.target.value,
                         }))
                       }
                       className="w-full min-h-[40px] rounded border border-gray-300 bg-white px-2 py-1.5"
@@ -282,7 +330,9 @@ export default function TeachingAssignmentsPanel({ csrf }: Props) {
                             {t.userLinked ? "" : ", chưa có tài khoản"}
                             {assignedElsewhere
                               ? `, đang giữ ${t.assignedSubjectLabel}`
-                              : ""}
+                              : t.assignedClassCodes.length > 0
+                                ? `, đang dạy ${t.assignedClassCodes.join(", ")}`
+                                : ""}
                             )
                           </option>
                         );
@@ -294,14 +344,10 @@ export default function TeachingAssignmentsPanel({ csrf }: Props) {
                       type="button"
                       className="primary-button"
                       style={{ marginTop: 0 }}
-                      disabled={savingSubject !== null || !selectedId}
-                      onClick={() =>
-                        void handleSaveAssignment(slot.subjectCode, current)
-                      }
+                      disabled={savingKey !== null || !selectedId}
+                      onClick={() => void handleSaveAssignment(slot, current)}
                     >
-                      {savingSubject === slot.subjectCode
-                        ? "Đang lưu…"
-                        : "Lưu phân công"}
+                      {savingKey === key ? "Đang lưu…" : "Lưu phân công"}
                     </button>
                   </td>
                 </tr>
@@ -318,6 +364,7 @@ export default function TeachingAssignmentsPanel({ csrf }: Props) {
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-gray-300">
+                  <th className="p-1.5">Lớp</th>
                   <th className="p-1.5">Môn</th>
                   <th className="p-1.5">Giáo viên trước</th>
                   <th className="p-1.5">Giáo viên mới</th>
@@ -329,6 +376,9 @@ export default function TeachingAssignmentsPanel({ csrf }: Props) {
               <tbody>
                 {overview!.logs.map((log) => (
                   <tr key={log.id} className="border-b border-gray-200">
+                    <td className="p-1.5 font-mono">
+                      {log.classCode ?? "Cũ"}
+                    </td>
                     <td className="p-1.5">{log.subjectLabel}</td>
                     <td className="p-1.5">
                       {log.previousTeacherCode

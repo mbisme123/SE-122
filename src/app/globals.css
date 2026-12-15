@@ -1273,3 +1273,329 @@ footer {
     flex: 1 1 130px;
   }
 }
+
+/* Timetable (T26) */
+.timetable-bells-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 8px 12px;
+}
+
+.timetable-bell-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.timetable-bell-item input {
+  min-height: 36px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  padding: 4px 8px;
+  background: var(--surface);
+}
+
+.timetable-slot-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.timetable-slot-matrix th,
+.timetable-slot-matrix td {
+  border: 1px solid var(--border);
+  padding: 4px 6px;
+  text-align: center;
+}
+
+.timetable-quota-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px 12px;
+}
+
+.timetable-quota-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  background: var(--background);
+}
+
+.timetable-quota-item input {
+  width: 64px;
+  min-height: 34px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  padding: 2px 6px;
+  text-align: right;
+  background: var(--surface);
+}
+
+.timetable-progress-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.timetable-progress-chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--background);
+}
+
+.timetable-progress-chip--ok {
+  border-color: #15803d;
+  color: #166534;
+  background: #f0fdf4;
+}
+
+.timetable-progress-chip--warn {
+  border-color: #b45309;
+  color: #92400e;
+  background: #fffbeb;
+}
+
+.timetable-issues-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.timetable-issue-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  color: #991b1b;
+  background: #fef2f2;
+  border: 1px solid #dc2626;
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.timetable-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.timetable-table th,
+.timetable-table td {
+  border: 1px solid var(--border);
+  padding: 8px;
+  vertical-align: top;
+}
+
+.timetable-table thead th {
+  background: var(--background);
+  text-align: left;
+  font-weight: 600;
+}
+
+.timetable-period-th {
+  width: 120px;
+  background: var(--background);
+  text-align: left;
+  font-weight: 600;
+}
+
+.timetable-shift-tag {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.timetable-time-range {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.timetable-cell-empty {
+  color: var(--muted);
+}
+
+.timetable-cell-disabled {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 4px;
+  background: #f9fafb;
+  border-radius: 4px;
+}
+
+.timetable-viewer-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.timetable-viewer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.timetable-viewer-subject {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.timetable-class-badge {
+  font-family: monospace;
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #eff6ff;
+  border: 1px solid #93c5fd;
+  color: #1e40af;
+}
+
+.timetable-teacher-name {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.timetable-pending-teacher {
+  font-size: 12px;
+  font-weight: 600;
+  color: #92400e;
+  background: #fffbeb;
+  border: 1px solid #f59e0b;
+  border-radius: 4px;
+  padding: 1px 6px;
+  display: inline-block;
+}
+
+.timetable-staff-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 4px;
+}
+
+.timetable-staff-cell:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.timetable-staff-cell--locked {
+  background: #f8fafc;
+  border: 1px solid #94a3b8;
+}
+
+.timetable-staff-cell--error {
+  background: #fef2f2;
+  border: 1px solid #dc2626;
+}
+
+.timetable-staff-cell--swap-source {
+  border: 2px solid var(--accent);
+  background: #eff6ff;
+}
+
+.timetable-cell-select {
+  width: 100%;
+  min-height: 34px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  padding: 2px 6px;
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.timetable-cell-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.timetable-mini-btn {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid #cbd5e1;
+  background: var(--surface);
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.timetable-mini-btn--active {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+
+.timetable-cell-issue-text {
+  font-size: 12px;
+  color: #991b1b;
+}
+
+.timetable-mobile-only {
+  display: none;
+}
+
+.timetable-desktop-only {
+  display: block;
+}
+
+@media (max-width: 760px) {
+  .timetable-desktop-only {
+    display: none;
+  }
+
+  .timetable-mobile-only {
+    display: block;
+  }
+
+  .timetable-day-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .timetable-day-tabs > button {
+    margin-top: 0;
+    flex: 1 1 88px;
+  }
+
+  .timetable-mobile-day-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .timetable-mobile-period-row {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    background: var(--background);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .timetable-period-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    color: var(--muted);
+  }
+}

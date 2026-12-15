@@ -19,6 +19,8 @@ import * as rosterPreviewRevision from "../migrations/013-roster-preview-revisio
 import * as profileMaintenance from "../migrations/014-profile-maintenance.ts";
 import * as archiveProfileAccountScope from "../migrations/015-archive-profile-account-scope.ts";
 import * as thptGrades from "../migrations/016-thpt-grades.ts";
+import * as classTeachingAssignments from "../migrations/017-class-teaching-assignments.ts";
+import * as timetables from "../migrations/018-timetables.ts";
 
 export async function migrate(pool: Pool): Promise<void> {
   const client = await pool.connect();
@@ -49,6 +51,8 @@ export async function migrate(pool: Pool): Promise<void> {
       profileMaintenance,
       archiveProfileAccountScope,
       thptGrades,
+      classTeachingAssignments,
+      timetables,
     ]) {
       const applied = await client.query(
         "SELECT 1 FROM public.schema_migrations WHERE version = $1",

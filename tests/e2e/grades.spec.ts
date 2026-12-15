@@ -55,6 +55,7 @@ test("T24 E2E: teaching assignment, partial save with 0, reload, CSV completion,
   const createdStudentIds: string[] = [];
   let savedExistingAssignments: Array<{
     school_year: string;
+    class_id: string;
     subject_code: string;
     teacher_id: string;
     revision: number;
@@ -65,19 +66,20 @@ test("T24 E2E: teaching assignment, partial save with 0, reload, CSV completion,
   try {
     const existingRes = await admin.query<{
       school_year: string;
+      class_id: string;
       subject_code: string;
       teacher_id: string;
       revision: number;
       assigned_by: string;
       assigned_at: Date;
     }>(
-      `SELECT school_year, subject_code, teacher_id, revision, assigned_by, assigned_at
+      `SELECT school_year, class_id, subject_code, teacher_id, revision, assigned_by, assigned_at
        FROM public.teaching_assignments
-       WHERE school_year = '2026-2027'`,
+       WHERE school_year = '2026-2027' AND is_legacy = false`,
     );
     savedExistingAssignments = existingRes.rows;
     await admin.query(
-      "DELETE FROM public.teaching_assignments WHERE school_year = '2026-2027'",
+      "DELETE FROM public.teaching_assignments WHERE school_year = '2026-2027' AND is_legacy = false",
     );
 
     const issuer = `https://grades-e2e.invalid/${runTag}`;
@@ -212,12 +214,36 @@ test("T24 E2E: teaching assignment, partial save with 0, reload, CSV completion,
     ).toBeVisible();
 
     const mathTeacher = teacherMap.get("MATH")!;
-    const mathRow = staffPage.locator('[data-subject-row="MATH"]');
+    const mathRow = staffPage.locator('[data-assignment-key="10A1:MATH"]');
     await mathRow.getByRole("combobox").selectOption(mathTeacher.teacherId);
     await mathRow.getByRole("button", { name: "Lưu phân công" }).click();
     await expect(
-      staffPage.getByText(/Đã lưu phân công môn Toán/),
+      staffPage.getByText(/Đã lưu phân công môn Toán lớp 10A1/),
     ).toBeVisible();
+
+    const staffSessionToken = (await staffCtx.cookies()).find(
+      (c) => c.name === "doan2_session",
+    )!.value;
+    const staffCsrf = csrfToken(
+      createHash("sha256").update(staffSessionToken, "utf8").digest("hex"),
+      authConfig,
+    );
+    for (const code of GRADEBOOK_CLASS_CODES.filter((c) => c !== "10A1")) {
+      const assignMathRest = await staffCtx.request.put("/api/teaching-assignments", {
+        headers: {
+          origin: baseURL,
+          "x-csrf-token": staffCsrf,
+        },
+        data: {
+          schoolYear: "2026-2027",
+          classId: classIdByCode.get(code)!,
+          subject: "MATH",
+          teacherId: mathTeacher.teacherId,
+          expectedRevision: 0,
+        },
+      });
+      expect(assignMathRest.status()).toBe(200);
+    }
 
     // 2. Math teacher opens /account -> /grades, sees 6 classes, saves partial with 0, reloads
     const teacherCtx = await browser.newContext({
@@ -345,6 +371,7 @@ test("T24 E2E: teaching assignment, partial save with 0, reload, CSV completion,
         },
         data: {
           schoolYear: "2026-2027",
+          classId: id10A1,
           subject: subj,
           teacherId: t.teacherId,
           expectedRevision: 0,
@@ -451,15 +478,18 @@ test("T24 E2E: teaching assignment, partial save with 0, reload, CSV completion,
       )
       .catch(() => {});
     await admin
-      .query("DELETE FROM public.teaching_assignments WHERE school_year = '2026-2027'")
+      .query(
+        "DELETE FROM public.teaching_assignments WHERE school_year = '2026-2027' AND is_legacy = false",
+      )
       .catch(() => {});
     for (const prev of savedExistingAssignments) {
       await admin
         .query(
-          `INSERT INTO public.teaching_assignments (school_year, subject_code, teacher_id, revision, assigned_by, assigned_at)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
+          `INSERT INTO public.teaching_assignments (school_year, class_id, subject_code, teacher_id, revision, assigned_by, assigned_at, is_legacy)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, false)`,
           [
             prev.school_year,
+            prev.class_id,
             prev.subject_code,
             prev.teacher_id,
             prev.revision,

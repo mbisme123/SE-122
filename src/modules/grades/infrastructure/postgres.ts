@@ -24,6 +24,7 @@ import {
   type SubjectCode,
   type TeacherGradebookClassDto,
   type TeacherGradebooksOverviewDto,
+  type TeachingAssignmentClassDto,
   type TeachingAssignmentDto,
   type TeachingAssignmentLogDto,
   type TeachingAssignmentSlotDto,
@@ -40,6 +41,7 @@ import {
   lockUsersForShare,
   verifyReadActorSession,
 } from "../../identity/infrastructure/public.ts";
+import { syncTimetablesOnAssignmentChangeInTx } from "../../timetable/infrastructure/public.ts";
 import { GradesError } from "../domain/errors.ts";
 import {
   calculateTermTotalFromThousandths,
@@ -69,6 +71,9 @@ function resolvePool(poolOrGetter: Pool | (() => Pool)): Pool {
 type DbAssignmentRow = {
   id: string;
   school_year: string;
+  class_id: string;
+  class_code: string;
+  grade_level: number;
   subject_code: SubjectCode;
   teacher_id: string;
   teacher_code: string;
@@ -109,6 +114,9 @@ function mapAssignmentRow(row: DbAssignmentRow): TeachingAssignmentDto {
   return {
     id: row.id,
     schoolYear: row.school_year,
+    classId: row.class_id,
+    classCode: row.class_code,
+    gradeLevel: Number(row.grade_level) as 10 | 11 | 12,
     subjectCode: row.subject_code,
     subjectLabel: SUBJECT_LABELS[row.subject_code],
     teacherId: row.teacher_id,
@@ -252,7 +260,7 @@ async function assertActiveTeacherActorInTx(
 
 /**
  * Lock hierarchy for teacher reads/writes (matches archive_thpt_profile_with_account):
- * 1. teaching_assignments FOR SHARE (by teacher_id + school_year)
+ * 1. teaching_assignments FOR SHARE (by school_year + class_id + teacher_id, is_legacy = false)
  * 2. teacher thpt_students FOR SHARE
  * 3. teacher users FOR SHARE -> auth_sessions FOR SHARE
  */
@@ -260,6 +268,7 @@ async function resolveAssignedTeacherContextInTx(
   client: PoolClient,
   ctx: RequestContext,
   schoolYear: string,
+  classId: string,
 ): Promise<{
   teacherId: string;
   teacherCode: string;
@@ -299,6 +308,9 @@ async function resolveAssignedTeacherContextInTx(
   const assignmentRes = await client.query<DbAssignmentRow>(
     `SELECT ta.id,
             ta.school_year,
+            ta.class_id,
+            c.class_code,
+            c.grade_level,
             ta.subject_code,
             ta.teacher_id,
             t.student_code AS teacher_code,
@@ -309,11 +321,14 @@ async function resolveAssignedTeacherContextInTx(
             ta.revision,
             ta.assigned_at
      FROM public.teaching_assignments ta
+     JOIN public.thpt_classes c ON c.id = ta.class_id
      JOIN public.thpt_students t ON t.id = ta.teacher_id
      WHERE ta.school_year = $1
-       AND ta.teacher_id = $2
+       AND ta.class_id = $2
+       AND ta.teacher_id = $3
+       AND ta.is_legacy = false
      FOR SHARE OF ta`,
-    [schoolYear, candidateTeacherId],
+    [schoolYear, classId, candidateTeacherId],
   );
 
   const teacher = await assertActiveTeacherActorInTx(client, ctx);
@@ -321,7 +336,7 @@ async function resolveAssignedTeacherContextInTx(
   if (!assignmentRow) {
     throw new GradesError(
       "FORBIDDEN",
-      "Giáo viên chưa được phân công phụ trách môn học nào trong năm học này.",
+      "Giáo viên chưa được phân công giảng dạy lớp học này trong năm học hiện hành.",
     );
   }
 
@@ -877,7 +892,7 @@ export function createPostgresGradesStore(
         inTx = true;
         await assertAdminInTx(client, ctx);
 
-        const { missingClassCodes } = await queryGradebookClasses(
+        const { classes, missingClassCodes } = await queryGradebookClasses(
           client,
           schoolYear,
         );
@@ -885,6 +900,9 @@ export function createPostgresGradesStore(
         const assignmentsRes = await client.query<DbAssignmentRow>(
           `SELECT ta.id,
                   ta.school_year,
+                  ta.class_id,
+                  c.class_code,
+                  c.grade_level,
                   ta.subject_code,
                   ta.teacher_id,
                   t.student_code AS teacher_code,
@@ -895,15 +913,20 @@ export function createPostgresGradesStore(
                   ta.revision,
                   ta.assigned_at
            FROM public.teaching_assignments ta
+           JOIN public.thpt_classes c ON c.id = ta.class_id
            JOIN public.thpt_students t ON t.id = ta.teacher_id
            WHERE ta.school_year = $1
-           ORDER BY ta.subject_code ASC`,
+             AND ta.is_legacy = false
+           ORDER BY c.grade_level ASC, c.class_code ASC, ta.subject_code ASC`,
           [schoolYear],
         );
 
-        const assignmentBySubject = new Map<SubjectCode, TeachingAssignmentDto>();
+        const assignmentByClassSubject = new Map<string, TeachingAssignmentDto>();
         for (const row of assignmentsRes.rows) {
-          assignmentBySubject.set(row.subject_code, mapAssignmentRow(row));
+          assignmentByClassSubject.set(
+            `${row.class_id}:${row.subject_code}`,
+            mapAssignmentRow(row),
+          );
         }
 
         const teachersRes = await client.query<{
@@ -915,6 +938,7 @@ export function createPostgresGradesStore(
           teacher_qualification: string;
           user_id: string | null;
           assigned_subject_code: SubjectCode | null;
+          assigned_class_codes: string[] | null;
         }>(
           `SELECT s.id,
                   s.student_code,
@@ -923,13 +947,20 @@ export function createPostgresGradesStore(
                   s.teacher_subject,
                   s.teacher_qualification,
                   s.user_id,
-                  ta.subject_code AS assigned_subject_code
+                  MIN(ta.subject_code) AS assigned_subject_code,
+                  ARRAY_AGG(c.class_code ORDER BY c.grade_level ASC, c.class_code ASC)
+                    FILTER (WHERE c.class_code IS NOT NULL) AS assigned_class_codes
            FROM public.thpt_students s
            LEFT JOIN public.teaching_assignments ta
-             ON ta.teacher_id = s.id AND ta.school_year = $1
+             ON ta.teacher_id = s.id
+            AND ta.school_year = $1
+            AND ta.is_legacy = false
+           LEFT JOIN public.thpt_classes c
+             ON c.id = ta.class_id
            WHERE s.status = 'active'
              AND s.teacher_qualification IS NOT NULL
              AND s.teacher_subject IS NOT NULL
+           GROUP BY s.id, s.student_code, s.full_name, s.email, s.teacher_subject, s.teacher_qualification, s.user_id
            ORDER BY s.full_name ASC, s.student_code ASC`,
           [schoolYear],
         );
@@ -937,6 +968,8 @@ export function createPostgresGradesStore(
         const logsRes = await client.query<{
           id: string;
           school_year: string;
+          class_id: string | null;
+          class_code: string | null;
           subject_code: SubjectCode;
           previous_teacher_id: string | null;
           previous_teacher_code: string | null;
@@ -950,6 +983,8 @@ export function createPostgresGradesStore(
         }>(
           `SELECT l.id,
                   l.school_year,
+                  l.class_id,
+                  c.class_code,
                   l.subject_code,
                   l.previous_teacher_id,
                   prev_t.student_code AS previous_teacher_code,
@@ -961,24 +996,39 @@ export function createPostgresGradesStore(
                   u.display_name AS actor_name,
                   l.created_at
            FROM public.teaching_assignment_logs l
+           LEFT JOIN public.thpt_classes c ON c.id = l.class_id
            LEFT JOIN public.thpt_students prev_t ON prev_t.id = l.previous_teacher_id
            JOIN public.thpt_students new_t ON new_t.id = l.new_teacher_id
            JOIN public.users u ON u.id = l.actor_user_id
            WHERE l.school_year = $1
            ORDER BY l.created_at DESC
-           LIMIT 50`,
+           LIMIT 100`,
           [schoolYear],
         );
 
         await client.query("COMMIT");
         inTx = false;
 
-        const slots: TeachingAssignmentSlotDto[] = SUBJECT_CODES.map((code) => ({
-          subjectCode: code,
-          subjectLabel: SUBJECT_LABELS[code],
-          scopeClasses: GRADEBOOK_CLASS_CODES,
-          scopeTerms: [1, 2],
-          assignment: assignmentBySubject.get(code) ?? null,
+        const slots: TeachingAssignmentSlotDto[] = [];
+        for (const cls of classes) {
+          for (const code of SUBJECT_CODES) {
+            slots.push({
+              classId: cls.id,
+              classCode: cls.classCode,
+              gradeLevel: cls.gradeLevel,
+              subjectCode: code,
+              subjectLabel: SUBJECT_LABELS[code],
+              scopeTerms: [1, 2],
+              assignment:
+                assignmentByClassSubject.get(`${cls.id}:${code}`) ?? null,
+            });
+          }
+        }
+
+        const classOptions: TeachingAssignmentClassDto[] = classes.map((c) => ({
+          id: c.id,
+          classCode: c.classCode,
+          gradeLevel: c.gradeLevel,
         }));
 
         const teachers: TeachingAssignmentTeacherOptionDto[] =
@@ -994,11 +1044,14 @@ export function createPostgresGradesStore(
             assignedSubjectLabel: r.assigned_subject_code
               ? SUBJECT_LABELS[r.assigned_subject_code]
               : null,
+            assignedClassCodes: r.assigned_class_codes ?? [],
           }));
 
         const logs: TeachingAssignmentLogDto[] = logsRes.rows.map((r) => ({
           id: r.id,
           schoolYear: r.school_year,
+          classId: r.class_id,
+          classCode: r.class_code,
           subjectCode: r.subject_code,
           subjectLabel: SUBJECT_LABELS[r.subject_code],
           previousTeacherId: r.previous_teacher_id,
@@ -1015,6 +1068,7 @@ export function createPostgresGradesStore(
         return {
           schoolYear,
           scopeClasses: GRADEBOOK_CLASS_CODES,
+          classes: classOptions,
           missingClassCodes,
           slots,
           teachers,
@@ -1032,6 +1086,7 @@ export function createPostgresGradesStore(
       ctx: RequestContext,
       input: {
         schoolYear: string;
+        classId: string;
         subject: SubjectCode;
         teacherId: string;
         expectedRevision?: number;
@@ -1048,6 +1103,29 @@ export function createPostgresGradesStore(
           `teaching-assignment:${input.schoolYear}`,
         ]);
 
+        const classRes = await client.query<{
+          id: string;
+          class_code: string;
+          grade_level: number;
+        }>(
+          `SELECT id, class_code, grade_level
+           FROM public.thpt_classes
+           WHERE id = $1
+             AND school_year = $2
+             AND roster_managed = true
+             AND is_unassigned_pool = false
+             AND active = true
+             AND class_code = ANY($3::text[])`,
+          [input.classId, input.schoolYear, GRADEBOOK_CLASS_CODES],
+        );
+        const cls = classRes.rows[0];
+        if (!cls) {
+          throw new GradesError(
+            "NOT_FOUND",
+            "Không tìm thấy lớp học hợp lệ để phân công giảng dạy.",
+          );
+        }
+
         const currentRes = await client.query<{
           id: string;
           teacher_id: string;
@@ -1055,9 +1133,12 @@ export function createPostgresGradesStore(
         }>(
           `SELECT id, teacher_id, revision
            FROM public.teaching_assignments
-           WHERE school_year = $1 AND subject_code = $2
+           WHERE school_year = $1
+             AND class_id = $2
+             AND subject_code = $3
+             AND is_legacy = false
            FOR UPDATE`,
-          [input.schoolYear, input.subject],
+          [input.schoolYear, cls.id, input.subject],
         );
         const current = currentRes.rows[0] ?? null;
 
@@ -1068,7 +1149,7 @@ export function createPostgresGradesStore(
         ) {
           throw new GradesError(
             "REVISION_CONFLICT",
-            "Phân công môn học vừa thay đổi ở phiên khác. Vui lòng tải lại trước khi lưu.",
+            "Phân công lớp học vừa thay đổi ở phiên khác. Vui lòng tải lại trước khi lưu.",
             undefined,
             { currentRevision },
           );
@@ -1108,7 +1189,10 @@ export function createPostgresGradesStore(
         }>(
           `SELECT subject_code
            FROM public.teaching_assignments
-           WHERE school_year = $1 AND teacher_id = $2 AND subject_code <> $3
+           WHERE school_year = $1
+             AND teacher_id = $2
+             AND subject_code <> $3
+             AND is_legacy = false
            FOR SHARE`,
           [input.schoolYear, input.teacherId, input.subject],
         );
@@ -1135,10 +1219,17 @@ export function createPostgresGradesStore(
             assigned_at: Date;
           }>(
             `INSERT INTO public.teaching_assignments
-               (school_year, subject_code, teacher_id, revision, assigned_by, assigned_at)
-             VALUES ($1, $2, $3, 1, $4, $5)
+               (school_year, class_id, subject_code, teacher_id, revision, assigned_by, assigned_at, is_legacy)
+             VALUES ($1, $2, $3, $4, 1, $5, $6, false)
              RETURNING id, revision, assigned_at`,
-            [input.schoolYear, input.subject, input.teacherId, ctx.actor.id, ctx.now],
+            [
+              input.schoolYear,
+              cls.id,
+              input.subject,
+              input.teacherId,
+              ctx.actor.id,
+              ctx.now,
+            ],
           );
           assignmentId = inserted.rows[0]!.id;
           nextRevision = Number(inserted.rows[0]!.revision);
@@ -1166,11 +1257,12 @@ export function createPostgresGradesStore(
         if (previousTeacherId !== input.teacherId) {
           await client.query(
             `INSERT INTO public.teaching_assignment_logs
-               (assignment_id, school_year, subject_code, previous_teacher_id, new_teacher_id, revision, actor_user_id, created_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+               (assignment_id, school_year, class_id, subject_code, previous_teacher_id, new_teacher_id, revision, actor_user_id, created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
             [
               assignmentId,
               input.schoolYear,
+              cls.id,
               input.subject,
               previousTeacherId,
               input.teacherId,
@@ -1179,6 +1271,41 @@ export function createPostgresGradesStore(
               ctx.now,
             ],
           );
+
+          await client.query(
+            `UPDATE public.grade_csv_imports
+                SET status = 'expired'
+              WHERE status = 'preview'
+                AND school_year = $1
+                AND class_id = $2
+                AND subject_code = $3`,
+            [input.schoolYear, cls.id, input.subject],
+          );
+
+          const syncResult = await syncTimetablesOnAssignmentChangeInTx(client, {
+            schoolYear: input.schoolYear,
+            classId: cls.id,
+            classCode: cls.class_code,
+            subjectCode: input.subject,
+            assignmentId,
+            assignmentRevision: nextRevision,
+            previousTeacherId,
+            newTeacherId: input.teacherId,
+            actorUserId: ctx.actor.id,
+            now: ctx.now,
+          });
+          if (!syncResult.ok) {
+            const first = syncResult.conflicts[0]!;
+            const shiftCode = `${first.shift === "AM" ? "S" : "C"}${first.period}`;
+            throw new GradesError(
+              "TIMETABLE_CONFLICT",
+              `Không thể đổi giáo viên ${teacher.full_name} cho lớp ${cls.class_code} môn ${SUBJECT_LABELS[input.subject]} vì trùng giờ trên thời khóa biểu đã công bố (HK${first.term}, ${first.dayLabel} ${shiftCode} với lớp ${first.conflictClassCode}). Vui lòng dời tiết trên thời khóa biểu trước.`,
+              {
+                teacherId: `Giáo viên đang có tiết dạy lớp ${first.conflictClassCode} ở ${first.dayLabel} ${shiftCode} (HK${first.term}).`,
+              },
+              { conflicts: syncResult.conflicts },
+            );
+          }
         }
 
         await client.query("COMMIT");
@@ -1187,6 +1314,9 @@ export function createPostgresGradesStore(
         return {
           id: assignmentId,
           schoolYear: input.schoolYear,
+          classId: cls.id,
+          classCode: cls.class_code,
+          gradeLevel: Number(cls.grade_level) as 10 | 11 | 12,
           subjectCode: input.subject,
           subjectLabel: SUBJECT_LABELS[input.subject],
           teacherId: teacher.id,
@@ -1217,9 +1347,12 @@ export function createPostgresGradesStore(
         inTx = true;
 
         const teacher = await assertActiveTeacherActorInTx(client, ctx);
-        const assignmentRes = await client.query<DbAssignmentRow>(
+        const assignmentsRes = await client.query<DbAssignmentRow>(
           `SELECT ta.id,
                   ta.school_year,
+                  ta.class_id,
+                  c.class_code,
+                  c.grade_level,
                   ta.subject_code,
                   ta.teacher_id,
                   t.student_code AS teacher_code,
@@ -1230,25 +1363,37 @@ export function createPostgresGradesStore(
                   ta.revision,
                   ta.assigned_at
            FROM public.teaching_assignments ta
+           JOIN public.thpt_classes c ON c.id = ta.class_id
            JOIN public.thpt_students t ON t.id = ta.teacher_id
-           WHERE ta.school_year = $1 AND ta.teacher_id = $2`,
-          [schoolYear, teacher.teacherId],
+           WHERE ta.school_year = $1
+             AND ta.teacher_id = $2
+             AND ta.is_legacy = false
+             AND c.roster_managed = true
+             AND c.is_unassigned_pool = false
+             AND c.active = true
+             AND c.class_code = ANY($3::text[])
+           ORDER BY c.grade_level ASC, c.class_code ASC`,
+          [schoolYear, teacher.teacherId, GRADEBOOK_CLASS_CODES],
         );
 
-        const assignment = assignmentRes.rows[0]
-          ? mapAssignmentRow(assignmentRes.rows[0])
-          : null;
+        const assignments = assignmentsRes.rows.map(mapAssignmentRow);
+        const assignment = assignments[0] ?? null;
+        const assignedClassIds = new Set(assignments.map((a) => a.classId));
 
-        const { classes, missingClassCodes } = assignment
-          ? await queryGradebookClasses(client, schoolYear)
-          : { classes: [], missingClassCodes: [] };
+        const { classes: allManagedClasses, missingClassCodes } =
+          assignments.length > 0
+            ? await queryGradebookClasses(client, schoolYear)
+            : { classes: [], missingClassCodes: [] };
+        const classes = allManagedClasses.filter((c) =>
+          assignedClassIds.has(c.id),
+        );
 
         await client.query("COMMIT");
         inTx = false;
 
         return {
           schoolYear,
-          assigned: assignment !== null,
+          assigned: assignments.length > 0,
           teacher: {
             id: teacher.teacherId,
             teacherCode: teacher.teacherCode,
@@ -1256,8 +1401,9 @@ export function createPostgresGradesStore(
             declaredSubject: teacher.declaredSubject,
           },
           assignment,
+          assignments,
           classes,
-          terms: assignment ? [1, 2] : [],
+          terms: assignments.length > 0 ? [1, 2] : [],
           missingClassCodes,
         };
       } catch (err) {
@@ -1281,12 +1427,6 @@ export function createPostgresGradesStore(
         await client.query("BEGIN");
         inTx = true;
 
-        const { assignment } = await resolveAssignedTeacherContextInTx(
-          client,
-          ctx,
-          GRADEBOOK_SCHOOL_YEAR,
-        );
-
         const classInfo = await queryManagedGradebookClass(
           client,
           input.classId,
@@ -1297,6 +1437,13 @@ export function createPostgresGradesStore(
             "Không tìm thấy lớp học trong phạm vi nhập điểm.",
           );
         }
+
+        const { assignment } = await resolveAssignedTeacherContextInTx(
+          client,
+          ctx,
+          classInfo.schoolYear,
+          classInfo.id,
+        );
 
         const studentsRes = await client.query<DbGradebookStudentRow>(
           `SELECT s.id AS student_id,
@@ -1383,6 +1530,7 @@ export function createPostgresGradesStore(
           client,
           ctx,
           classInfo.schoolYear,
+          classInfo.id,
         );
 
         const studentRes = await client.query<{
@@ -1571,6 +1719,7 @@ export function createPostgresGradesStore(
           client,
           ctx,
           classInfo.schoolYear,
+          classInfo.id,
         );
 
         const studentRes = await client.query<{
@@ -2077,6 +2226,7 @@ export function createPostgresGradesStore(
           client,
           ctx,
           classInfo.schoolYear,
+          classInfo.id,
         );
 
         const codes = Array.from(
@@ -2523,6 +2673,7 @@ export function createPostgresGradesStore(
           client,
           ctx,
           imp.school_year,
+          imp.class_id,
         );
 
         if (imp.created_by !== ctx.actor.id) {

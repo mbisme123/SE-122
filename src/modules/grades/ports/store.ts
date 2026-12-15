@@ -33,6 +33,7 @@ export interface GradesStore {
     ctx: RequestContext,
     input: {
       schoolYear: string;
+      classId: string;
       subject: SubjectCode;
       teacherId: string;
       expectedRevision?: number;

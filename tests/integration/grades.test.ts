@@ -82,6 +82,7 @@ test("T24 Slice 3: partial entry, 0 handling, voiding, atomic term snapshots, tr
   const createdStudentIds: string[] = [];
   let savedExistingAssignments: Array<{
     school_year: string;
+    class_id: string;
     subject_code: string;
     teacher_id: string;
     revision: number;
@@ -92,19 +93,20 @@ test("T24 Slice 3: partial entry, 0 handling, voiding, atomic term snapshots, tr
   try {
     const existingRes = await admin.query<{
       school_year: string;
+      class_id: string;
       subject_code: string;
       teacher_id: string;
       revision: number;
       assigned_by: string;
       assigned_at: Date;
     }>(
-      `SELECT school_year, subject_code, teacher_id, revision, assigned_by, assigned_at
+      `SELECT school_year, class_id, subject_code, teacher_id, revision, assigned_by, assigned_at
        FROM public.teaching_assignments
-       WHERE school_year = '2026-2027'`,
+       WHERE school_year = '2026-2027' AND is_legacy = false`,
     );
     savedExistingAssignments = existingRes.rows;
     await admin.query(
-      "DELETE FROM public.teaching_assignments WHERE school_year = '2026-2027'",
+      "DELETE FROM public.teaching_assignments WHERE school_year = '2026-2027' AND is_legacy = false",
     );
 
     const issuer = `https://grades-slice3-int.invalid/${runTag}`;
@@ -291,26 +293,29 @@ test("T24 Slice 3: partial entry, 0 handling, voiding, atomic term snapshots, tr
       });
     }
 
-    // Assign all 6 subjects
-    for (const subject of SUBJECT_CODES) {
-      const res = await teachingAssignmentsPut(
-        makeReq(
-          "/api/teaching-assignments",
-          adminSession,
-          {
-            method: "PUT",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              schoolYear: "2026-2027",
-              subject,
-              teacherId: teacherActors.get(subject)!.teacherId,
-              expectedRevision: 0,
-            }),
-          },
-          true,
-        ),
-      );
-      assert.equal(res.status, 200);
+    // Assign all 6 subjects for 10A1 and 10A2 (and verify 11A1 stays isolated)
+    for (const classId of [id10A1, id10A2]) {
+      for (const subject of SUBJECT_CODES) {
+        const res = await teachingAssignmentsPut(
+          makeReq(
+            "/api/teaching-assignments",
+            adminSession,
+            {
+              method: "PUT",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                schoolYear: "2026-2027",
+                classId,
+                subject,
+                teacherId: teacherActors.get(subject)!.teacherId,
+                expectedRevision: 0,
+              }),
+            },
+            true,
+          ),
+        );
+        assert.equal(res.status, 200);
+      }
     }
 
     const mathSession = teacherActors.get("MATH")!.session;
@@ -924,7 +929,7 @@ test("T24 Slice 3: partial entry, 0 handling, voiding, atomic term snapshots, tr
         );
         assert.equal(update10A2.status, 200);
 
-        // Concurrent saveGrade vs teacher replacement for PHYSICS
+        // Concurrent saveGrade vs teacher replacement for PHYSICS in 10A2
         const oldPhysicsSession = teacherActors.get("PHYSICS")!.session;
         const [replaceRes, concurrentSaveRes] = await Promise.all([
           teachingAssignmentsPut(
@@ -936,6 +941,7 @@ test("T24 Slice 3: partial entry, 0 handling, voiding, atomic term snapshots, tr
                 headers: { "content-type": "application/json" },
                 body: JSON.stringify({
                   schoolYear: "2026-2027",
+                  classId: id10A2,
                   subject: "PHYSICS",
                   teacherId: extraPhysicsTeacherId,
                   expectedRevision: 1,
@@ -971,10 +977,10 @@ test("T24 Slice 3: partial entry, 0 handling, voiding, atomic term snapshots, tr
         assert.equal(replaceRes.status, 200);
         // Old teacher either committed cleanly BEFORE replacement (200) or was blocked AFTER (403)
         assert.ok([200, 403].includes(concurrentSaveRes.status));
-        // Any subsequent write by old teacher MUST be 403
+        // Any subsequent write by old teacher on replaced class 10A2 MUST be 403, while 10A1 remains allowed
         const afterReplaceRes = await gradeStudentPatch(
           makeReq(
-            `/api/gradebooks/${id10A1}/terms/1/students/${stu1Id}`,
+            `/api/gradebooks/${id10A2}/terms/1/students/${stu2Id}`,
             oldPhysicsSession,
             {
               method: "PATCH",
@@ -989,13 +995,38 @@ test("T24 Slice 3: partial entry, 0 handling, voiding, atomic term snapshots, tr
           ),
           {
             params: Promise.resolve({
+              classId: id10A2,
+              term: "1",
+              studentId: stu2Id,
+            }),
+          },
+        );
+        assert.equal(afterReplaceRes.status, 403);
+
+        const stillAssigned10A1Res = await gradeStudentPatch(
+          makeReq(
+            `/api/gradebooks/${id10A1}/terms/1/students/${stu1Id}`,
+            oldPhysicsSession,
+            {
+              method: "PATCH",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                expectedRevision: 1,
+                scores: { oral: 5 },
+              }),
+            },
+            true,
+            `k-after-repl-10a1-${runTag}`,
+          ),
+          {
+            params: Promise.resolve({
               classId: id10A1,
               term: "1",
               studentId: stu1Id,
             }),
           },
         );
-        assert.equal(afterReplaceRes.status, 403);
+        assert.equal(stillAssigned10A1Res.status, 200);
       },
     );
 
@@ -1024,14 +1055,15 @@ test("T24 Slice 3: partial entry, 0 handling, voiding, atomic term snapshots, tr
       [createdUserIds, createdStudentIds],
     ).catch(() => {});
     await admin.query(
-      "DELETE FROM public.teaching_assignments WHERE school_year = '2026-2027'",
+      "DELETE FROM public.teaching_assignments WHERE school_year = '2026-2027' AND is_legacy = false",
     ).catch(() => {});
     for (const prev of savedExistingAssignments) {
       await admin.query(
-        `INSERT INTO public.teaching_assignments (school_year, subject_code, teacher_id, revision, assigned_by, assigned_at)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
+        `INSERT INTO public.teaching_assignments (school_year, class_id, subject_code, teacher_id, revision, assigned_by, assigned_at, is_legacy)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, false)`,
         [
           prev.school_year,
+          prev.class_id,
           prev.subject_code,
           prev.teacher_id,
           prev.revision,
