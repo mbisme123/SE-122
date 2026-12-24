@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
+import { useFocusClaim } from "./use-focus-claim";
 import ReplyPreview from "../../../components/ReplyPreview.tsx";
 import {
   TICKET_BODY_MAX_CODE_POINTS,
@@ -140,6 +141,7 @@ export default function StaffTicketQueue({
   const latestObservedRevisionRef = useRef<Record<string, number>>({});
   const selectedRevisionRef = useRef(0);
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
+  const claimFocus = useFocusClaim();
 
   const replyBodyCp = countCp(replyBody);
   const activePendingState = selected
@@ -605,6 +607,7 @@ export default function StaffTicketQueue({
       );
     }
 
+    const moveFocus = claimFocus();
     setPublishBusy(true);
     setPublishError("");
     setPublishNotice("");
@@ -719,10 +722,7 @@ export default function StaffTicketQueue({
           setPublishNotice(
             `Đã công bố phản hồi chính thức thành công (phiên bản v${answered.revision}).`,
           );
-          requestAnimationFrame(() => {
-            if (selectionMatches(intent.ticketId, generation))
-              detailHeadingRef.current?.focus();
-          });
+          moveFocus(detailHeadingRef);
         }
       } else if (
         requestedTicketIdRef.current === intent.ticketId &&

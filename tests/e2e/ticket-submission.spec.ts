@@ -706,6 +706,8 @@ test("a delayed post-save focus never steals typing from the draft body", async 
     await expect(editBody).toHaveValue(/ bổ sung/);
 
     // Without a competing interaction the new draft still receives focus.
+    // Unsaved edits keep the old draft open, so put its saved text back first.
+    await editBody.fill("Nội dung thứ nhất");
     await page.locator("#ticket-create-title").fill("Tiêu đề thứ hai");
     await page.locator("#ticket-create-body").fill("Nội dung thứ hai");
     await save.click();
