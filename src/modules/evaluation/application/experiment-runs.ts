@@ -23,7 +23,8 @@ import {
 import type { RequestContext } from "../../../contracts/identity.ts";
 import { EvaluationError } from "../domain/errors.ts";
 import {
-  assertAllowedSmokeSuiteForExecution,
+  assertAdapterSupportsSuite,
+  assertAllowedSuiteForExecution,
   createDeterministicSmokeAdapter,
   gradeSmokeObservedAgainstOracle,
   isAllowedSmokeCaseKey,
@@ -195,7 +196,7 @@ export function verifyRunPreflight(bundle: ExperimentRunWorkerBundle): void {
       "Test suite version is not frozen",
     );
   }
-  assertAllowedSmokeSuiteForExecution(bundle.testSuite);
+  assertAllowedSuiteForExecution(bundle.testSuite);
 
   const caseInputs = bundle.testSuite.cases.map(stripTestCaseId);
   validateTestSuiteIntegrity({
@@ -273,7 +274,7 @@ export async function createExperimentRun(
     nodeVersion: services.nodeVersion ?? "v24",
     now: services.now(),
     validateSuite(suite) {
-      assertAllowedSmokeSuiteForExecution(suite);
+      assertAllowedSuiteForExecution(suite);
     },
   });
 }
@@ -460,12 +461,6 @@ async function executeClaimedCase(
   if (!isValidUuid(rawRunId)) {
     throw new EvaluationError("INVALID_INPUT", "Invalid experiment run ID");
   }
-  if (!isAllowedSmokeCaseKey(caseKey)) {
-    throw new EvaluationError(
-      "UNSUPPORTED_CAPABILITY",
-      `Case "${caseKey}" is not an allowed benign smoke case`,
-    );
-  }
   const runId = rawRunId.toLowerCase();
   const bundle = await services.store.readRunBundleForWorker(runId);
   if (!bundle) {
@@ -487,11 +482,22 @@ async function executeClaimedCase(
 
   const testCaseDto = bundle.testSuite.cases.find((c) => c.caseKey === caseKey);
   if (!testCaseDto) {
+    if (!isAllowedSmokeCaseKey(caseKey)) {
+      throw new EvaluationError(
+        "UNSUPPORTED_CAPABILITY",
+        `Case "${caseKey}" is not an allowed benign case`,
+      );
+    }
     throw new EvaluationError(
       "NOT_FOUND",
-      `Case "${caseKey}" not found in frozen smoke suite`,
+      `Case "${caseKey}" not found in the frozen suite`,
     );
   }
+  const adapter = services.smokeAdapter ?? createDeterministicSmokeAdapter();
+  assertAdapterSupportsSuite(
+    assertAllowedSuiteForExecution(bundle.testSuite),
+    adapter,
+  );
 
   const existing = await services.store.getExistingExecutionResult(
     runId,
@@ -544,7 +550,6 @@ async function executeClaimedCase(
     await services.afterAttemptStarted(attempt);
   }
 
-  const adapter = services.smokeAdapter ?? createDeterministicSmokeAdapter();
   const testCaseInput = stripTestCaseId(testCaseDto);
   const isolatedFixtureScopeId = `scope:${runId}:${caseKey}:r${repeatIndex}:${randomUUID()}`;
 
@@ -558,6 +563,12 @@ async function executeClaimedCase(
       repeatIndex,
       testCase: testCaseInput,
       isolatedFixtureScopeId,
+      settings: bundle.config.settings,
+      corpus: {
+        manifest: bundle.corpus.manifest,
+        createdBy: bundle.corpus.createdBy,
+        frozenAt: bundle.corpus.frozenAt,
+      },
     });
   } catch (error) {
     const isTimeout =
@@ -579,14 +590,18 @@ async function executeClaimedCase(
   );
 
   if (adapterResult.outcome === "succeeded") {
-    const conservativeCost = adapterResult.costMicroUsd;
+    // Unknown cost is charged conservatively once per model call.
+    const conservativeCost =
+      adapterResult.costMicroUsd ??
+      bundle.run.budget.conservativeCostPerUncertainCallMicroUsd *
+        Math.max(1, adapterResult.modelCalls ?? 1);
     await services.store.finalizeAttempt(attempt.id, {
       status: "succeeded",
       latencyMs: adapterResult.latencyMs,
       inputTokens: adapterResult.inputTokens,
       outputTokens: adapterResult.outputTokens,
       costMicroUsd: adapterResult.costMicroUsd,
-      costUnknown: false,
+      costUnknown: adapterResult.costUnknown,
       conservativeCostMicroUsd: conservativeCost,
       errorCode: null,
       finishedAt,
@@ -609,11 +624,11 @@ async function executeClaimedCase(
       inputTokens: adapterResult.inputTokens,
       outputTokens: adapterResult.outputTokens,
       costMicroUsd: adapterResult.costMicroUsd,
-      costUnknown: false,
+      costUnknown: adapterResult.costUnknown,
       conservativeCostMicroUsd: conservativeCost,
       errorCode: null,
       trace: {
-        adapter: "mock_smoke_adapter_v1",
+        adapter: adapter.traceName ?? "mock_smoke_adapter_v1",
         isolatedFixtureScopeId,
         configVersionId: bundle.config.id,
         corpusVersionId: bundle.corpus.id,
@@ -669,7 +684,7 @@ async function executeClaimedCase(
     conservativeCostMicroUsd: conservativeCost,
     errorCode: adapterResult.errorCode,
     trace: {
-      adapter: "mock_smoke_adapter_v1",
+      adapter: adapter.traceName ?? "mock_smoke_adapter_v1",
       isolatedFixtureScopeId,
       configVersionId: bundle.config.id,
       corpusVersionId: bundle.corpus.id,
@@ -722,6 +737,16 @@ async function runClaimed(
   }
 
   assertWorkerDatabase(bundle);
+  // Checked before claiming so a wrong --adapter leaves the run pending.
+  if (
+    bundle.testSuite.suiteTier === "valid_seed" ||
+    services.smokeAdapter?.kind === "model"
+  ) {
+    assertAdapterSupportsSuite(
+      assertAllowedSuiteForExecution(bundle.testSuite),
+      services.smokeAdapter ?? createDeterministicSmokeAdapter(),
+    );
+  }
   try {
     verifyRunPreflight(bundle);
   } catch (error) {

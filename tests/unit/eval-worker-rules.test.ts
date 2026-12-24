@@ -514,6 +514,7 @@ test("worker CLI args and database URL validation fail closed outside loopback l
       target: "test",
       runId: "55555555-5555-4555-8555-555555555555",
       once: true,
+      adapter: "mock",
     },
   );
   assert.throws(() => parseEvalWorkerArgs(["--unknown"]));

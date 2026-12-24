@@ -1717,12 +1717,15 @@ export function createPostgresEvaluationStore(
         input.validateSuite(suiteDto);
 
         const expectedExecutions = suiteDto.caseCount * input.repetitions;
+        const functional = suiteDto.suiteTier === "valid_seed";
         const environment: ExperimentRunEnvironmentDto = {
-          runner: "standalone-node-mock-smoke-worker",
+          runner: functional
+            ? "standalone-node-functional-worker"
+            : "standalone-node-mock-smoke-worker",
           nodeVersion: input.nodeVersion,
           databaseName,
-          mockAdapterOnly: true,
-          allowedSmokeCaseKeys: [...ALLOWED_SMOKE_CASE_KEYS],
+          mockAdapterOnly: !functional,
+          allowedSmokeCaseKeys: functional ? [] : [...ALLOWED_SMOKE_CASE_KEYS],
         };
 
         const insertedRes = await client.query<ExperimentRunRow>(

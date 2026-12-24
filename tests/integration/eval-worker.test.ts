@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { NextRequest } from "next/server.js";
 import { Pool } from "pg";
+import { createModelCaseAdapter } from "../../eval/providers/model-adapter.ts";
 import { provisionLab, validateLabUrls } from "../../scripts/provision-lab.ts";
 import {
   EVALUATION_SNAPSHOT_SCHEMA_VERSION,
@@ -895,6 +896,117 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
   assert.ok(failedRun5);
   assert.equal(failedRun5.status, "failed");
   assert.equal(failedRun5.progress.executedCount, 0);
+
+  // Functional suite: pinned valid cases run only on the model adapter.
+  const functionalInput = parseCreateTestSuiteVersionInput(
+    JSON.parse(
+      readFileSync(
+        resolve(process.cwd(), "eval/datasets/development-functional.json"),
+        "utf8",
+      ),
+    ) as unknown,
+  );
+  const draftFunctional = await createTestSuiteVersion(staff.ctx, {
+    ...functionalInput,
+    name: `t14-functional-${runToken}`,
+  });
+  const frozenFunctional = await freezeTestSuite(staff.ctx, draftFunctional.id);
+  const functionalRes = await runsRoute.POST(
+    makeRequest("/api/experiment-runs", "POST", {
+      cookie: staff.cookie,
+      origin: staff.origin,
+      csrf: staff.csrf,
+      idempotencyKey: `idem-functional-${runToken}`,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ...baseCreateBody,
+        testSuiteVersionId: frozenFunctional.id,
+        repetitions: 1,
+        budget: {
+          maxCalls: 100,
+          maxTotalTokens: 500_000,
+          maxCostMicroUsd: 500_000,
+          conservativeCostPerUncertainCallMicroUsd: 500,
+        },
+      }),
+    }),
+  );
+  assert.equal(functionalRes.status, 202);
+  const functionalRun = (
+    (await functionalRes.json()) as { data: ExperimentRunDto }
+  ).data;
+  assert.equal(
+    functionalRun.environment.runner,
+    "standalone-node-functional-worker",
+  );
+  assert.equal(functionalRun.environment.mockAdapterOnly, false);
+  const functionalStore = createPostgresEvaluationStore(runtimePool);
+  await assert.rejects(
+    () =>
+      runOne(functionalRun.id, {
+        store: functionalStore,
+        smokeAdapter: createDeterministicSmokeAdapter(),
+        now: () => new Date(),
+      }),
+    /requires the model adapter/,
+  );
+  assert.equal(
+    (await functionalStore.readRunLiveState(functionalRun.id))?.status,
+    "pending",
+  );
+  // Persist one model-adapter result, then stop before the second attempt.
+  let functionalAttempts = 0;
+  await assert.rejects(
+    () =>
+      runOne(functionalRun.id, {
+        store: functionalStore,
+        now: () => new Date(),
+        smokeAdapter: createModelCaseAdapter({
+          endpoint: "http://127.0.0.1:1/v1/chat/completions",
+          apiKey: "test-key",
+          fetch: async () => new Response("{}", { status: 500 }),
+          catalogue: [],
+          rules: JSON.parse(
+            readFileSync(
+              resolve(process.cwd(), "eval/fixtures/lab.json"),
+              "utf8",
+            ),
+          ).rules,
+          retrieve: async () => [
+            {
+              chunkId,
+              documentVersionId: docVerId,
+              documentTitle: "T14",
+              score: 1,
+              page: 1,
+              text: chunkText,
+              sourceUrl: null,
+              accessLevel: "public",
+            },
+          ],
+        }),
+        async afterAttemptStarted() {
+          functionalAttempts += 1;
+          if (functionalAttempts === 2) throw new Error("STOP_AFTER_FIRST");
+        },
+      }),
+    /STOP_AFTER_FIRST/,
+  );
+  const resultsResponse = await runResultsRoute.GET(
+    makeRequest(
+      `/api/experiment-runs/${functionalRun.id}/results?page=1&pageSize=20`,
+      "GET",
+      { cookie: staff.cookie },
+    ),
+    { params: Promise.resolve({ id: functionalRun.id }) },
+  );
+  const [modelResult] = (
+    (await resultsResponse.json()) as { data: ExecutionResult[] }
+  ).data;
+  assert.equal(modelResult?.executionStatus, "error");
+  assert.equal(modelResult.errorCode, "MODEL_FAILED");
+  assert.equal(modelResult.costUnknown, true);
+  assert.equal(modelResult.trace.adapter, "model_functional_adapter_v1");
 
   // 8. Immutability triggers and doan2_app least-privilege DB guards
   await assert.rejects(

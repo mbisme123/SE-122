@@ -49,12 +49,17 @@ export {
 export { EvaluationError, type EvaluationErrorCode } from "./domain/errors.ts";
 export {
   FIXED_SMOKE_CASES_SHA256,
+  FUNCTIONAL_CASES_SHA256,
+  assertAdapterSupportsSuite,
   assertAllowedSmokeSuiteForExecution,
+  assertAllowedSuiteForExecution,
   createDeterministicSmokeAdapter,
   gradeSmokeObservedAgainstOracle,
   isAllowedSmokeCaseKey,
   type SmokeAdapterInvocation,
   type SmokeAdapterResult,
+  type SmokeChatObserved,
+  type SuiteRunKind,
   type SmokeCaseAdapter,
   type SmokeGradingDecision,
   type SmokeObservedOutput,

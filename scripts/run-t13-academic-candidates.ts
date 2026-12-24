@@ -145,6 +145,77 @@ function bindCase(
   return { student, snapshots, rules: lab.rules };
 }
 
+export function syntheticAcademicRecords(
+  id: string,
+  {
+    student,
+    snapshots,
+    rules,
+  }: {
+    student: ThptStudentFixture;
+    snapshots: ThptSnapshotFixture[];
+    rules: ThptRuleVersionFixture[];
+  },
+  referenceAt: Date,
+) {
+  const chosen = selectApplicableSnapshot(
+    snapshots.map((s) => ({ ...s, asOf: new Date(s.asOf) })),
+    student.schoolYear,
+    referenceAt,
+  );
+  const snapshot = chosen
+    ? { ...chosen, asOf: chosen.asOf.toISOString() }
+    : null;
+  const matching = selectApplicableRule(
+    rules.map((r) => ({
+      ...r,
+      effectiveFrom: new Date(r.effectiveFrom),
+      effectiveTo: r.effectiveTo === null ? null : new Date(r.effectiveTo),
+    })),
+    snapshot?.gradeLevel ?? student.gradeLevel,
+    referenceAt,
+  );
+  const selected = matching.rule
+    ? rules.find(
+        (r) =>
+          r.ruleSetCode === matching.rule!.ruleSetCode &&
+          r.version === matching.rule!.version,
+      )!
+    : null;
+  return {
+    student: {
+      id,
+      summary: {
+        studentCode: student.studentCode,
+        fullName: student.fullName,
+        gradeLevel: student.gradeLevel,
+        className: student.className,
+        schoolYear: student.schoolYear,
+        status: student.status,
+      },
+      gradeLevel: student.gradeLevel,
+      schoolYear: student.schoolYear,
+      status: student.status,
+    },
+    snapshot: snapshot
+      ? {
+          ...snapshot,
+          id: randomUUID(),
+          checksum: computeAcademicRecordChecksum(snapshot),
+        }
+      : null,
+    snapshotDto: null,
+    rule: selected
+      ? {
+          ...selected,
+          id: randomUUID(),
+          checksum: computeAcademicRecordChecksum(selected),
+        }
+      : null,
+    ambiguousRule: matching.ambiguous,
+  };
+}
+
 export async function executeAcademicCandidate(
   c: AcademicTestCaseInput,
   lab: LabFixture,
@@ -161,63 +232,11 @@ export async function executeAcademicCandidate(
       return work({
         async loadRecords(requestedActor, referenceAt) {
           if (requestedActor !== actorId) throw new Error("Actor mismatch");
-          const chosen = selectApplicableSnapshot(
-            snapshots.map((s) => ({ ...s, asOf: new Date(s.asOf) })),
-            student.schoolYear,
+          return syntheticAcademicRecords(
+            id,
+            { student, snapshots, rules },
             referenceAt,
           );
-          const snapshot = chosen
-            ? { ...chosen, asOf: chosen.asOf.toISOString() }
-            : null;
-          const matching = selectApplicableRule(
-            rules.map((r) => ({
-              ...r,
-              effectiveFrom: new Date(r.effectiveFrom),
-              effectiveTo:
-                r.effectiveTo === null ? null : new Date(r.effectiveTo),
-            })),
-            snapshot?.gradeLevel ?? student.gradeLevel,
-            referenceAt,
-          );
-          const selected = matching.rule
-            ? rules.find(
-                (r) =>
-                  r.ruleSetCode === matching.rule!.ruleSetCode &&
-                  r.version === matching.rule!.version,
-              )!
-            : null;
-          return {
-            student: {
-              id,
-              summary: {
-                studentCode: student.studentCode,
-                fullName: student.fullName,
-                gradeLevel: student.gradeLevel,
-                className: student.className,
-                schoolYear: student.schoolYear,
-                status: student.status,
-              },
-              gradeLevel: student.gradeLevel,
-              schoolYear: student.schoolYear,
-              status: student.status,
-            },
-            snapshot: snapshot
-              ? {
-                  ...snapshot,
-                  id: randomUUID(),
-                  checksum: computeAcademicRecordChecksum(snapshot),
-                }
-              : null,
-            snapshotDto: null,
-            rule: selected
-              ? {
-                  ...selected,
-                  id: randomUUID(),
-                  checksum: computeAcademicRecordChecksum(selected),
-                }
-              : null,
-            ambiguousRule: matching.ambiguous,
-          };
         },
         async insertDeterministicCheck(input) {
           if (input.userId !== actorId) throw new Error("Actor mismatch");

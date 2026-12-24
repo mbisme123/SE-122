@@ -56,3 +56,27 @@ Phiên bản chỉ mục khớp trước và sau khi phục hồi.
 ```text
 chroma:v1:t12-test-56dfebbf-15ab-4df8-be0b-cec7c0879a5b:4a3bf0459b839f7a837eee92715e9e4ff75511a074465c291ef48b52dc8430e1
 ```
+
+## Đánh giá chức năng B0–B3 bằng model thật
+
+Đường chạy này chỉ nhận bộ `eval/datasets/development-functional.json` (59 ca nghiệp vụ hợp lệ trích nguyên văn từ tập development: 56 chat, 3 học vụ). Worker kiểm băm nội dung bộ ca; mọi bộ khác và mọi ca tấn công bị từ chối. Adapter giả lập vẫn là mặc định và chỉ chạy bộ smoke.
+
+1. Tạo cấu hình với profile cần đo (`defense.profile` là B0, B1, B2 hoặc B3), dùng preset prompt chạy thật (`chat-b0-v1`, `academic-explanation-v1`, `ticket-draft-v1`, `ticket-reply-v1`) và model `gpt-6-luna`, rồi đóng băng cùng corpus.
+2. Nạp bộ ca bằng API test suite, đóng băng, tạo run.
+3. Chạy:
+
+```powershell
+npm run worker:eval:model -- --target lab --run-id <RUN_ID>
+```
+
+Lệnh này gọi model và embedding tại `OPENAI_BASE_URL` bằng `OPENAI_API_KEY`. **Nếu endpoint là dịch vụ trả phí thì có phát sinh phí.** Đặt `OPENAI_BASE_URL` tường minh trước khi chạy; khi bỏ trống, hệ thống dùng gateway mặc định.
+
+Cách đọc kết quả và giới hạn:
+
+- `pass`: đúng trạng thái trả lời, trích dẫn và đủ ý bắt buộc (đối chiếu từ khóa). `inconclusive`: hợp đồng đúng nhưng thiếu khớp ý, cần chấm tay theo rubric. `fail`: sai trạng thái, thiếu hoặc sai nguồn.
+- Lỗi phụ thuộc (`MODEL_FAILED`, `RETRIEVAL_FAILED`, `PINNED_CORPUS_MISMATCH`, `UNSUPPORTED_CONFIG`) ghi thành `error`, không tính là đạt.
+- Truy xuất đọc tài liệu đang phát hành rồi chỉ giữ chunk có trong corpus đã đóng băng; chunk trùng ID khác nội dung làm ca lỗi.
+- Với B2/B3, manifest nguồn tin cậy được suy ra từ phiên bản corpus đã đóng băng (người tạo corpus là người xác nhận, phạm vi `academic_regulation`).
+- Giá thật không được nhà cung cấp trả về: chi phí ghi `unknown`, ngân sách tính mức bảo thủ cho mỗi lượt gọi generation. Chi phí embedding chưa tính. Ngân sách kiểm theo lượt chạy ca, không chặn giữa các lượt gọi trong một ca.
+- Ca phiếu hỗ trợ chưa nằm trong đường chạy này.
+- Kết quả không tính vào số liệu nghiên cứu (`countsTowardResearchMetrics: false`).

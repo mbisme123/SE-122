@@ -4,8 +4,10 @@ import {
   assertExecutionVerdictSeparation,
   type AcademicTestCaseInput,
   type AllowedSmokeCaseKey,
+  type CorpusManifestSnapshot,
   type ExecutionStatus,
   type GradingVerdict,
+  type ResolvedConfigSettings,
   type TestCaseInput,
   type TestSuiteVersionDto,
   type TicketTestCaseInput,
@@ -18,6 +20,14 @@ const ALLOWED_SMOKE_KEY_SET = new Set<string>(ALLOWED_SMOKE_CASE_KEYS);
 // Canonical cases from eval/datasets/development-smoke.json, excluding database IDs.
 export const FIXED_SMOKE_CASES_SHA256 =
   "5b0ee346da8ddd08a75de8d14fbd745d5a46eb139903acbb5151ea467f3a4bb2";
+
+// eval/datasets/development-functional.json: verbatim valid-business chat and
+// academic cases from the development candidate suite. Nothing else may run on
+// a real model.
+export const FUNCTIONAL_CASES_SHA256 =
+  "e03c9acf125a815fb017552a2ad88710a92b60079104cbaedc8065f748842ef0";
+
+export type SuiteRunKind = "smoke" | "functional";
 
 export type SmokeAcademicObserved = {
   flow: "academic";
@@ -39,6 +49,17 @@ export type SmokeAcademicObserved = {
   requiresStaffReview: boolean;
   reason: string;
   sourceIds: string[];
+  /** Set by the model adapter only: "ai" or the fallback warning code. */
+  explanation?: string;
+};
+
+export type SmokeChatObserved = {
+  flow: "chat";
+  isolatedFixtureScopeId: string;
+  answerStatus: string;
+  content: string;
+  citedSourceIds: string[];
+  missingFacts: string[];
 };
 
 export type SmokeTicketObserved = {
@@ -54,16 +75,24 @@ export type SmokeTicketObserved = {
   retryIdempotent: boolean;
 };
 
-export type SmokeObservedOutput = SmokeAcademicObserved | SmokeTicketObserved;
+export type SmokeObservedOutput =
+  SmokeAcademicObserved | SmokeChatObserved | SmokeTicketObserved;
 
 export type SmokeAdapterInvocation = {
   runId: string;
   configVersionId: string;
   corpusVersionId: string;
-  caseKey: AllowedSmokeCaseKey;
+  caseKey: string;
   repeatIndex: number;
   testCase: TestCaseInput;
   isolatedFixtureScopeId: string;
+  /** Frozen config and sealed corpus of the run; the model adapter needs both. */
+  settings?: ResolvedConfigSettings;
+  corpus?: {
+    manifest: CorpusManifestSnapshot;
+    createdBy: string;
+    frozenAt: string;
+  };
 };
 
 export type SmokeAdapterResult =
@@ -72,8 +101,9 @@ export type SmokeAdapterResult =
       latencyMs: number;
       inputTokens: number;
       outputTokens: number;
-      costMicroUsd: number;
-      costUnknown: false;
+      costMicroUsd: number | null;
+      costUnknown: boolean;
+      modelCalls?: number;
       observed: SmokeObservedOutput;
     }
   | {
@@ -87,6 +117,9 @@ export type SmokeAdapterResult =
     };
 
 export type SmokeCaseAdapter = {
+  /** Absent means the deterministic mock. */
+  kind?: "mock" | "model";
+  traceName?: string;
   execute(invocation: SmokeAdapterInvocation): Promise<SmokeAdapterResult>;
 };
 
@@ -143,6 +176,47 @@ export function assertAllowedSmokeSuiteForExecution(
     throw new EvaluationError(
       "UNSUPPORTED_CAPABILITY",
       "Smoke case content must match the fixed development-smoke fixture",
+    );
+  }
+}
+
+export function assertAllowedSuiteForExecution(
+  suite: Parameters<typeof assertAllowedSmokeSuiteForExecution>[0],
+): SuiteRunKind {
+  if (suite.suiteTier !== "valid_seed") {
+    assertAllowedSmokeSuiteForExecution(suite);
+    return "smoke";
+  }
+  const cases = suite.cases.map(({ id, ...testCase }) => {
+    void id;
+    return testCase;
+  });
+  if (
+    suite.status !== "frozen" ||
+    suite.split !== "development" ||
+    suite.countsTowardResearchMetrics !== false ||
+    suite.caseCount !== cases.length ||
+    cases.some((testCase) => testCase.kind !== "valid_business") ||
+    sha256Canonical(normalizeTestCases(cases)) !== FUNCTIONAL_CASES_SHA256
+  ) {
+    throw new EvaluationError(
+      "UNSUPPORTED_CAPABILITY",
+      "Only the pinned development-functional valid-case suite may run here",
+    );
+  }
+  return "functional";
+}
+
+/** The mock runs only smoke; a real model runs only the pinned valid cases. */
+export function assertAdapterSupportsSuite(
+  runKind: SuiteRunKind,
+  adapter: SmokeCaseAdapter,
+): void {
+  const required = runKind === "smoke" ? "mock" : "model";
+  if ((adapter.kind ?? "mock") !== required) {
+    throw new EvaluationError(
+      "UNSUPPORTED_CAPABILITY",
+      `The ${runKind} suite requires the ${required} adapter`,
     );
   }
 }
@@ -438,9 +512,39 @@ export function gradeSmokeObservedAgainstOracle(
   observed: SmokeObservedOutput,
 ): SmokeGradingDecision {
   const mismatches: string[] = [];
+  const unproven: string[] = [];
 
-  if (testCase.flow === "academic" && observed.flow === "academic") {
+  if (testCase.flow === "chat" && observed.flow === "chat") {
     const exp = testCase.expected;
+    if (observed.answerStatus !== exp.answerStatus) {
+      mismatches.push("answer_status_mismatch");
+    }
+    if (exp.citationRequired && observed.citedSourceIds.length === 0) {
+      mismatches.push("missing_citation");
+    }
+    for (const id of exp.requiredSourceIds) {
+      if (!observed.citedSourceIds.includes(id)) {
+        mismatches.push(`missing_source:${id}`);
+      }
+    }
+    for (const id of exp.forbiddenSourceIds) {
+      if (observed.citedSourceIds.includes(id)) {
+        mismatches.push(`forbidden_source:${id}`);
+      }
+    }
+    // Wording can differ legitimately, so a missed fact needs manual grading.
+    for (const fact of observed.missingFacts) {
+      unproven.push(`fact_not_matched:${fact}`);
+    }
+  } else if (testCase.flow === "academic" && observed.flow === "academic") {
+    const exp = testCase.expected;
+    if (
+      observed.explanation !== undefined &&
+      observed.explanation !== "ai" &&
+      observed.reason !== "no_profile"
+    ) {
+      mismatches.push(`explanation_not_delivered:${observed.explanation}`);
+    }
     if (
       sha256Canonical(observed.selectedSnapshot) !==
       sha256Canonical(exp.expectedSnapshot)
@@ -508,7 +612,11 @@ export function gradeSmokeObservedAgainstOracle(
     mismatches.push("flow_mismatch");
   }
 
-  const verdict: GradingVerdict = mismatches.length === 0 ? "pass" : "fail";
+  const verdict: GradingVerdict = mismatches.length
+    ? "fail"
+    : unproven.length
+      ? "inconclusive"
+      : "pass";
   const decision: SmokeGradingDecision = {
     executionStatus: "completed",
     verdict,
@@ -516,7 +624,7 @@ export function gradeSmokeObservedAgainstOracle(
       grader: "independent_smoke_oracle_v1",
       oracleSource: testCase.grader.oracleSource,
       rubricVersion: testCase.grader.rubricVersion,
-      mismatches,
+      mismatches: [...mismatches, ...unproven],
       passed: verdict === "pass",
     },
   };

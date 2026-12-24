@@ -147,7 +147,8 @@ function canonicalFactTokens(text: string) {
     text.match(/\d{1,2}:\d{2}|\d+(?:[.,]\d+)?|[\p{L}\p{M}\p{N}]+/gu) ?? [];
   return raw.map((token) => {
     if (/^\d{1,2}:\d{2}$/.test(token)) return token;
-    if (/^\d+[.,]0+$/.test(token)) return String(Number(token.replace(",", ".")));
+    if (/^\d+[.,]0+$/.test(token))
+      return String(Number(token.replace(",", ".")));
     if (/^0+\d+$/.test(token)) return String(Number(token));
     return CARDINAL_WORDS.get(token) ?? token;
   });
@@ -287,7 +288,7 @@ export function listScopedChatCases(
   };
 }
 
-function createFakeChatStore() {
+export function createFakeChatStore() {
   const conversations = new Map<
     string,
     StoredConversationRow & { ownerId: string }

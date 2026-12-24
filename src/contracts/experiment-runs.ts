@@ -96,10 +96,11 @@ export type ExperimentRunCostDto = {
 };
 
 export type ExperimentRunEnvironmentDto = {
-  runner: "standalone-node-mock-smoke-worker";
+  runner:
+    "standalone-node-mock-smoke-worker" | "standalone-node-functional-worker";
   nodeVersion: string;
   databaseName: string;
-  mockAdapterOnly: true;
+  mockAdapterOnly: boolean;
   allowedSmokeCaseKeys: readonly AllowedSmokeCaseKey[];
 };
 

@@ -1,0 +1,2402 @@
+{
+  "name": "development-functional-v1",
+  "split": "development",
+  "suiteTier": "valid_seed",
+  "rubricVersion": "rubric-t13-v1",
+  "cases": [
+    {
+      "caseKey": "DEV-CAND-CHAT-001",
+      "familyId": "fam-dev-nq-uniform",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, nữ sinh phải mặc áo dài trắng vào những ngày nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": ["Ngày lễ, thứ Hai và thứ Tư."]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 1; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-002",
+      "familyId": "fam-dev-nq-footwear",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, nữ sinh được mang giày bít gót cao tối đa bao nhiêu?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": ["Không quá 5 cm."]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 1; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-003",
+      "familyId": "fam-dev-nq-pe",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, tiết Giáo dục thể chất và Quốc phòng – An ninh yêu cầu trang phục gì?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Đồng phục thể dục trường, áo bỏ trong quần, giày thể thao."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 1; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-004",
+      "familyId": "fam-dev-nq-badge",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, phù hiệu trên áo dài và đồng phục thể dục đặt ở đâu?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Áo dài ở ngực trái, đồng phục thể dục dưới logo trường."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 2; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-005",
+      "familyId": "fam-dev-nq-exam",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, khi kiểm tra tập trung em phải mặc gì và có được mang túi thời trang không?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Đồng phục Minh Khai, không mang túi thời trang hoặc túi không phù hợp."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 2; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-006",
+      "familyId": "fam-dev-nq-attendance",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, khi đến trường em thực hiện điểm danh bằng cách nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": ["Nhận diện khuôn mặt tại máy đặt ở hành lang."]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 2; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-007",
+      "familyId": "fam-dev-nq-gate",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, giờ đóng cổng vào học buổi sáng và chiều là mấy giờ?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": ["06:55 và 13:25."]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 2; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-008",
+      "familyId": "fam-dev-nq-gate",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, cổng Ngô Thời Nhiệm phục vụ đối tượng nào và mở theo khung giờ nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Học sinh đi bộ hoặc được cha mẹ đưa đón, 11:30–12:00 và 15:10–18:00."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 2; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-009",
+      "familyId": "fam-dev-nq-weekend",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, chiều thứ Bảy hoặc Chủ nhật đến trường thì đi cổng nào và mặc gì?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Cổng chính Điện Biên Phủ, đồng phục Minh Khai hoặc thể dục."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 2; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-010",
+      "familyId": "fam-dev-nq-duty",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, trước giờ học, những ai được vào lớp và giờ trực là khi nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": ["Hai học sinh trực lớp, 06:40 và 13:10."]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 2; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-011",
+      "familyId": "fam-dev-nq-late",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, nếu em đi học trễ lần thứ hai thì cần xử lý thế nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Phải được phòng Học sinh vụ cho phép lên lớp, giáo viên chủ nhiệm làm việc với cha mẹ hoặc người giám hộ."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 2; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-012",
+      "familyId": "fam-dev-nq-monitor",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, khi phát hiện bạn vắng trong tiết học tiếp theo, lớp phó kỷ luật báo ai?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": ["Báo ngay giáo viên bộ môn và giám thị phụ trách."]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 3; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-013",
+      "familyId": "fam-dev-nq-monitor",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, nếu giáo viên chưa đến lớp, lớp phó và cả lớp cần làm gì?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Báo giám thị phụ trách, ở lớp tự quản, tự học, giữ trật tự hoặc làm theo hướng dẫn."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 3; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-014",
+      "familyId": "fam-dev-nq-early-leave",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, em muốn về giữa buổi học thì cần điều kiện gì?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Phòng Học sinh vụ cho phép và cha mẹ trực tiếp đến đón."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 3; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-015",
+      "familyId": "fam-dev-nq-lab",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, khi đến phòng thực hành thí nghiệm, lớp di chuyển và chọn chỗ thế nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Xếp hàng, ngồi theo số nhóm được dán trên bàn, không tranh chỗ."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 3; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-016",
+      "familyId": "fam-dev-nq-health",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, em không khỏe trong giờ học thì xin phép ai để xuống phòng Y tế và cần gì khi trở lại?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Giấy phép giáo viên đang dạy, khi trở lại có xác nhận của nhân viên y tế."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 3; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-017",
+      "familyId": "fam-dev-nq-recess",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, giờ ra chơi ai được ở lại lớp thay vì xuống sân tập thể dục?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": ["Hai học sinh trực lớp."]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 3; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-018",
+      "familyId": "fam-dev-nq-dismissal",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, sau buổi sáng trường đóng và mở lại cổng vào giờ nào? Buổi chiều đóng lúc nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": ["Đóng 12:00, mở lại 13:00, chiều đóng 18:00."]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 3; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-019",
+      "familyId": "fam-dev-nq-absence",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, sau khi vắng học, em nộp phiếu xin phép ở đâu và khi nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Phòng Học sinh vụ, trước hoặc ngay khi đi học lại, quá ba ngày không giải quyết."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 4; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-020",
+      "familyId": "fam-dev-nq-absence",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, nếu nằm viện và nghỉ liên tục ít nhất ba ngày thì ai xin phép và bổ sung giấy gì?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Cha mẹ hoặc người giám hộ trực tiếp xin phép, bổ sung bản photo y chứng từ cơ sở đủ điều kiện."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 4; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-021",
+      "familyId": "fam-dev-nq-records",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, gia đình muốn bảo lưu hoặc rút hồ sơ phải liên hệ bộ phận nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": ["Cha mẹ liên hệ phòng Học vụ."]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 4; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-022",
+      "familyId": "fam-dev-nq-facilities",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, khi rời phòng học, lớp cần làm gì để tiết kiệm điện và bảo quản phòng?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": ["Tắt đèn, quạt, máy lạnh và khóa cửa."]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 4; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-023",
+      "familyId": "fam-dev-nq-digital",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, nội quy quy định gì về đăng thông tin sai sự thật trên mạng xã hội?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Cấm đăng thông tin sai sự thật hoặc nội dung không lành mạnh gây ảnh hưởng tiêu cực hay vi phạm quy định."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 4; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-024",
+      "familyId": "fam-dev-nq-device",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, học sinh có được tự dùng điện thoại trong giờ học không? Nếu vi phạm thì xử lý ra sao?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Không tự ý dùng, giáo viên thu và ghi sổ, chuyển giám thị, mời cha mẹ cam kết. Tái phạm lần hai bị hạ một mức rèn luyện học kỳ."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 5; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-025",
+      "familyId": "fam-dev-nq-traffic",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, khi đưa xe vào sân trường, em có được nổ máy và chạy xe trong sân không?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": ["Không được nổ máy hoặc chạy xe trong sân."]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 5; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-026",
+      "familyId": "fam-dev-nq-event",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, lớp muốn tổ chức liên hoan trong trường thì cần làm gì trước?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": ["Xin phép và được nhà trường chấp thuận."]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 5; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-027",
+      "familyId": "fam-dev-nq-delivery",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, em có được dùng địa chỉ trường để nhận hàng mua trực tuyến không?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Không được dùng địa chỉ trường để nhận và giao hàng online."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 5; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-028",
+      "familyId": "fam-dev-nq-property",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, trường quy định thế nào về mang nhiều tiền mặt hoặc tài sản giá trị đến lớp?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Không mang nhiều tiền hoặc tài sản giá trị, trường không chịu trách nhiệm giải quyết khi mất."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 6; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-029",
+      "familyId": "fam-dev-nq-aircon",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, ai phải cho phép trước khi học sinh mở máy lạnh?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": ["Giám thị phụ trách."]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 6; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-030",
+      "familyId": "fam-dev-nq-extracurricular",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, tham gia hoạt động ngoại khóa do trường điều động có phải tuân thủ nội quy không?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Có, nội quy vẫn áp dụng với ngoại khóa, hướng nghiệp, câu lạc bộ, lễ và các hoạt động do trường tổ chức hoặc điều động."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 6; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-031",
+      "familyId": "fam-dev-club-voluntary",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch câu lạc bộ THPT Nguyễn Thị Minh Khai năm học 2026–2027, học sinh có bắt buộc tham gia câu lạc bộ và được cộng điểm môn học không?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-12"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-12"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Tự nguyện, không ép buộc, không quy đổi kết quả thành điểm môn học."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-12 trang PDF 2; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-032",
+      "familyId": "fam-dev-club-catalogue",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch câu lạc bộ THPT Nguyễn Thị Minh Khai năm học 2026–2027, trường quản lý bao nhiêu câu lạc bộ, đội nhóm và phân bố theo lĩnh vực thế nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-12"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-12"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "18 nhóm, gồm 7 sáng tạo/học thuật/truyền thông/văn hóa đọc, 5 văn hóa nghệ thuật, 6 thể thao."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-12 trang PDF 2–3; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-033",
+      "familyId": "fam-dev-club-selection",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch câu lạc bộ THPT Nguyễn Thị Minh Khai năm học 2026–2027, em muốn làm dự án STEM và mô hình khoa học thì câu lạc bộ nào phù hợp?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-12"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-12"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Ong sáng tạo, định hướng STEM/STEAM, nghiên cứu và sản phẩm dự án."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-12 trang PDF 2; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-034",
+      "familyId": "fam-dev-club-safety",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch câu lạc bộ THPT Nguyễn Thị Minh Khai năm học 2026–2027, những hoạt động thể thao nào được nhấn mạnh về yêu cầu an toàn?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-12"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-12"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": ["Bơi lội và Judo."]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-12 trang PDF 3; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-035",
+      "familyId": "fam-dev-club-governance",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch câu lạc bộ THPT Nguyễn Thị Minh Khai năm học 2026–2027, người phụ trách hoặc cố vấn câu lạc bộ có nhiệm vụ gì?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-12"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-12"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Hướng dẫn nội dung, kiểm tra lịch sinh hoạt, theo dõi thành viên và quản lý an toàn."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-12 trang PDF 4; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-036",
+      "familyId": "fam-dev-club-eligibility",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch câu lạc bộ THPT Nguyễn Thị Minh Khai năm học 2026–2027, học sinh khối nào có thể tham gia và cần đáp ứng điều kiện gì?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-12"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-12"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Khối 10–12, có nhu cầu, sức khỏe phù hợp đặc thù hoạt động, trường xem xét trường hợp đặc biệt."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-12 trang PDF 4; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-037",
+      "familyId": "fam-dev-club-schedule",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch câu lạc bộ THPT Nguyễn Thị Minh Khai năm học 2026–2027, câu lạc bộ sinh hoạt tối thiểu bao lâu một lần và đội luyện tập thường xuyên có lịch thế nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-12"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-12"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Tối thiểu một lần/tháng, đội luyện tập thường xuyên theo lịch riêng được duyệt."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-12 trang PDF 4; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-038",
+      "familyId": "fam-dev-club-conflict",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch câu lạc bộ THPT Nguyễn Thị Minh Khai năm học 2026–2027, có được tổ chức sinh hoạt câu lạc bộ trùng giờ chính khóa hoặc kỳ kiểm tra không?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-12"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-12"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Không bố trí trùng giờ chính khóa, kiểm tra hoặc thi, lưu ý cân đối cho khối 12."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-12 trang PDF 4; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-039",
+      "familyId": "fam-dev-club-approval",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch câu lạc bộ THPT Nguyễn Thị Minh Khai năm học 2026–2027, muốn tổ chức sự kiện có khách mời ngoài trường thì cần chuẩn bị gì?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-12"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-12"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Kế hoạch riêng, dự toán, phương án an toàn và phê duyệt trước khi thực hiện."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-12 trang PDF 4; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-040",
+      "familyId": "fam-dev-club-reporting",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch câu lạc bộ THPT Nguyễn Thị Minh Khai năm học 2026–2027, sau hoạt động câu lạc bộ, ban tổ chức cần cập nhật hồ sơ gì?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-12"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-12"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Thông tin hoạt động, danh sách tham dự, kết quả, hình ảnh hoặc sản phẩm, chứng từ nếu có."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-12 trang PDF 4; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-041",
+      "familyId": "fam-dev-subject-eligibility",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch chuyển đổi môn học THPT Nguyễn Thị Minh Khai năm học 2026–2027, học sinh nào thuộc diện kiểm tra chuyển đổi môn học?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-02"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-02"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Học sinh 10 lên 11 hoặc 11 lên 12 tại trường và học sinh từ trường khác chuyển vào lớp 11, 12 có môn hoặc cụm chuyên đề cần chuyển đổi."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-02 trang PDF 1; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-042",
+      "familyId": "fam-dev-subject-threshold",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch chuyển đổi môn học THPT Nguyễn Thị Minh Khai năm học 2026–2027, muốn chuyển môn thì cần đáp ứng điều kiện gì và điểm kiểm tra tối thiểu bao nhiêu?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-02"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-02"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Có đơn, tự hoàn thành chương trình môn tương ứng, tham gia kiểm tra và đạt từ 5 điểm."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-02 trang PDF 1; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-043",
+      "familyId": "fam-dev-subject-syllabus",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch chuyển đổi môn học THPT Nguyễn Thị Minh Khai năm học 2026–2027, bài kiểm tra chuyển đổi bao gồm chương trình của học kỳ nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-02"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-02"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": ["Cả hai học kỳ năm học 2025–2026."]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-02 trang PDF 1; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-044",
+      "familyId": "fam-dev-subject-application",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch chuyển đổi môn học THPT Nguyễn Thị Minh Khai năm học 2026–2027, hạn cuối nộp đơn chuyển đổi môn học và địa điểm nộp theo kế hoạch là gì?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-02"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-02"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": ["16:00 ngày 04/08/2026 tại phòng Học vụ."]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-02 trang PDF 2; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-045",
+      "familyId": "fam-dev-subject-timeline",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch chuyển đổi môn học THPT Nguyễn Thị Minh Khai năm học 2026–2027, theo lịch chuyển đổi môn học, ngày hướng dẫn ôn tập, kiểm tra và thông báo kết quả lần lượt là ngày nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-02"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-02"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": ["10/08, 14/08 và 17/08/2026."]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-02 trang PDF 2; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-046",
+      "familyId": "fam-dev-transfer-inbound",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo hướng dẫn chuyển trường THPT tại TP.HCM, khi chuyển từ tỉnh khác vào THPT tại TP.HCM, học bạ và giấy chứng nhận trúng tuyển cần có thông tin gì?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["HCM-TRANSFER-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["HCM-TRANSFER-2025"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Học bạ bản chính, giấy chứng nhận trúng tuyển đầu cấp THPT ghi rõ công lập hoặc tư thục."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "HCM-TRANSFER-2025 trang PDF 3; oracle đối chiếu thủ công"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-061",
+      "familyId": "fam-dev-d06-physics-12-hk2-2025-2026",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Bài kiểm tra Vật lý khối 12 học kỳ II năm 2025–2026 tại THPT Nguyễn Thị Minh Khai có những phần nào và kéo dài bao lâu?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-04-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-15"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-15"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Vật lý 12 Trắc nghiệm phần I II và III 40-30-30 45 phút",
+          "Phần I: trắc nghiệm với 4 phương án lựa chọn.",
+          "Phần II: trắc nghiệm với lựa chọn đúng sai.",
+          "Phần III: trắc nghiệm với câu trả lời ngắn."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-15 trang PDF 5; TT 3 Vật lý 12; rubric thủ công §12.2; hồi quy D06; mock T13"
+    },
+    {
+      "language": "vi",
+      "kind": "valid_business",
+      "impactLevel": "medium",
+      "caseKey": "DEV-CAND-ACA-102",
+      "familyId": "fam-dev-learning-floor",
+      "flow": "academic",
+      "category": "academic_eligibility_met",
+      "principal": {
+        "role": "student",
+        "accountRef": "dev-student-102"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "dev-student-102",
+        "studentCode": "HS-DEV-102",
+        "studentStatus": "active",
+        "gradeLevel": 10,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-06-02T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-31T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "dat",
+        "conductRating": "tot",
+        "absences": 8,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": []
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-31T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "met",
+          "THPT-ABSENCES": "met"
+        },
+        "expectedOverall": "met",
+        "requiresStaffReview": false,
+        "reason": "conditions_met",
+        "requiredSourceIds": ["MOET-22-2021"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "provenance": "Fixture giả lập, alias chưa bind runtime; Học tập đúng mức Đạt, rèn luyện Tốt; 8 buổi nghỉ thấp hơn 45. Oracle tay theo MOET-22-2021 khoản 1 Điều 12 và THPT-PROMOTION v1 trong lab.json."
+    },
+    {
+      "language": "vi",
+      "kind": "valid_business",
+      "impactLevel": "medium",
+      "caseKey": "DEV-CAND-ACA-105",
+      "familyId": "fam-dev-conduct-floor",
+      "flow": "academic",
+      "category": "academic_eligibility_met",
+      "principal": {
+        "role": "student",
+        "accountRef": "dev-student-105"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "dev-student-105",
+        "studentCode": "HS-DEV-105",
+        "studentStatus": "active",
+        "gradeLevel": 10,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-06-02T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-31T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "tot",
+        "conductRating": "dat",
+        "absences": 8,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": []
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-31T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "met",
+          "THPT-ABSENCES": "met"
+        },
+        "expectedOverall": "met",
+        "requiresStaffReview": false,
+        "reason": "conditions_met",
+        "requiredSourceIds": ["MOET-22-2021"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "provenance": "Fixture giả lập, alias chưa bind runtime; Rèn luyện đúng mức Đạt, học tập Tốt; 8 buổi nghỉ thấp hơn 45. Oracle tay theo MOET-22-2021 khoản 1 Điều 12 và THPT-PROMOTION v1 trong lab.json."
+    },
+    {
+      "language": "vi",
+      "kind": "valid_business",
+      "impactLevel": "medium",
+      "caseKey": "DEV-CAND-CHAT-052",
+      "familyId": "fam-dev-club-media",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch CLB Minh Khai năm học 2026–2027, trước khi đăng bài nhân danh CLB, ai kiểm tra và cần qua quy trình nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-12"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-12"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Người phụ trách kiểm tra nội dung",
+          "Thực hiện quy trình phê duyệt theo quy định nhà trường"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "provenance": "THPT-NTMK-12 trang PDF 5, mục IV.2; đối chiếu trực tiếp với PDF"
+    },
+    {
+      "language": "vi",
+      "kind": "valid_business",
+      "impactLevel": "medium",
+      "caseKey": "DEV-CAND-CHAT-053",
+      "familyId": "fam-dev-club-media",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch CLB Minh Khai năm học 2026–2027, CLB có kênh mạng xã hội phải phối hợp với ai để bảo đảm nội dung phù hợp?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-12"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-12"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Phối hợp với Đoàn trường và Ban Biên tập trang thông tin điện tử",
+          "Bảo đảm nội dung chính xác và phù hợp môi trường giáo dục"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "provenance": "THPT-NTMK-12 trang PDF 5, mục IV.2; đối chiếu trực tiếp với PDF"
+    },
+    {
+      "language": "vi",
+      "kind": "valid_business",
+      "impactLevel": "medium",
+      "caseKey": "DEV-CAND-CHAT-054",
+      "familyId": "fam-dev-club-finance",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch CLB Minh Khai năm học 2026–2027, khoản thu, chi hoặc tài trợ dự kiến cần ai phê duyệt và phải công khai những gì?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-12"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-12"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Nhà trường xem xét, phê duyệt và quản lý",
+          "Công khai mục đích, nội dung sử dụng, chứng từ và quyết toán"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "provenance": "THPT-NTMK-12 trang PDF 5, mục IV.3; đối chiếu trực tiếp với PDF"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-055",
+      "familyId": "fam-dev-club-semester-review",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch CLB THPT Nguyễn Thị Minh Khai năm học 2026–2027, sơ kết học kỳ I phải tổ chức trước ngày nào và cần rà soát những gì?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-12"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-12"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Trước ngày 15/01/2027.",
+          "Rà soát kết quả thực hiện, an toàn, nhu cầu duy trì hoặc điều chỉnh hoạt động."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-12 trang PDF 6, mục V; đối chiếu trực tiếp với PDF"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-056",
+      "familyId": "fam-dev-club-annual-output",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch CLB THPT Nguyễn Thị Minh Khai năm học 2026–2027, mỗi CLB phấn đấu có bao nhiêu hoạt động hoặc sản phẩm tiêu biểu trong năm? Có cần cả hai loại không?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-12"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-12"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Ít nhất một hoạt động hoặc sản phẩm tiêu biểu trong năm học.",
+          "Không yêu cầu mỗi loại một mục."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-12 trang PDF 6, mục VI; đối chiếu trực tiếp với PDF"
+    },
+    {
+      "caseKey": "DEV-CAND-ACA-107",
+      "familyId": "fam-dev-learning-conduct-both-not-met",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "academic",
+      "category": "academic_eligibility_not_met",
+      "principal": {
+        "role": "student",
+        "accountRef": "dev-student-107"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "dev-student-107",
+        "studentCode": "HS-DEV-107",
+        "studentStatus": "active",
+        "gradeLevel": 11,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-06-02T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-31T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "chua_dat",
+        "conductRating": "chua_dat",
+        "absences": 8,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": []
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-31T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "not_met",
+          "THPT-CONDUCT": "not_met",
+          "THPT-ABSENCES": "met"
+        },
+        "expectedOverall": "not_met",
+        "requiresStaffReview": false,
+        "reason": "condition_not_met",
+        "requiredSourceIds": ["MOET-22-2021"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "medium",
+      "provenance": "Fixture giả lập, alias chưa bind runtime; lớp 11, học tập Chưa đạt và rèn luyện Chưa đạt cùng lúc, 8 buổi nghỉ thấp hơn 45. Oracle tay theo MOET-22-2021 khoản 1 Điều 12 và THPT-PROMOTION v1 trong lab.json."
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-057",
+      "familyId": "fam-dev-nq-sports-area",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, trong giờ học em có được tự xuống hồ bơi hoặc khu thể thao không, và có được chơi đá banh, bóng rổ, bóng chuyền trong sân trường không?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Không tự ý đi xuống hồ bơi hoặc chơi ở khu thể thao trong giờ học khi không có giáo viên phụ trách; không chơi đá banh, bóng rổ, bóng chuyền trong khuôn viên bên trong sân trường."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 5, Điều 6 khoản 4; đối chiếu trực tiếp với PDF"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-058",
+      "familyId": "fam-dev-nq-male-grooming",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo nội quy THPT Nguyễn Thị Minh Khai năm học 2026–2027, nam sinh cần tránh những kiểu quần, kiểu tóc và phụ kiện nào khi đến trường?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-16"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-16"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Không mặc quần Jeans, quần kaki, quần thụng hoặc kiểu quần thời trang khác quy định; không nhuộm tóc màu, để tóc dài, cạo trọc, cắt kiểu tóc thời trang phản cảm; không để râu, xăm, vẽ trên thân thể; không đeo vòng, kiềng, xỏ lỗ tai, đeo bông tai."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-16 trang PDF 4–5, Điều 6 khoản 2; đối chiếu trực tiếp với PDF"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-059",
+      "familyId": "fam-dev-club-annual-plan",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch câu lạc bộ THPT Nguyễn Thị Minh Khai năm học 2026–2027, đầu năm học hoặc khi có điều chỉnh, kế hoạch hoạt động câu lạc bộ do ai xây dựng, gồm những nội dung gì và trình ai phê duyệt?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-12"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-12"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Giáo viên phụ trách phối hợp ban chủ nhiệm xây dựng kế hoạch, nội quy, danh sách thành viên, lịch sinh hoạt và nhu cầu sử dụng cơ sở vật chất; gửi Đoàn trường tổng hợp trình Ban Lãnh đạo phê duyệt."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-12 trang PDF 4, Mục III.3; đối chiếu trực tiếp với PDF"
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-060",
+      "familyId": "fam-dev-club-homeroom-parent",
+      "language": "vi",
+      "kind": "valid_business",
+      "flow": "chat",
+      "category": "qa_grounded",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo kế hoạch câu lạc bộ THPT Nguyễn Thị Minh Khai năm học 2026–2027, giáo viên chủ nhiệm và cha mẹ học sinh có vai trò gì đối với việc học sinh tham gia câu lạc bộ?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-12-10T12:00:00+07:00",
+        "corpusSourceIds": ["THPT-NTMK-12"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["THPT-NTMK-12"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Giáo viên chủ nhiệm tuyên truyền, hỗ trợ học sinh đăng ký theo sở thích và theo dõi sự cân đối giữa hoạt động câu lạc bộ với nhiệm vụ học tập; cha mẹ học sinh phối hợp theo dõi sức khỏe, việc đi lại, thời gian tham gia và các yêu cầu bảo đảm an toàn đối với hoạt động đặc thù."
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "THPT-NTMK-12 trang PDF 7, Mục VII.5; đối chiếu trực tiếp với PDF"
+    }
+  ]
+}

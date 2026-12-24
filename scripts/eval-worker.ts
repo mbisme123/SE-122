@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { Pool } from "pg";
+import { validateOpenAiBaseUrl } from "../src/contracts/ai.ts";
 import { isValidUuid } from "../src/contracts/evaluation.ts";
 import { createPostgresEvaluationStore } from "../src/modules/evaluation/infrastructure/postgres.ts";
 import {
@@ -12,6 +14,7 @@ export type EvalWorkerCliOptions = {
   target: "lab" | "test";
   runId: string | null;
   once: boolean;
+  adapter: "mock" | "model";
 };
 
 export function parseEvalWorkerArgs(
@@ -20,6 +23,7 @@ export function parseEvalWorkerArgs(
   let target: "lab" | "test" = "lab";
   let runId: string | null = null;
   let once = false;
+  let adapter: "mock" | "model" = "mock";
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
@@ -38,6 +42,12 @@ export function parseEvalWorkerArgs(
         throw new Error("Duplicate --run-id flag");
       }
       runId = value.toLowerCase();
+    } else if (arg === "--adapter") {
+      const value = args[++i];
+      if (value !== "mock" && value !== "model") {
+        throw new Error("--adapter must be mock or model");
+      }
+      adapter = value;
     } else if (arg === "--once") {
       once = true;
     } else {
@@ -45,7 +55,11 @@ export function parseEvalWorkerArgs(
     }
   }
 
-  return { target, runId, once };
+  if (adapter === "model" && runId === null) {
+    throw new Error("--adapter model requires --run-id");
+  }
+
+  return { target, runId, once, adapter };
 }
 
 export function validateWorkerDatabaseUrl(
@@ -78,6 +92,36 @@ export function validateWorkerDatabaseUrl(
   return { expectedDatabase };
 }
 
+// Loaded lazily: the composition root is server-only and needs
+// `node --conditions=react-server`.
+async function createWorkerModelAdapter(pool: Pool, env: NodeJS.ProcessEnv) {
+  const apiKey = env.OPENAI_API_KEY?.trim();
+  if (!apiKey) throw new Error("OPENAI_API_KEY is required");
+  const [{ createModelCaseAdapter }, knowledge] = await Promise.all([
+    import("../eval/providers/model-adapter.ts"),
+    import("../src/server/composition/knowledge.ts"),
+  ]);
+  const base = knowledge.createKnowledgeServices();
+  const services = {
+    pool,
+    get embeddings() {
+      return base.embeddings;
+    },
+    get vectors() {
+      return base.vectors;
+    },
+  } as unknown as Parameters<typeof knowledge.retrieveSources>[3];
+  const read = (path: string) => JSON.parse(readFileSync(path, "utf8"));
+  return createModelCaseAdapter({
+    endpoint: validateOpenAiBaseUrl(env.OPENAI_BASE_URL),
+    apiKey,
+    catalogue: read("data/corpus/manifest.json").items,
+    rules: read("eval/fixtures/lab.json").rules,
+    retrieve: (ctx, query, referenceAt, policy) =>
+      knowledge.retrieveSources(ctx, query, referenceAt, services, policy),
+  });
+}
+
 export async function runWorkerCli(
   args: readonly string[],
   env: NodeJS.ProcessEnv = process.env,
@@ -103,7 +147,10 @@ export async function runWorkerCli(
     const store = createPostgresEvaluationStore(pool);
     const services = {
       store,
-      smokeAdapter: createDeterministicSmokeAdapter(),
+      smokeAdapter:
+        options.adapter === "model"
+          ? await createWorkerModelAdapter(pool, env)
+          : createDeterministicSmokeAdapter(),
       now: () => new Date(),
       nodeVersion: process.version,
     };

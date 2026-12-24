@@ -30,6 +30,7 @@
     "lab:chat-smoke": "node --conditions=react-server --env-file-if-exists=.env scripts/smoke-chat.ts",
     "lab:freeze-corpus": "node --conditions=react-server --env-file-if-exists=.env scripts/freeze-corpus.ts",
     "worker:eval": "node --env-file-if-exists=.env scripts/eval-worker.ts",
+    "worker:eval:model": "node --conditions=react-server --env-file-if-exists=.env scripts/eval-worker.ts --adapter model",
     "test:e2e": "playwright test"
   },
   "dependencies": {
