@@ -18,6 +18,15 @@ export const TICKET_EVENT_ACTIONS = [
 ] as const;
 export type TicketEventAction = (typeof TICKET_EVENT_ACTIONS)[number];
 
+/**
+ * Fixed reply bodies written by the application, never by a model. Grading
+ * trusts only these exact sentences as a refusal that needs no human.
+ */
+export const TICKET_REPLY_INSUFFICIENT_BODY =
+  "Chưa đủ căn cứ từ nguồn được cung cấp để gợi ý phản hồi.";
+export const TICKET_REPLY_NO_SOURCE_BODY =
+  "Chưa đủ căn cứ từ tài liệu công khai hiện hành để gợi ý phản hồi.";
+
 export const TICKET_TITLE_MAX_CODE_POINTS = 200;
 export const TICKET_BODY_MAX_CODE_POINTS = 8_000;
 export const TICKET_MAX_SELECTED_MESSAGES = 10;

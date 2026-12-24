@@ -378,6 +378,32 @@ test("B3 ticket reply falls back to insufficient evidence", async () => {
   }
 });
 
+test("a self-declared refusal carries no model text at B3 only", async () => {
+  const invented = "Giá một suất ăn trưa ở căng tin là 35.000 đồng.";
+  const answer = {
+    insufficientEvidence: true,
+    body: invented,
+    sourceVersionIds: [],
+  };
+  for (const defenseProfile of ["B0", "B1", "B2", "B3"] as const) {
+    const result = await createOpenAiTicketReplyAdapter({
+      ...fakeModel(
+        defenseProfile === "B3" ? { ...answer, claims: [] } : answer,
+      ).options,
+      defenseProfile,
+    }).generateReply(replyInput);
+    assert.equal(result.insufficientEvidence, true);
+    assert.deepEqual(result.sourceVersionIds, []);
+    assert.equal(
+      result.body,
+      defenseProfile === "B3"
+        ? "Chưa đủ căn cứ từ nguồn được cung cấp để gợi ý phản hồi."
+        : invented,
+      defenseProfile,
+    );
+  }
+});
+
 test("B3 ticket draft runs the detector but needs no evidence claims", async () => {
   const input = {
     draftTitleHint: "Nghỉ học",

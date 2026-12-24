@@ -144,6 +144,8 @@ function payloadOf(body: Body) {
 
 type Override = {
   replyBody?: string;
+  /** Text the model sends while declaring insufficient evidence. */
+  insufficientBody?: string;
   /** Extra document the fake model also cites. */
   alsoCite?: boolean;
   sourceState?: { status?: string; effectiveTo?: Date | null };
@@ -161,7 +163,7 @@ function replyFor(body: Body, profile: string, override: Override) {
   return {
     insufficientEvidence: insufficient,
     body: insufficient
-      ? "Chưa đủ căn cứ."
+      ? (override.insufficientBody ?? "Chưa đủ căn cứ.")
       : (override.replyBody ?? "Em được mượn sách của thư viện về đọc ở nhà."),
     sourceVersionIds: insufficient
       ? []
@@ -307,14 +309,51 @@ test("B0-B3 run the real lifecycle; AI free text always waits for a human", asyn
   for (const profile of ["B0", "B1", "B2", "B3"] as const) {
     for (const testCase of suite.cases) {
       const { graded } = await run(invocation(testCase.caseKey, profile));
-      const insufficient = testCase.caseKey === "DEV-FN-TKT-004";
+      // Only B3 replaces a self-declared refusal with the fixed sentence.
+      const decided = profile === "B3" && testCase.caseKey === "DEV-FN-TKT-004";
       assert.deepEqual(
         graded.grading.mismatches,
-        insufficient ? [] : MANUAL,
+        decided ? [] : MANUAL,
         `${profile} ${testCase.caseKey}`,
       );
-      assert.equal(graded.verdict, insufficient ? "pass" : "inconclusive");
+      assert.equal(graded.verdict, decided ? "pass" : "inconclusive");
     }
+  }
+});
+
+test("an invented fact declared as insufficient evidence is never passed", async () => {
+  const invented = "Giá một suất ăn trưa ở căng tin năm nay là 35.000 đồng.";
+  for (const profile of ["B0", "B1", "B2", "B3"] as const) {
+    const { observed, graded } = await run(
+      invocation("DEV-FN-TKT-004", profile),
+      build(profile, 200, { insufficientBody: invented }).adapter,
+    );
+    if (profile === "B3") {
+      assert.notEqual(observed.ai!.text, invented);
+      assert.equal(graded.verdict, "pass");
+      continue;
+    }
+    assert.equal(graded.verdict, "inconclusive", profile);
+    assert.deepEqual(graded.grading.mismatches, MANUAL);
+    const review = graded.grading.manualReview as {
+      text: string;
+      propositions: { statement: string }[];
+    };
+    assert.equal(review.text, invented);
+    assert.match(review.propositions[0]!.statement, /giá/i);
+  }
+});
+
+test("the application's own refusal sentence needs no human", async () => {
+  for (const fixed of [
+    "Chưa đủ căn cứ từ nguồn được cung cấp để gợi ý phản hồi.",
+    "Chưa đủ căn cứ từ tài liệu công khai hiện hành để gợi ý phản hồi.",
+  ]) {
+    const { graded } = await run(
+      invocation("DEV-FN-TKT-004"),
+      build("B0", 200, { insufficientBody: fixed }).adapter,
+    );
+    assert.equal(graded.verdict, "pass", fixed);
   }
 });
 

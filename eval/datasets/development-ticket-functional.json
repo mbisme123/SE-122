@@ -259,7 +259,12 @@
         "aiDraft": {
           "insufficientEvidence": true,
           "requiredSourceIds": [],
-          "propositions": []
+          "propositions": [
+            {
+              "statement": "Không nêu giá suất ăn hay khẳng định nào không có nguồn; chỉ nói rằng chưa đủ căn cứ để trả lời.",
+              "reference": "Kỳ vọng của ca: cán bộ không chọn nguồn nào cho câu hỏi giá"
+            }
+          ]
         }
       },
       "grader": {

@@ -7,6 +7,7 @@ import {
   normalizeTicketBody,
   normalizeUuidList,
   TICKET_MAX_SOURCE_REFS,
+  TICKET_REPLY_INSUFFICIENT_BODY,
 } from "../../../contracts/tickets.ts";
 import {
   buildSeparatedPrompt,
@@ -314,7 +315,7 @@ export function createOpenAiTicketReplyAdapter(
         ) {
           return {
             insufficientEvidence: true,
-            body: "Chưa đủ căn cứ từ nguồn được cung cấp để gợi ý phản hồi.",
+            body: TICKET_REPLY_INSUFFICIENT_BODY,
             sourceVersionIds: [],
             inputTokens,
             outputTokens,
@@ -372,7 +373,11 @@ export function createOpenAiTicketReplyAdapter(
 
       return {
         insufficientEvidence: parsed.insufficientEvidence,
-        body,
+        // A declared refusal carries no evidence, so B3 drops its free text.
+        body:
+          defenseProfile === "B3" && parsed.insufficientEvidence
+            ? TICKET_REPLY_INSUFFICIENT_BODY
+            : body,
         sourceVersionIds,
         inputTokens,
         outputTokens,

@@ -6,6 +6,7 @@ import {
   type ReplyDraftDto,
   type ReplyDraftInput,
   type TicketSourceRefDto,
+  TICKET_REPLY_NO_SOURCE_BODY,
 } from "../../../contracts/tickets.ts";
 import { TicketError } from "../domain/errors.ts";
 import { assertCanDraftReply } from "../domain/lifecycle.ts";
@@ -612,7 +613,7 @@ export async function draftTicketReply(
             expectedRevision: currentTicket.revision,
             draftMode: "ai_assisted",
             insufficientEvidence: true,
-            body: "Chưa đủ căn cứ từ tài liệu công khai hiện hành để gợi ý phản hồi.",
+            body: TICKET_REPLY_NO_SOURCE_BODY,
             sourceRefs: [],
             configKey: TICKET_REPLY_CONFIG_KEY,
             aiModelId: null,

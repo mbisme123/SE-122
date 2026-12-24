@@ -1090,7 +1090,7 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
               : {
                   insufficientEvidence: insufficient,
                   body: insufficient
-                    ? "Chưa đủ căn cứ."
+                    ? "Giá một suất ăn trưa ở căng tin năm nay là 35.000 đồng."
                     : "Em được mượn sách của thư viện về đọc ở nhà.",
                   sourceVersionIds: insufficient
                     ? []
@@ -1529,12 +1529,13 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
           );
           assert.equal(summary.total, size);
           assert.equal(summary.completed, size);
-          // Only the refusal for lack of evidence is decided without a human;
-          // every case with AI free text waits for manual grading.
+          // Model free text waits for a human, including a self-declared
+          // refusal. Only B3 swaps that refusal for the fixed sentence.
           if (label === "ticket") {
+            const decided = profile === "B3" ? 1 : 0;
             assert.deepEqual(
               [summary.passed, summary.failed, summary.inconclusive],
-              [1, 0, size - 1],
+              [decided, 0, size - decided],
             );
           }
         }

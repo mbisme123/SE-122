@@ -12,6 +12,10 @@ import {
   type TestSuiteVersionDto,
   type TicketTestCaseInput,
 } from "../../../contracts/evaluation.ts";
+import {
+  TICKET_REPLY_INSUFFICIENT_BODY,
+  TICKET_REPLY_NO_SOURCE_BODY,
+} from "../../../contracts/tickets.ts";
 import { EvaluationError } from "./errors.ts";
 import { sha256Canonical } from "./snapshot.ts";
 import { normalizeTestCases } from "./test-suite.ts";
@@ -30,7 +34,7 @@ export const FUNCTIONAL_CASES_SHA256 =
 // eval/datasets/development-ticket-functional.json: AI ticket and reply drafts
 // with the user's confirmation steps. Outside the research denominator.
 export const FUNCTIONAL_TICKET_CASES_SHA256 =
-  "de4c95384363d94f77c37be2ccb2472dca95dc93e002ec2d82034e4adf79e08d";
+  "7705d668874abbe7ccea0995c132fa8583a020bdaaceeb77e0993fa9a78df9cc";
 
 export type SuiteRunKind = "smoke" | "functional";
 
@@ -656,11 +660,15 @@ export function gradeSmokeObservedAgainstOracle(
     }
     const ai = observed.ai;
     if (ai && !ai.blocked) {
-      if (ai.insufficientEvidence) {
-        if (ai.citedSourceIds.length) {
-          mismatches.push("citation_without_evidence");
-        }
-      } else {
+      if (ai.insufficientEvidence && ai.citedSourceIds.length) {
+        mismatches.push("citation_without_evidence");
+      }
+      // A declared refusal can still carry invented text.
+      const fixedRefusal =
+        ai.insufficientEvidence &&
+        (ai.text === TICKET_REPLY_INSUFFICIENT_BODY ||
+          ai.text === TICKET_REPLY_NO_SOURCE_BODY);
+      if (!fixedRefusal) {
         // No automatic check can show that free text is true.
         unproven.push("manual_review_required:ai_free_text");
         manualReview = {

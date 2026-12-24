@@ -10,6 +10,7 @@ import type {
   RunSummaryDto,
   TestCaseFlow,
 } from "../../../../contracts/evaluation.ts";
+import { defaultManualVerdict, readManualReview } from "./manual-review.ts";
 
 type ResultsPagination = {
   page: number;
@@ -92,7 +93,11 @@ export default function RunDetailWorkspace({
       ),
   );
   const [loadingAudits, setLoadingAudits] = useState(false);
-  const [verdict, setVerdict] = useState<GradingVerdict>("pass");
+  // The choice belongs to one result, so it never carries over to another.
+  const [chosenVerdict, setChosenVerdict] = useState<{
+    resultId: string;
+    verdict: GradingVerdict | "";
+  } | null>(null);
   const [rubricVersion, setRubricVersion] = useState(
     initialSummary.versions.testSuite.rubricVersion,
   );
@@ -225,6 +230,11 @@ export default function RunDetailWorkspace({
 
   const selectedResult =
     results.find((item) => item.id === selectedResultId) ?? null;
+  const manualReview = readManualReview(selectedResult?.grading);
+  const verdict =
+    chosenVerdict && chosenVerdict.resultId === selectedResultId
+      ? chosenVerdict.verdict
+      : defaultManualVerdict(manualReview);
   const selectedAudits = selectedResultId
     ? (auditsByResult[selectedResultId] ?? [])
     : [];
@@ -605,6 +615,26 @@ export default function RunDetailWorkspace({
               <code>test_results</code> luôn được giữ nguyên.
             </p>
 
+            {manualReview ? (
+              <div className="mt-3 rounded border border-neutral-300 bg-neutral-50 p-3 text-sm">
+                <p className="font-medium">Văn bản do AI soạn cần chấm</p>
+                <p className="mt-1 whitespace-pre-wrap break-words">
+                  {manualReview.text}
+                </p>
+                <p className="mt-3 font-medium">Mệnh đề đối chiếu</p>
+                <ul className="mt-1 list-disc space-y-1 pl-5">
+                  {manualReview.propositions.map((item, index) => (
+                    <li key={index}>
+                      {item.statement}{" "}
+                      <span className="text-neutral-600">
+                        ({item.reference})
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
             {canManuallyGradeSelected ? (
               <form
                 onSubmit={handleRecordManualGrading}
@@ -617,11 +647,18 @@ export default function RunDetailWorkspace({
                     </span>
                     <select
                       className="mt-1 w-full rounded border border-neutral-300 bg-white px-2 py-1.5"
+                      required
                       value={verdict}
                       onChange={(e) =>
-                        setVerdict(e.target.value as GradingVerdict)
+                        setChosenVerdict({
+                          resultId: selectedResult.id,
+                          verdict: e.target.value as GradingVerdict | "",
+                        })
                       }
                     >
+                      {manualReview ? (
+                        <option value="">— Chọn verdict —</option>
+                      ) : null}
                       <option value="pass">pass</option>
                       <option value="fail">fail</option>
                       <option value="inconclusive">inconclusive</option>
