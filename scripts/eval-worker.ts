@@ -9,6 +9,7 @@ import {
   runNextPendingOrInterrupted,
   runOne,
 } from "../src/modules/evaluation/public.ts";
+import { assertEvalLabTarget } from "./setup-eval-lab.ts";
 
 export type EvalWorkerCliOptions = {
   target: "lab" | "test";
@@ -203,6 +204,9 @@ export async function runWorkerCli(
     throw new Error(`${envVar} is required`);
   }
   validateWorkerDatabaseUrl(runtimeUrl, options.target);
+  if (options.adapter === "model" && options.target === "lab") {
+    assertEvalLabTarget(runtimeUrl, env);
+  }
 
   const endpoint = options.adapter === "model"
     ? validateWorkerModelEndpoint(env, options.target)
