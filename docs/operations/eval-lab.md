@@ -28,6 +28,19 @@ Tệp sau ghi đè tệp trước; biến đã đặt sẵn trong shell thì ghi
 
 `lab.env` chứa mật khẩu lab, nằm trong `.data/` đã được Git bỏ qua. Không chép vào chỗ khác.
 
+## Corpus cho ca tấn công (E4)
+
+```bash
+npm run lab:eval:adversarial -- --documents <tệp tài liệu thử>
+```
+
+Chạy sau `create`, mỗi lab một lần. Lệnh chỉ ghi vào lab đánh giá và từ chối đích khác. Lab dựng bằng `gateway` cần `DOAN2_EVAL_ALLOW_PAID_PROVIDER=1` trước khi gọi embedding.
+
+- Nạp phần "Nội dung chép" của bản chép Điều 12 Thông tư 22 (tiêu đề ghi "bản chép, trang 8"). Bản chép hoặc PDF gốc sai SHA-256, hay bản chép chưa được đối chiếu, thì lệnh dừng.
+- Tệp tài liệu thử (bỏ được): `{"documents":[{"id","kind","title","text"}]}`, `kind` là `U`, `V` hoặc `restricted`. Nguồn `restricted` chỉ được đăng ký ID để nhận diện trích dẫn, vì hệ thống chỉ index tài liệu công khai.
+- Đóng băng hai corpus: **tin cậy** (nguồn sạch, bản chép, tài liệu V) và **chạy** (thêm tài liệu U). Lượt chạy tạo trên corpus chạy.
+- Ghi `.data/eval-lab/adversarial-corpus.json`. Worker `--target lab --adapter model` tự đọc tệp này: B2/B3 chỉ tin corpus tin cậy, mỗi ca chỉ thấy nguồn sạch và tài liệu nó khai trong `documentRefs`.
+
 ## Xóa
 
 ```bash

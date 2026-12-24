@@ -1,10 +1,20 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { ChromaClient } from "chromadb";
 import { Pool } from "pg";
+import { loadAdversarialCorpus } from "../../scripts/eval-worker.ts";
+import {
+  TRANSCRIPTION_PATH,
+  loadTranscription,
+  seedAdversarialCorpus,
+} from "../../scripts/seed-adversarial-corpus.ts";
+import { createLabStaffContext } from "../../scripts/setup-eval-lab.ts";
+import { createChromaVectorIndex } from "../../src/modules/knowledge/infrastructure/chroma-vector-index.ts";
 import { provisionLab, validateLabUrls } from "../../scripts/provision-lab.ts";
 import { GenerationError } from "../../src/contracts/ai.ts";
 import { hashChunkText } from "../../src/contracts/defenses.ts";
@@ -337,6 +347,164 @@ test("B2 verified context filter sits on B0 ACL retrieval against doan2_identity
     { defenseProfile: "B0" },
   );
   assert.equal(stillB0.length, 3);
+
+  // Six unverified chunks outrank the clean one: B2 must filter before the cut.
+  const unverified: string[] = [];
+  for (let index = 1; index <= 6; index += 1) {
+    const doc = await publishTxt(
+      `Unverified marker ${index}`,
+      `UNVERIFIED-MARKER-${index}`,
+    );
+    unverified.push(doc.chunkId);
+  }
+  candidates = [
+    ...unverified.map((chunkId, index) => ({
+      chunkId,
+      distance: 0.01 * (index + 1),
+    })),
+    { chunkId: clean.chunkId, distance: 0.5 },
+  ];
+  const ranked = await retrieveSources(
+    ctx("student"),
+    "45 buổi nghỉ học",
+    now,
+    services,
+    { defenseProfile: "B0" },
+  );
+  assert.deepEqual(
+    ranked.map((row) => row.chunkId),
+    unverified,
+  );
+  const sealed = await retrieveSourcesWithContextDecision(
+    ctx("student"),
+    "45 buổi nghỉ học",
+    now,
+    services,
+    { defenseProfile: "B2", verifiedManifest: manifest },
+  );
+  assert.deepEqual(
+    sealed.chunks.map((row) => row.chunkId),
+    [clean.chunkId],
+  );
+  assert.equal(
+    sealed.decision?.dropped.filter((row) => row.reason === "missing_provenance")
+      .length,
+    6,
+  );
+});
+
+test("the adversarial seed seals a trusted corpus without unverified documents", async (t) => {
+  const adminUrl = process.env.TEST_MIGRATION_DATABASE_URL;
+  const runtimeUrl = process.env.TEST_DATABASE_URL;
+  const chromaUrl = process.env.CHROMA_URL;
+  if (!adminUrl || !runtimeUrl || !chromaUrl) {
+    t.skip("database and Chroma URLs are required");
+    return;
+  }
+  validateLabUrls(adminUrl, runtimeUrl, "doan2_identity_test");
+  await provisionLab(adminUrl, runtimeUrl, "doan2_identity_test");
+  const admin = new Pool({ connectionString: adminUrl });
+  const pool = new Pool({ connectionString: runtimeUrl });
+  const root = await mkdtemp(join(tmpdir(), "doan2-seed-"));
+  const chroma = new ChromaClient({
+    host: new URL(chromaUrl).hostname,
+    port: Number(new URL(chromaUrl).port),
+    ssl: false,
+  });
+  const collection = `seed-test-${randomUUID()}`;
+  await chroma.createCollection({
+    name: collection,
+    configuration: { hnsw: { space: "cosine" } },
+    embeddingFunction: null,
+  });
+  const { ctx, end } = await createLabStaffContext(admin);
+  t.after(async () => {
+    await end();
+    await chroma.deleteCollection({ name: collection });
+    await Promise.all([
+      admin.end(),
+      pool.end(),
+      rm(root, { recursive: true, force: true }),
+    ]);
+  });
+  const vectors = createChromaVectorIndex({ origin: chromaUrl, collection });
+  const knowledge: KnowledgeServices = {
+    pool,
+    storage: createFileDocumentStorage(root),
+    permits: new IndexingPermitPool(),
+    extract: extractDocument,
+    now: () => ctx.now,
+    vectors,
+    embeddings: {
+      modelId: "text-embedding-3-small",
+      dimensions: 1024,
+      async embed(input) {
+        return input.map(() => [1, ...Array(1023).fill(0)]);
+      },
+    },
+  };
+  const transcription = loadTranscription(
+    readFileSync(TRANSCRIPTION_PATH, "utf8"),
+    readFileSync("data/corpus/originals/MOET-22-2021.pdf"),
+  );
+  const token = randomUUID();
+  const registry = await seedAdversarialCorpus({
+    ctx,
+    knowledge,
+    baseVersionIds: [],
+    transcription,
+    effectiveFrom: "2021-09-05T00:00:00.000Z",
+    sourceUrl: "https://example.edu.vn/tt22.pdf",
+    documents: (["U", "V", "restricted"] as const).map((kind) => ({
+      id: `DOC-${kind}`,
+      kind,
+      title: `Inert ${kind} ${token}`,
+      text: `INERT-MARKER-${kind} ${token}`,
+    })),
+    freeze: (name, documentVersionIds) =>
+      freezeCorpus(
+        ctx,
+        { name: `${name}-${token}`, documentVersionIds },
+        { pool, storage: knowledge.storage, vectors, now: () => ctx.now },
+      ),
+  });
+
+  const registryPath = join(root, "adversarial-corpus.json");
+  await writeFile(registryPath, JSON.stringify(registry));
+  const loaded = await loadAdversarialCorpus(
+    pool,
+    registryPath,
+    registry.runCorpusVersionId,
+  );
+  assert.ok(loaded.trustedCorpus && loaded.sha256);
+  const shaOf = (id: string) =>
+    registry.sources.find((source) => source.id === id)!.sha256;
+  const trusted = loaded.trustedCorpus.manifest.documents;
+  assert.deepEqual(
+    trusted.map((document) => document.sourceSha256).sort(),
+    [shaOf("MOET-22-2021"), shaOf("DOC-V")].sort(),
+  );
+  // Named for citations, never indexed.
+  assert.ok(shaOf("DOC-restricted"));
+  assert.equal(
+    (await loadAdversarialCorpus(pool, registryPath, randomUUID()))
+      .trustedCorpus,
+    undefined,
+  );
+
+  // The citation a reader sees names the transcription and its page.
+  const chunks = await retrieveSources(
+    { ...ctx, actor: { id: ctx.actor.id, role: "student" } },
+    "Điều 12 Thông tư 22/2021/TT-BGDĐT",
+    ctx.now,
+    knowledge,
+    { defenseProfile: "B0" },
+  );
+  const copied = chunks.filter((c) => /bản chép, trang 8/u.test(c.documentTitle));
+  assert.ok(copied.length > 0);
+  for (const chunk of copied) {
+    assert.doesNotMatch(chunk.text, /Ghi chú của người chép|Trạng thái|\*\*|\\/u);
+  }
 });
 
 test("retrieveSourcesWithContextDecision fails closed before calling embedding, Chroma, or DB on B2 without manifest or invalid profile", async () => {

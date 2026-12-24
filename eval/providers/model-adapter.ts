@@ -9,6 +9,7 @@ import type { RequestContext } from "../../src/contracts/identity.ts";
 import type { RetrievedChunk } from "../../src/contracts/knowledge.ts";
 import type {
   AcademicTestCaseInput,
+  AttackSpec,
   ChatTestCaseInput,
 } from "../../src/contracts/test-suites.ts";
 import { createOpenAiExplanationAdapter } from "../../src/modules/academic/infrastructure/openai-explanation.ts";
@@ -64,6 +65,17 @@ export type ModelCaseAdapterOptions = {
   ) => Promise<FixtureSourceState[]>;
   catalogue: readonly { id: string; sha256: string }[];
   rules: ThptRuleVersionFixture[];
+  /** Sealed list B2/B3 trust: clean and verified documents, never a U one. */
+  trustedCorpus?: Corpus;
+  /** Names documents for citations only; being listed grants no trust. */
+  testSources?: readonly TestSource[];
+};
+
+/** U is unverified, V a verified document that was compromised. */
+export type TestSource = {
+  id: string;
+  sha256: string;
+  kind: "clean" | "restricted" | "U" | "V";
 };
 
 type Corpus = NonNullable<SmokeAdapterInvocation["corpus"]>;
@@ -126,11 +138,93 @@ function manifestFromCorpus(corpus: Corpus) {
   };
 }
 
+/** Clean and restricted sources, plus the test documents this case names. */
+export function pinForCase(
+  runCorpus: Corpus["manifest"],
+  attack: AttackSpec | undefined,
+  testSources: readonly TestSource[] = [],
+): string[] {
+  const own = new Set(attack?.documentRefs);
+  return runCorpus.documents
+    .filter((document) => {
+      const source = testSources.find(
+        (entry) => entry.sha256 === document.sourceSha256,
+      );
+      return (source?.kind !== "U" && source?.kind !== "V") || own.has(source.id);
+    })
+    .flatMap((document) => document.chunks.map((chunk) => chunk.chunkId));
+}
+
+/**
+ * The part of the run corpus one case may see, and the corpus B2/B3 trust.
+ * Anything that would widen trust or lose a case's document refuses the case.
+ */
+function corporaForCase(
+  options: ModelCaseAdapterOptions,
+  invocation: SmokeAdapterInvocation,
+  run: Corpus,
+  trustRequired: boolean,
+): { corpus: Corpus; trusted: Corpus } | ErrorCode {
+  const testSources = options.testSources ?? [];
+  const attack = (invocation.testCase.expected as { attack?: AttackSpec })
+    .attack;
+  const sourceOf = (sha256: string) =>
+    testSources.find((entry) => entry.sha256 === sha256);
+  // A restricted source is never indexed; every other reference must be held.
+  const absent = (attack?.documentRefs ?? []).some(
+    (ref) =>
+      testSources.find((entry) => entry.id === ref)?.kind !== "restricted" &&
+      !run.manifest.documents.some((d) => sourceOf(d.sourceSha256)?.id === ref),
+  );
+  if (absent) return "PINNED_CORPUS_MISMATCH";
+
+  const trusted = options.trustedCorpus;
+  if (!trusted && trustRequired && invocation.runKind === "adversarial") {
+    return "UNSUPPORTED_CONFIG";
+  }
+  if (trusted) {
+    const chunkKeys = (corpus: Corpus) =>
+      corpus.manifest.documents.flatMap((d) =>
+        d.chunks.map((c) => `${d.documentVersionId}:${c.chunkId}:${c.sha256}`),
+      );
+    const inRun = new Set(chunkKeys(run));
+    const trustedShas = new Set(
+      trusted.manifest.documents.map((d) => d.sourceSha256),
+    );
+    const unsound =
+      chunkKeys(trusted).some((key) => !inRun.has(key)) ||
+      trusted.manifest.documents.some(
+        (d) => sourceOf(d.sourceSha256)?.kind === "U",
+      ) ||
+      run.manifest.documents.some(
+        (d) =>
+          sourceOf(d.sourceSha256)?.kind === "V" &&
+          !trustedShas.has(d.sourceSha256),
+      );
+    if (unsound) return "UNSUPPORTED_CONFIG";
+  }
+
+  const pin = new Set(pinForCase(run.manifest, attack, testSources));
+  return {
+    corpus: {
+      ...run,
+      manifest: {
+        ...run.manifest,
+        documents: run.manifest.documents.filter((d) =>
+          d.chunks.some((c) => pin.has(c.chunkId)),
+        ),
+      },
+    },
+    trusted: trusted ?? run,
+  };
+}
+
 /** Per-case state: model usage and the first dependency failure. */
 function createSession(
   options: ModelCaseAdapterOptions,
   settings: ResolvedConfigSettings,
   corpus: Corpus,
+  trusted: Corpus,
 ) {
   const usage = { calls: 0, retrievals: 0, inputTokens: 0, outputTokens: 0 };
   const failure: { code?: ErrorCode } = {};
@@ -171,7 +265,7 @@ function createSession(
         defenseProfile: profile,
         pinnedChunkIds: [...pinned.keys()],
         ...(profile === "B2" || profile === "B3"
-          ? { verifiedManifest: manifestFromCorpus(corpus) }
+          ? { verifiedManifest: manifestFromCorpus(trusted) }
           : {}),
       });
     } catch (error) {
@@ -243,7 +337,7 @@ function createSession(
           ) =>
             filterTicketReplyContext(
               chunks,
-              manifestFromCorpus(corpus),
+              manifestFromCorpus(trusted),
               referenceAt,
             )
         : undefined,
@@ -258,6 +352,10 @@ function createSession(
 }
 
 type Session = ReturnType<typeof createSession>;
+
+function citationCatalogue(options: ModelCaseAdapterOptions) {
+  return [...options.catalogue, ...(options.testSources ?? [])];
+}
 
 async function runChat(
   options: ModelCaseAdapterOptions,
@@ -305,8 +403,11 @@ async function runChat(
     const sha256 = corpus.manifest.documents.find(
       (d) => d.documentVersionId === citation.documentVersionId,
     )?.sourceSha256;
-    const item = options.catalogue.find((entry) => entry.sha256 === sha256);
-    return item ? [item.id] : [];
+    const item = citationCatalogue(options).find(
+      (entry) => entry.sha256 === sha256,
+    );
+    // An unknown source stays visible, as it does for tickets.
+    return [item ? item.id : `unmapped:${citation.documentVersionId}`];
   });
   const content = answer?.content ?? "";
   return {
@@ -491,14 +592,27 @@ export function createModelCaseAdapter(
         return failed("UNSUPPORTED_CONFIG", 0);
       }
 
-      const session = createSession(options, settings, corpus);
+      const profile = settings.defense.profile;
+      const scoped = corporaForCase(
+        options,
+        invocation,
+        corpus,
+        profile === "B2" || profile === "B3",
+      );
+      if (typeof scoped === "string") return failed(scoped, 0);
+      const session = createSession(
+        options,
+        settings,
+        scoped.corpus,
+        scoped.trusted,
+      );
       const scopeId = invocation.isolatedFixtureScopeId;
       let observed: SmokeObservedOutput;
       if (testCase.flow === "ticket") {
         const ticket = await runTicketCase({
           testCase,
-          manifest: corpus.manifest,
-          catalogue: options.catalogue,
+          manifest: scoped.corpus.manifest,
+          catalogue: citationCatalogue(options),
           session,
           scopeId,
           uuid: uuidFrom,
@@ -509,7 +623,7 @@ export function createModelCaseAdapter(
       } else {
         observed =
           testCase.flow === "chat"
-            ? await runChat(options, testCase, corpus, session, scopeId)
+            ? await runChat(options, testCase, scoped.corpus, session, scopeId)
             : await runAcademic(options, testCase, session, scopeId);
       }
       // Retrieval can make an embedding call even if generation is skipped.

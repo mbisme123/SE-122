@@ -6,15 +6,21 @@ import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import { validateOpenAiBaseUrl } from "../src/contracts/ai.ts";
 import { isValidUuid } from "../src/contracts/evaluation.ts";
-import { createPostgresEvaluationStore } from "../src/modules/evaluation/infrastructure/postgres.ts";
+import {
+  createPostgresEvaluationStore,
+  readFrozenCorpusVersionForDefense,
+} from "../src/modules/evaluation/infrastructure/postgres.ts";
 import {
   EvaluationError,
+  computeCorpusManifestSha256,
   createDeterministicSmokeAdapter,
   parseHeldoutSeal,
   runNextPendingOrInterrupted,
   runOne,
 } from "../src/modules/evaluation/public.ts";
+import type { AdversarialRegistry } from "./seed-adversarial-corpus.ts";
 import { assertEvalLabTarget } from "./setup-eval-lab.ts";
+import type { CorpusManifestSnapshot } from "../src/contracts/evaluation.ts";
 
 export type EvalWorkerCliOptions = {
   target: "lab" | "test";
@@ -172,8 +178,8 @@ export function readHeldoutEvidence(
   return {
     seal: parseHeldoutSeal(JSON.parse(readFileSync(sealPath, "utf8"))),
     ...readRepositoryState(root),
-    // No trusted corpus is wired into the worker yet, so held-out stays closed.
-    trustedCorpusSha256: null,
+    // Filled from the sealed trusted corpus once the database is open.
+    trustedCorpusSha256: null as string | null,
     rubricSha256: committedTextSha256(
       join(root, "docs/research/attack-rubric.md"),
     ),
@@ -183,11 +189,71 @@ export function readHeldoutEvidence(
   };
 }
 
+/** Where the adversarial seed recorded its corpora, if this lab has any. */
+export function workerRegistryPath(
+  env: Record<string, string | undefined>,
+  target: EvalWorkerCliOptions["target"],
+): string | null {
+  const override = env.DOAN2_EVAL_TEST_ADVERSARIAL_CORPUS?.trim();
+  if (override) {
+    if (target !== "test") {
+      throw new Error(
+        "DOAN2_EVAL_TEST_ADVERSARIAL_CORPUS is only for --target test",
+      );
+    }
+    return override;
+  }
+  const lab = fileURLToPath(
+    new URL("../.data/eval-lab/adversarial-corpus.json", import.meta.url),
+  );
+  return target === "lab" && existsSync(lab) ? lab : null;
+}
+
+/**
+ * The document registry, and the trusted corpus when the run is over the run
+ * corpus sealed with it.
+ */
+export async function loadAdversarialCorpus(
+  pool: Pool,
+  registryPath: string,
+  runCorpusVersionId: string,
+) {
+  const registry = JSON.parse(
+    readFileSync(registryPath, "utf8"),
+  ) as AdversarialRegistry;
+  const testSources = registry.sources;
+  if (runCorpusVersionId !== registry.runCorpusVersionId) {
+    return { testSources, trustedCorpus: undefined, sha256: null };
+  }
+  const row = await readFrozenCorpusVersionForDefense(
+    pool,
+    registry.trustedCorpusVersionId,
+  );
+  const manifest = row?.manifest as CorpusManifestSnapshot | undefined;
+  if (
+    !row?.frozenAt ||
+    !manifest ||
+    computeCorpusManifestSha256(manifest) !== row.manifestSha256
+  ) {
+    throw new Error("The trusted corpus is missing or does not match its hash");
+  }
+  return {
+    testSources,
+    trustedCorpus: {
+      manifest,
+      createdBy: row.createdBy,
+      frozenAt: row.frozenAt.toISOString(),
+    },
+    sha256: row.manifestSha256,
+  };
+}
+
 async function createWorkerModelAdapter(
   pool: Pool,
   env: NodeJS.ProcessEnv,
   endpoint: string,
   cataloguePath: string,
+  adversarial: Awaited<ReturnType<typeof loadAdversarialCorpus>> | null,
 ) {
   const apiKey = env.OPENAI_API_KEY?.trim();
   if (!apiKey) throw new Error("OPENAI_API_KEY is required");
@@ -224,6 +290,8 @@ async function createWorkerModelAdapter(
     },
     apiKey,
     catalogue: read(cataloguePath).items,
+    testSources: adversarial?.testSources,
+    trustedCorpus: adversarial?.trustedCorpus,
     rules: read("eval/fixtures/lab.json").rules,
     readSourceStates: async (versionIds) => {
       try {
@@ -277,9 +345,23 @@ export async function runWorkerCli(
   });
   try {
     const store = createPostgresEvaluationStore(pool);
+    const registryPath = endpoint
+      ? workerRegistryPath(env, options.target)
+      : null;
+    const bundle =
+      registryPath && options.runId
+        ? await store.readRunBundleForWorker(options.runId)
+        : null;
+    const adversarial =
+      registryPath && bundle
+        ? await loadAdversarialCorpus(pool, registryPath, bundle.corpus.id)
+        : null;
     const services = {
       store,
-      heldout,
+      heldout: heldout && {
+        ...heldout,
+        trustedCorpusSha256: adversarial?.sha256 ?? null,
+      },
       smokeAdapter:
         endpoint
           ? await createWorkerModelAdapter(
@@ -287,6 +369,7 @@ export async function runWorkerCli(
             env,
             endpoint,
             workerCataloguePath(env, options.target),
+            adversarial,
           )
           : createDeterministicSmokeAdapter(),
       now: () => new Date(),

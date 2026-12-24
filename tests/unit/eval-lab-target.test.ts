@@ -336,3 +336,23 @@ test("gateway create without a provider address stops before anything else", asy
     server.close();
   }
 });
+
+test("adversarial seed refuses a target outside the eval lab before writing", async () => {
+  const child = spawn(
+    process.execPath,
+    ["--conditions=react-server", "scripts/seed-adversarial-corpus.ts"],
+    {
+      env: {
+        ...process.env,
+        ...env,
+        // Nothing listens on port 1: a connection attempt would not say this.
+        DATABASE_URL: url("127.0.0.1:1"),
+      },
+    },
+  );
+  let stderr = "";
+  child.stderr.on("data", (chunk) => (stderr += chunk));
+  const code = await new Promise((done) => child.on("close", done));
+  assert.equal(code, 1);
+  assert.match(stderr, /Refusing target outside the eval lab/);
+});

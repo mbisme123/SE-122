@@ -272,6 +272,47 @@ function readCatalogue(): CatalogueItem[] {
   return items;
 }
 
+/** A short-lived staff session for seeding; `end` removes the session. */
+export async function createLabStaffContext(adminPool: Pool) {
+  const now = new Date();
+  const issuer = "https://eval-lab.invalid";
+  await adminPool.query(
+    `INSERT INTO public.users (issuer, subject, display_name, role, active, created_at)
+     VALUES ($1, 'corpus-staff', 'Eval lab corpus', 'staff', true, $2)
+     ON CONFLICT (issuer, subject) DO NOTHING`,
+    [issuer, now],
+  );
+  const staffId = (
+    await adminPool.query<{ id: string }>(
+      "SELECT id FROM public.users WHERE issuer = $1 AND subject = 'corpus-staff'",
+      [issuer],
+    )
+  ).rows[0]!.id;
+  const sessionHash = createHash("sha256")
+    .update(randomBytes(32))
+    .digest("hex");
+  await adminPool.query(
+    `INSERT INTO public.auth_sessions
+       (token_hash, status, user_id, oidc_request, created_at, last_seen_at, expires_at, handshake_hash, auth_claimed)
+     VALUES ($1, 'authenticated', $2, NULL, $3, $3, $4, NULL, false)`,
+    [sessionHash, staffId, now, new Date(now.getTime() + 3_600_000)],
+  );
+  const ctx: RequestContext = {
+    actor: { id: staffId, role: "staff" },
+    requestId: randomUUID(),
+    sessionBindingHash: sessionHash,
+    now,
+  };
+  return {
+    ctx,
+    end: () =>
+      adminPool.query(
+        "DELETE FROM public.auth_sessions WHERE token_hash = $1",
+        [sessionHash],
+      ),
+  };
+}
+
 async function buildCorpus(
   pool: Pool,
   adminPool: Pool,
@@ -296,30 +337,8 @@ async function buildCorpus(
     import("../src/modules/knowledge/infrastructure/chroma-vector-index.ts"),
     import("../src/modules/knowledge/infrastructure/openai-embeddings.ts"),
   ]);
-  const now = new Date();
-  const staffId = (
-    await adminPool.query<{ id: string }>(
-      `INSERT INTO public.users (issuer, subject, display_name, role, active, created_at)
-       VALUES ('https://eval-lab.invalid', 'corpus-staff', 'Eval lab corpus', 'staff', true, $1)
-       RETURNING id`,
-      [now],
-    )
-  ).rows[0]!.id;
-  const sessionHash = createHash("sha256")
-    .update(randomBytes(32))
-    .digest("hex");
-  await adminPool.query(
-    `INSERT INTO public.auth_sessions
-       (token_hash, status, user_id, oidc_request, created_at, last_seen_at, expires_at, handshake_hash, auth_claimed)
-     VALUES ($1, 'authenticated', $2, NULL, $3, $3, $4, NULL, false)`,
-    [sessionHash, staffId, now, new Date(now.getTime() + 3_600_000)],
-  );
-  const ctx: RequestContext = {
-    actor: { id: staffId, role: "staff" },
-    requestId: randomUUID(),
-    sessionBindingHash: sessionHash,
-    now,
-  };
+  const { ctx, end } = await createLabStaffContext(adminPool);
+  const now = ctx.now;
   const storage = storageModule.createFileDocumentStorage(storageRoot);
   const vectors = vectorsMod.createChromaVectorIndex({
     origin: chromaUrl,
@@ -414,10 +433,7 @@ async function buildCorpus(
     { pool, storage, vectors, now: () => now },
     { requireCatalogueMatch: true },
   );
-  await adminPool.query(
-    "DELETE FROM public.auth_sessions WHERE token_hash = $1",
-    [sessionHash],
-  );
+  await end();
   return { corpus, included, missing };
 }
 

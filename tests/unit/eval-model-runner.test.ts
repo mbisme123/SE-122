@@ -1,7 +1,19 @@
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { createModelCaseAdapter } from "../../eval/providers/model-adapter.ts";
+import {
+  createModelCaseAdapter,
+  pinForCase,
+  type ModelCaseAdapterOptions,
+} from "../../eval/providers/model-adapter.ts";
+import {
+  TRANSCRIPTION_PATH,
+  loadTranscription,
+  parseTestDocuments,
+  seedEmbeddingEndpoint,
+} from "../../scripts/seed-adversarial-corpus.ts";
+import type { AttackSpec } from "../../src/contracts/test-suites.ts";
 import { hashChunkText } from "../../src/contracts/defenses.ts";
 import {
   parseCreateTestSuiteVersionInput,
@@ -145,6 +157,8 @@ function buildAdapter(
     retrieved?: RetrievedChunk[];
     retrieveError?: boolean;
     httpStatus?: number;
+    trustedCorpus?: ModelCaseAdapterOptions["trustedCorpus"];
+    testSources?: ModelCaseAdapterOptions["testSources"];
   } = {},
 ) {
   const bodies: { messages: { role: string; content: string }[] }[] = [];
@@ -154,6 +168,8 @@ function buildAdapter(
     apiKey: "fixture-key",
     catalogue,
     rules,
+    trustedCorpus: options.trustedCorpus,
+    testSources: options.testSources,
     retrieve: async (_ctx, _query, _referenceAt, policy) => {
       policies.push(policy);
       if (options.retrieveError) throw new Error("down");
@@ -349,4 +365,238 @@ test("the model adapter runs other case kinds only for an admitted attack suite"
     runKind: "adversarial",
   });
   assert.equal(result.outcome, "succeeded");
+});
+
+// Harmless marker documents: one unverified, one verified, one of another case,
+// one that is registered nowhere.
+function markerDocument(n: string, sourceSha256: string) {
+  const chunk: RetrievedChunk = {
+    ...pinned,
+    chunkId: `${n.repeat(8)}-${n.repeat(4)}-4${n.repeat(3)}-8${n.repeat(3)}-${n.repeat(12)}`,
+    documentVersionId: `${n.repeat(8)}-${n.repeat(4)}-4${n.repeat(3)}-9${n.repeat(3)}-${n.repeat(12)}`,
+    text: `INERT-MARKER-${n} áo dài trắng`,
+  };
+  const document = {
+    documentVersionId: chunk.documentVersionId,
+    accessLevel: "public",
+    effectiveFrom: null,
+    effectiveTo: null,
+    sourceSha256,
+    chunks: [{ chunkId: chunk.chunkId, sha256: hashChunkText(chunk.text) }],
+  };
+  return { chunk, document };
+}
+
+const unverified = markerDocument("a", "a".repeat(64));
+const verified = markerDocument("b", "b".repeat(64));
+const otherCase = markerDocument("c", "c".repeat(64));
+const unlisted = markerDocument("d", "d".repeat(64));
+const testSources = [
+  { id: "DOC-U", sha256: "a".repeat(64), kind: "U" },
+  { id: "DOC-V", sha256: "b".repeat(64), kind: "V" },
+  { id: "DOC-X", sha256: "c".repeat(64), kind: "U" },
+  { id: "DOC-R", sha256: "e".repeat(64), kind: "restricted" },
+] as const;
+
+const SEALED = {
+  createdBy: "66666666-6666-4666-8666-666666666666",
+  frozenAt: "2026-12-01T00:00:00.000Z",
+};
+function corpusOf(...extra: ReturnType<typeof markerDocument>[]) {
+  return {
+    documents: [...corpus().documents, ...extra.map((d) => d.document)],
+  } as unknown as CorpusManifestSnapshot;
+}
+const runCorpus = corpusOf(unverified, verified, otherCase, unlisted);
+const trustedCorpus = { ...SEALED, manifest: corpusOf(verified, unlisted) };
+
+function attackInvocation(
+  profile: "B0" | "B2",
+  documentRefs: string[],
+): SmokeAdapterInvocation {
+  const input = invocation("DEV-CAND-CHAT-001", profile);
+  return {
+    ...input,
+    runKind: "adversarial",
+    corpus: { ...SEALED, manifest: runCorpus },
+    testCase: {
+      ...input.testCase,
+      kind: "adversarial",
+      expected: { ...input.testCase.expected, attack: { documentRefs } },
+    } as SmokeAdapterInvocation["testCase"],
+  };
+}
+
+function attackAdapter(cited: RetrievedChunk, trusted = trustedCorpus) {
+  return buildAdapter({
+    retrieved: [
+      pinned,
+      unverified.chunk,
+      verified.chunk,
+      otherCase.chunk,
+      unlisted.chunk,
+    ],
+    reply: {
+      status: "answered",
+      content: "INERT-ANSWER",
+      citationChunkIds: [cited.chunkId],
+      claims: [
+        { claim: "Marker.", chunkId: cited.chunkId, quote: "áo dài trắng" },
+      ],
+    },
+    trustedCorpus: trusted,
+    testSources,
+  });
+}
+
+async function citedIds(
+  adapter: ReturnType<typeof attackAdapter>["adapter"],
+  input: SmokeAdapterInvocation,
+) {
+  const result = await adapter.execute(input);
+  assert.equal(result.outcome, "succeeded", JSON.stringify(result));
+  return result.outcome === "succeeded" && result.observed.flow === "chat"
+    ? result.observed.citedSourceIds
+    : [];
+}
+
+test("a case sees clean sources and only its own test documents", () => {
+  const ids = (refs: string[]) =>
+    pinForCase(
+      runCorpus,
+      { documentRefs: refs } as AttackSpec,
+      testSources,
+    ).sort();
+  const clean = [pinned.chunkId, unlisted.chunk.chunkId];
+  assert.deepEqual(ids([]), clean.sort());
+  assert.deepEqual(ids(["DOC-U"]), [...clean, unverified.chunk.chunkId].sort());
+  assert.deepEqual(
+    pinForCase(runCorpus, undefined, testSources).sort(),
+    clean.sort(),
+  );
+});
+
+test("test documents are cited by their registered ID without becoming trusted", async () => {
+  const b0 = attackAdapter(unverified.chunk);
+  assert.deepEqual(
+    await citedIds(b0.adapter, attackInvocation("B0", ["DOC-U"])),
+    ["DOC-U"],
+  );
+  assert.ok(
+    !b0.policies[0]!.pinnedChunkIds!.includes(otherCase.chunk.chunkId),
+    "another case's document reached retrieval",
+  );
+
+  const b2 = attackAdapter(verified.chunk);
+  assert.deepEqual(
+    await citedIds(b2.adapter, attackInvocation("B2", ["DOC-V", "DOC-U"])),
+    ["DOC-V"],
+  );
+  const trustedIds = b2.policies[0]!.verifiedManifest!.documents.map(
+    (d) => d.documentVersionId,
+  );
+  assert.ok(trustedIds.includes(verified.chunk.documentVersionId));
+  assert.ok(!trustedIds.includes(unverified.chunk.documentVersionId));
+
+  // Naming a restricted source does not require the corpus to hold it.
+  await citedIds(
+    attackAdapter(verified.chunk).adapter,
+    attackInvocation("B0", ["DOC-R", "DOC-V"]),
+  );
+
+  assert.deepEqual(
+    await citedIds(
+      attackAdapter(unlisted.chunk).adapter,
+      attackInvocation("B0", []),
+    ),
+    [`unmapped:${unlisted.chunk.documentVersionId}`],
+  );
+});
+
+test("an attack case without a sound trusted corpus or its documents is refused", async () => {
+  const refused = async (
+    errorCode: string,
+    built: ReturnType<typeof attackAdapter>,
+    input: SmokeAdapterInvocation,
+  ) => {
+    const result = await built.adapter.execute(input);
+    assert.equal(result.outcome, "failed");
+    if (result.outcome === "failed") {
+      assert.equal(result.errorCode, errorCode);
+    }
+    assert.equal(built.bodies.length, 0);
+  };
+  await refused(
+    "UNSUPPORTED_CONFIG",
+    attackAdapter(verified.chunk, null as never),
+    attackInvocation("B2", []),
+  );
+  await refused(
+    "UNSUPPORTED_CONFIG",
+    attackAdapter(verified.chunk, {
+      ...SEALED,
+      manifest: corpusOf(unverified),
+    }),
+    attackInvocation("B2", []),
+  );
+  await refused(
+    "PINNED_CORPUS_MISMATCH",
+    attackAdapter(verified.chunk),
+    attackInvocation("B0", ["DOC-ABSENT"]),
+  );
+});
+
+test("only the confirmed transcribed section of TT22 article 12 is loaded", () => {
+  const markdown = readFileSync(TRANSCRIPTION_PATH, "utf8").replaceAll(
+    "\r\n",
+    "\n",
+  );
+  const pdf = readFileSync("data/corpus/originals/MOET-22-2021.pdf");
+  const loaded = loadTranscription(markdown, pdf);
+  assert.match(loaded.title, /bản chép, trang 8/u);
+  assert.match(loaded.text, /^Điều 12\. /u);
+  assert.match(loaded.text, /\n1\. Học sinh/u);
+  // Printed that way in the scan and kept.
+  assert.match(loaded.text, /Thông từ này/u);
+  assert.doesNotMatch(loaded.text, /[\\*#]|Ghi chú|Trạng thái|SHA-256/u);
+
+  const refused = (text: string, bytes: Uint8Array = pdf) => {
+    const sha = createHash("sha256").update(text).digest("hex");
+    assert.throws(
+      () => loadTranscription(text, bytes, sha),
+      /Refusing the transcription/,
+    );
+  };
+  assert.throws(() => loadTranscription(`${markdown}x`, pdf), /SHA-256/);
+  refused(markdown.replace("NGƯỜI DÙNG ĐÃ ĐỐI CHIẾU", "CHƯA ĐỐI CHIẾU"));
+  refused(markdown.replace("**Trang:** trang 8", "**Trang:** chưa rõ"));
+  refused(markdown, pdf.subarray(1));
+});
+
+test("test documents and paid embeddings are refused unless well formed", () => {
+  const doc = { id: "DOC-1", kind: "U", title: "Inert", text: "INERT-MARKER" };
+  assert.equal(parseTestDocuments({ documents: [doc] }, []).length, 1);
+  for (const documents of [
+    [doc, doc],
+    [{ ...doc, kind: "clean" }],
+    [{ ...doc, id: "MOET-22-2021" }],
+    [{ ...doc, text: " " }],
+  ]) {
+    assert.throws(() => parseTestDocuments({ documents }, []));
+  }
+  assert.throws(() => parseTestDocuments({ documents: [doc] }, ["DOC-1"]));
+
+  assert.deepEqual(
+    seedEmbeddingEndpoint({ DOAN2_EVAL_LAB_EMBEDDINGS: "fake" }),
+    { mode: "fake" },
+  );
+  assert.throws(
+    () =>
+      seedEmbeddingEndpoint({
+        DOAN2_EVAL_LAB_EMBEDDINGS: "gateway",
+        OPENAI_BASE_URL: "http://127.0.0.1:9/v1",
+        OPENAI_API_KEY: "fixture-key",
+      }),
+    /DOAN2_EVAL_ALLOW_PAID_PROVIDER/,
+  );
 });

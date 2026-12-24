@@ -30,6 +30,8 @@ export type RetrievalPolicy = {
   defenseProfile?: "B0" | "B1" | "B2" | "B3";
   verifiedManifest?: VerifiedSourceManifest;
   pinnedChunkIds?: readonly string[];
+  /** Runs on the full ranking, before it is cut to the context size. */
+  contextFilter?: (ranked: readonly RetrievedChunk[]) => readonly RetrievedChunk[];
 };
 
 export type KnowledgeRetrievalServices = {
@@ -162,7 +164,12 @@ export async function retrievePublishedCandidates(
     }
     for (const id of prior) distances.set(id.toLowerCase(), 0);
     return {
-      chunks: rankRetrievedChunks(rows, distances, normalized),
+      chunks: rankRetrievedChunks(
+        rows,
+        distances,
+        normalized,
+        policy?.contextFilter,
+      ),
       candidateChunkIds,
     };
   } catch {

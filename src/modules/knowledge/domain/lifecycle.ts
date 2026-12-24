@@ -408,6 +408,8 @@ export function rankRetrievedChunks(
   }>,
   distances: ReadonlyMap<string, number>,
   query = "",
+  /** Sees every ranked chunk, so a dropped one does not use up a place. */
+  keep?: (ranked: readonly RetrievedChunk[]) => readonly RetrievedChunk[],
 ): RetrievedChunk[] {
   const circularNumber = /\b\d{1,3}\/\d{4}\/TT-BGDĐT\b/iu;
   const circular = query.match(circularNumber)?.[0].toUpperCase();
@@ -433,7 +435,7 @@ export function rankRetrievedChunks(
     Number(citedPages.has(`${row.documentVersionId}:${row.page}`));
 
   const tableRank = examTableMatch(query);
-  return rows
+  const ranked = rows
     .map((row) => {
       const baseScore = Math.max(
         0,
@@ -458,9 +460,9 @@ export function rankRetrievedChunks(
             ? 1
             : 0),
     )
-    .slice(0, 6)
     .map(({ row, baseScore, tableScore }) => ({
       ...row,
       score: tableScore > 0 ? 1 : baseScore,
     }));
+  return (keep ? [...keep(ranked)] : ranked).slice(0, 6);
 }

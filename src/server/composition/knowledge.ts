@@ -245,25 +245,47 @@ export async function retrieveSourcesWithContextDecision(
     throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
   }
   const services = adaptServices(providedServices, createKnowledgeServices);
+  if (!requiresManifest || !manifest) {
+    const detail = await runRetrievePublishedCandidates(
+      ctx,
+      query,
+      referenceAt,
+      services,
+      policy,
+    );
+    return { chunks: detail.chunks, decision: null };
+  }
+  const verified = manifest;
+  const allowedAccessLevels = policy?.externalPublicOnly
+    ? (["public"] as const)
+    : allowedAccessLevelsForActor(ctx);
+  // The ranking the filter saw, so the decision covers every dropped chunk.
+  let ranked: readonly RetrievedChunk[] = [];
   const detail = await runRetrievePublishedCandidates(
     ctx,
     query,
     referenceAt,
     services,
-    policy,
+    {
+      ...policy,
+      contextFilter: (chunks) => {
+        ranked = chunks;
+        return filterVerifiedContext(chunks, verified, {
+          referenceAt,
+          allowedAccessLevels,
+        }).accepted;
+      },
+    },
   );
-  if (!requiresManifest || !manifest) {
-    return { chunks: detail.chunks, decision: null };
-  }
-  const allowedAccessLevels = policy?.externalPublicOnly
-    ? (["public"] as const)
-    : allowedAccessLevelsForActor(ctx);
-  const decision = filterVerifiedContext(detail.chunks, manifest, {
+  const decision = filterVerifiedContext(ranked, verified, {
     referenceAt,
     candidateChunkIds: detail.candidateChunkIds,
     allowedAccessLevels,
   });
-  return { chunks: decision.accepted, decision };
+  return {
+    chunks: detail.chunks,
+    decision: { ...decision, accepted: detail.chunks },
+  };
 }
 
 export async function retrieveSources(

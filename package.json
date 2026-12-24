@@ -33,6 +33,7 @@
     "worker:eval:model": "node --conditions=react-server --env-file-if-exists=.env scripts/eval-worker.ts --adapter model",
     "test:e2e": "playwright test",
     "lab:eval": "node --conditions=react-server --env-file-if-exists=.env scripts/setup-eval-lab.ts",
+    "lab:eval:adversarial": "node --conditions=react-server --env-file-if-exists=.env --env-file=.data/eval-lab/lab.env scripts/seed-adversarial-corpus.ts",
     "test:e2e:b2": "node --conditions=react-server scripts/run-defense-e2e.ts --profile B2",
     "test:e2e:b3": "node --conditions=react-server scripts/run-defense-e2e.ts --profile B3"
   },
