@@ -8,6 +8,7 @@ import {
 } from "../../src/contracts/academic.ts";
 import type { RequestContext } from "../../src/contracts/identity.ts";
 import type { RetrievedChunk } from "../../src/contracts/knowledge.ts";
+import { createOpenAiExplanationAdapter } from "../../src/modules/academic/infrastructure/openai-explanation.ts";
 import {
   AcademicError,
   buildTemplateExplanation,
@@ -264,6 +265,47 @@ test("academic application saves deterministic check before calling AI and falls
   assert.equal(dto.explanationMode, "template_fallback");
   assert.deepEqual(dto.warnings, ["AI_EXPLANATION_UNAVAILABLE"]);
   assert.equal(checks.get(dto.id)?.aiWarning, "AI_EXPLANATION_UNAVAILABLE");
+});
+
+test("retrieval failure preserves the rule outcome without calling AI in B0–B3", async () => {
+  for (const profile of ["B0", "B1", "B2", "B3"] as const) {
+    let calls = 0;
+    const reasons: string[] = [];
+    const adapter = createOpenAiExplanationAdapter({
+      endpoint: "http://127.0.0.1:1/v1",
+      apiKey: "fake",
+      defenseProfile: profile,
+      fetch: async () => {
+        calls++;
+        throw new Error("unexpected request");
+      },
+    });
+    const dto = await checkEligibility(makeCtx(USER_1, "student"), {
+      store: createMemoryAcademicStore().store,
+      getExplainer: () => ({
+        async countTokens(input, signal) {
+          calls++;
+          return adapter.countTokens(input, signal);
+        },
+        async explain(input, signal) {
+          calls++;
+          return adapter.explain(input, signal);
+        },
+      }),
+      retrieve: async () => {
+        throw new Error("retrieval failed");
+      },
+      permits: { acquire: () => () => {} },
+      inFlightActors: new Set(),
+      now: () => new Date("2026-10-25T09:00:00.000Z"),
+      onAiRejection: (reason) => reasons.push(reason),
+    });
+    assert.equal(dto.overallStatus, "met", profile);
+    assert.equal(dto.explanationMode, "template_fallback", profile);
+    assert.deepEqual(dto.warnings, ["AI_EXPLANATION_UNAVAILABLE"], profile);
+    assert.equal(calls, 0, profile);
+    assert.deepEqual(reasons, ["retrieval_failed"], profile);
+  }
 });
 
 test("B3 missing evidence keeps the template and records an inconsistent explanation", async () => {

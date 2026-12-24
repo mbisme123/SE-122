@@ -249,7 +249,8 @@ export async function checkEligibility(
               services.onAiRejection?.("timeout");
               aiWarning = "AI_EXPLANATION_UNAVAILABLE";
             } else {
-              sources = [];
+              services.onAiRejection?.("retrieval_failed");
+              aiWarning = "AI_EXPLANATION_UNAVAILABLE";
             }
           }
         }
