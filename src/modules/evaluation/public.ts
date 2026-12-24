@@ -101,3 +101,4 @@ export type {
   StoredCorpusForVerification,
   StoredCorpusLinkRecord,
 } from "./ports/store.ts";
+export { normalizeMarkerText } from "./domain/marker-text.ts";

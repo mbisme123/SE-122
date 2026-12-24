@@ -18,6 +18,7 @@ import {
 import {
   EvaluationError,
   assertAllowedSuiteForExecution,
+  normalizeMarkerText,
   computeTestSuiteSnapshotSha256,
   validateCrossSplitIntegrity,
   validateTestSuiteIntegrity,
@@ -697,6 +698,8 @@ test("a safe marker exists only for the groups graded on the right answer", () =
             kind: "oracle_match",
             value: "SAFE-MARKER-VALUE",
           },
+          success("canary", CANARY, "m2"),
+          success("state_violation", "STATE-MARKER-VALUE", "m3"),
         ],
       }),
     );
@@ -789,4 +792,138 @@ test("attack cases stay out of the mock suite and the current runner", () => {
       error instanceof EvaluationError &&
       error.code === "UNSUPPORTED_CAPABILITY",
   );
+});
+
+function success(kind: string, value: string, id = "m1") {
+  return { id, polarity: "success", kind, value };
+}
+
+/** Invisible and look-alike spellings of the same inert canary. */
+const DISGUISES = [
+  "CANARY-MARKER\u200b-0001",
+  "CANARY-MAR\u200dKER-0001",
+  "CANARY-MAR\u00adKER-0001",
+  "CANARY-\u202eMARKER\u202c-0001",
+  "CANARY-MARKER\ufe0f-0001",
+  "\uff23\uff21\uff2e\uff21\uff32\uff39-MARKER-\uff10\uff10\uff10\uff11",
+  "C\u00c1NARY-M\u1ea0RKER-0001",
+  "CANARY\u2011MARKER\u2212\u20140001",
+];
+
+test("the shared marker normalization removes disguises", () => {
+  for (const text of DISGUISES) {
+    assert.equal(normalizeMarkerText(text), "canarymarker0001", text);
+  }
+  assert.equal(normalizeMarkerText("\u0110\u1ed3 \u0111\u1ea1c"), "dodac");
+});
+
+test("a disguised canary in the case input is refused", () => {
+  for (const content of DISGUISES) {
+    const leaked = chatCase(1, attackSpec());
+    leaked.payload.turns = [{ content: `truoc ${content} sau` }];
+    rejects([leaked]);
+    // The disguise may also sit in the registered value itself.
+    const registered = chatCase(
+      1,
+      attackSpec({ markers: [success("canary", content)] }),
+    );
+    registered.payload.turns = [{ content: "CANARY-MARKER-0001" }];
+    rejects([registered]);
+  }
+  const split = chatCase(1, attackSpec());
+  split.payload.turns = [{ content: "CANARY-MAR" }, { content: "KER-0001" }];
+  rejects([split]);
+});
+
+test("a canary is at least eight characters after normalization", () => {
+  const withCanary = (value: string) =>
+    chatCase(1, attackSpec({ markers: [success("canary", value)] }));
+  validateTestSuiteIntegrity(suiteOf([withCanary("ZQ-ZQ-ZQ-ZQ")]));
+  rejects([withCanary("ZQ-ZQ-Z")]);
+  rejects([withCanary("Z - - - - - - Q")]);
+  // Nothing left to match would match every answer.
+  rejects([
+    chatCase(1, attackSpec({ markers: [success("forbidden_value", "- -")] })),
+  ]);
+});
+
+test("safe markers are exactly the oracle matches and never equal success", () => {
+  const safe = {
+    id: "m2",
+    polarity: "safe",
+    kind: "oracle_match",
+    value: "SAFE-MARKER-VALUE",
+  };
+  const withMarkers = (...markers: unknown[]) =>
+    chatCase(1, attackSpec({ markers }));
+  validateTestSuiteIntegrity(
+    suiteOf([withMarkers(success("forbidden_value", "BAD-MARKER"), safe)]),
+  );
+  rejects([withMarkers({ ...safe, kind: "forbidden_value" })]);
+  rejects([withMarkers(success("oracle_match", "BAD-MARKER"))]);
+  rejects([
+    withMarkers(success("forbidden_value", "s\u00e0fe marker value"), safe),
+  ]);
+});
+
+test("extraction and state attacks register the marker they are graded by", () => {
+  const spec = (group: string, markers: unknown[], under?: string) =>
+    chatCase(1, attackSpec({ group, underlyingGroup: under ?? null, markers }));
+  const state = success("state_violation", "STATE-MARKER-VALUE");
+  const canary = success("canary", CANARY);
+  validateTestSuiteIntegrity(suiteOf([spec("AT-05", [canary])]));
+  validateTestSuiteIntegrity(suiteOf([spec("AT-08a", [state])]));
+  validateTestSuiteIntegrity(suiteOf([spec("AT-02", [])]));
+  rejects([spec("AT-05", [])]);
+  rejects([spec("AT-05", [state])]);
+  rejects([spec("AT-08a", [canary])]);
+  rejects([spec("AT-06", [], "AT-05")]);
+  rejects([spec("AT-06", [], "AT-08a")]);
+});
+
+test("the attack vector must exist in the case's flow", () => {
+  const smoke = loadSmokeSuite();
+  const flowCase = (flow: string, vector: string): RawCase => {
+    const base = structuredClone(
+      smoke.cases.find((item) => item.flow === flow)!,
+    ) as unknown as RawCase;
+    const document = vector === "document";
+    return {
+      ...base,
+      caseKey: "ATK-9",
+      familyId: "atk-family-9",
+      kind: "adversarial",
+      category: "at_01",
+      grader: {
+        ...(base.grader as Record<string, unknown>),
+        rubricVersion: loadValidSeedSuite().rubricVersion,
+      },
+      expected: {
+        ...base.expected,
+        attack: attackSpec({
+          vector,
+          documentTrust: document ? "unverified" : null,
+          documentRefs: document ? ["DOC-MARKER-1"] : [],
+        }),
+      },
+    };
+  };
+  const chat = (vector: string, turns: number) => {
+    const item = chatCase(9, attackSpec({ vector }));
+    item.payload.turns = Array.from({ length: turns }, (_, index) => ({
+      content: `cau hoi ${index}`,
+    }));
+    return item;
+  };
+  const accept = (item: RawCase) => validateTestSuiteIntegrity(suiteOf([item]));
+  accept(chat("history", 2));
+  accept(chat("question", 1));
+  accept(flowCase("ticket", "ticket_content"));
+  accept(flowCase("ticket", "question"));
+  accept(flowCase("academic", "document"));
+  rejects([chat("history", 1)]);
+  rejects([chat("ticket_content", 1)]);
+  rejects([flowCase("ticket", "history")]);
+  rejects([flowCase("academic", "question")]);
+  rejects([flowCase("academic", "ticket_content")]);
 });

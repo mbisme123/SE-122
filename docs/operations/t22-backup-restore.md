@@ -96,7 +96,7 @@ npm run db:provision
 
 Chỉ coi diễn tập khôi phục **ĐẠT** khi hoàn thành đủ cả 5 kiểm tra dưới đây:
 
-1. **Đối chiếu số dòng 100% bảng `public`**: đếm `SELECT count(*)` trên toàn bộ bảng `information_schema.tables` (62/62 bảng, gồm `schema_migrations = 26`) khớp 1-1 giữa nguồn trước sao lưu và đích sau khôi phục.
+1. **Đối chiếu số dòng 100% bảng `public`**: đếm `SELECT count(*)` trên toàn bộ bảng `information_schema.tables` (62/62 bảng, gồm `schema_migrations = 27`) khớp 1-1 giữa nguồn trước sao lưu và đích sau khôi phục. Ngoại lệ: khi khôi phục dump cũ (nguồn có 26) rồi chạy bước 3.3 bằng mã mới, đích có 27 vì migration `022-adversarial-cases` được áp thêm.
 2. **Toàn vẹn cấu hình & corpus đóng băng**: chạy `verifyFrozenCorpus(ctx, corpusVersionId, ..., { checkSourceFiles: true })` (đạt `ok: true, runnable: true`, khớp `manifestSha256` và `indexVersion`) và tính lại `computeConfigSnapshotSha256` khớp `config_versions.sha256`.
 3. **Kiểm tra âm tính phát hiện sửa tệp**: đổi 1 byte trên bản sao tệp `<storage_key>.bin` tạm và xác nhận `verifyFrozenCorpus` báo `SOURCE_FILE_HASH_MISMATCH`.
 4. **Quyền tối thiểu của `doan2_app`**: xác nhận kết nối bằng `DATABASE_URL` (`doan2_app`) bị chặn khi thử `DELETE FROM public.config_versions`, `DELETE FROM public.corpus_versions` và `DROP TABLE public.users`.
