@@ -30,7 +30,10 @@ function sha256Hex(value: string): string {
 
 test("T09 private ticket drafts, AI XSS/error fallback, 409 conflict recovery, isolation and reflow", async ({
   browser,
+  baseURL,
 }) => {
+  if (!baseURL) throw new Error("E2E base URL is required");
+  const appOrigin = new URL(baseURL).origin;
   test.setTimeout(120_000);
   const admin = new Client({
     connectionString: process.env.TEST_MIGRATION_DATABASE_URL,
@@ -305,7 +308,7 @@ test("T09 private ticket drafts, AI XSS/error fallback, 409 conflict recovery, i
     // Mutate the ticket on server in the background (v2 -> v3).
     const bgPatch = await ctxA.request.patch(`/api/tickets/${manualDraftId}`, {
       headers: {
-        origin: "http://127.0.0.1:3000",
+        origin: appOrigin,
         "x-csrf-token": csrfA,
         "content-type": "application/json",
       },
@@ -344,7 +347,7 @@ test("T09 private ticket drafts, AI XSS/error fallback, 409 conflict recovery, i
       `/api/tickets/${manualDraftId}`,
       {
         headers: {
-          origin: "http://127.0.0.1:3000",
+          origin: appOrigin,
           "x-csrf-token": csrfA,
           "content-type": "application/json",
         },
@@ -656,7 +659,7 @@ test("T09 private ticket drafts, AI XSS/error fallback, 409 conflict recovery, i
       (
         await ctxStaff.request.post("/api/tickets", {
           headers: {
-            origin: "http://127.0.0.1:3000",
+            origin: appOrigin,
             "x-csrf-token": csrfStaff,
             "content-type": "application/json",
           },

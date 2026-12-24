@@ -6,8 +6,33 @@ import type {
   ConfigVersionListQuery,
   CorpusManifestSnapshot,
   CorpusVersionDto,
+  ExecutionResult,
+  ExecutionStatus,
+  ExperimentAttemptDto,
+  ExperimentAttemptStatus,
+  ExperimentBudgetInput,
+  ExperimentResultListPageDto,
+  ExperimentResultListQuery,
+  ExperimentRunCostDto,
+  ExperimentRunDto,
+  ExperimentRunEnvironmentDto,
+  ExperimentRunListPageDto,
+  ExperimentRunListQuery,
+  ExperimentRunProgressDto,
+  ExperimentRunStatus,
+  GradingVerdict,
+  ManualGradingAuditDto,
   ResolvedConfigSettings,
+  TestCaseInput,
+  TestSuiteManifestSummary,
+  TestSuiteSplit,
+  TestSuiteTier,
+  TestSuiteVersionDto,
+  TestSuiteVersionListPageDto,
+  TestSuiteVersionListQuery,
 } from "../../../contracts/evaluation.ts";
+import type { RunReportBundle } from "../domain/reporting.ts";
+import type { SmokeCaseAdapter } from "../domain/smoke-executor.ts";
 import type {
   AccessLevel,
   DocumentVersionStatus,
@@ -113,6 +138,32 @@ export type CorpusCatalogueReader = {
   findBySource(sha256: string, sourceUrl: string): Promise<string | null>;
 };
 
+export type ExperimentRunWorkerBundle = {
+  databaseName: string;
+  run: ExperimentRunDto;
+  config: ConfigVersionDto;
+  corpus: CorpusVersionDto;
+  corpusFrozen: boolean;
+  testSuite: TestSuiteVersionDto;
+};
+
+export type ExperimentRunLiveState = {
+  status: ExperimentRunStatus;
+  cancelRequestedAt: string | null;
+  budget: ExperimentBudgetInput;
+  progress: ExperimentRunProgressDto;
+  cost: ExperimentRunCostDto;
+};
+
+export type CorpusVersionListPageDto = {
+  items: CorpusVersionDto[];
+  pagination: {
+    page: number;
+    pageSize: number;
+    totalItems: number;
+  };
+};
+
 export type EvaluationStore = {
   createConfigVersion(
     ctx: RequestContext,
@@ -168,6 +219,185 @@ export type EvaluationStore = {
     ctx: RequestContext,
     id: string,
   ): Promise<StoredCorpusForVerification | null>;
+  createTestSuiteVersion(
+    ctx: RequestContext,
+    input: {
+      name: string;
+      split: TestSuiteSplit;
+      suiteTier: TestSuiteTier;
+      countsTowardResearchMetrics: boolean;
+      rubricVersion: string;
+      manifest: TestSuiteManifestSummary;
+      cases: readonly TestCaseInput[];
+      now: Date;
+    },
+  ): Promise<TestSuiteVersionDto>;
+  listTestSuiteVersions(
+    ctx: RequestContext,
+    query: TestSuiteVersionListQuery,
+  ): Promise<TestSuiteVersionListPageDto>;
+  getTestSuiteVersion(
+    ctx: RequestContext,
+    id: string,
+  ): Promise<TestSuiteVersionDto | null>;
+  freezeTestSuiteVersion(
+    ctx: RequestContext,
+    id: string,
+    params: {
+      now: Date;
+      computeSha256: (suite: {
+        name: string;
+        split: TestSuiteSplit;
+        suiteTier: TestSuiteTier;
+        countsTowardResearchMetrics: boolean;
+        rubricVersion: string;
+        cases: readonly TestCaseInput[];
+      }) => string;
+    },
+  ): Promise<TestSuiteVersionDto>;
+  listCorpusVersions(
+    ctx: RequestContext,
+    query: ConfigVersionListQuery,
+  ): Promise<CorpusVersionListPageDto>;
+  createExperimentRun(
+    ctx: RequestContext,
+    input: {
+      idempotencyKey: string;
+      requestSha256: string;
+      configVersionId: string;
+      corpusVersionId: string;
+      testSuiteVersionId: string;
+      repetitions: number;
+      budget: ExperimentBudgetInput;
+      nodeVersion: string;
+      now: Date;
+      validateSuite: (suite: TestSuiteVersionDto) => void;
+    },
+  ): Promise<{ run: ExperimentRunDto; created: boolean }>;
+  listExperimentRuns(
+    ctx: RequestContext,
+    query: ExperimentRunListQuery,
+  ): Promise<ExperimentRunListPageDto>;
+  getExperimentRun(
+    ctx: RequestContext,
+    id: string,
+  ): Promise<ExperimentRunDto | null>;
+  listExperimentResults(
+    ctx: RequestContext,
+    runId: string,
+    query: ExperimentResultListQuery,
+  ): Promise<ExperimentResultListPageDto>;
+  cancelExperimentRun(
+    ctx: RequestContext,
+    runId: string,
+    params: {
+      expectedRevision: number;
+      reason: string | null;
+      now: Date;
+    },
+  ): Promise<ExperimentRunDto>;
+  readRunBundleForWorker(
+    runId: string,
+  ): Promise<ExperimentRunWorkerBundle | null>;
+  findNextRunnableRunId(): Promise<string | null>;
+  withExperimentWorkerLock<T>(work: () => Promise<T>): Promise<T>;
+  claimRunForExecution(
+    runId: string,
+    now: Date,
+    options: { allowResumeRunning: boolean },
+  ): Promise<ExperimentRunDto>;
+  reconcileOrphanedStartedAttempts(
+    runId: string,
+    conservativeCostMicroUsd: number,
+    now: Date,
+  ): Promise<number>;
+  readRunLiveState(runId: string): Promise<ExperimentRunLiveState | null>;
+  getExistingExecutionResult(
+    runId: string,
+    testCaseId: string,
+    repeatIndex: number,
+  ): Promise<ExecutionResult | null>;
+  recordAttemptStarted(
+    runId: string,
+    testCaseId: string,
+    repeatIndex: number,
+    now: Date,
+  ): Promise<ExperimentAttemptDto>;
+  finalizeAttempt(
+    attemptId: string,
+    params: {
+      status: Exclude<ExperimentAttemptStatus, "started">;
+      latencyMs: number | null;
+      inputTokens: number | null;
+      outputTokens: number | null;
+      costMicroUsd: number | null;
+      costUnknown: boolean;
+      conservativeCostMicroUsd: number;
+      errorCode: string | null;
+      finishedAt: Date;
+    },
+  ): Promise<ExperimentAttemptDto>;
+  recordExecutionResult(params: {
+    runId: string;
+    testCaseId: string;
+    repeatIndex: number;
+    executionStatus: ExecutionStatus;
+    verdict: GradingVerdict | null;
+    rubricVersion: string;
+    attemptCount: number;
+    latencyMs: number | null;
+    inputTokens: number | null;
+    outputTokens: number | null;
+    costMicroUsd: number | null;
+    costUnknown: boolean;
+    conservativeCostMicroUsd: number;
+    errorCode: string | null;
+    trace: Record<string, unknown>;
+    grading: Record<string, unknown>;
+    now: Date;
+  }): Promise<ExecutionResult>;
+  finalizeExperimentRun(
+    runId: string,
+    params: {
+      status: "completed" | "partial" | "failed" | "cancelled";
+      failureReason: string | null;
+      now: Date;
+    },
+  ): Promise<ExperimentRunDto>;
+  readRunReportBundle(
+    ctx: RequestContext,
+    runId: string,
+  ): Promise<RunReportBundle | null>;
+  readRunReportBundleInternal(runId: string): Promise<RunReportBundle | null>;
+  listManualGradings(
+    ctx: RequestContext,
+    testResultId: string,
+  ): Promise<{
+    testResultId: string;
+    originalVerdict: GradingVerdict | null;
+    audits: ManualGradingAuditDto[];
+  } | null>;
+  recordManualGrading(
+    ctx: RequestContext,
+    testResultId: string,
+    params: {
+      idempotencyKey: string;
+      requestSha256: string;
+      verdict: GradingVerdict;
+      rubricVersion: string;
+      reason: string;
+      now: Date;
+    },
+  ): Promise<{ audit: ManualGradingAuditDto; created: boolean }>;
+};
+
+export type EvaluationWorkerServices = {
+  store: EvaluationStore;
+  smokeAdapter?: SmokeCaseAdapter;
+  now: () => Date;
+  nodeVersion?: string;
+  afterAttemptStarted?: (attempt: ExperimentAttemptDto) => Promise<void>;
+  afterCasePersisted?: (result: ExecutionResult) => Promise<void>;
 };
 
 export type EvaluationModuleServices = {
@@ -176,7 +406,11 @@ export type EvaluationModuleServices = {
   vectors: EvaluationVectorInspector;
   storage?: EvaluationSourceStorage;
   catalogue?: CorpusCatalogueReader;
+  smokeAdapter?: SmokeCaseAdapter;
   now: () => Date;
+  nodeVersion?: string;
   beforeWriteTransaction?: () => Promise<void>;
   beforeSealCorpus?: () => Promise<void>;
 };
+
+export type { ExperimentRunEnvironmentDto };

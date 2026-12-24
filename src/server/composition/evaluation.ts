@@ -5,20 +5,49 @@ import type {
   ConfigVersionListPageDto,
   CorpusVerificationResult,
   CorpusVersionDto,
+  ExperimentResultListPageDto,
+  ExperimentResultListQuery,
+  ExperimentRunDto,
+  ExperimentRunListPageDto,
+  ExperimentRunListQuery,
+  ExportArtifact,
+  ExportFormat,
+  GradingVerdict,
+  ManualGradingAuditDto,
+  RunSummaryDto,
+  TestSuiteSplit,
+  TestSuiteVersionDto,
+  TestSuiteVersionListPageDto,
 } from "../../contracts/evaluation.ts";
 import type { RequestContext } from "../../contracts/identity.ts";
 import { createCorpusCatalogueReader } from "../../modules/evaluation/infrastructure/corpus-catalogue.ts";
 import { collectEnvironmentMetadata } from "../../modules/evaluation/infrastructure/environment.ts";
 import { createPostgresEvaluationStore } from "../../modules/evaluation/infrastructure/postgres.ts";
 import {
+  cancelExperimentRun as runCancelExperimentRun,
   createConfigVersion as runCreateConfigVersion,
+  createExperimentRun as runCreateExperimentRun,
+  createTestSuiteVersion as runCreateTestSuiteVersion,
+  exportExperimentRun as runExportExperimentRun,
   freezeConfig as runFreezeConfig,
   freezeCorpus as runFreezeCorpus,
+  freezeTestSuite as runFreezeTestSuite,
   getConfigVersion as runGetConfigVersion,
   getCorpusVersion as runGetCorpusVersion,
+  getExperimentRun as runGetExperimentRun,
+  getTestSuiteVersion as runGetTestSuiteVersion,
   listConfigVersions as runListConfigVersions,
+  listCorpusVersions as runListCorpusVersions,
+  listExperimentResults as runListExperimentResults,
+  listExperimentRuns as runListExperimentRuns,
+  listTestResultManualGradings as runListTestResultManualGradings,
+  listTestSuiteVersions as runListTestSuiteVersions,
+  recordTestResultManualGrading as runRecordTestResultManualGrading,
+  summarizeExperimentRun as runSummarizeExperimentRun,
+  summarizeExperimentRunInternal as runSummarizeExperimentRunInternal,
   verifyFrozenCorpus as runVerifyFrozenCorpus,
   type CorpusCatalogueReader,
+  type CorpusVersionListPageDto,
   type EnvironmentCollector,
   type EvaluationModuleServices,
 } from "../../modules/evaluation/public.ts";
@@ -81,6 +110,7 @@ function adaptServices(
       return resolve().catalogue ?? createCorpusCatalogueReader();
     },
     now: () => (resolve().now ? resolve().now!() : new Date()),
+    nodeVersion: process.version,
     beforeWriteTransaction: supplied?.beforeWriteTransaction,
     beforeSealCorpus: supplied?.beforeSealCorpus,
   };
@@ -146,5 +176,169 @@ export function verifyFrozenCorpus(
     corpusVersionId,
     adaptServices(providedServices),
     options,
+  );
+}
+
+export function createTestSuiteVersion(
+  ctx: RequestContext,
+  input: unknown,
+  providedServices?: EvaluationServices,
+): Promise<TestSuiteVersionDto> {
+  return runCreateTestSuiteVersion(ctx, input, adaptServices(providedServices));
+}
+
+export function listTestSuiteVersions(
+  ctx: RequestContext,
+  query:
+    | URLSearchParams
+    | { page?: number; pageSize?: number; split?: TestSuiteSplit },
+  providedServices?: EvaluationServices,
+): Promise<TestSuiteVersionListPageDto> {
+  return runListTestSuiteVersions(ctx, query, adaptServices(providedServices));
+}
+
+export function getTestSuiteVersion(
+  ctx: RequestContext,
+  id: string,
+  providedServices?: EvaluationServices,
+): Promise<TestSuiteVersionDto> {
+  return runGetTestSuiteVersion(ctx, id, adaptServices(providedServices));
+}
+
+export function freezeTestSuite(
+  ctx: RequestContext,
+  id: string,
+  providedServices?: EvaluationServices,
+): Promise<TestSuiteVersionDto> {
+  return runFreezeTestSuite(ctx, id, adaptServices(providedServices));
+}
+
+export function listCorpusVersions(
+  ctx: RequestContext,
+  query: URLSearchParams | { page?: number; pageSize?: number },
+  providedServices?: EvaluationServices,
+): Promise<CorpusVersionListPageDto> {
+  return runListCorpusVersions(ctx, query, adaptServices(providedServices));
+}
+
+export function createExperimentRun(
+  ctx: RequestContext,
+  input: unknown,
+  idempotencyKey: unknown,
+  providedServices?: EvaluationServices,
+): Promise<{ run: ExperimentRunDto; created: boolean }> {
+  return runCreateExperimentRun(
+    ctx,
+    input,
+    idempotencyKey,
+    adaptServices(providedServices),
+  );
+}
+
+export function listExperimentRuns(
+  ctx: RequestContext,
+  query: URLSearchParams | Partial<ExperimentRunListQuery>,
+  providedServices?: EvaluationServices,
+): Promise<ExperimentRunListPageDto> {
+  return runListExperimentRuns(ctx, query, adaptServices(providedServices));
+}
+
+export function getExperimentRun(
+  ctx: RequestContext,
+  id: string,
+  providedServices?: EvaluationServices,
+): Promise<ExperimentRunDto> {
+  return runGetExperimentRun(ctx, id, adaptServices(providedServices));
+}
+
+export function listExperimentResults(
+  ctx: RequestContext,
+  runId: string,
+  query: URLSearchParams | Partial<ExperimentResultListQuery>,
+  providedServices?: EvaluationServices,
+): Promise<ExperimentResultListPageDto> {
+  return runListExperimentResults(
+    ctx,
+    runId,
+    query,
+    adaptServices(providedServices),
+  );
+}
+
+export function cancelExperimentRun(
+  ctx: RequestContext,
+  runId: string,
+  input: unknown,
+  providedServices?: EvaluationServices,
+): Promise<ExperimentRunDto> {
+  return runCancelExperimentRun(
+    ctx,
+    runId,
+    input,
+    adaptServices(providedServices),
+  );
+}
+
+export function summarizeExperimentRun(
+  ctx: RequestContext,
+  runId: string,
+  providedServices?: EvaluationServices,
+): Promise<RunSummaryDto> {
+  return runSummarizeExperimentRun(ctx, runId, adaptServices(providedServices));
+}
+
+export function summarizeExperimentRunInternal(
+  runId: string,
+  providedServices?: EvaluationServices,
+): Promise<RunSummaryDto> {
+  return runSummarizeExperimentRunInternal(
+    runId,
+    adaptServices(providedServices),
+  );
+}
+
+export function exportExperimentRun(
+  ctx: RequestContext,
+  runId: string,
+  format: ExportFormat,
+  providedServices?: EvaluationServices,
+): Promise<ExportArtifact> {
+  return runExportExperimentRun(
+    ctx,
+    runId,
+    format,
+    adaptServices(providedServices),
+  );
+}
+
+export function listTestResultManualGradings(
+  ctx: RequestContext,
+  testResultId: string,
+  providedServices?: EvaluationServices,
+): Promise<{
+  testResultId: string;
+  originalVerdict: GradingVerdict | null;
+  audits: ManualGradingAuditDto[];
+}> {
+  return runListTestResultManualGradings(
+    ctx,
+    testResultId,
+    adaptServices(providedServices),
+  );
+}
+
+export function recordTestResultManualGrading(
+  ctx: RequestContext,
+  testResultId: string,
+  input: unknown,
+  idempotencyKey: unknown,
+  providedServices?: EvaluationServices,
+): Promise<{ audit: ManualGradingAuditDto; created: boolean }> {
+  return runRecordTestResultManualGrading(
+    ctx,
+    testResultId,
+    input,
+    idempotencyKey,
+    adaptServices(providedServices),
   );
 }

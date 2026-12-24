@@ -5,6 +5,29 @@ import { Client } from "pg";
 process.loadEnvFile(".env");
 test.use({ trace: "off" }); // Authentication traces would record credentials and cookies.
 
+test("guest account renders without fetching /api/me", async ({
+  page,
+  request,
+}) => {
+  let calls = 0;
+  await page.route("**/api/me", (route) => {
+    calls++;
+    return route.fulfill({ status: 500, body: "" });
+  });
+  await page.goto("/account");
+  await expect(
+    page.getByRole("link", { name: "Đăng nhập", exact: true }),
+  ).toBeVisible();
+  expect(calls).toBe(0);
+  const responses = await Promise.all(
+    Array.from({ length: 4 }, () => request.get("/api/me")),
+  );
+  for (const response of responses) {
+    expect(response.status()).toBe(401);
+    expect((await response.json()).error.code).toBe("UNAUTHENTICATED");
+  }
+});
+
 test("real Keycloak identities, database roles, CSRF, rotation, replay and logout", async ({
   browser,
 }, testInfo) => {
@@ -33,12 +56,14 @@ test("real Keycloak identities, database roles, CSRF, rotation, replay and logou
         page.getByRole("link", { name: "Đăng nhập", exact: true }),
       ).toBeVisible();
       let callbackUrl = "";
+      let accountRequests = 0;
       page.on("request", (request) => {
+        if (new URL(request.url()).pathname === "/api/me") accountRequests++;
         if (new URL(request.url()).pathname === "/auth/callback")
           callbackUrl = request.url();
       });
       await page.getByRole("link", { name: "Đăng nhập", exact: true }).click();
-      await expect(page.locator("#username")).toBeVisible();
+      await expect(page.locator("#username")).toBeVisible({ timeout: 15_000 });
       await page.locator("#username").fill(username);
       const password = process.env[`LAB_${username.toUpperCase()}_PASSWORD`];
       if (!password)
@@ -164,6 +189,7 @@ test("real Keycloak identities, database roles, CSRF, rotation, replay and logou
       if (!waiting) throw new Error("Expected a pending login before logout");
       await page.reload();
       await page.getByRole("button", { name: "Đăng xuất" }).click();
+      expect(accountRequests).toBe(0);
       await expect(
         page.getByRole("link", { name: "Đăng nhập", exact: true }),
       ).toBeVisible();

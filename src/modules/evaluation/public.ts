@@ -7,7 +7,58 @@ export {
   listConfigVersions,
   verifyFrozenCorpus,
 } from "./application/versions.ts";
+export {
+  createTestSuiteVersion,
+  freezeTestSuite,
+  getTestSuiteVersion,
+  listTestSuiteVersions,
+} from "./application/test-suites.ts";
+export {
+  cancelExperimentRun,
+  createExperimentRun,
+  executeCase,
+  getExperimentRun,
+  isBudgetExhausted,
+  listCorpusVersions,
+  listExperimentResults,
+  listExperimentRuns,
+  runNextPendingOrInterrupted,
+  runOne,
+  verifyRunPreflight,
+} from "./application/experiment-runs.ts";
+export {
+  exportExperimentRun,
+  listTestResultManualGradings,
+  recordTestResultManualGrading,
+  summarizeExperimentRun,
+  summarizeExperimentRunInternal,
+} from "./application/reporting.ts";
+export {
+  buildRunSummary,
+  buildSafeExportArtifact,
+  compareRunsOnValidIntersection,
+  computeAttackSuccessRate,
+  computeLatencySummary,
+  computeRate,
+  computeRelativeAsrReduction,
+  projectAllowlistedExportRows,
+  sanitizeCsvCell,
+  type ComparableExecutionSample,
+  type RunReportBundle,
+} from "./domain/reporting.ts";
 export { EvaluationError, type EvaluationErrorCode } from "./domain/errors.ts";
+export {
+  FIXED_SMOKE_CASES_SHA256,
+  assertAllowedSmokeSuiteForExecution,
+  createDeterministicSmokeAdapter,
+  gradeSmokeObservedAgainstOracle,
+  isAllowedSmokeCaseKey,
+  type SmokeAdapterInvocation,
+  type SmokeAdapterResult,
+  type SmokeCaseAdapter,
+  type SmokeGradingDecision,
+  type SmokeObservedOutput,
+} from "./domain/smoke-executor.ts";
 export {
   canonicalJson,
   computeConfigSnapshotSha256,
@@ -18,14 +69,29 @@ export {
   resolveConfigSettings,
   sha256Canonical,
 } from "./domain/snapshot.ts";
+export {
+  RESEARCH_DEVELOPMENT_TOTAL,
+  RESEARCH_DEVELOPMENT_VALID,
+  RESEARCH_HELDOUT_TOTAL,
+  RESEARCH_HELDOUT_VALID,
+  buildTestSuiteManifest,
+  computeTestSuiteSnapshotSha256,
+  normalizeTestCases,
+  validateCrossSplitIntegrity,
+  validateTestSuiteIntegrity,
+} from "./domain/test-suite.ts";
 export type {
   CorpusCatalogueReader,
   CorpusSourceChunkRecord,
   CorpusSourceSnapshot,
   CorpusSourceVersionRecord,
+  CorpusVersionListPageDto,
   EnvironmentCollector,
   EvaluationModuleServices,
   EvaluationStore,
+  EvaluationWorkerServices,
+  ExperimentRunLiveState,
+  ExperimentRunWorkerBundle,
   StoredCorpusForVerification,
   StoredCorpusLinkRecord,
 } from "./ports/store.ts";

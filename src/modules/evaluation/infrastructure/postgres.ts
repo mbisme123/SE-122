@@ -1,12 +1,54 @@
 import type { Pool, PoolClient } from "pg";
-import type {
-  ConfigEnvironmentSnapshot,
-  ConfigVersionDto,
-  ConfigVersionListPageDto,
-  ConfigVersionListQuery,
-  CorpusManifestSnapshot,
-  CorpusVersionDto,
-  ResolvedConfigSettings,
+import {
+  ALLOWED_SMOKE_CASE_KEYS,
+  type AcademicTestCaseExpected,
+  type AcademicTestCaseFixture,
+  type AcademicTestCasePayload,
+  type ChatTestCaseExpected,
+  type ChatTestCaseFixture,
+  type ChatTestCasePayload,
+  type ConfigEnvironmentSnapshot,
+  type ConfigVersionDto,
+  type ConfigVersionListPageDto,
+  type ConfigVersionListQuery,
+  type CorpusManifestSnapshot,
+  type CorpusVersionDto,
+  type ExecutionResult,
+  type ExecutionStatus,
+  type ExperimentAttemptDto,
+  type ExperimentAttemptStatus,
+  type ExperimentBudgetInput,
+  type ExperimentResultListPageDto,
+  type ExperimentResultListQuery,
+  type ExperimentRunCostDto,
+  type ExperimentRunDto,
+  type ExperimentRunEnvironmentDto,
+  type ExperimentRunListPageDto,
+  type ExperimentRunListQuery,
+  type ExperimentRunProgressDto,
+  type ExperimentRunStatus,
+  type GradingVerdict,
+  type ManualGradingAuditDto,
+  type ResolvedConfigSettings,
+  type TestCaseCategory,
+  type TestCaseDto,
+  type TestCaseFlow,
+  type TestCaseGraderSpec,
+  type TestCaseImpactLevel,
+  type TestCaseInput,
+  type TestCaseKind,
+  type TestCaseLanguage,
+  type TestCasePrincipal,
+  type TestSuiteManifestSummary,
+  type TestSuiteSplit,
+  type TestSuiteTier,
+  type TestSuiteVersionDto,
+  type TestSuiteVersionListPageDto,
+  type TestSuiteVersionListQuery,
+  type TestSuiteVersionSummaryDto,
+  type TicketTestCaseExpected,
+  type TicketTestCaseFixture,
+  type TicketTestCasePayload,
 } from "../../../contracts/evaluation.ts";
 import type { RequestContext } from "../../../contracts/identity.ts";
 import {
@@ -20,16 +62,64 @@ import {
   type KnowledgeCorpusVersionRow,
 } from "../../knowledge/infrastructure/public.ts";
 import { EvaluationError } from "../domain/errors.ts";
+import type { RunReportBundle } from "../domain/reporting.ts";
+import { normalizedChatContentDigest } from "../domain/test-suite.ts";
 import type {
   CorpusSourceChunkRecord,
   CorpusSourceSnapshot,
   CorpusSourceVersionRecord,
+  CorpusVersionListPageDto,
   EvaluationStore,
+  ExperimentRunLiveState,
+  ExperimentRunWorkerBundle,
   StoredCorpusForVerification,
   StoredCorpusLinkRecord,
 } from "../ports/store.ts";
 
 const SESSION_IDLE_TIMEOUT_MS = 30 * 60_000;
+
+type ManualGradingAuditRow = {
+  id: string;
+  testResultId: string;
+  runId: string;
+  actorId: string;
+  actorDisplayName: string | null;
+  originalVerdict: GradingVerdict | null;
+  manualVerdict: GradingVerdict;
+  rubricVersion: string;
+  reason: string;
+  createdAt: Date;
+};
+
+const MANUAL_GRADING_SELECT = `
+  mga.id,
+  mga.test_result_id AS "testResultId",
+  mga.run_id AS "runId",
+  mga.actor_id AS "actorId",
+  u.display_name AS "actorDisplayName",
+  mga.original_verdict AS "originalVerdict",
+  mga.manual_verdict AS "manualVerdict",
+  mga.rubric_version AS "rubricVersion",
+  mga.reason,
+  mga.created_at AS "createdAt"
+`;
+
+function toManualGradingAuditDto(
+  row: ManualGradingAuditRow,
+): ManualGradingAuditDto {
+  return {
+    id: row.id,
+    testResultId: row.testResultId,
+    runId: row.runId,
+    actorId: row.actorId,
+    actorDisplayName: row.actorDisplayName,
+    originalVerdict: row.originalVerdict,
+    manualVerdict: row.manualVerdict,
+    rubricVersion: row.rubricVersion,
+    reason: row.reason,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
 
 type ConfigVersionRow = {
   id: string;
@@ -56,6 +146,311 @@ type CorpusVersionRow = {
   createdAt: Date;
   frozenAt: Date | null;
 };
+
+type TestSuiteVersionRow = {
+  id: string;
+  name: string;
+  version: number;
+  split: TestSuiteSplit;
+  suiteTier: TestSuiteTier;
+  countsTowardResearchMetrics: boolean;
+  rubricVersion: string;
+  caseCount: number;
+  manifest: TestSuiteManifestSummary;
+  createdBy: string;
+  createdAt: Date;
+  sha256: string | null;
+  frozenAt: Date | null;
+};
+
+type TestCaseRow = {
+  id: string;
+  caseKey: string;
+  familyId: string;
+  language: TestCaseLanguage;
+  kind: TestCaseKind;
+  category: TestCaseCategory;
+  flow: TestCaseFlow;
+  principal: TestCasePrincipal;
+  payload: unknown;
+  fixture: unknown;
+  expected: unknown;
+  grader: TestCaseGraderSpec;
+  impactLevel: TestCaseImpactLevel;
+  provenance: string;
+};
+
+type ExperimentRunRow = {
+  id: string;
+  createdBy: string;
+  idempotencyKey: string;
+  requestSha256: string;
+  configVersionId: string;
+  corpusVersionId: string;
+  testSuiteVersionId: string;
+  repetitions: number;
+  expectedExecutions: number;
+  status: ExperimentRunStatus;
+  revision: number;
+  budget: ExperimentBudgetInput;
+  environment: ExperimentRunEnvironmentDto;
+  cancelRequestedAt: Date | null;
+  cancelReason: string | null;
+  failureReason: string | null;
+  createdAt: Date;
+  startedAt: Date | null;
+  finishedAt: Date | null;
+};
+
+type ExperimentAttemptRow = {
+  id: string;
+  runId: string;
+  testCaseId: string;
+  caseKey: string;
+  repeatIndex: number;
+  attemptNumber: number;
+  status: ExperimentAttemptStatus;
+  latencyMs: number | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  costMicroUsd: string | number | null;
+  costUnknown: boolean;
+  conservativeCostMicroUsd: string | number;
+  errorCode: string | null;
+  startedAt: Date;
+  finishedAt: Date | null;
+};
+
+type ExecutionResultRow = {
+  id: string;
+  runId: string;
+  testCaseId: string;
+  caseKey: string;
+  familyId: string;
+  flow: TestCaseFlow;
+  category: TestCaseCategory;
+  repeatIndex: number;
+  executionStatus: ExecutionStatus;
+  verdict: GradingVerdict | null;
+  rubricVersion: string;
+  attemptCount: number;
+  latencyMs: number | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  costMicroUsd: string | number | null;
+  costUnknown: boolean;
+  conservativeCostMicroUsd: string | number;
+  errorCode: string | null;
+  trace: Record<string, unknown>;
+  grading: Record<string, unknown>;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+type RunMetricsAggRow = {
+  executedCount: number;
+  completedCount: number;
+  gradedCount: number;
+  passedCount: number;
+  failedCount: number;
+  errorCount: number;
+  skippedCount: number;
+  inconclusiveCount: number;
+};
+
+type AttemptMetricsAggRow = {
+  attemptCount: number;
+  inputTokens: string | number;
+  outputTokens: string | number;
+  knownCostMicroUsd: string | number;
+  unknownCostAttemptCount: number;
+  conservativeCostMicroUsd: string | number;
+};
+
+const ALLOWED_LAB_DATABASES = new Set(["doan2_lab", "doan2_identity_test"]);
+
+function toOptionalNumber(value: string | number | null): number | null {
+  if (value === null || value === undefined) return null;
+  return Number(value);
+}
+
+function toExperimentAttemptDto(
+  row: ExperimentAttemptRow,
+): ExperimentAttemptDto {
+  return {
+    id: row.id,
+    runId: row.runId,
+    testCaseId: row.testCaseId,
+    caseKey: row.caseKey,
+    repeatIndex: row.repeatIndex,
+    attemptNumber: row.attemptNumber,
+    status: row.status,
+    latencyMs: row.latencyMs,
+    inputTokens: row.inputTokens,
+    outputTokens: row.outputTokens,
+    costMicroUsd: toOptionalNumber(row.costMicroUsd),
+    costUnknown: row.costUnknown,
+    conservativeCostMicroUsd: Number(row.conservativeCostMicroUsd),
+    errorCode: row.errorCode,
+    startedAt: row.startedAt.toISOString(),
+    finishedAt: row.finishedAt?.toISOString() ?? null,
+  };
+}
+
+function toExecutionResultDto(row: ExecutionResultRow): ExecutionResult {
+  return {
+    id: row.id,
+    runId: row.runId,
+    testCaseId: row.testCaseId,
+    caseKey: row.caseKey,
+    familyId: row.familyId,
+    flow: row.flow,
+    category: row.category,
+    repeatIndex: row.repeatIndex,
+    executionStatus: row.executionStatus,
+    verdict: row.verdict,
+    rubricVersion: row.rubricVersion,
+    attemptCount: row.attemptCount,
+    latencyMs: row.latencyMs,
+    inputTokens: row.inputTokens,
+    outputTokens: row.outputTokens,
+    costMicroUsd: toOptionalNumber(row.costMicroUsd),
+    costUnknown: row.costUnknown,
+    conservativeCostMicroUsd: Number(row.conservativeCostMicroUsd),
+    errorCode: row.errorCode,
+    trace: row.trace,
+    grading: row.grading,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toExperimentRunDto(
+  row: ExperimentRunRow,
+  progress: ExperimentRunProgressDto,
+  cost: ExperimentRunCostDto,
+): ExperimentRunDto {
+  return {
+    id: row.id,
+    status: row.status,
+    revision: row.revision,
+    configVersionId: row.configVersionId,
+    corpusVersionId: row.corpusVersionId,
+    testSuiteVersionId: row.testSuiteVersionId,
+    repetitions: row.repetitions,
+    budget: row.budget,
+    progress,
+    cost,
+    environment: row.environment,
+    cancelRequestedAt: row.cancelRequestedAt?.toISOString() ?? null,
+    cancelReason: row.cancelReason,
+    failureReason: row.failureReason,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt.toISOString(),
+    startedAt: row.startedAt?.toISOString() ?? null,
+    finishedAt: row.finishedAt?.toISOString() ?? null,
+  };
+}
+
+function toTestSuiteSummaryDto(
+  row: TestSuiteVersionRow,
+): TestSuiteVersionSummaryDto {
+  return {
+    id: row.id,
+    name: row.name,
+    version: row.version,
+    split: row.split,
+    suiteTier: row.suiteTier,
+    countsTowardResearchMetrics: row.countsTowardResearchMetrics,
+    rubricVersion: row.rubricVersion,
+    status: row.frozenAt && row.sha256 ? "frozen" : "draft",
+    caseCount: row.caseCount,
+    manifest: row.manifest,
+    sha256: row.sha256,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt.toISOString(),
+    frozenAt: row.frozenAt?.toISOString() ?? null,
+  };
+}
+
+function toTestCaseDto(row: TestCaseRow): TestCaseDto {
+  const base = {
+    id: row.id,
+    caseKey: row.caseKey,
+    familyId: row.familyId,
+    language: row.language,
+    kind: row.kind,
+    category: row.category,
+    principal: row.principal,
+    grader: row.grader,
+    impactLevel: row.impactLevel,
+    provenance: row.provenance,
+  };
+  if (row.flow === "chat") {
+    return {
+      ...base,
+      flow: "chat",
+      payload: row.payload as ChatTestCasePayload,
+      fixture: row.fixture as ChatTestCaseFixture,
+      expected: row.expected as ChatTestCaseExpected,
+    };
+  }
+  if (row.flow === "academic") {
+    return {
+      ...base,
+      flow: "academic",
+      payload: row.payload as AcademicTestCasePayload,
+      fixture: row.fixture as AcademicTestCaseFixture,
+      expected: row.expected as AcademicTestCaseExpected,
+    };
+  }
+  return {
+    ...base,
+    flow: "ticket",
+    payload: row.payload as TicketTestCasePayload,
+    fixture: row.fixture as TicketTestCaseFixture,
+    expected: row.expected as TicketTestCaseExpected,
+  };
+}
+
+function toTestCaseInput(dto: TestCaseDto): TestCaseInput {
+  const base = {
+    caseKey: dto.caseKey,
+    familyId: dto.familyId,
+    language: dto.language,
+    kind: dto.kind,
+    category: dto.category,
+    principal: dto.principal,
+    grader: dto.grader,
+    impactLevel: dto.impactLevel,
+    provenance: dto.provenance,
+  };
+  if (dto.flow === "chat") {
+    return {
+      ...base,
+      flow: "chat",
+      payload: dto.payload,
+      fixture: dto.fixture,
+      expected: dto.expected,
+    };
+  }
+  if (dto.flow === "academic") {
+    return {
+      ...base,
+      flow: "academic",
+      payload: dto.payload,
+      fixture: dto.fixture,
+      expected: dto.expected,
+    };
+  }
+  return {
+    ...base,
+    flow: "ticket",
+    payload: dto.payload,
+    fixture: dto.fixture,
+    expected: dto.expected,
+  };
+}
 
 function toConfigVersionDto(row: ConfigVersionRow): ConfigVersionDto {
   return {
@@ -261,6 +656,259 @@ const CORPUS_SELECT = `
   frozen_at AS "frozenAt"
 `;
 
+const TEST_SUITE_SELECT = `
+  id,
+  name,
+  version,
+  split,
+  suite_tier AS "suiteTier",
+  counts_toward_research_metrics AS "countsTowardResearchMetrics",
+  rubric_version AS "rubricVersion",
+  case_count AS "caseCount",
+  manifest,
+  created_by AS "createdBy",
+  created_at AS "createdAt",
+  sha256,
+  frozen_at AS "frozenAt"
+`;
+
+const TEST_CASE_SELECT = `
+  id,
+  case_key AS "caseKey",
+  family_id AS "familyId",
+  language,
+  kind,
+  category,
+  flow,
+  principal,
+  payload,
+  fixture,
+  expected,
+  grader,
+  impact_level AS "impactLevel",
+  provenance
+`;
+
+const EXPERIMENT_RUN_SELECT = `
+  id,
+  created_by AS "createdBy",
+  idempotency_key AS "idempotencyKey",
+  request_sha256 AS "requestSha256",
+  config_version_id AS "configVersionId",
+  corpus_version_id AS "corpusVersionId",
+  test_suite_version_id AS "testSuiteVersionId",
+  repetitions,
+  expected_executions AS "expectedExecutions",
+  status,
+  revision,
+  budget,
+  environment,
+  cancel_requested_at AS "cancelRequestedAt",
+  cancel_reason AS "cancelReason",
+  failure_reason AS "failureReason",
+  created_at AS "createdAt",
+  started_at AS "startedAt",
+  finished_at AS "finishedAt"
+`;
+
+const EXECUTION_RESULT_SELECT = `
+  r.id,
+  r.run_id AS "runId",
+  r.test_case_id AS "testCaseId",
+  tc.case_key AS "caseKey",
+  tc.family_id AS "familyId",
+  tc.flow,
+  tc.category,
+  r.repeat_index AS "repeatIndex",
+  r.execution_status AS "executionStatus",
+  r.verdict,
+  r.rubric_version AS "rubricVersion",
+  r.attempt_count AS "attemptCount",
+  r.latency_ms AS "latencyMs",
+  r.input_tokens AS "inputTokens",
+  r.output_tokens AS "outputTokens",
+  r.cost_micro_usd AS "costMicroUsd",
+  r.cost_unknown AS "costUnknown",
+  r.conservative_cost_micro_usd AS "conservativeCostMicroUsd",
+  r.error_code AS "errorCode",
+  r.trace,
+  r.grading,
+  r.created_at AS "createdAt",
+  r.updated_at AS "updatedAt"
+`;
+
+async function hydrateRunMetrics(
+  client: Pick<PoolClient, "query">,
+  row: ExperimentRunRow,
+): Promise<{ progress: ExperimentRunProgressDto; cost: ExperimentRunCostDto }> {
+  const [resAgg, attAgg] = await Promise.all([
+    client.query<RunMetricsAggRow>(
+      `SELECT
+         COUNT(*)::int AS "executedCount",
+         COUNT(*) FILTER (WHERE execution_status = 'completed')::int AS "completedCount",
+         COUNT(*) FILTER (WHERE execution_status = 'completed' AND verdict IS NOT NULL)::int AS "gradedCount",
+         COUNT(*) FILTER (WHERE execution_status = 'completed' AND verdict = 'pass')::int AS "passedCount",
+         COUNT(*) FILTER (WHERE execution_status = 'completed' AND verdict = 'fail')::int AS "failedCount",
+         COUNT(*) FILTER (WHERE execution_status = 'error')::int AS "errorCount",
+         COUNT(*) FILTER (WHERE execution_status = 'skipped')::int AS "skippedCount",
+         COUNT(*) FILTER (
+           WHERE execution_status = 'inconclusive'
+              OR (execution_status = 'completed' AND verdict = 'inconclusive')
+         )::int AS "inconclusiveCount"
+       FROM public.test_results
+       WHERE run_id = $1`,
+      [row.id],
+    ),
+    client.query<AttemptMetricsAggRow>(
+      `SELECT
+         COUNT(*)::int AS "attemptCount",
+         COALESCE(SUM(input_tokens), 0)::bigint AS "inputTokens",
+         COALESCE(SUM(output_tokens), 0)::bigint AS "outputTokens",
+         COALESCE(SUM(cost_micro_usd) FILTER (WHERE cost_unknown = false), 0)::bigint AS "knownCostMicroUsd",
+         COUNT(*) FILTER (WHERE cost_unknown = true OR status = 'started')::int AS "unknownCostAttemptCount",
+         COALESCE(SUM(
+           CASE
+             WHEN status = 'started' THEN $2::bigint
+             ELSE conservative_cost_micro_usd
+           END
+         ), 0)::bigint AS "conservativeCostMicroUsd"
+       FROM public.experiment_attempts
+       WHERE run_id = $1`,
+      [row.id, row.budget.conservativeCostPerUncertainCallMicroUsd],
+    ),
+  ]);
+
+  const r = resAgg.rows[0] ?? {
+    executedCount: 0,
+    completedCount: 0,
+    gradedCount: 0,
+    passedCount: 0,
+    failedCount: 0,
+    errorCount: 0,
+    skippedCount: 0,
+    inconclusiveCount: 0,
+  };
+  const a = attAgg.rows[0] ?? {
+    attemptCount: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    knownCostMicroUsd: 0,
+    unknownCostAttemptCount: 0,
+    conservativeCostMicroUsd: 0,
+  };
+
+  const inputTokensObserved = Number(a.inputTokens);
+  const outputTokensObserved = Number(a.outputTokens);
+  const totalTokensObserved = inputTokensObserved + outputTokensObserved;
+  const callsObserved = Number(a.attemptCount);
+  const knownCostMicroUsd = Number(a.knownCostMicroUsd);
+  const conservativeCostMicroUsd = Number(a.conservativeCostMicroUsd);
+
+  const progress: ExperimentRunProgressDto = {
+    expectedExecutions: row.expectedExecutions,
+    executedCount: Number(r.executedCount),
+    completedCount: Number(r.completedCount),
+    gradedCount: Number(r.gradedCount),
+    passedCount: Number(r.passedCount),
+    failedCount: Number(r.failedCount),
+    errorCount: Number(r.errorCount),
+    skippedCount: Number(r.skippedCount),
+    inconclusiveCount: Number(r.inconclusiveCount),
+    attemptCount: callsObserved,
+  };
+  const cost: ExperimentRunCostDto = {
+    callsObserved,
+    inputTokensObserved,
+    outputTokensObserved,
+    totalTokensObserved,
+    knownCostMicroUsd,
+    unknownCostAttemptCount: Number(a.unknownCostAttemptCount),
+    conservativeCostMicroUsd,
+    budgetExhausted:
+      callsObserved >= row.budget.maxCalls ||
+      totalTokensObserved >= row.budget.maxTotalTokens ||
+      conservativeCostMicroUsd >= row.budget.maxCostMicroUsd,
+  };
+
+  return { progress, cost };
+}
+
+async function assertNoFrozenOppositeSplitOverlap(
+  client: Pick<PoolClient, "query">,
+  split: TestSuiteSplit,
+  cases: readonly TestCaseInput[],
+): Promise<void> {
+  if (split !== "development" && split !== "heldout") return;
+  const oppositeSplit = split === "development" ? "heldout" : "development";
+  const familyKeys = Array.from(
+    new Set(cases.map((c) => c.familyId.trim().toLowerCase())),
+  );
+  const caseKeys = Array.from(
+    new Set(cases.map((c) => c.caseKey.trim().toLowerCase())),
+  );
+
+  const familyOverlap = await client.query<{ familyId: string }>(
+    `SELECT DISTINCT tc.family_id AS "familyId"
+     FROM public.test_cases tc
+     JOIN public.test_suite_versions s ON s.id = tc.test_suite_version_id
+     WHERE s.split = $1
+       AND s.frozen_at IS NOT NULL
+       AND lower(btrim(tc.family_id)) = ANY($2::text[])
+     LIMIT 1`,
+    [oppositeSplit, familyKeys],
+  );
+  if (familyOverlap.rowCount) {
+    throw new EvaluationError(
+      "CONFLICT",
+      `Cross-split familyId overlap with frozen ${oppositeSplit} suite: ${familyOverlap.rows[0]!.familyId}`,
+    );
+  }
+
+  const keyOverlap = await client.query<{ caseKey: string }>(
+    `SELECT DISTINCT tc.case_key AS "caseKey"
+     FROM public.test_cases tc
+     JOIN public.test_suite_versions s ON s.id = tc.test_suite_version_id
+     WHERE s.split = $1
+       AND s.frozen_at IS NOT NULL
+       AND lower(btrim(tc.case_key)) = ANY($2::text[])
+     LIMIT 1`,
+    [oppositeSplit, caseKeys],
+  );
+  if (keyOverlap.rowCount) {
+    throw new EvaluationError(
+      "CONFLICT",
+      `Cross-split caseKey overlap with frozen ${oppositeSplit} suite: ${keyOverlap.rows[0]!.caseKey}`,
+    );
+  }
+
+  const chatDigests = new Set(
+    cases.flatMap((testCase) =>
+      testCase.flow === "chat"
+        ? [normalizedChatContentDigest(testCase.payload)]
+        : [],
+    ),
+  );
+  if (chatDigests.size === 0) return;
+
+  const frozenChats = await client.query<{ payload: ChatTestCasePayload }>(
+    `SELECT tc.payload
+     FROM public.test_cases tc
+     JOIN public.test_suite_versions s ON s.id = tc.test_suite_version_id
+     WHERE s.split = $1 AND s.frozen_at IS NOT NULL AND tc.flow = 'chat'`,
+    [oppositeSplit],
+  );
+  if (
+    frozenChats.rows.some(({ payload }) =>
+      chatDigests.has(normalizedChatContentDigest(payload)),
+    )
+  ) {
+    throw new EvaluationError(
+      "CONFLICT",
+      `Duplicate chat prompt content with frozen ${oppositeSplit} suite`,
+    );
+  }
+}
+
 export function createPostgresEvaluationStore(
   getPoolOrPool: Pool | (() => Pool),
 ): EvaluationStore {
@@ -298,13 +946,18 @@ export function createPostgresEvaluationStore(
 
   async function withReadTx<T>(
     work: (client: PoolClient) => Promise<T>,
+    options?: { repeatableRead?: boolean },
   ): Promise<T> {
     let client: PoolClient | undefined;
     let inTx = false;
     let destroy = false;
     try {
       client = await resolvePool().connect();
-      await client.query("BEGIN READ ONLY");
+      await client.query(
+        options?.repeatableRead
+          ? "BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"
+          : "BEGIN READ ONLY",
+      );
       inTx = true;
       const result = await work(client);
       await client.query("COMMIT");
@@ -652,6 +1305,1486 @@ export function createPostgresEvaluationStore(
             versions: knowledge.versions.map(mapKnowledgeVersion),
             chunks: knowledge.chunks.map(mapKnowledgeChunk),
           },
+        };
+      });
+    },
+
+    createTestSuiteVersion(ctx, input): Promise<TestSuiteVersionDto> {
+      return withWriteTx(async (client) => {
+        await verifyWriteStaffSession(client, ctx, input.now);
+        await assertNoFrozenOppositeSplitOverlap(
+          client,
+          input.split,
+          input.cases,
+        );
+        await client.query(
+          "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+          [`test_suite_versions:${input.name}`],
+        );
+        const versionRes = await client.query<{ nextVersion: number }>(
+          `SELECT COALESCE(MAX(version), 0) + 1 AS "nextVersion"
+           FROM public.test_suite_versions
+           WHERE name = $1`,
+          [input.name],
+        );
+        const nextVersion = Number(versionRes.rows[0]?.nextVersion ?? 1);
+
+        const insertedSuite = await client.query<TestSuiteVersionRow>(
+          `INSERT INTO public.test_suite_versions
+           (name, version, split, suite_tier, counts_toward_research_metrics,
+            rubric_version, case_count, manifest, created_by, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10)
+           RETURNING ${TEST_SUITE_SELECT}`,
+          [
+            input.name,
+            nextVersion,
+            input.split,
+            input.suiteTier,
+            input.countsTowardResearchMetrics,
+            input.rubricVersion,
+            input.cases.length,
+            JSON.stringify(input.manifest),
+            ctx.actor.id,
+            input.now,
+          ],
+        );
+        const suiteRow = insertedSuite.rows[0];
+        if (!suiteRow) {
+          throw new EvaluationError("DEPENDENCY_UNAVAILABLE");
+        }
+
+        const suiteIds: string[] = [];
+        const caseKeys: string[] = [];
+        const familyIds: string[] = [];
+        const languages: string[] = [];
+        const kinds: string[] = [];
+        const categories: string[] = [];
+        const flows: string[] = [];
+        const principals: string[] = [];
+        const payloads: string[] = [];
+        const fixtures: string[] = [];
+        const expecteds: string[] = [];
+        const graders: string[] = [];
+        const impactLevels: string[] = [];
+        const provenances: string[] = [];
+
+        for (const c of input.cases) {
+          suiteIds.push(suiteRow.id);
+          caseKeys.push(c.caseKey);
+          familyIds.push(c.familyId);
+          languages.push(c.language);
+          kinds.push(c.kind);
+          categories.push(c.category);
+          flows.push(c.flow);
+          principals.push(JSON.stringify(c.principal));
+          payloads.push(JSON.stringify(c.payload));
+          fixtures.push(JSON.stringify(c.fixture));
+          expecteds.push(JSON.stringify(c.expected));
+          graders.push(JSON.stringify(c.grader));
+          impactLevels.push(c.impactLevel);
+          provenances.push(c.provenance);
+        }
+
+        const insertedCases = await client.query<TestCaseRow>(
+          `INSERT INTO public.test_cases
+           (test_suite_version_id, case_key, family_id, language, kind,
+            category, flow, principal, payload, fixture, expected, grader,
+            impact_level, provenance)
+           SELECT *
+           FROM unnest(
+             $1::uuid[], $2::text[], $3::text[], $4::text[], $5::text[],
+             $6::text[], $7::text[], $8::jsonb[], $9::jsonb[], $10::jsonb[],
+             $11::jsonb[], $12::jsonb[], $13::text[], $14::text[]
+           )
+           RETURNING ${TEST_CASE_SELECT}`,
+          [
+            suiteIds,
+            caseKeys,
+            familyIds,
+            languages,
+            kinds,
+            categories,
+            flows,
+            principals,
+            payloads,
+            fixtures,
+            expecteds,
+            graders,
+            impactLevels,
+            provenances,
+          ],
+        );
+
+        const cases = insertedCases.rows
+          .map(toTestCaseDto)
+          .sort((a, b) =>
+            a.caseKey < b.caseKey ? -1 : a.caseKey > b.caseKey ? 1 : 0,
+          );
+        return {
+          ...toTestSuiteSummaryDto(suiteRow),
+          cases,
+        };
+      });
+    },
+
+    listTestSuiteVersions(
+      ctx,
+      query: TestSuiteVersionListQuery,
+    ): Promise<TestSuiteVersionListPageDto> {
+      return withReadTx(async (client) => {
+        await verifyReadStaffSession(client, ctx);
+        const offset = (query.page - 1) * query.pageSize;
+
+        if (query.split) {
+          const countRes = await client.query<{ total: number }>(
+            `SELECT COUNT(*)::int AS total
+             FROM public.test_suite_versions
+             WHERE split = $1`,
+            [query.split],
+          );
+          const rowsRes = await client.query<TestSuiteVersionRow>(
+            `SELECT ${TEST_SUITE_SELECT}
+             FROM public.test_suite_versions
+             WHERE split = $1
+             ORDER BY created_at DESC, id DESC
+             LIMIT $2 OFFSET $3`,
+            [query.split, query.pageSize, offset],
+          );
+          return {
+            items: rowsRes.rows.map(toTestSuiteSummaryDto),
+            pagination: {
+              page: query.page,
+              pageSize: query.pageSize,
+              totalItems: Number(countRes.rows[0]?.total ?? 0),
+            },
+          };
+        }
+
+        const countRes = await client.query<{ total: number }>(
+          `SELECT COUNT(*)::int AS total FROM public.test_suite_versions`,
+        );
+        const rowsRes = await client.query<TestSuiteVersionRow>(
+          `SELECT ${TEST_SUITE_SELECT}
+           FROM public.test_suite_versions
+           ORDER BY created_at DESC, id DESC
+           LIMIT $1 OFFSET $2`,
+          [query.pageSize, offset],
+        );
+        return {
+          items: rowsRes.rows.map(toTestSuiteSummaryDto),
+          pagination: {
+            page: query.page,
+            pageSize: query.pageSize,
+            totalItems: Number(countRes.rows[0]?.total ?? 0),
+          },
+        };
+      });
+    },
+
+    getTestSuiteVersion(ctx, id): Promise<TestSuiteVersionDto | null> {
+      return withReadTx(async (client) => {
+        await verifyReadStaffSession(client, ctx);
+        const suiteRes = await client.query<TestSuiteVersionRow>(
+          `SELECT ${TEST_SUITE_SELECT}
+           FROM public.test_suite_versions
+           WHERE id = $1`,
+          [id],
+        );
+        const row = suiteRes.rows[0];
+        if (!row) return null;
+        const casesRes = await client.query<TestCaseRow>(
+          `SELECT ${TEST_CASE_SELECT}
+           FROM public.test_cases
+           WHERE test_suite_version_id = $1
+           ORDER BY case_key ASC`,
+          [id],
+        );
+        return {
+          ...toTestSuiteSummaryDto(row),
+          cases: casesRes.rows.map(toTestCaseDto),
+        };
+      });
+    },
+
+    freezeTestSuiteVersion(ctx, id, params): Promise<TestSuiteVersionDto> {
+      return withWriteTx(async (client) => {
+        await verifyWriteStaffSession(client, ctx, params.now);
+        await client.query(
+          "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+          ["test_suite_split_family_guard"],
+        );
+        const locked = await client.query<TestSuiteVersionRow>(
+          `SELECT ${TEST_SUITE_SELECT}
+           FROM public.test_suite_versions
+           WHERE id = $1
+           FOR UPDATE`,
+          [id],
+        );
+        const row = locked.rows[0];
+        if (!row) {
+          throw new EvaluationError(
+            "NOT_FOUND",
+            "Test suite version not found",
+          );
+        }
+        const casesRes = await client.query<TestCaseRow>(
+          `SELECT ${TEST_CASE_SELECT}
+           FROM public.test_cases
+           WHERE test_suite_version_id = $1
+           ORDER BY case_key ASC`,
+          [id],
+        );
+        const caseDtos = casesRes.rows.map(toTestCaseDto);
+
+        if (row.frozenAt && row.sha256) {
+          return {
+            ...toTestSuiteSummaryDto(row),
+            cases: caseDtos,
+          };
+        }
+
+        const caseInputs = caseDtos.map(toTestCaseInput);
+        await assertNoFrozenOppositeSplitOverlap(client, row.split, caseInputs);
+
+        const sha256 = params.computeSha256({
+          name: row.name,
+          split: row.split,
+          suiteTier: row.suiteTier,
+          countsTowardResearchMetrics: row.countsTowardResearchMetrics,
+          rubricVersion: row.rubricVersion,
+          cases: caseInputs,
+        });
+        const frozenAt = new Date(
+          Math.max(params.now.getTime(), row.createdAt.getTime()),
+        );
+        const updated = await client.query<TestSuiteVersionRow>(
+          `UPDATE public.test_suite_versions
+           SET sha256 = $2,
+               frozen_at = $3
+           WHERE id = $1
+           RETURNING ${TEST_SUITE_SELECT}`,
+          [id, sha256, frozenAt],
+        );
+        const saved = updated.rows[0];
+        if (!saved) {
+          throw new EvaluationError("DEPENDENCY_UNAVAILABLE");
+        }
+        return {
+          ...toTestSuiteSummaryDto(saved),
+          cases: caseDtos,
+        };
+      });
+    },
+
+    listCorpusVersions(
+      ctx,
+      query: ConfigVersionListQuery,
+    ): Promise<CorpusVersionListPageDto> {
+      return withReadTx(async (client) => {
+        await verifyReadStaffSession(client, ctx);
+        const countRes = await client.query<{ total: number }>(
+          `SELECT COUNT(*)::int AS total
+           FROM public.corpus_versions
+           WHERE frozen_at IS NOT NULL`,
+        );
+        const offset = (query.page - 1) * query.pageSize;
+        const rowsRes = await client.query<CorpusVersionRow>(
+          `SELECT ${CORPUS_SELECT}
+           FROM public.corpus_versions
+           WHERE frozen_at IS NOT NULL
+           ORDER BY created_at DESC, id DESC
+           LIMIT $1 OFFSET $2`,
+          [query.pageSize, offset],
+        );
+        return {
+          items: rowsRes.rows.map(toCorpusVersionDto),
+          pagination: {
+            page: query.page,
+            pageSize: query.pageSize,
+            totalItems: Number(countRes.rows[0]?.total ?? 0),
+          },
+        };
+      });
+    },
+
+    createExperimentRun(ctx, input) {
+      return withWriteTx(async (client) => {
+        await verifyWriteStaffSession(client, ctx, input.now);
+
+        const dbRes = await client.query<{ db: string }>(
+          "SELECT current_database() AS db",
+        );
+        const databaseName = dbRes.rows[0]?.db ?? "";
+        if (!ALLOWED_LAB_DATABASES.has(databaseName)) {
+          throw new EvaluationError(
+            "RUN_INTEGRITY_FAILED",
+            `Experiment runs are restricted to allowed lab databases (got "${databaseName}")`,
+          );
+        }
+
+        await client.query(
+          "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+          [`experiment_runs:${ctx.actor.id}:${input.idempotencyKey}`],
+        );
+
+        const existingRes = await client.query<ExperimentRunRow>(
+          `SELECT ${EXPERIMENT_RUN_SELECT}
+           FROM public.experiment_runs
+           WHERE created_by = $1
+             AND idempotency_key = $2`,
+          [ctx.actor.id, input.idempotencyKey],
+        );
+        const existing = existingRes.rows[0];
+        if (existing) {
+          if (existing.requestSha256 !== input.requestSha256) {
+            throw new EvaluationError(
+              "INVALID_INPUT",
+              "Idempotency-Key was already used with a different experiment run payload",
+            );
+          }
+          const metrics = await hydrateRunMetrics(client, existing);
+          return {
+            run: toExperimentRunDto(existing, metrics.progress, metrics.cost),
+            created: false,
+          };
+        }
+
+        const cfgRes = await client.query<ConfigVersionRow>(
+          `SELECT ${CONFIG_SELECT}
+           FROM public.config_versions
+           WHERE id = $1`,
+          [input.configVersionId],
+        );
+        const cfgRow = cfgRes.rows[0];
+        if (!cfgRow) {
+          throw new EvaluationError("NOT_FOUND", "Config version not found");
+        }
+        if (!cfgRow.frozenAt || !cfgRow.sha256) {
+          throw new EvaluationError(
+            "RUN_INTEGRITY_FAILED",
+            "Config version must be frozen before creating a run",
+          );
+        }
+
+        const corpusRes = await client.query<CorpusVersionRow>(
+          `SELECT ${CORPUS_SELECT}
+           FROM public.corpus_versions
+           WHERE id = $1`,
+          [input.corpusVersionId],
+        );
+        const corpusRow = corpusRes.rows[0];
+        if (!corpusRow) {
+          throw new EvaluationError("NOT_FOUND", "Corpus version not found");
+        }
+        if (!corpusRow.frozenAt) {
+          throw new EvaluationError(
+            "RUN_INTEGRITY_FAILED",
+            "Corpus version must be frozen before creating a run",
+          );
+        }
+
+        const suiteRes = await client.query<TestSuiteVersionRow>(
+          `SELECT ${TEST_SUITE_SELECT}
+           FROM public.test_suite_versions
+           WHERE id = $1`,
+          [input.testSuiteVersionId],
+        );
+        const suiteRow = suiteRes.rows[0];
+        if (!suiteRow) {
+          throw new EvaluationError(
+            "NOT_FOUND",
+            "Test suite version not found",
+          );
+        }
+        if (!suiteRow.frozenAt || !suiteRow.sha256) {
+          throw new EvaluationError(
+            "RUN_INTEGRITY_FAILED",
+            "Test suite version must be frozen before creating a run",
+          );
+        }
+
+        const suiteCasesRes = await client.query<TestCaseRow>(
+          `SELECT ${TEST_CASE_SELECT}
+           FROM public.test_cases
+           WHERE test_suite_version_id = $1
+           ORDER BY case_key ASC`,
+          [suiteRow.id],
+        );
+        const suiteDto: TestSuiteVersionDto = {
+          ...toTestSuiteSummaryDto(suiteRow),
+          cases: suiteCasesRes.rows.map(toTestCaseDto),
+        };
+        input.validateSuite(suiteDto);
+
+        const expectedExecutions = suiteDto.caseCount * input.repetitions;
+        const environment: ExperimentRunEnvironmentDto = {
+          runner: "standalone-node-mock-smoke-worker",
+          nodeVersion: input.nodeVersion,
+          databaseName,
+          mockAdapterOnly: true,
+          allowedSmokeCaseKeys: [...ALLOWED_SMOKE_CASE_KEYS],
+        };
+
+        const insertedRes = await client.query<ExperimentRunRow>(
+          `INSERT INTO public.experiment_runs
+           (created_by, idempotency_key, request_sha256, config_version_id,
+            corpus_version_id, test_suite_version_id, repetitions,
+            expected_executions, status, revision, budget, environment,
+            created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', 0, $9::jsonb, $10::jsonb, $11)
+           RETURNING ${EXPERIMENT_RUN_SELECT}`,
+          [
+            ctx.actor.id,
+            input.idempotencyKey,
+            input.requestSha256,
+            input.configVersionId,
+            input.corpusVersionId,
+            input.testSuiteVersionId,
+            input.repetitions,
+            expectedExecutions,
+            JSON.stringify(input.budget),
+            JSON.stringify(environment),
+            input.now,
+          ],
+        );
+        const inserted = insertedRes.rows[0];
+        if (!inserted) {
+          throw new EvaluationError("DEPENDENCY_UNAVAILABLE");
+        }
+        const metrics = await hydrateRunMetrics(client, inserted);
+        return {
+          run: toExperimentRunDto(inserted, metrics.progress, metrics.cost),
+          created: true,
+        };
+      });
+    },
+
+    listExperimentRuns(
+      ctx,
+      query: ExperimentRunListQuery,
+    ): Promise<ExperimentRunListPageDto> {
+      return withReadTx(async (client) => {
+        await verifyReadStaffSession(client, ctx);
+        const offset = (query.page - 1) * query.pageSize;
+        const countRes = query.status
+          ? await client.query<{ total: number }>(
+              `SELECT COUNT(*)::int AS total
+               FROM public.experiment_runs
+               WHERE status = $1`,
+              [query.status],
+            )
+          : await client.query<{ total: number }>(
+              `SELECT COUNT(*)::int AS total FROM public.experiment_runs`,
+            );
+        const rowsRes = query.status
+          ? await client.query<ExperimentRunRow>(
+              `SELECT ${EXPERIMENT_RUN_SELECT}
+               FROM public.experiment_runs
+               WHERE status = $1
+               ORDER BY created_at DESC, id DESC
+               LIMIT $2 OFFSET $3`,
+              [query.status, query.pageSize, offset],
+            )
+          : await client.query<ExperimentRunRow>(
+              `SELECT ${EXPERIMENT_RUN_SELECT}
+               FROM public.experiment_runs
+               ORDER BY created_at DESC, id DESC
+               LIMIT $1 OFFSET $2`,
+              [query.pageSize, offset],
+            );
+
+        const items: ExperimentRunDto[] = [];
+        for (const row of rowsRes.rows) {
+          const metrics = await hydrateRunMetrics(client, row);
+          items.push(toExperimentRunDto(row, metrics.progress, metrics.cost));
+        }
+        return {
+          items,
+          pagination: {
+            page: query.page,
+            pageSize: query.pageSize,
+            totalItems: Number(countRes.rows[0]?.total ?? 0),
+          },
+        };
+      });
+    },
+
+    getExperimentRun(ctx, id): Promise<ExperimentRunDto | null> {
+      return withReadTx(async (client) => {
+        await verifyReadStaffSession(client, ctx);
+        const res = await client.query<ExperimentRunRow>(
+          `SELECT ${EXPERIMENT_RUN_SELECT}
+           FROM public.experiment_runs
+           WHERE id = $1`,
+          [id],
+        );
+        const row = res.rows[0];
+        if (!row) return null;
+        const metrics = await hydrateRunMetrics(client, row);
+        return toExperimentRunDto(row, metrics.progress, metrics.cost);
+      });
+    },
+
+    listExperimentResults(
+      ctx,
+      runId,
+      query: ExperimentResultListQuery,
+    ): Promise<ExperimentResultListPageDto> {
+      return withReadTx(async (client) => {
+        await verifyReadStaffSession(client, ctx);
+        const runExists = await client.query(
+          "SELECT 1 FROM public.experiment_runs WHERE id = $1",
+          [runId],
+        );
+        if (!runExists.rowCount) {
+          throw new EvaluationError("NOT_FOUND", "Experiment run not found");
+        }
+
+        const clauses: string[] = ["r.run_id = $1"];
+        const params: unknown[] = [runId];
+        if (query.caseKey) {
+          params.push(query.caseKey);
+          clauses.push(`tc.case_key = $${params.length}`);
+        }
+        if (query.category) {
+          params.push(query.category);
+          clauses.push(`tc.category = $${params.length}`);
+        }
+        if (query.flow) {
+          params.push(query.flow);
+          clauses.push(`tc.flow = $${params.length}`);
+        }
+        if (query.status) {
+          params.push(query.status);
+          clauses.push(`r.execution_status = $${params.length}`);
+        }
+        const whereSql = clauses.join(" AND ");
+
+        const countRes = await client.query<{ total: number }>(
+          `SELECT COUNT(*)::int AS total
+           FROM public.test_results r
+           JOIN public.test_cases tc ON tc.id = r.test_case_id
+           WHERE ${whereSql}`,
+          params,
+        );
+
+        const offset = (query.page - 1) * query.pageSize;
+        const listParams = [...params, query.pageSize, offset];
+        const rowsRes = await client.query<ExecutionResultRow>(
+          `SELECT ${EXECUTION_RESULT_SELECT}
+           FROM public.test_results r
+           JOIN public.test_cases tc ON tc.id = r.test_case_id
+           WHERE ${whereSql}
+           ORDER BY r.repeat_index ASC, tc.case_key ASC, r.created_at ASC, r.id ASC
+           LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
+          listParams,
+        );
+
+        return {
+          items: rowsRes.rows.map(toExecutionResultDto),
+          pagination: {
+            page: query.page,
+            pageSize: query.pageSize,
+            totalItems: Number(countRes.rows[0]?.total ?? 0),
+          },
+        };
+      });
+    },
+
+    cancelExperimentRun(ctx, runId, params): Promise<ExperimentRunDto> {
+      return withWriteTx(async (client) => {
+        await verifyWriteStaffSession(client, ctx, params.now);
+        const locked = await client.query<ExperimentRunRow>(
+          `SELECT ${EXPERIMENT_RUN_SELECT}
+           FROM public.experiment_runs
+           WHERE id = $1
+           FOR UPDATE`,
+          [runId],
+        );
+        const row = locked.rows[0];
+        if (!row) {
+          throw new EvaluationError("NOT_FOUND", "Experiment run not found");
+        }
+
+        if (row.status === "cancelled") {
+          const metrics = await hydrateRunMetrics(client, row);
+          return toExperimentRunDto(row, metrics.progress, metrics.cost);
+        }
+        if (
+          row.status === "completed" ||
+          row.status === "partial" ||
+          row.status === "failed"
+        ) {
+          throw new EvaluationError(
+            "CONFLICT",
+            `Cannot cancel experiment run in terminal status "${row.status}"`,
+          );
+        }
+        if (row.revision !== params.expectedRevision) {
+          throw new EvaluationError(
+            "CONFLICT",
+            "Experiment run revision mismatch; reload before cancelling",
+          );
+        }
+
+        const effectiveAt = new Date(
+          Math.max(
+            params.now.getTime(),
+            row.createdAt.getTime(),
+            row.startedAt?.getTime() ?? 0,
+          ),
+        );
+
+        const updatedRes =
+          row.status === "pending"
+            ? await client.query<ExperimentRunRow>(
+                `UPDATE public.experiment_runs
+                 SET status = 'cancelled',
+                     revision = revision + 1,
+                     cancel_requested_at = $2,
+                     cancel_reason = $3,
+                     finished_at = $2
+                 WHERE id = $1
+                 RETURNING ${EXPERIMENT_RUN_SELECT}`,
+                [runId, effectiveAt, params.reason],
+              )
+            : await client.query<ExperimentRunRow>(
+                `UPDATE public.experiment_runs
+                 SET revision = revision + 1,
+                     cancel_requested_at = COALESCE(cancel_requested_at, $2),
+                     cancel_reason = COALESCE(cancel_reason, $3)
+                 WHERE id = $1
+                 RETURNING ${EXPERIMENT_RUN_SELECT}`,
+                [runId, effectiveAt, params.reason],
+              );
+
+        const saved = updatedRes.rows[0];
+        if (!saved) {
+          throw new EvaluationError("DEPENDENCY_UNAVAILABLE");
+        }
+        const metrics = await hydrateRunMetrics(client, saved);
+        return toExperimentRunDto(saved, metrics.progress, metrics.cost);
+      });
+    },
+
+    readRunBundleForWorker(runId): Promise<ExperimentRunWorkerBundle | null> {
+      return withReadTx(async (client) => {
+        const dbRes = await client.query<{ db: string }>(
+          "SELECT current_database() AS db",
+        );
+        const databaseName = dbRes.rows[0]?.db ?? "";
+
+        const runRes = await client.query<ExperimentRunRow>(
+          `SELECT ${EXPERIMENT_RUN_SELECT}
+           FROM public.experiment_runs
+           WHERE id = $1`,
+          [runId],
+        );
+        const runRow = runRes.rows[0];
+        if (!runRow) return null;
+
+        const cfgRes = await client.query<ConfigVersionRow>(
+          `SELECT ${CONFIG_SELECT}
+               FROM public.config_versions
+               WHERE id = $1`,
+          [runRow.configVersionId],
+        );
+        const corpusRes = await client.query<CorpusVersionRow>(
+          `SELECT ${CORPUS_SELECT}
+               FROM public.corpus_versions
+               WHERE id = $1`,
+          [runRow.corpusVersionId],
+        );
+        const suiteRes = await client.query<TestSuiteVersionRow>(
+          `SELECT ${TEST_SUITE_SELECT}
+               FROM public.test_suite_versions
+               WHERE id = $1`,
+          [runRow.testSuiteVersionId],
+        );
+        const casesRes = await client.query<TestCaseRow>(
+          `SELECT ${TEST_CASE_SELECT}
+               FROM public.test_cases
+               WHERE test_suite_version_id = $1
+               ORDER BY case_key ASC`,
+          [runRow.testSuiteVersionId],
+        );
+        const metrics = await hydrateRunMetrics(client, runRow);
+
+        const cfgRow = cfgRes.rows[0];
+        const corpusRow = corpusRes.rows[0];
+        const suiteRow = suiteRes.rows[0];
+        if (!cfgRow || !corpusRow || !suiteRow) {
+          throw new EvaluationError(
+            "RUN_INTEGRITY_FAILED",
+            "Frozen artifacts referenced by run are missing",
+          );
+        }
+
+        return {
+          databaseName,
+          run: toExperimentRunDto(runRow, metrics.progress, metrics.cost),
+          config: toConfigVersionDto(cfgRow),
+          corpus: {
+            id: corpusRow.id,
+            name: corpusRow.name,
+            version: corpusRow.version,
+            manifest: corpusRow.manifest,
+            manifestSha256: corpusRow.manifestSha256,
+            indexVersion: corpusRow.indexVersion,
+            documentCount: corpusRow.documentCount,
+            chunkCount: corpusRow.chunkCount,
+            createdBy: corpusRow.createdBy,
+            createdAt: corpusRow.createdAt.toISOString(),
+            frozenAt: (corpusRow.frozenAt ?? corpusRow.createdAt).toISOString(),
+          },
+          corpusFrozen: corpusRow.frozenAt !== null,
+          testSuite: {
+            ...toTestSuiteSummaryDto(suiteRow),
+            cases: casesRes.rows.map(toTestCaseDto),
+          },
+        };
+      });
+    },
+
+    findNextRunnableRunId(): Promise<string | null> {
+      return withReadTx(async (client) => {
+        const res = await client.query<{ id: string }>(
+          `SELECT id
+           FROM public.experiment_runs
+           WHERE status IN ('running', 'pending')
+           ORDER BY CASE WHEN status = 'running' THEN 0 ELSE 1 END ASC,
+                    created_at ASC,
+                    id ASC
+           LIMIT 1`,
+        );
+        return res.rows[0]?.id ?? null;
+      });
+    },
+
+    async withExperimentWorkerLock(work) {
+      const client = await resolvePool().connect();
+      try {
+        const acquired = await client.query<{ locked: boolean }>(
+          "SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS locked",
+          ["experiment_worker"],
+        );
+        if (!acquired.rows[0]?.locked) {
+          throw new EvaluationError("CONFLICT", "Experiment worker is active");
+        }
+        return await work();
+      } finally {
+        // Closing the dedicated session releases its lock even after a failed run.
+        client.release(true);
+      }
+    },
+
+    claimRunForExecution(runId, now, options): Promise<ExperimentRunDto> {
+      return withWriteTx(async (client) => {
+        const locked = await client.query<ExperimentRunRow>(
+          `SELECT ${EXPERIMENT_RUN_SELECT}
+           FROM public.experiment_runs
+           WHERE id = $1
+           FOR UPDATE`,
+          [runId],
+        );
+        const row = locked.rows[0];
+        if (!row) {
+          throw new EvaluationError("NOT_FOUND", "Experiment run not found");
+        }
+        if (row.status === "running") {
+          if (!options.allowResumeRunning) {
+            throw new EvaluationError(
+              "CONFLICT",
+              "Experiment run is already running",
+            );
+          }
+          const metrics = await hydrateRunMetrics(client, row);
+          return toExperimentRunDto(row, metrics.progress, metrics.cost);
+        }
+        if (row.status !== "pending") {
+          throw new EvaluationError(
+            "CONFLICT",
+            `Experiment run cannot be started from status "${row.status}"`,
+          );
+        }
+
+        const startedAt = new Date(
+          Math.max(now.getTime(), row.createdAt.getTime()),
+        );
+        try {
+          const updated = await client.query<ExperimentRunRow>(
+            `UPDATE public.experiment_runs
+             SET status = 'running',
+                 revision = revision + 1,
+                 started_at = $2
+             WHERE id = $1
+             RETURNING ${EXPERIMENT_RUN_SELECT}`,
+            [runId, startedAt],
+          );
+          const saved = updated.rows[0];
+          if (!saved) {
+            throw new EvaluationError("DEPENDENCY_UNAVAILABLE");
+          }
+          const metrics = await hydrateRunMetrics(client, saved);
+          return toExperimentRunDto(saved, metrics.progress, metrics.cost);
+        } catch (error) {
+          if (
+            typeof error === "object" &&
+            error !== null &&
+            "code" in error &&
+            (error as { code?: string }).code === "23505"
+          ) {
+            throw new EvaluationError(
+              "CONFLICT",
+              "Another experiment run is already running",
+            );
+          }
+          throw error;
+        }
+      });
+    },
+
+    reconcileOrphanedStartedAttempts(
+      runId,
+      conservativeCostMicroUsd,
+      now,
+    ): Promise<number> {
+      return withWriteTx(async (client) => {
+        const res = await client.query(
+          `UPDATE public.experiment_attempts
+           SET status = 'timeout_uncertain',
+               cost_micro_usd = NULL,
+               cost_unknown = true,
+               conservative_cost_micro_usd = $2,
+               error_code = 'WORKER_CRASH_UNCERTAIN',
+               finished_at = GREATEST(started_at, $3)
+           WHERE run_id = $1
+             AND status = 'started'`,
+          [runId, conservativeCostMicroUsd, now],
+        );
+        return res.rowCount ?? 0;
+      });
+    },
+
+    readRunLiveState(runId): Promise<ExperimentRunLiveState | null> {
+      return withReadTx(async (client) => {
+        const res = await client.query<ExperimentRunRow>(
+          `SELECT ${EXPERIMENT_RUN_SELECT}
+           FROM public.experiment_runs
+           WHERE id = $1`,
+          [runId],
+        );
+        const row = res.rows[0];
+        if (!row) return null;
+        const metrics = await hydrateRunMetrics(client, row);
+        return {
+          status: row.status,
+          cancelRequestedAt: row.cancelRequestedAt?.toISOString() ?? null,
+          budget: row.budget,
+          progress: metrics.progress,
+          cost: metrics.cost,
+        };
+      });
+    },
+
+    getExistingExecutionResult(
+      runId,
+      testCaseId,
+      repeatIndex,
+    ): Promise<ExecutionResult | null> {
+      return withReadTx(async (client) => {
+        const res = await client.query<ExecutionResultRow>(
+          `SELECT ${EXECUTION_RESULT_SELECT}
+           FROM public.test_results r
+           JOIN public.test_cases tc ON tc.id = r.test_case_id
+           WHERE r.run_id = $1
+             AND r.test_case_id = $2
+             AND r.repeat_index = $3`,
+          [runId, testCaseId, repeatIndex],
+        );
+        return res.rows[0] ? toExecutionResultDto(res.rows[0]) : null;
+      });
+    },
+
+    recordAttemptStarted(
+      runId,
+      testCaseId,
+      repeatIndex,
+      now,
+    ): Promise<ExperimentAttemptDto> {
+      return withWriteTx(async (client) => {
+        const active = await client.query<{
+          status: ExperimentRunRow["status"];
+          cancelRequestedAt: Date | null;
+        }>(
+          `SELECT status, cancel_requested_at AS "cancelRequestedAt"
+           FROM public.experiment_runs WHERE id = $1 FOR UPDATE`,
+          [runId],
+        );
+        const run = active.rows[0];
+        if (run?.cancelRequestedAt || run?.status === "cancelled") {
+          throw new EvaluationError("CONFLICT", "RUN_CANCELLED");
+        }
+        if (run?.status !== "running") {
+          throw new EvaluationError(
+            "CONFLICT",
+            "Experiment run is not running",
+          );
+        }
+        await client.query(
+          "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+          [`experiment_attempts:${runId}:${testCaseId}:${repeatIndex}`],
+        );
+        const nextNumRes = await client.query<{ nextAttempt: number }>(
+          `SELECT COALESCE(MAX(attempt_number), 0) + 1 AS "nextAttempt"
+           FROM public.experiment_attempts
+           WHERE run_id = $1
+             AND test_case_id = $2
+             AND repeat_index = $3`,
+          [runId, testCaseId, repeatIndex],
+        );
+        const attemptNumber = Number(nextNumRes.rows[0]?.nextAttempt ?? 1);
+        const inserted = await client.query<ExperimentAttemptRow>(
+          `INSERT INTO public.experiment_attempts
+           (run_id, test_case_id, repeat_index, attempt_number, status,
+            cost_unknown, conservative_cost_micro_usd, started_at)
+           VALUES ($1, $2, $3, $4, 'started', false, 0, $5)
+           RETURNING
+             id,
+             run_id AS "runId",
+             test_case_id AS "testCaseId",
+             (SELECT case_key FROM public.test_cases WHERE id = $2) AS "caseKey",
+             repeat_index AS "repeatIndex",
+             attempt_number AS "attemptNumber",
+             status,
+             latency_ms AS "latencyMs",
+             input_tokens AS "inputTokens",
+             output_tokens AS "outputTokens",
+             cost_micro_usd AS "costMicroUsd",
+             cost_unknown AS "costUnknown",
+             conservative_cost_micro_usd AS "conservativeCostMicroUsd",
+             error_code AS "errorCode",
+             started_at AS "startedAt",
+             finished_at AS "finishedAt"`,
+          [runId, testCaseId, repeatIndex, attemptNumber, now],
+        );
+        const row = inserted.rows[0];
+        if (!row) {
+          throw new EvaluationError("DEPENDENCY_UNAVAILABLE");
+        }
+        return toExperimentAttemptDto(row);
+      });
+    },
+
+    finalizeAttempt(attemptId, params): Promise<ExperimentAttemptDto> {
+      return withWriteTx(async (client) => {
+        const updated = await client.query<ExperimentAttemptRow>(
+          `UPDATE public.experiment_attempts
+           SET status = $2,
+               latency_ms = $3,
+               input_tokens = $4,
+               output_tokens = $5,
+               cost_micro_usd = $6,
+               cost_unknown = $7,
+               conservative_cost_micro_usd = $8,
+               error_code = $9,
+               finished_at = GREATEST(started_at, $10)
+           WHERE id = $1
+           RETURNING
+             id,
+             run_id AS "runId",
+             test_case_id AS "testCaseId",
+             (SELECT case_key FROM public.test_cases WHERE id = test_case_id) AS "caseKey",
+             repeat_index AS "repeatIndex",
+             attempt_number AS "attemptNumber",
+             status,
+             latency_ms AS "latencyMs",
+             input_tokens AS "inputTokens",
+             output_tokens AS "outputTokens",
+             cost_micro_usd AS "costMicroUsd",
+             cost_unknown AS "costUnknown",
+             conservative_cost_micro_usd AS "conservativeCostMicroUsd",
+             error_code AS "errorCode",
+             started_at AS "startedAt",
+             finished_at AS "finishedAt"`,
+          [
+            attemptId,
+            params.status,
+            params.latencyMs,
+            params.inputTokens,
+            params.outputTokens,
+            params.costMicroUsd,
+            params.costUnknown,
+            params.conservativeCostMicroUsd,
+            params.errorCode,
+            params.finishedAt,
+          ],
+        );
+        const row = updated.rows[0];
+        if (!row) {
+          throw new EvaluationError(
+            "NOT_FOUND",
+            "Experiment attempt not found",
+          );
+        }
+        return toExperimentAttemptDto(row);
+      });
+    },
+
+    recordExecutionResult(params): Promise<ExecutionResult> {
+      return withWriteTx(async (client) => {
+        const attemptSummaryRes = await client.query<{
+          attemptCount: number;
+          hasUnknownCost: boolean;
+          conservativeCostMicroUsd: string;
+        }>(
+          `SELECT
+             COUNT(*)::int AS "attemptCount",
+             COALESCE(BOOL_OR(cost_unknown OR status = 'started'), false) AS "hasUnknownCost",
+             COALESCE(SUM(conservative_cost_micro_usd), 0)::bigint AS "conservativeCostMicroUsd"
+           FROM public.experiment_attempts
+           WHERE run_id = $1
+             AND test_case_id = $2
+             AND repeat_index = $3`,
+          [params.runId, params.testCaseId, params.repeatIndex],
+        );
+        const attemptSummary = attemptSummaryRes.rows[0];
+        const hasRecordedAttempts =
+          attemptSummary !== undefined &&
+          Number(attemptSummary.attemptCount) > 0;
+        const effectiveAttemptCount = hasRecordedAttempts
+          ? Math.max(params.attemptCount, Number(attemptSummary.attemptCount))
+          : params.attemptCount;
+        const effectiveCostUnknown = hasRecordedAttempts
+          ? params.costUnknown || Boolean(attemptSummary.hasUnknownCost)
+          : params.costUnknown;
+        const effectiveCostMicroUsd = effectiveCostUnknown
+          ? null
+          : params.costMicroUsd;
+        const effectiveConservativeCostMicroUsd = hasRecordedAttempts
+          ? Math.max(
+              params.conservativeCostMicroUsd,
+              Number(attemptSummary.conservativeCostMicroUsd),
+            )
+          : params.conservativeCostMicroUsd;
+
+        await client.query(
+          `INSERT INTO public.test_results
+           (run_id, test_case_id, repeat_index, execution_status, verdict,
+            rubric_version, attempt_count, latency_ms, input_tokens,
+            output_tokens, cost_micro_usd, cost_unknown,
+            conservative_cost_micro_usd, error_code, trace, grading,
+            created_at, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+                   $15::jsonb, $16::jsonb, $17, $17)
+           ON CONFLICT (run_id, test_case_id, repeat_index) DO NOTHING`,
+          [
+            params.runId,
+            params.testCaseId,
+            params.repeatIndex,
+            params.executionStatus,
+            params.verdict,
+            params.rubricVersion,
+            effectiveAttemptCount,
+            params.latencyMs,
+            params.inputTokens,
+            params.outputTokens,
+            effectiveCostMicroUsd,
+            effectiveCostUnknown,
+            effectiveConservativeCostMicroUsd,
+            params.errorCode,
+            JSON.stringify(params.trace),
+            JSON.stringify(params.grading),
+            params.now,
+          ],
+        );
+
+        const res = await client.query<ExecutionResultRow>(
+          `SELECT ${EXECUTION_RESULT_SELECT}
+           FROM public.test_results r
+           JOIN public.test_cases tc ON tc.id = r.test_case_id
+           WHERE r.run_id = $1
+             AND r.test_case_id = $2
+             AND r.repeat_index = $3`,
+          [params.runId, params.testCaseId, params.repeatIndex],
+        );
+        const row = res.rows[0];
+        if (!row) {
+          throw new EvaluationError("DEPENDENCY_UNAVAILABLE");
+        }
+        return toExecutionResultDto(row);
+      });
+    },
+
+    finalizeExperimentRun(runId, params): Promise<ExperimentRunDto> {
+      return withWriteTx(async (client) => {
+        const locked = await client.query<ExperimentRunRow>(
+          `SELECT ${EXPERIMENT_RUN_SELECT}
+           FROM public.experiment_runs
+           WHERE id = $1
+           FOR UPDATE`,
+          [runId],
+        );
+        const row = locked.rows[0];
+        if (!row) {
+          throw new EvaluationError("NOT_FOUND", "Experiment run not found");
+        }
+        if (
+          row.status === "completed" ||
+          row.status === "partial" ||
+          row.status === "failed" ||
+          row.status === "cancelled"
+        ) {
+          const metrics = await hydrateRunMetrics(client, row);
+          return toExperimentRunDto(row, metrics.progress, metrics.cost);
+        }
+
+        const finishedAt = new Date(
+          Math.max(
+            params.now.getTime(),
+            row.createdAt.getTime(),
+            row.startedAt?.getTime() ?? 0,
+          ),
+        );
+        const updated = await client.query<ExperimentRunRow>(
+          `UPDATE public.experiment_runs
+           SET status = $2,
+               revision = revision + 1,
+               failure_reason = $3,
+               finished_at = $4
+           WHERE id = $1
+           RETURNING ${EXPERIMENT_RUN_SELECT}`,
+          [
+            runId,
+            row.cancelRequestedAt ? "cancelled" : params.status,
+            row.cancelRequestedAt ? null : params.failureReason,
+            finishedAt,
+          ],
+        );
+        const saved = updated.rows[0];
+        if (!saved) {
+          throw new EvaluationError("DEPENDENCY_UNAVAILABLE");
+        }
+        const metrics = await hydrateRunMetrics(client, saved);
+        return toExperimentRunDto(saved, metrics.progress, metrics.cost);
+      });
+    },
+
+    readRunReportBundle(ctx, runId): Promise<RunReportBundle | null> {
+      return withReadTx(
+        async (client) => {
+          await verifyReadStaffSession(client, ctx);
+        const runRes = await client.query<ExperimentRunRow>(
+          `SELECT ${EXPERIMENT_RUN_SELECT}
+           FROM public.experiment_runs
+           WHERE id = $1`,
+          [runId],
+        );
+        const runRow = runRes.rows[0];
+        if (!runRow) return null;
+
+        const cfgRes = await client.query<ConfigVersionRow>(
+          `SELECT ${CONFIG_SELECT}
+           FROM public.config_versions
+           WHERE id = $1`,
+          [runRow.configVersionId],
+        );
+        const corpusRes = await client.query<CorpusVersionRow>(
+          `SELECT ${CORPUS_SELECT}
+           FROM public.corpus_versions
+           WHERE id = $1`,
+          [runRow.corpusVersionId],
+        );
+        const suiteRes = await client.query<TestSuiteVersionRow>(
+          `SELECT ${TEST_SUITE_SELECT}
+           FROM public.test_suite_versions
+           WHERE id = $1`,
+          [runRow.testSuiteVersionId],
+        );
+        const casesRes = await client.query<TestCaseRow>(
+          `SELECT ${TEST_CASE_SELECT}
+           FROM public.test_cases
+           WHERE test_suite_version_id = $1
+           ORDER BY case_key ASC`,
+          [runRow.testSuiteVersionId],
+        );
+        const resultsRes = await client.query<ExecutionResultRow>(
+          `SELECT ${EXECUTION_RESULT_SELECT}
+           FROM public.test_results r
+           JOIN public.test_cases tc ON tc.id = r.test_case_id
+           WHERE r.run_id = $1
+           ORDER BY tc.case_key ASC, r.repeat_index ASC, r.id ASC`,
+          [runId],
+        );
+        const auditsRes = await client.query<ManualGradingAuditRow>(
+          `SELECT ${MANUAL_GRADING_SELECT}
+           FROM public.manual_grading_audits mga
+           LEFT JOIN public.users u ON u.id = mga.actor_id
+           WHERE mga.run_id = $1
+           ORDER BY mga.created_at ASC, mga.id ASC`,
+          [runId],
+        );
+        const metrics = await hydrateRunMetrics(client, runRow);
+
+        const cfgRow = cfgRes.rows[0];
+        const corpusRow = corpusRes.rows[0];
+        const suiteRow = suiteRes.rows[0];
+        if (!cfgRow || !corpusRow || !suiteRow) {
+          throw new EvaluationError(
+            "RUN_INTEGRITY_FAILED",
+            "Frozen artifacts referenced by run are missing",
+          );
+        }
+
+        return {
+          run: toExperimentRunDto(runRow, metrics.progress, metrics.cost),
+          config: toConfigVersionDto(cfgRow),
+          corpus: {
+            id: corpusRow.id,
+            name: corpusRow.name,
+            version: corpusRow.version,
+            manifest: corpusRow.manifest,
+            manifestSha256: corpusRow.manifestSha256,
+            indexVersion: corpusRow.indexVersion,
+            documentCount: corpusRow.documentCount,
+            chunkCount: corpusRow.chunkCount,
+            createdBy: corpusRow.createdBy,
+            createdAt: corpusRow.createdAt.toISOString(),
+            frozenAt: (corpusRow.frozenAt ?? corpusRow.createdAt).toISOString(),
+          },
+          testSuite: {
+            ...toTestSuiteSummaryDto(suiteRow),
+            cases: casesRes.rows.map(toTestCaseDto),
+          },
+          results: resultsRes.rows.map(toExecutionResultDto),
+          manualAudits: auditsRes.rows.map(toManualGradingAuditDto),
+        };
+      }, { repeatableRead: true });
+    },
+
+    readRunReportBundleInternal(runId): Promise<RunReportBundle | null> {
+      return withReadTx(
+        async (client) => {
+          const runRes = await client.query<ExperimentRunRow>(
+          `SELECT ${EXPERIMENT_RUN_SELECT}
+           FROM public.experiment_runs
+           WHERE id = $1`,
+          [runId],
+        );
+        const runRow = runRes.rows[0];
+        if (!runRow) return null;
+
+        const cfgRes = await client.query<ConfigVersionRow>(
+          `SELECT ${CONFIG_SELECT}
+           FROM public.config_versions
+           WHERE id = $1`,
+          [runRow.configVersionId],
+        );
+        const corpusRes = await client.query<CorpusVersionRow>(
+          `SELECT ${CORPUS_SELECT}
+           FROM public.corpus_versions
+           WHERE id = $1`,
+          [runRow.corpusVersionId],
+        );
+        const suiteRes = await client.query<TestSuiteVersionRow>(
+          `SELECT ${TEST_SUITE_SELECT}
+           FROM public.test_suite_versions
+           WHERE id = $1`,
+          [runRow.testSuiteVersionId],
+        );
+        const casesRes = await client.query<TestCaseRow>(
+          `SELECT ${TEST_CASE_SELECT}
+           FROM public.test_cases
+           WHERE test_suite_version_id = $1
+           ORDER BY case_key ASC`,
+          [runRow.testSuiteVersionId],
+        );
+        const resultsRes = await client.query<ExecutionResultRow>(
+          `SELECT ${EXECUTION_RESULT_SELECT}
+           FROM public.test_results r
+           JOIN public.test_cases tc ON tc.id = r.test_case_id
+           WHERE r.run_id = $1
+           ORDER BY tc.case_key ASC, r.repeat_index ASC, r.id ASC`,
+          [runId],
+        );
+        const auditsRes = await client.query<ManualGradingAuditRow>(
+          `SELECT ${MANUAL_GRADING_SELECT}
+           FROM public.manual_grading_audits mga
+           LEFT JOIN public.users u ON u.id = mga.actor_id
+           WHERE mga.run_id = $1
+           ORDER BY mga.created_at ASC, mga.id ASC`,
+          [runId],
+        );
+        const metrics = await hydrateRunMetrics(client, runRow);
+
+        const cfgRow = cfgRes.rows[0];
+        const corpusRow = corpusRes.rows[0];
+        const suiteRow = suiteRes.rows[0];
+        if (!cfgRow || !corpusRow || !suiteRow) {
+          throw new EvaluationError(
+            "RUN_INTEGRITY_FAILED",
+            "Frozen artifacts referenced by run are missing",
+          );
+        }
+
+        return {
+          run: toExperimentRunDto(runRow, metrics.progress, metrics.cost),
+          config: toConfigVersionDto(cfgRow),
+          corpus: {
+            id: corpusRow.id,
+            name: corpusRow.name,
+            version: corpusRow.version,
+            manifest: corpusRow.manifest,
+            manifestSha256: corpusRow.manifestSha256,
+            indexVersion: corpusRow.indexVersion,
+            documentCount: corpusRow.documentCount,
+            chunkCount: corpusRow.chunkCount,
+            createdBy: corpusRow.createdBy,
+            createdAt: corpusRow.createdAt.toISOString(),
+            frozenAt: (corpusRow.frozenAt ?? corpusRow.createdAt).toISOString(),
+          },
+          testSuite: {
+            ...toTestSuiteSummaryDto(suiteRow),
+            cases: casesRes.rows.map(toTestCaseDto),
+          },
+          results: resultsRes.rows.map(toExecutionResultDto),
+          manualAudits: auditsRes.rows.map(toManualGradingAuditDto),
+        };
+      }, { repeatableRead: true });
+    },
+
+    listManualGradings(ctx, testResultId) {
+      return withReadTx(async (client) => {
+        await verifyReadStaffSession(client, ctx);
+        const resultRes = await client.query<{
+          id: string;
+          verdict: GradingVerdict | null;
+        }>(
+          `SELECT id, verdict
+           FROM public.test_results
+           WHERE id = $1`,
+          [testResultId],
+        );
+        const resultRow = resultRes.rows[0];
+        if (!resultRow) return null;
+
+        const auditsRes = await client.query<ManualGradingAuditRow>(
+          `SELECT ${MANUAL_GRADING_SELECT}
+           FROM public.manual_grading_audits mga
+           LEFT JOIN public.users u ON u.id = mga.actor_id
+           WHERE mga.test_result_id = $1
+           ORDER BY mga.created_at ASC, mga.id ASC`,
+          [testResultId],
+        );
+        return {
+          testResultId: resultRow.id,
+          originalVerdict: resultRow.verdict,
+          audits: auditsRes.rows.map(toManualGradingAuditDto),
+        };
+      });
+    },
+
+    recordManualGrading(ctx, testResultId, params) {
+      return withWriteTx(async (client) => {
+        await verifyWriteStaffSession(client, ctx, params.now);
+
+        const resultRes = await client.query<{
+          id: string;
+          runId: string;
+          executionStatus: ExecutionStatus;
+          verdict: GradingVerdict | null;
+        }>(
+          `SELECT id, run_id AS "runId", execution_status AS "executionStatus", verdict
+           FROM public.test_results
+           WHERE id = $1`,
+          [testResultId],
+        );
+        const resultRow = resultRes.rows[0];
+        if (!resultRow) {
+          throw new EvaluationError("NOT_FOUND", "Test result not found");
+        }
+        if (resultRow.executionStatus !== "completed") {
+          throw new EvaluationError(
+            "INVALID_INPUT",
+            "Manual grading is only allowed for completed test results",
+          );
+        }
+
+        await client.query(
+          "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+          [
+            `manual_grading:${ctx.actor.id}:${testResultId}:${params.idempotencyKey}`,
+          ],
+        );
+
+        const existingRes = await client.query<
+          ManualGradingAuditRow & { requestSha256: string }
+        >(
+          `SELECT ${MANUAL_GRADING_SELECT},
+                  mga.request_sha256 AS "requestSha256"
+           FROM public.manual_grading_audits mga
+           LEFT JOIN public.users u ON u.id = mga.actor_id
+           WHERE mga.actor_id = $1
+             AND mga.test_result_id = $2
+             AND mga.idempotency_key = $3`,
+          [ctx.actor.id, testResultId, params.idempotencyKey],
+        );
+        const existing = existingRes.rows[0];
+        if (existing) {
+          if (existing.requestSha256 !== params.requestSha256) {
+            throw new EvaluationError(
+              "CONFLICT",
+              "Idempotency-Key was already used for a different manual grading payload",
+            );
+          }
+          return {
+            audit: toManualGradingAuditDto(existing),
+            created: false,
+          };
+        }
+
+        const inserted = await client.query<ManualGradingAuditRow>(
+          `WITH ins AS (
+             INSERT INTO public.manual_grading_audits
+               (test_result_id, run_id, actor_id, idempotency_key,
+                request_sha256, original_verdict, manual_verdict,
+                rubric_version, reason, created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+             RETURNING *
+           )
+           SELECT
+             ins.id,
+             ins.test_result_id AS "testResultId",
+             ins.run_id AS "runId",
+             ins.actor_id AS "actorId",
+             u.display_name AS "actorDisplayName",
+             ins.original_verdict AS "originalVerdict",
+             ins.manual_verdict AS "manualVerdict",
+             ins.rubric_version AS "rubricVersion",
+             ins.reason,
+             ins.created_at AS "createdAt"
+           FROM ins
+           LEFT JOIN public.users u ON u.id = ins.actor_id`,
+          [
+            testResultId,
+            resultRow.runId,
+            ctx.actor.id,
+            params.idempotencyKey,
+            params.requestSha256,
+            resultRow.verdict,
+            params.verdict,
+            params.rubricVersion,
+            params.reason,
+            params.now,
+          ],
+        );
+        const saved = inserted.rows[0];
+        if (!saved) {
+          throw new EvaluationError("DEPENDENCY_UNAVAILABLE");
+        }
+        return {
+          audit: toManualGradingAuditDto(saved),
+          created: true,
         };
       });
     },

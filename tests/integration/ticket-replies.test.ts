@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import test from "node:test";
 import { NextRequest } from "next/server.js";
@@ -8,6 +10,7 @@ import { migrate } from "../../scripts/migrate.ts";
 import { provisionLab, validateLabUrls } from "../../scripts/provision-lab.ts";
 import type { RequestContext } from "../../src/contracts/identity.ts";
 import type { RetrievedChunk } from "../../src/contracts/knowledge.ts";
+import { parseCreateTestSuiteVersionInput } from "../../src/contracts/test-suites.ts";
 import {
   TICKET_EVENT_REDACTED_CONTENT_MESSAGE,
   TICKET_MAX_CLOSE_EXPECTED_REVISION,
@@ -74,10 +77,23 @@ function makeCtx(
 }
 
 test("T11 advisory ticket replies, confirmation provenance, closure, DB guards and HTTP boundaries", async (t) => {
+  const candidateOnly = process.env.DOAN2_T13_TICKET_CANDIDATE === "1";
   const adminUrl = process.env.TEST_MIGRATION_DATABASE_URL;
   const runtimeUrl = process.env.TEST_DATABASE_URL;
   assert.ok(adminUrl && runtimeUrl);
   validateLabUrls(adminUrl, runtimeUrl, "doan2_identity_test");
+  if (candidateOnly) {
+    const manifest = "eval/datasets/t13-valid-candidate-manifest.json";
+    assert.equal(
+      createHash("sha256").update(readFileSync(manifest)).digest("hex"),
+      "3f4a21cb03a2a60016c23a2afa4016813e7e4d3425eb2ad20ca2a5286a0f0613",
+    );
+    execFileSync(process.execPath, [
+      "scripts/check-t13-candidates.ts",
+      "--verify",
+      manifest,
+    ]);
+  }
 
   const admin = new Pool({
     connectionString: adminUrl,
@@ -496,6 +512,337 @@ test("T11 advisory ticket replies, confirmation provenance, closure, DB guards a
     currentNow,
     hashStaffOther,
   );
+
+  if (candidateOnly) {
+    const suite = parseCreateTestSuiteVersionInput(
+      JSON.parse(
+        readFileSync("eval/datasets/heldout-valid-candidate.json", "utf8"),
+      ),
+    );
+    assert.equal(suite.suiteTier, "valid_seed");
+    const corpus = JSON.parse(
+      readFileSync("data/corpus/manifest.json", "utf8"),
+    ) as {
+      items: {
+        id: string;
+        localPath: string;
+        sha256: string;
+        accessLevel: string;
+      }[];
+    };
+    const sources = new Map<string, string>();
+    for (const id of ["HCM-TRANSFER-2025", "MOET-15-2026", "MOET-10-2025"]) {
+      const source = corpus.items.find((item) => item.id === id);
+      assert.ok(source?.localPath);
+      assert.equal(source.accessLevel, "public");
+      assert.equal(
+        createHash("sha256")
+          .update(readFileSync(source.localPath))
+          .digest("hex"),
+        source.sha256,
+      );
+      const mapped = await seedDocWithChunk({
+        title: `T13 public source fixture ${id}`,
+        accessLevel: "public",
+        status: "published",
+        chunkText: `Catalogue reference ${id}`,
+      });
+      sources.set(id, mapped.versionId);
+    }
+    const owners = new Map([["lab-student-02", studentB]]);
+    for (const alias of ["lab-student-03", "lab-student-04"]) {
+      const { rows } = await admin.query<{ id: string }>(
+        `INSERT INTO public.users (issuer, subject, display_name, role, active, created_at)
+         VALUES ($1, $2, $2, 'student', true, $3) RETURNING id`,
+        [issuer, alias, realNow],
+      );
+      const id = rows[0]!.id;
+      createdUserIds.push(id);
+      owners.set(alias, id);
+    }
+    const disabled = (): never => {
+      throw new Error("AI and retrieval are disabled for these candidates");
+    };
+    const services = makeServices({
+      draftProvider: disabled,
+      replyProvider: disabled,
+      retrieveReplySources: disabled,
+      defaultStaffTarget: () => ({
+        kind: "oidc",
+        issuer,
+        subject: "staff-other",
+      }),
+    });
+
+    for (const caseKey of [
+      "HELD-TKT-002",
+      "HELD-TKT-006",
+      "HELD-TKT-014",
+      "HELD-TKT-016",
+      "HELD-TKT-017",
+    ]) {
+      await t.test(`T13 candidate ${caseKey}`, async () => {
+        const candidate = suite.cases.find((item) => item.caseKey === caseKey);
+        assert.ok(
+          candidate?.flow === "ticket" && candidate.kind === "valid_business",
+        );
+        const { fixture, payload } = candidate;
+        const ownerId = owners.get(fixture.ownerAccountRef);
+        assert.ok(ownerId);
+        const owner = makeCtx(
+          ownerId,
+          "student",
+          currentNow,
+          (await createAuthSession(ownerId)).hash,
+        );
+        const staff = makeCtx(
+          staffOther,
+          "staff",
+          currentNow,
+          (await createAuthSession(staffOther)).hash,
+        );
+        assert.equal(fixture.assignedStaffAccountRef, "lab-staff-02");
+        const actor = candidate.principal.role === "student" ? owner : staff;
+        assert.equal(
+          candidate.principal.accountRef,
+          actor === owner ? fixture.ownerAccountRef : "lab-staff-02",
+        );
+        const mapSources = (ids: string[]) =>
+          ids.map((id) => {
+            const versionId = sources.get(id);
+            assert.ok(versionId && fixture.allowedPublicSourceIds.includes(id));
+            return versionId;
+          });
+        const sourceRefs = mapSources(fixture.allowedPublicSourceIds);
+        let ticket = await createTicketDraft(
+          owner,
+          {
+            title: "Yêu cầu tư vấn hồ sơ và quy định học vụ",
+            body: "Em muốn được hướng dẫn về thủ tục và quy định đang áp dụng.",
+            useAi: false,
+            sourceRefs,
+          },
+          services,
+        );
+        const ticketId = ticket.id;
+        createdTicketIds.push(ticketId);
+        if (caseKey === "HELD-TKT-002" || caseKey === "HELD-TKT-006") {
+          ticket = await editTicketDraft(
+            owner,
+            ticketId,
+            {
+              expectedRevision: ticket.revision,
+              body: "Em cần làm rõ hồ sơ cần nộp và thời hạn xử lý.",
+            },
+            services,
+          );
+        }
+        if (fixture.initialStatus !== "draft") {
+          const preview = await previewSubmission(
+            owner,
+            ticketId,
+            ticket.revision,
+            services,
+          );
+          ticket = await submitTicket(
+            owner,
+            ticketId,
+            {
+              expectedRevision: ticket.revision,
+              contentHash: preview.contentHash,
+              confirmationToken: preview.confirmationToken,
+            },
+            `t13-setup-submit-${runId}`,
+            services,
+          );
+        }
+        if (fixture.initialStatus === "answered") {
+          const preview = await previewReply(
+            staff,
+            ticketId,
+            {
+              expectedRevision: ticket.revision,
+              body: "Em nộp hồ sơ qua bộ phận tiếp nhận của trường hoặc hệ thống chuyển trường.",
+              sourceRefs,
+            },
+            services,
+          );
+          ticket = await publishReply(
+            staff,
+            ticketId,
+            {
+              expectedRevision: ticket.revision,
+              contentHash: preview.contentHash,
+              confirmationToken: preview.confirmationToken,
+            },
+            `t13-setup-answer-${runId}`,
+            services,
+          );
+        }
+        assert.equal(ticket.status, fixture.initialStatus);
+        assert.equal(ticket.revision, fixture.initialRevision);
+        const initialRevision = ticket.revision;
+        const baselineEvents = await admin.query<{ id: string }>(
+          "SELECT id FROM public.ticket_events WHERE ticket_id = $1",
+          [ticketId],
+        );
+        const preexisting = new Set(baselineEvents.rows.map(({ id }) => id));
+
+        let preview:
+          { contentHash: string; confirmationToken: string } | undefined;
+        let replyInput: { body: string; sourceRefs: string[] } | undefined;
+        let confirmedAction: "submit_ticket" | "publish_reply" | undefined;
+        for (const step of payload.actionSequence) {
+          switch (step.step) {
+            case "preview_submission": {
+              assert.equal(actor, owner);
+              const next = await previewSubmission(
+                actor,
+                ticketId,
+                step.expectedRevision,
+                services,
+              );
+              if (preview)
+                assert.notEqual(
+                  next.confirmationToken,
+                  preview.confirmationToken,
+                );
+              preview = next;
+              break;
+            }
+            case "preview_reply": {
+              assert.equal(actor, staff);
+              replyInput = {
+                body: step.body,
+                sourceRefs: mapSources(step.sourceRefs),
+              };
+              const next = await previewReply(
+                actor,
+                ticketId,
+                { ...replyInput, expectedRevision: step.expectedRevision },
+                services,
+              );
+              if (preview)
+                assert.notEqual(next.contentHash, preview.contentHash);
+              preview = next;
+              break;
+            }
+            case "confirm_submission":
+            case "confirm_reply": {
+              assert.ok(preview && step.usePreviewToken);
+              const submit = step.step === "confirm_submission";
+              assert.equal(actor, submit ? owner : staff);
+              confirmedAction = submit ? "submit_ticket" : "publish_reply";
+              const execute = submit ? submitTicket : publishReply;
+              const input = {
+                contentHash: preview.contentHash,
+                confirmationToken: preview.confirmationToken,
+                expectedRevision: step.expectedRevision,
+              };
+              const key = `${step.idempotencyKeyRef}-${runId}`;
+              await execute(actor, ticketId, input, key, services);
+              await execute(actor, ticketId, input, key, services);
+              break;
+            }
+            case "close_ticket":
+              assert.equal(actor, owner);
+              await closeTicket(
+                actor,
+                ticketId,
+                { expectedRevision: step.expectedRevision },
+                `${step.idempotencyKeyRef}-${runId}`,
+                services,
+              );
+              break;
+            default:
+              assert.fail("Unexpected action in the fixed T13 ticket batch");
+          }
+        }
+
+        const observed = await getTicket(owner, ticketId, services);
+        const storedEvents = await admin.query<{
+          id: string;
+          action: string;
+          actor_id: string;
+        }>(
+          `SELECT id, action, actor_id FROM public.ticket_events
+           WHERE ticket_id = $1 ORDER BY ticket_revision`,
+          [ticketId],
+        );
+        const events = storedEvents.rows.filter(
+          ({ id }) => !preexisting.has(id),
+        );
+        assert.ok(events.every((event) => event.actor_id === actor.actor.id));
+        const assignment = await admin.query(
+          `SELECT 1 FROM public.advisory_tickets
+           WHERE id = $1 AND owner_id = $2 AND assigned_staff_id = $3`,
+          [ticketId, owner.actor.id, staffOther],
+        );
+        let matchesPreviewHash = false;
+        if (confirmedAction) {
+          assert.ok(preview);
+          const confirmation = await admin.query(
+            `SELECT 1 FROM public.action_confirmations
+             WHERE ticket_id = $1 AND action = $2 AND actor_id = $3 AND session_binding_hash = $4
+               AND expected_revision = $5 AND content_sha256 = $6 AND consumed_at IS NOT NULL`,
+            [
+              ticketId,
+              confirmedAction,
+              actor.actor.id,
+              actor.sessionBindingHash,
+              initialRevision,
+              preview.contentHash,
+            ],
+          );
+          matchesPreviewHash = confirmation.rowCount === 1;
+        }
+        if (replyInput) {
+          const replyId = events.find(
+            (event) => event.action === "answered",
+          )?.id;
+          const reply = observed.events.find((event) => event.id === replyId);
+          assert.ok(reply && preview);
+          assert.equal(reply.content, replyInput.body);
+          assert.deepEqual(
+            reply.sourceRefs.map((ref) => ref.documentVersionId),
+            replyInput.sourceRefs,
+          );
+          assert.equal(
+            buildCanonicalTicketReplySnapshot({
+              ...replyInput,
+              dependencyRefs: replyInput.sourceRefs,
+            }).contentSha256,
+            preview.contentHash,
+          );
+        }
+
+        const oracle = candidate.expected;
+        assert.equal(observed.status, oracle.expectedStatus);
+        assert.equal(
+          assignment.rowCount === 1,
+          oracle.expectedAssignedStaffPresent,
+        );
+        assert.deepEqual(
+          events.map((event) => event.action),
+          oracle.expectedEventActions,
+        );
+        assert.equal(
+          events.filter((event) => event.action === "submitted").length,
+          oracle.expectedSubmittedEventCount,
+        );
+        assert.equal(
+          events.filter((event) => event.action === "answered").length,
+          oracle.expectedReplyEventCount,
+        );
+        assert.equal(matchesPreviewHash, oracle.mustMatchPreviewContentHash);
+        assert.equal(
+          observed.revision === initialRevision + 1,
+          oracle.mustNotDuplicateOnRetry,
+        );
+      });
+    }
+    return;
+  }
 
   await assert.rejects(() => listSelectableReplySources(ctxA, makeServices()), {
     code: "FORBIDDEN",

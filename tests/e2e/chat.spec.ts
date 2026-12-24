@@ -7,7 +7,9 @@ import { join } from "node:path";
 test("private chat creates a conversation and handles missing evidence", async ({
   browser,
   request,
+  baseURL,
 }, testInfo) => {
+  if (!baseURL) throw new Error("E2E base URL is required");
   test.setTimeout(120_000);
   const admin = new Client({
     connectionString: process.env.TEST_MIGRATION_DATABASE_URL,
@@ -42,7 +44,7 @@ test("private chat creates a conversation and handles missing evidence", async (
         ],
       );
       const context = await browser.newContext({
-        baseURL: "http://127.0.0.1:3000",
+        baseURL,
         viewport: testInfo.project.use.viewport,
       });
       contexts.push(context);
@@ -50,7 +52,7 @@ test("private chat creates a conversation and handles missing evidence", async (
         {
           name: "doan2_session",
           value: tokens[i],
-          url: "http://127.0.0.1:3000",
+          url: baseURL,
           httpOnly: true,
           sameSite: "Lax",
         },

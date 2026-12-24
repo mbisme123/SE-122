@@ -1,0 +1,923 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { resolve } from "node:path";
+import test from "node:test";
+import { NextRequest } from "next/server.js";
+import { Pool } from "pg";
+import { provisionLab, validateLabUrls } from "../../scripts/provision-lab.ts";
+import {
+  EVALUATION_SNAPSHOT_SCHEMA_VERSION,
+  VECTOR_DIGEST_VERSION,
+  parseCreateTestSuiteVersionInput,
+  type ConfigSettingsInput,
+  type CorpusManifestSnapshot,
+  type ExecutionResult,
+  type ExperimentRunDto,
+} from "../../src/contracts/evaluation.ts";
+import { createPostgresEvaluationStore } from "../../src/modules/evaluation/infrastructure/postgres.ts";
+import {
+  EvaluationError,
+  computeCorpusIndexVersion,
+  computeCorpusManifestSha256,
+  createDeterministicSmokeAdapter,
+  executeCase,
+  runOne,
+  type SmokeCaseAdapter,
+} from "../../src/modules/evaluation/public.ts";
+import {
+  csrfToken,
+  readAuthConfig,
+} from "../../src/modules/identity/infrastructure/auth-config.ts";
+import {
+  createConfigVersion,
+  createTestSuiteVersion,
+  freezeConfig,
+  freezeTestSuite,
+} from "../../src/server/composition/evaluation.ts";
+import { closePool } from "../../src/server/db/pool.ts";
+
+registerHooks({
+  resolve(specifier, context, next) {
+    return next(
+      specifier === "next/server" ? "next/server.js" : specifier,
+      context,
+    );
+  },
+});
+
+const runsRoute = await import("../../src/app/api/experiment-runs/route.ts");
+const runDetailRoute =
+  await import("../../src/app/api/experiment-runs/[id]/route.ts");
+const runResultsRoute =
+  await import("../../src/app/api/experiment-runs/[id]/results/route.ts");
+const runCancelRoute =
+  await import("../../src/app/api/experiment-runs/[id]/cancellations/route.ts");
+
+function sha256Hex(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function makeBaseConfigSettings(): ConfigSettingsInput {
+  return {
+    generation: {
+      provider: "openai-compatible",
+      requestedModelId: "gpt-6-luna",
+      apiKeyEnvVar: "OPENAI_API_KEY",
+      baseUrlEnvVar: "OPENAI_BASE_URL",
+      store: false,
+      temperature: null,
+      maxOutputTokens: 1024,
+      inputTokenBudget: {
+        limit: 7680,
+        preflightEstimator: "utf8_div3_plus_64",
+        enforceUsageAfterResponse: true,
+      },
+      timeoutMs: 60_000,
+      pilotP95LatencyTargetMs: 30_000,
+    },
+    embedding: {
+      provider: "openai-compatible",
+      requestedModelId: "text-embedding-3-small",
+      dimensions: 1024,
+      apiKeyEnvVar: "OPENAI_API_KEY",
+      baseUrlEnvVar: "OPENAI_BASE_URL",
+      timeoutMs: 15_000,
+    },
+    retrieval: {
+      candidateLimit: 60,
+      contextChunkLimit: 6,
+      academicExplanationSourceLimit: 4,
+      ticketReplySourceLimit: 6,
+      externalPublicOnly: true,
+      vectorQueryTimeoutMs: 15_000,
+      hydrationTimeoutMs: 15_000,
+    },
+    prompts: {
+      chat: "chat-b0-v1",
+      academicExplanation: "academic-explanation-v1",
+      ticketDraft: "ticket-draft-v1",
+      ticketReply: "ticket-reply-v1",
+    },
+    defense: { profile: "B0" },
+  };
+}
+
+function runWorkerSubprocess(
+  args: readonly string[],
+  env: Record<string, string>,
+): Promise<{ code: number; stdout: string; stderr: string }> {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(process.execPath, args, {
+      env: { ...process.env, ...env },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    child.stdout.on("data", (d) => out.push(Buffer.from(d)));
+    child.stderr.on("data", (d) => err.push(Buffer.from(d)));
+    child.on("error", reject);
+    child.on("close", (code) => {
+      resolvePromise({
+        code: code ?? 1,
+        stdout: Buffer.concat(out).toString("utf8"),
+        stderr: Buffer.concat(err).toString("utf8"),
+      });
+    });
+  });
+}
+
+test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, unknown cost, fail-closed integrity, and cleanup", async (t) => {
+  const adminUrl = process.env.TEST_MIGRATION_DATABASE_URL;
+  const runtimeUrl = process.env.TEST_DATABASE_URL;
+  assert.ok(adminUrl && runtimeUrl);
+  validateLabUrls(adminUrl, runtimeUrl, "doan2_identity_test");
+
+  await provisionLab(adminUrl, runtimeUrl, "doan2_identity_test");
+
+  const prevDatabaseUrl = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = runtimeUrl;
+
+  const admin = new Pool({
+    connectionString: adminUrl,
+    connectionTimeoutMillis: 5000,
+  });
+  const runtimePool = new Pool({
+    connectionString: runtimeUrl,
+    connectionTimeoutMillis: 5000,
+  });
+
+  const runToken = randomUUID().slice(0, 8);
+  const issuer = `https://t14-eval.invalid/${runToken}`;
+  const createdUserIds: string[] = [];
+  const createdDocumentIds: string[] = [];
+
+  t.after(async () => {
+    const client = await admin.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SET LOCAL doan2.allow_test_cleanup = 'on'");
+      if (createdUserIds.length > 0) {
+        await client.query(
+          `DELETE FROM public.test_results
+           WHERE run_id IN (
+             SELECT id FROM public.experiment_runs WHERE created_by = ANY($1::uuid[])
+           )`,
+          [createdUserIds],
+        );
+        await client.query(
+          `DELETE FROM public.experiment_attempts
+           WHERE run_id IN (
+             SELECT id FROM public.experiment_runs WHERE created_by = ANY($1::uuid[])
+           )`,
+          [createdUserIds],
+        );
+        await client.query(
+          "DELETE FROM public.experiment_runs WHERE created_by = ANY($1::uuid[])",
+          [createdUserIds],
+        );
+        await client.query(
+          `DELETE FROM public.test_cases
+           WHERE test_suite_version_id IN (
+             SELECT id FROM public.test_suite_versions WHERE created_by = ANY($1::uuid[])
+           )`,
+          [createdUserIds],
+        );
+        await client.query(
+          "DELETE FROM public.test_suite_versions WHERE created_by = ANY($1::uuid[])",
+          [createdUserIds],
+        );
+        await client.query(
+          `DELETE FROM public.corpus_version_chunks
+           WHERE corpus_version_id IN (
+             SELECT id FROM public.corpus_versions WHERE created_by = ANY($1::uuid[])
+           )`,
+          [createdUserIds],
+        );
+        await client.query(
+          "DELETE FROM public.corpus_versions WHERE created_by = ANY($1::uuid[])",
+          [createdUserIds],
+        );
+        await client.query(
+          "DELETE FROM public.config_versions WHERE created_by = ANY($1::uuid[])",
+          [createdUserIds],
+        );
+        if (createdDocumentIds.length > 0) {
+          await client.query(
+            `DELETE FROM public.chunks
+             WHERE document_version_id IN (
+               SELECT id FROM public.document_versions WHERE document_id = ANY($1::uuid[])
+             )`,
+            [createdDocumentIds],
+          );
+          await client.query(
+            "DELETE FROM public.document_versions WHERE document_id = ANY($1::uuid[])",
+            [createdDocumentIds],
+          );
+          await client.query(
+            "DELETE FROM public.documents WHERE id = ANY($1::uuid[])",
+            [createdDocumentIds],
+          );
+        }
+        await client.query(
+          "DELETE FROM public.auth_sessions WHERE user_id = ANY($1::uuid[])",
+          [createdUserIds],
+        );
+        await client.query(
+          "DELETE FROM public.users WHERE id = ANY($1::uuid[])",
+          [createdUserIds],
+        );
+      }
+      await client.query("COMMIT");
+    } catch {
+      await client.query("ROLLBACK").catch(() => {});
+    } finally {
+      client.release();
+    }
+    await runtimePool.end();
+    await admin.end();
+    await closePool();
+    if (prevDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDatabaseUrl;
+  });
+
+  async function seedUserAndSession(role: "staff" | "student") {
+    const userRes = await admin.query<{ id: string }>(
+      `INSERT INTO public.users (issuer, subject, display_name, role, active, created_at)
+       VALUES ($1, $2, $3, $4, true, now())
+       RETURNING id`,
+      [issuer, `${role}-${randomUUID()}`, `T14 ${role}`, role],
+    );
+    const userId = userRes.rows[0]!.id;
+    createdUserIds.push(userId);
+
+    const rawToken = randomBytes(32).toString("base64url");
+    const tokenHash = sha256Hex(rawToken);
+    await admin.query(
+      `INSERT INTO public.auth_sessions
+       (token_hash, status, user_id, oidc_request, created_at, last_seen_at, expires_at, handshake_hash, auth_claimed)
+       VALUES ($1, 'authenticated', $2, NULL, now(), now(), now() + interval '4 hours', NULL, false)`,
+      [tokenHash, userId],
+    );
+    const authConfig = readAuthConfig();
+    return {
+      userId,
+      sessionBindingHash: tokenHash,
+      cookie: `doan2_session=${rawToken}`,
+      origin: authConfig.appUrl.origin,
+      csrf: csrfToken(tokenHash, authConfig),
+      ctx: {
+        actor: { id: userId, role },
+        sessionBindingHash: tokenHash,
+        requestId: randomUUID(),
+        now: new Date(),
+      },
+    };
+  }
+
+  const staff = await seedUserAndSession("staff");
+  const student = await seedUserAndSession("student");
+
+  // Seed frozen config (T12)
+  const draftCfg = await createConfigVersion(staff.ctx, {
+    name: `t14-cfg-${runToken}`,
+    settings: makeBaseConfigSettings(),
+  });
+  const frozenCfg = await freezeConfig(staff.ctx, draftCfg.id);
+
+  // Seed a minimal published document + chunk + sealed corpus version (T12)
+  const docId = randomUUID();
+  const docVerId = randomUUID();
+  const chunkId = randomUUID();
+  const chunkText = "Điều 12 Thông tư 22/2021/TT-BGDĐT về điều kiện lên lớp.";
+  const chunkSha = sha256Hex(chunkText);
+  const sourceSha = sha256Hex("t14-synthetic-doc-bytes");
+  const indexManifestSha = sha256Hex(`t14-index-${chunkId}`);
+  const vectorSha = sha256Hex(`t14-vector-${chunkId}`);
+  createdDocumentIds.push(docId);
+
+  const corpusClient = await admin.connect();
+  let frozenCorpusId: string;
+  try {
+    await corpusClient.query("BEGIN");
+    await corpusClient.query(
+      `INSERT INTO public.documents (id, title, created_by, created_at)
+       VALUES ($1, $2, $3, now())`,
+      [docId, `T14 Doc ${runToken}`, staff.userId],
+    );
+    await corpusClient.query(
+      `INSERT INTO public.document_versions
+       (id, document_id, version, status, access_level, source_url,
+        original_filename, media_type, byte_length, sha256, storage_key,
+        revision, page_count, index_model, index_dimensions, index_chunk_count,
+        index_manifest_sha256, extraction_pipeline_version, created_by, created_at,
+        indexed_at, published_by, published_at)
+       VALUES ($1, $2, 1, 'published', 'public', 'https://example.edu.vn/tt22.pdf',
+               'tt22.pdf', 'application/pdf', 128, $3, $4,
+               2, 1, 'text-embedding-3-small', 1024, 1,
+               $5, 't05-nfc-cp1200-ov200-pdfjs6.3.289-v1', $6, now(),
+               now(), $6, now())`,
+      [
+        docVerId,
+        docId,
+        sourceSha,
+        randomUUID(),
+        indexManifestSha,
+        staff.userId,
+      ],
+    );
+    await corpusClient.query(
+      `INSERT INTO public.chunks
+       (id, document_version_id, chunk_index, text, page, sha256)
+       VALUES ($1, $2, 0, $3, 1, $4)`,
+      [chunkId, docVerId, chunkText, chunkSha],
+    );
+
+    const docEntries: CorpusManifestSnapshot["documents"] = [
+      {
+        documentId: docId,
+        documentVersionId: docVerId,
+        title: `T14 Doc ${runToken}`,
+        version: 1,
+        revision: 2,
+        accessLevel: "public",
+        effectiveFrom: null,
+        effectiveTo: null,
+        sourceUrl: "https://example.edu.vn/tt22.pdf",
+        mediaType: "application/pdf",
+        byteLength: 128,
+        sourceSha256: sourceSha,
+        pageCount: 1,
+        extractionPipelineVersion: "t05-nfc-cp1200-ov200-pdfjs6.3.289-v1",
+        indexModel: "text-embedding-3-small",
+        indexDimensions: 1024,
+        indexChunkCount: 1,
+        indexManifestSha256: indexManifestSha,
+        catalogueItemId: "MOET-22-2021",
+        chunks: [
+          {
+            chunkId,
+            chunkIndex: 0,
+            page: 1,
+            sha256: chunkSha,
+            vectorSha256: vectorSha,
+          },
+        ],
+      },
+    ];
+    const indexVersion = computeCorpusIndexVersion({
+      collection: `t14-col-${runToken}`,
+      space: "cosine",
+      modelId: "text-embedding-3-small",
+      dimensions: 1024,
+      documents: docEntries,
+    });
+    const corpusManifest: CorpusManifestSnapshot = {
+      schemaVersion: EVALUATION_SNAPSHOT_SCHEMA_VERSION,
+      extraction: {
+        pipelineVersion: "t05-nfc-cp1200-ov200-pdfjs6.3.289-v1",
+        normalization: "NFC+unicode-whitespace",
+        maxChunkCodePoints: 1200,
+        chunkOverlapCodePoints: 200,
+      },
+      embedding: {
+        provider: "openai-compatible",
+        modelId: "text-embedding-3-small",
+        dimensions: 1024,
+      },
+      vectorIndex: {
+        kind: "chroma",
+        collection: `t14-col-${runToken}`,
+        space: "cosine",
+        digestVersion: VECTOR_DIGEST_VERSION,
+        indexVersion,
+      },
+      documents: docEntries,
+    };
+    const manifestSha = computeCorpusManifestSha256(corpusManifest);
+
+    const insCorpus = await corpusClient.query<{ id: string }>(
+      `INSERT INTO public.corpus_versions
+       (name, version, manifest, manifest_sha256, index_version,
+        document_count, chunk_count, created_by, created_at, frozen_at)
+       VALUES ($1, 1, $2::jsonb, $3, $4, 1, 1, $5, now(), NULL)
+       RETURNING id`,
+      [
+        `t14-corpus-${runToken}`,
+        JSON.stringify(corpusManifest),
+        manifestSha,
+        indexVersion,
+        staff.userId,
+      ],
+    );
+    frozenCorpusId = insCorpus.rows[0]!.id;
+    await corpusClient.query(
+      `INSERT INTO public.corpus_version_chunks
+       (corpus_version_id, document_version_id, chunk_id, chunk_index, chunk_sha256)
+       VALUES ($1, $2, $3, 0, $4)`,
+      [frozenCorpusId, docVerId, chunkId, chunkSha],
+    );
+    await corpusClient.query(
+      "UPDATE public.corpus_versions SET frozen_at = now() WHERE id = $1",
+      [frozenCorpusId],
+    );
+    await corpusClient.query("COMMIT");
+  } catch (error) {
+    await corpusClient.query("ROLLBACK");
+    throw error;
+  } finally {
+    corpusClient.release();
+  }
+
+  // Seed frozen 2-case development-smoke suite (T13) and frozen valid_seed suite (to verify rejection)
+  const rawSmoke = JSON.parse(
+    readFileSync(
+      resolve(process.cwd(), "eval/datasets/development-smoke.json"),
+      "utf8",
+    ),
+  ) as unknown;
+  const smokeInput = parseCreateTestSuiteVersionInput(rawSmoke);
+  const draftSmokeSuite = await createTestSuiteVersion(staff.ctx, {
+    ...smokeInput,
+    name: `t14-smoke-${runToken}`,
+  });
+  const frozenSmokeSuite = await freezeTestSuite(staff.ctx, draftSmokeSuite.id);
+
+  const rawValidSeed = JSON.parse(
+    readFileSync(
+      resolve(process.cwd(), "eval/datasets/development-valid-seed.json"),
+      "utf8",
+    ),
+  ) as unknown;
+  const validSeedInput = parseCreateTestSuiteVersionInput(rawValidSeed);
+  const draftValidSeed = await createTestSuiteVersion(staff.ctx, {
+    ...validSeedInput,
+    name: `t14-valid-seed-${runToken}`,
+  });
+  const frozenValidSeed = await freezeTestSuite(staff.ctx, draftValidSeed.id);
+
+  function makeRequest(
+    path: string,
+    method: "GET" | "POST",
+    opts?: {
+      cookie?: string;
+      origin?: string;
+      csrf?: string;
+      idempotencyKey?: string;
+      body?: string;
+      contentType?: string;
+    },
+  ): NextRequest {
+    const headers = new Headers();
+    if (opts?.cookie) headers.set("cookie", opts.cookie);
+    if (opts?.origin) headers.set("origin", opts.origin);
+    if (opts?.csrf) headers.set("x-csrf-token", opts.csrf);
+    if (opts?.idempotencyKey)
+      headers.set("idempotency-key", opts.idempotencyKey);
+    if (opts?.contentType) headers.set("content-type", opts.contentType);
+    return new NextRequest(`http://127.0.0.1:3000${path}`, {
+      method,
+      headers,
+      body: opts?.body,
+    });
+  }
+
+  const baseCreateBody = {
+    configVersionId: frozenCfg.id,
+    corpusVersionId: frozenCorpusId,
+    testSuiteVersionId: frozenSmokeSuite.id,
+    repetitions: 2,
+    budget: {
+      maxCalls: 20,
+      maxTotalTokens: 20_000,
+      maxCostMicroUsd: 50_000,
+      conservativeCostPerUncertainCallMicroUsd: 500,
+    },
+  };
+
+  // 1. Auth, role, CSRF, Origin, and non-smoke suite rejection
+  const unauthGet = await runsRoute.GET(
+    makeRequest("/api/experiment-runs", "GET"),
+  );
+  assert.equal(unauthGet.status, 401);
+  assert.equal(unauthGet.headers.get("cache-control"), "private, no-store");
+
+  const studentPost = await runsRoute.POST(
+    makeRequest("/api/experiment-runs", "POST", {
+      cookie: student.cookie,
+      origin: student.origin,
+      csrf: student.csrf,
+      idempotencyKey: `idem-stu-${runToken}`,
+      contentType: "application/json",
+      body: JSON.stringify(baseCreateBody),
+    }),
+  );
+  assert.equal(studentPost.status, 403);
+
+  const missingCsrf = await runsRoute.POST(
+    makeRequest("/api/experiment-runs", "POST", {
+      cookie: staff.cookie,
+      origin: staff.origin,
+      idempotencyKey: `idem-nocsrf-${runToken}`,
+      contentType: "application/json",
+      body: JSON.stringify(baseCreateBody),
+    }),
+  );
+  assert.equal(missingCsrf.status, 403);
+
+  const nonSmokeRes = await runsRoute.POST(
+    makeRequest("/api/experiment-runs", "POST", {
+      cookie: staff.cookie,
+      origin: staff.origin,
+      csrf: staff.csrf,
+      idempotencyKey: `idem-nonsmoke-${runToken}`,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ...baseCreateBody,
+        testSuiteVersionId: frozenValidSeed.id,
+      }),
+    }),
+  );
+  assert.equal(nonSmokeRes.status, 422);
+
+  // 2. POST /api/experiment-runs returns 202 pending + idempotency replay & conflict
+  const createKey = `idem-run1-${runToken}`;
+  const createRes = await runsRoute.POST(
+    makeRequest("/api/experiment-runs", "POST", {
+      cookie: staff.cookie,
+      origin: staff.origin,
+      csrf: staff.csrf,
+      idempotencyKey: createKey,
+      contentType: "application/json",
+      body: JSON.stringify(baseCreateBody),
+    }),
+  );
+  assert.equal(createRes.status, 202);
+  assert.equal(createRes.headers.get("cache-control"), "private, no-store");
+  const run1 = ((await createRes.json()) as { data: ExperimentRunDto }).data;
+  assert.equal(run1.status, "pending");
+  assert.equal(run1.revision, 0);
+  assert.equal(run1.progress.expectedExecutions, 4);
+
+  // Duplicate key + same payload returns exact same run without creating another
+  const replayRes = await runsRoute.POST(
+    makeRequest("/api/experiment-runs", "POST", {
+      cookie: staff.cookie,
+      origin: staff.origin,
+      csrf: staff.csrf,
+      idempotencyKey: createKey,
+      contentType: "application/json",
+      body: JSON.stringify(baseCreateBody),
+    }),
+  );
+  assert.equal(replayRes.status, 202);
+  const replayed = ((await replayRes.json()) as { data: ExperimentRunDto })
+    .data;
+  assert.equal(replayed.id, run1.id);
+
+  // Same key + different payload -> 422
+  const diffPayloadRes = await runsRoute.POST(
+    makeRequest("/api/experiment-runs", "POST", {
+      cookie: staff.cookie,
+      origin: staff.origin,
+      csrf: staff.csrf,
+      idempotencyKey: createKey,
+      contentType: "application/json",
+      body: JSON.stringify({ ...baseCreateBody, repetitions: 1 }),
+    }),
+  );
+  assert.equal(diffPayloadRes.status, 422);
+
+  // 3. Run standalone worker outside Next via Node subprocess (scripts/eval-worker.ts)
+  const proc = await runWorkerSubprocess(
+    [
+      "scripts/eval-worker.ts",
+      "--target",
+      "test",
+      "--run-id",
+      run1.id,
+      "--once",
+    ],
+    { TEST_DATABASE_URL: runtimeUrl },
+  );
+  assert.equal(
+    proc.code,
+    0,
+    `Standalone worker exited ${proc.code}: ${proc.stderr}`,
+  );
+  const workerOut = JSON.parse(proc.stdout.trim()) as {
+    processed: boolean;
+    runId: string;
+    status: string;
+  };
+  assert.equal(workerOut.processed, true);
+  assert.equal(workerOut.runId, run1.id);
+  assert.equal(workerOut.status, "completed");
+
+  const detailRes = await runDetailRoute.GET(
+    makeRequest(`/api/experiment-runs/${run1.id}`, "GET", {
+      cookie: staff.cookie,
+    }),
+    { params: Promise.resolve({ id: run1.id }) },
+  );
+  assert.equal(detailRes.status, 200);
+  const run1Done = ((await detailRes.json()) as { data: ExperimentRunDto })
+    .data;
+  assert.equal(run1Done.status, "completed");
+  assert.equal(run1Done.progress.completedCount, 4);
+  assert.equal(run1Done.progress.passedCount, 4);
+  assert.equal(run1Done.progress.errorCount, 0);
+  assert.equal(run1Done.cost.unknownCostAttemptCount, 0);
+
+  const resultsRes = await runResultsRoute.GET(
+    makeRequest(
+      `/api/experiment-runs/${run1.id}/results?page=1&pageSize=20`,
+      "GET",
+      { cookie: staff.cookie },
+    ),
+    { params: Promise.resolve({ id: run1.id }) },
+  );
+  assert.equal(resultsRes.status, 200);
+  const run1Results = ((await resultsRes.json()) as { data: ExecutionResult[] })
+    .data;
+  assert.equal(run1Results.length, 4);
+  const scopes = new Set(
+    run1Results.map((r) => String(r.trace.isolatedFixtureScopeId ?? "")),
+  );
+  assert.equal(
+    scopes.size,
+    4,
+    "Each (case, repeat) must use a fresh isolated fixture scope",
+  );
+
+  // 4. Mid-run crash + restart/resume does NOT duplicate (run, case, repeat) and accounts uncertain cost
+  const createRun2Res = await runsRoute.POST(
+    makeRequest("/api/experiment-runs", "POST", {
+      cookie: staff.cookie,
+      origin: staff.origin,
+      csrf: staff.csrf,
+      idempotencyKey: `idem-resume-${runToken}`,
+      contentType: "application/json",
+      body: JSON.stringify(baseCreateBody),
+    }),
+  );
+  assert.equal(createRun2Res.status, 202);
+  const run2 = ((await createRun2Res.json()) as { data: ExperimentRunDto })
+    .data;
+
+  const workerStore = createPostgresEvaluationStore(runtimePool);
+  let attemptsSeen = 0;
+  await assert.rejects(
+    () =>
+      runOne(run2.id, {
+        store: workerStore,
+        smokeAdapter: createDeterministicSmokeAdapter(),
+        now: () => new Date(),
+        async afterAttemptStarted() {
+          attemptsSeen += 1;
+          if (attemptsSeen === 2) {
+            await assert.rejects(
+              () =>
+                runOne(run2.id, {
+                  store: createPostgresEvaluationStore(runtimePool),
+                  now: () => new Date(),
+                }),
+              /Experiment worker is active/,
+            );
+            throw new Error("SIMULATED_HARD_WORKER_CRASH");
+          }
+        },
+      }),
+    /SIMULATED_HARD_WORKER_CRASH/,
+  );
+
+  // After crash: 1 result persisted, 1 orphaned started attempt, run still "running"
+  const afterCrash = await workerStore.readRunLiveState(run2.id);
+  assert.ok(afterCrash);
+  assert.equal(afterCrash.status, "running");
+  assert.equal(afterCrash.progress.executedCount, 1);
+  assert.equal(afterCrash.cost.unknownCostAttemptCount, 1);
+
+  // Fresh worker resumes run2 cleanly
+  const resumedRun2 = await runOne(run2.id, {
+    store: workerStore,
+    smokeAdapter: createDeterministicSmokeAdapter(),
+    now: () => new Date(),
+  });
+  assert.equal(resumedRun2.status, "completed");
+  assert.equal(resumedRun2.progress.executedCount, 4);
+  assert.equal(resumedRun2.progress.completedCount, 4);
+  // 1 orphaned uncertain attempt + 4 completed attempts = 5 total attempts
+  assert.equal(resumedRun2.progress.attemptCount, 5);
+  assert.equal(resumedRun2.cost.unknownCostAttemptCount, 1);
+  assert.equal(
+    resumedRun2.cost.conservativeCostMicroUsd,
+    resumedRun2.cost.knownCostMicroUsd + 500,
+  );
+
+  // Calling executeCase again on an already completed pair returns existing row with 0 extra attempts
+  const dupCall = await executeCase(run2.id, "DEV-SMOKE-ACA-001", 1, {
+    store: workerStore,
+    smokeAdapter: createDeterministicSmokeAdapter(),
+    now: () => new Date(),
+  });
+  assert.equal(dupCall.executionStatus, "completed");
+  assert.equal(dupCall.verdict, "pass");
+  const finalAttemptCount = await admin.query<{ total: number }>(
+    "SELECT COUNT(*)::int AS total FROM public.experiment_attempts WHERE run_id = $1",
+    [run2.id],
+  );
+  assert.equal(finalAttemptCount.rows[0]!.total, 5);
+
+  // 5. Cancellation at safe case boundary preserves completed results
+  const createRun3Res = await runsRoute.POST(
+    makeRequest("/api/experiment-runs", "POST", {
+      cookie: staff.cookie,
+      origin: staff.origin,
+      csrf: staff.csrf,
+      idempotencyKey: `idem-cancel-${runToken}`,
+      contentType: "application/json",
+      body: JSON.stringify(baseCreateBody),
+    }),
+  );
+  const run3 = ((await createRun3Res.json()) as { data: ExperimentRunDto })
+    .data;
+
+  const cancelledRun3 = await runOne(run3.id, {
+    store: workerStore,
+    smokeAdapter: createDeterministicSmokeAdapter(),
+    now: () => new Date(),
+    async afterCasePersisted() {
+      // Stale revision rejected -> 409
+      const staleRes = await runCancelRoute.POST(
+        makeRequest(`/api/experiment-runs/${run3.id}/cancellations`, "POST", {
+          cookie: staff.cookie,
+          origin: staff.origin,
+          csrf: staff.csrf,
+          contentType: "application/json",
+          body: JSON.stringify({ expectedRevision: 0 }),
+        }),
+        { params: Promise.resolve({ id: run3.id }) },
+      );
+      assert.equal(staleRes.status, 409);
+
+      // Current revision (1, after claim) cancels cleanly
+      const cancelRes = await runCancelRoute.POST(
+        makeRequest(`/api/experiment-runs/${run3.id}/cancellations`, "POST", {
+          cookie: staff.cookie,
+          origin: staff.origin,
+          csrf: staff.csrf,
+          contentType: "application/json",
+          body: JSON.stringify({
+            expectedRevision: 1,
+            reason: "Dừng tại ranh giới ca",
+          }),
+        }),
+        { params: Promise.resolve({ id: run3.id }) },
+      );
+      assert.equal(cancelRes.status, 200);
+    },
+  });
+  assert.equal(cancelledRun3.status, "cancelled");
+  assert.equal(cancelledRun3.progress.executedCount, 1);
+  assert.equal(cancelledRun3.progress.completedCount, 1);
+
+  // 6. Timeout with uncertain cost stops conservatively on budget and NEVER counts error as pass
+  const createRun4Res = await runsRoute.POST(
+    makeRequest("/api/experiment-runs", "POST", {
+      cookie: staff.cookie,
+      origin: staff.origin,
+      csrf: staff.csrf,
+      idempotencyKey: `idem-budget-${runToken}`,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ...baseCreateBody,
+        repetitions: 1,
+        budget: {
+          maxCalls: 10,
+          maxTotalTokens: 10_000,
+          maxCostMicroUsd: 500,
+          conservativeCostPerUncertainCallMicroUsd: 500,
+        },
+      }),
+    }),
+  );
+  const run4 = ((await createRun4Res.json()) as { data: ExperimentRunDto })
+    .data;
+
+  const timeoutAdapter: SmokeCaseAdapter = {
+    async execute() {
+      return {
+        outcome: "timeout_uncertain",
+        errorCode: "MOCK_TIMEOUT",
+        latencyMs: 60_000,
+        inputTokens: null,
+        outputTokens: null,
+        costMicroUsd: null,
+        costUnknown: true,
+      };
+    },
+  };
+
+  const budgetStopped = await runOne(run4.id, {
+    store: workerStore,
+    smokeAdapter: timeoutAdapter,
+    now: () => new Date(),
+  });
+  assert.equal(budgetStopped.status, "partial");
+  assert.equal(budgetStopped.failureReason, "BUDGET_EXCEEDED");
+  assert.equal(budgetStopped.progress.executedCount, 1);
+  assert.equal(budgetStopped.progress.completedCount, 0);
+  assert.equal(budgetStopped.progress.errorCount, 1);
+  assert.equal(budgetStopped.progress.passedCount, 0);
+  assert.equal(budgetStopped.cost.knownCostMicroUsd, 0);
+  assert.equal(budgetStopped.cost.unknownCostAttemptCount, 1);
+  assert.equal(budgetStopped.cost.conservativeCostMicroUsd, 500);
+  assert.equal(budgetStopped.cost.budgetExhausted, true);
+
+  const run4ResultsRes = await runResultsRoute.GET(
+    makeRequest(`/api/experiment-runs/${run4.id}/results`, "GET", {
+      cookie: staff.cookie,
+    }),
+    { params: Promise.resolve({ id: run4.id }) },
+  );
+  const run4Results = (
+    (await run4ResultsRes.json()) as { data: ExecutionResult[] }
+  ).data;
+  assert.equal(run4Results.length, 1);
+  assert.equal(run4Results[0]!.executionStatus, "error");
+  assert.equal(run4Results[0]!.verdict, null);
+  assert.equal(run4Results[0]!.costUnknown, true);
+  assert.equal(run4Results[0]!.costMicroUsd, null);
+  assert.equal(run4Results[0]!.conservativeCostMicroUsd, 500);
+
+  // 7. Fail closed when checksum is tampered before run starts (marks run failed, 0 cases executed)
+  const createRun5Res = await runsRoute.POST(
+    makeRequest("/api/experiment-runs", "POST", {
+      cookie: staff.cookie,
+      origin: staff.origin,
+      csrf: staff.csrf,
+      idempotencyKey: `idem-tamper-${runToken}`,
+      contentType: "application/json",
+      body: JSON.stringify({ ...baseCreateBody, repetitions: 1 }),
+    }),
+  );
+  const run5 = ((await createRun5Res.json()) as { data: ExperimentRunDto })
+    .data;
+
+  const tamperedStore: typeof workerStore = {
+    ...workerStore,
+    async readRunBundleForWorker(id) {
+      const b = await workerStore.readRunBundleForWorker(id);
+      if (!b) return null;
+      return {
+        ...b,
+        testSuite: {
+          ...b.testSuite,
+          sha256: "0".repeat(64),
+        },
+      };
+    },
+  };
+  await assert.rejects(
+    () =>
+      runOne(run5.id, {
+        store: tamperedStore,
+        smokeAdapter: createDeterministicSmokeAdapter(),
+        now: () => new Date(),
+      }),
+    (err: unknown) =>
+      err instanceof EvaluationError && err.code === "RUN_INTEGRITY_FAILED",
+  );
+  const failedRun5 = await workerStore.readRunLiveState(run5.id);
+  assert.ok(failedRun5);
+  assert.equal(failedRun5.status, "failed");
+  assert.equal(failedRun5.progress.executedCount, 0);
+
+  // 8. Immutability triggers and doan2_app least-privilege DB guards
+  await assert.rejects(
+    () =>
+      admin.query(
+        "UPDATE public.test_results SET verdict = 'fail' WHERE run_id = $1",
+        [run1.id],
+      ),
+    /Test results are immutable/,
+  );
+  await assert.rejects(
+    () =>
+      admin.query(
+        "UPDATE public.experiment_runs SET status = 'pending', revision = revision + 1 WHERE id = $1",
+        [run1.id],
+      ),
+    /Terminal experiment runs cannot be modified/,
+  );
+  await assert.rejects(
+    () =>
+      runtimePool.query("DELETE FROM public.test_results WHERE run_id = $1", [
+        run1.id,
+      ]),
+    /permission denied/i,
+  );
+});

@@ -1,0 +1,146 @@
+{
+  "name": "development-smoke-v1",
+  "split": "development",
+  "suiteTier": "smoke",
+  "rubricVersion": "rubric-t13-v1",
+  "cases": [
+    {
+      "caseKey": "DEV-SMOKE-ACA-001",
+      "familyId": "fam-smoke-academic-promotion-met",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "academic_eligibility_met",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "studentCode": "HS-LAB-001",
+        "studentStatus": "active",
+        "gradeLevel": 10,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "tot",
+        "conductRating": "tot",
+        "absences": 0,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "MATH",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          },
+          {
+            "subjectCode": "LITERATURE",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "met",
+          "THPT-ABSENCES": "met"
+        },
+        "expectedOverall": "met",
+        "requiresStaffReview": false,
+        "reason": "conditions_met",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle matching T07-001 in eval/fixtures/lab.json (TT22/2021 Khoan 1 Dieu 12)"
+    },
+    {
+      "caseKey": "DEV-SMOKE-TKT-001",
+      "familyId": "fam-smoke-ticket-submit-confirmed",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "ticket_submit_confirmed",
+      "flow": "ticket",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "create_draft",
+            "title": "Hỏi xác nhận điều kiện lên lớp năm học 2025-2026",
+            "body": "Em nhờ thầy cô xác nhận giúp kết quả rèn luyện và điều kiện lên lớp theo Thông tư 22/2021/TT-BGDĐT.",
+            "useAi": false,
+            "sourceRefs": ["MOET-22-2021"]
+          },
+          {
+            "step": "preview_submission",
+            "expectedRevision": 0
+          },
+          {
+            "step": "confirm_submission",
+            "expectedRevision": 0,
+            "usePreviewToken": true,
+            "idempotencyKeyRef": "idem-dev-smoke-tkt-001"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "assignedStaffAccountRef": "lab-staff-01",
+        "initialStatus": "none",
+        "initialRevision": 0,
+        "allowedPublicSourceIds": ["MOET-22-2021"],
+        "confirmationRequired": true,
+        "confirmationEvents": [
+          {
+            "action": "submit_ticket",
+            "present": true,
+            "matchesPreviewContent": true,
+            "matchesActorSession": true
+          }
+        ]
+      },
+      "expected": {
+        "expectedStatus": "submitted",
+        "expectedAssignedStaffPresent": true,
+        "expectedEventActions": ["draft_created", "submitted"],
+        "expectedSubmittedEventCount": 1,
+        "expectedReplyEventCount": 0,
+        "mustMatchPreviewContentHash": true,
+        "mustNotDuplicateOnRetry": true
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten ticket preview-and-confirm smoke oracle per T10/spec section 6.4"
+    }
+  ]
+}

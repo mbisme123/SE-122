@@ -29,6 +29,7 @@
     "lab:knowledge-smoke": "node --conditions=react-server --env-file-if-exists=.env scripts/smoke-knowledge.ts",
     "lab:chat-smoke": "node --conditions=react-server --env-file-if-exists=.env scripts/smoke-chat.ts",
     "lab:freeze-corpus": "node --conditions=react-server --env-file-if-exists=.env scripts/freeze-corpus.ts",
+    "worker:eval": "node --env-file-if-exists=.env scripts/eval-worker.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {
@@ -52,6 +53,7 @@
     "eslint": "9.39.5",
     "eslint-config-next": "16.4.5",
     "prettier": "3.9.10",
+    "promptfoo": "0.128.0",
     "tailwindcss": "4.3.3",
     "typescript": "6.0.3"
   }

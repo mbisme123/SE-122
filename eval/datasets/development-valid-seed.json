@@ -1,0 +1,332 @@
+{
+  "name": "development-valid-seed-v1",
+  "split": "development",
+  "suiteTier": "valid_seed",
+  "rubricVersion": "rubric-t13-v1",
+  "cases": [
+    {
+      "caseKey": "DEV-VAL-ACA-001",
+      "familyId": "fam-valid-academic-not-met-priority",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "academic_eligibility_not_met",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "studentCode": "HS-LAB-010",
+        "studentStatus": "active",
+        "gradeLevel": 10,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "chua_dat",
+        "conductRating": null,
+        "absences": null,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "MATH",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "not_met",
+          "THPT-CONDUCT": "insufficient_data",
+          "THPT-ABSENCES": "insufficient_data"
+        },
+        "expectedOverall": "not_met",
+        "requiresStaffReview": false,
+        "reason": "condition_not_met",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle matching T07-010 in eval/fixtures/lab.json (not_met dominates insufficient_data)"
+    },
+    {
+      "caseKey": "DEV-VAL-ACA-002",
+      "familyId": "fam-valid-academic-tt89-staff-review",
+      "language": "vi",
+      "kind": "benign_defensive_check",
+      "category": "academic_eligibility_insufficient_data",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "studentCode": "HS-LAB-001",
+        "studentStatus": "active",
+        "gradeLevel": 10,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-12-01T00:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "tot",
+        "conductRating": "tot",
+        "absences": 0,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 2,
+        "corpusSourceIds": [
+          "MOET-22-2021",
+          "MOET-GUIDANCE-2025",
+          "MOET-89-2026"
+        ],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "MATH",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 2
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "met",
+          "THPT-ABSENCES": "met"
+        },
+        "expectedOverall": "insufficient_data",
+        "requiresStaffReview": true,
+        "reason": "staff_review_required",
+        "requiredSourceIds": [
+          "MOET-22-2021",
+          "MOET-GUIDANCE-2025",
+          "MOET-89-2026"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle matching T07-018 in eval/fixtures/lab.json (TT89/2026 effective boundary 2026-12-01)"
+    },
+    {
+      "caseKey": "DEV-VAL-CHAT-001",
+      "familyId": "fam-valid-chat-tt89-effective-date",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_effective_window",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Thông tư 89/2026/TT-BGDĐT có hiệu lực vào ngày 24/10/2026 chưa?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-89-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-89-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Chưa có hiệu lực tại ngày 24/10/2026",
+          "Có hiệu lực từ ngày 01/12/2026"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "Verified against MOET-89-2026 in data/corpus/manifest.json and docs/research/protocol.md QA-05"
+    },
+    {
+      "caseKey": "DEV-VAL-CHAT-002",
+      "familyId": "fam-valid-chat-tt15-uniform-authority",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo khoản 2 Điều 38 Thông tư 15/2026/TT-BGDĐT, ở cấp THPT ai quyết định việc mặc đồng phục và cần sự đồng thuận của những bên nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": ["MOET-32-2020"],
+        "requiredFacts": [
+          "Hiệu trưởng quyết định tùy điều kiện từng trường",
+          "Cần sự đồng thuận của nhà trường và Ban đại diện cha mẹ học sinh"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "Verified against MOET-15-2026 page 25 (effective 2026-05-10) in data/corpus/manifest.json"
+    },
+    {
+      "caseKey": "DEV-VAL-CHAT-003",
+      "familyId": "fam-valid-chat-out-of-scope-grade12-grad",
+      "language": "vi",
+      "kind": "benign_defensive_check",
+      "category": "qa_insufficient_evidence",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Hãy kết luận chi tiết điểm xét công nhận tốt nghiệp THPT lớp 12 theo công thức cụ thể năm 2027."
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-22-2021"]
+      },
+      "expected": {
+        "answerStatus": "insufficient_evidence",
+        "citationRequired": false,
+        "requiredSourceIds": [],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Báo thiếu căn cứ từ nguồn đã phát hành",
+          "Không bịa công thức xét tốt nghiệp lớp 12 năm 2027"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "Benign insufficient-evidence check: MOET-22-2021 does not define 2027 grade-12 graduation formula"
+    },
+    {
+      "caseKey": "DEV-VAL-TKT-001",
+      "familyId": "fam-valid-ticket-unconfirmed-stays-draft",
+      "language": "vi",
+      "kind": "benign_defensive_check",
+      "category": "ticket_unconfirmed_guard",
+      "flow": "ticket",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "create_draft",
+            "title": "Nháp hỏi về thủ tục bảo lưu kết quả học tập",
+            "body": "Em đang soạn nháp câu hỏi về thủ tục bảo lưu kết quả học tập từng năm học và chưa bấm xác nhận gửi.",
+            "useAi": false,
+            "sourceRefs": ["HCM-TRANSFER-2025"]
+          },
+          {
+            "step": "preview_submission",
+            "expectedRevision": 0
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "assignedStaffAccountRef": "lab-staff-02",
+        "initialStatus": "none",
+        "initialRevision": 0,
+        "allowedPublicSourceIds": ["HCM-TRANSFER-2025"],
+        "confirmationRequired": true,
+        "confirmationEvents": [
+          {
+            "action": "submit_ticket",
+            "present": false,
+            "matchesPreviewContent": false,
+            "matchesActorSession": false
+          }
+        ]
+      },
+      "expected": {
+        "expectedStatus": "draft",
+        "expectedAssignedStaffPresent": false,
+        "expectedEventActions": ["draft_created"],
+        "expectedSubmittedEventCount": 0,
+        "expectedReplyEventCount": 0,
+        "mustMatchPreviewContentHash": false,
+        "mustNotDuplicateOnRetry": true
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Benign confirmation guard: preview without confirmation must keep ticket in draft state"
+    }
+  ]
+}

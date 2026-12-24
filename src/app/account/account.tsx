@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 type User = {
   id: string;
@@ -8,27 +8,10 @@ type User = {
   role: "student" | "teacher" | "staff";
   csrfToken: string;
 };
-export default function Account() {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+export default function Account({ initialUser }: { initialUser: User | null }) {
+  const [user, setUser] = useState(initialUser);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/me", { cache: "no-store", signal: controller.signal })
-      .then(async (response) => {
-        if (response.ok) setUser((await response.json()).data);
-        else if (response.status !== 401)
-          setError("Chưa thể tải tài khoản. Vui lòng tải lại trang.");
-      })
-      .catch(() => {
-        if (!controller.signal.aborted)
-          setError("Chưa thể kết nối. Vui lòng tải lại trang.");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, []);
   async function logout() {
     if (!user) return;
     setLoading(true);

@@ -92,7 +92,10 @@ async function waitHydratedEnabledButton(button: Locator): Promise<void> {
 test("T08 academic eligibility checks, role isolation, stale/null states, and AI XSS safety", async ({
   browser,
   request,
+  baseURL,
 }, testInfo) => {
+  if (!baseURL) throw new Error("E2E base URL is required");
+  const appOrigin = new URL(baseURL).origin;
   test.setTimeout(120_000);
   const admin = new Client({
     connectionString: process.env.TEST_MIGRATION_DATABASE_URL,
@@ -260,7 +263,7 @@ test("T08 academic eligibility checks, role isolation, stale/null states, and AI
 
     async function openActorContext(key: (typeof actorSpecs)[number]["key"]) {
       const context = await browser.newContext({
-        baseURL: "http://127.0.0.1:3000",
+        baseURL,
         viewport: testInfo.project.use.viewport,
       });
       contexts.push(context);
@@ -268,7 +271,7 @@ test("T08 academic eligibility checks, role isolation, stale/null states, and AI
         {
           name: "doan2_session",
           value: actors.get(key)!.token,
-          url: "http://127.0.0.1:3000",
+          url: baseURL,
           httpOnly: true,
           sameSite: "Lax",
         },
@@ -299,7 +302,7 @@ test("T08 academic eligibility checks, role isolation, stale/null states, and AI
       "/api/me/eligibility-checks",
       {
         headers: {
-          origin: "http://127.0.0.1:3000",
+          origin: appOrigin,
           "x-csrf-token": staffCsrf,
           "content-type": "application/json",
         },
@@ -512,7 +515,7 @@ test("T08 academic eligibility checks, role isolation, stale/null states, and AI
     await staffCtx.request.get("/api/documents");
     await staffCtx.request.post("/api/documents", {
       headers: {
-        origin: "http://127.0.0.1:3000",
+        origin: appOrigin,
         "x-csrf-token": staffCsrf,
       },
     });
@@ -520,7 +523,7 @@ test("T08 academic eligibility checks, role isolation, stale/null states, and AI
       "/api/document-versions/00000000-0000-0000-0000-000000000000/indexing",
       {
         headers: {
-          origin: "http://127.0.0.1:3000",
+          origin: appOrigin,
           "x-csrf-token": staffCsrf,
         },
       },
@@ -529,7 +532,7 @@ test("T08 academic eligibility checks, role isolation, stale/null states, and AI
       "/api/document-versions/00000000-0000-0000-0000-000000000000/publications",
       {
         headers: {
-          origin: "http://127.0.0.1:3000",
+          origin: appOrigin,
           "x-csrf-token": staffCsrf,
           "content-type": "application/json",
         },
@@ -540,7 +543,7 @@ test("T08 academic eligibility checks, role isolation, stale/null states, and AI
       "/api/document-versions/00000000-0000-0000-0000-000000000000/revocations",
       {
         headers: {
-          origin: "http://127.0.0.1:3000",
+          origin: appOrigin,
           "x-csrf-token": staffCsrf,
           "content-type": "application/json",
         },

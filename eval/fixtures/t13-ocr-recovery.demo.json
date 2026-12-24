@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "status": "diagnostic_ocr_sidecar",
+  "countsAsContract": false,
+  "countsTowardResearchMetrics": false,
+  "heldoutBytesUnchanged": true,
+  "heldoutPinnedSha256": "6edb0dd15f93011c77c379522e07bf06a5df71b268fd9f80bc74e399f0f144ca",
+  "loaderCacheUntouched": true,
+  "method": "Keep original PDF SHA-256. Export per-page images with page number and PNG SHA-256. OCR is a sidecar, never a replacement original and never a held-out oracle change.",
+  "pipeline": {
+    "extractDocument": "NO_TEXT on both originals (T05 path unchanged, no OCR in production)",
+    "pageExport": "scripts/probe-t13-scan-ocr.ts (diagnostic wasm/CCITT unpack only)",
+    "ocr": "scripts/ocr-t13-windows.ps1 + scripts/run-t13-ocr-demo.ts",
+    "ocrEngine": "Windows.Media.Ocr",
+    "availableLanguages": ["en-US"],
+    "missing": ["Tesseract", "OCR language pack vi"]
+  },
+  "sources": [
+    {
+      "id": "MOET-22-2021",
+      "originalPath": "data/corpus/originals/MOET-22-2021.pdf",
+      "originalSha256": "3603d1aa91658b3d92172694891f5cc41ba3bb8c207554cb35875be562a3a885",
+      "pageCount": 60,
+      "imageFilter": "CCITTFaxDecode x60",
+      "dieu12Page": 8,
+      "page8Png": ".data/t13-ocr-probe/MOET-22-2021/p008-img_p7_1.png",
+      "page8PngSha256": "5d6f77d523c13a76962b1c66f714417be709dd6898371f4b5d3d12a9c9a5f5a4",
+      "page8Size": "2171x3042"
+    },
+    {
+      "id": "MOET-89-2026",
+      "originalPath": "data/corpus/originals/MOET-89-2026.pdf",
+      "originalSha256": "ca45c95b80d4e7ac98793859a09f848a92061d46f0fe9485f1166f391241822f",
+      "pageCount": 10,
+      "imageFilter": "DCTDecode x10",
+      "dieu24Page": 9,
+      "page9Png": ".data/t13-ocr-probe/MOET-89-2026/p009-img_p8_1.png",
+      "page9PngSha256": "a4ba2d276b0eb298b04f0fc5ed9de73e3f96474754d575127e855795b6cb6235",
+      "page9Size": "1655x2338"
+    },
+    {
+      "id": "MOET-GUIDANCE-2025",
+      "originalPath": null,
+      "blocker": "missing_local_pdf; rights.restricted; do not fabricate"
+    }
+  ],
+  "demoRun": {
+    "generatedAt": "2026-12-24T04:20:25.536Z",
+    "artifact": ".data/t13-ocr-probe/ocr-demo.json",
+    "engineLanguage": "en-US",
+    "vietnamesePackAvailable": false,
+    "utf8ReplacementCharCount": 0,
+    "preparedFromVerifiedBuffer": true,
+    "humanReviewRequired": true,
+    "contentAcceptance": "unverified_requires_human_review",
+    "priorRunBeforeUtf8Fix": {
+      "generatedAt": "2026-12-24T04:15:10.121Z",
+      "status": "superseded_historical",
+      "note": "Prior run before PowerShell UTF-8 stdout fix had 243 U+FFFD replacement chars on TT22 page 8; artifact was overwritten by the post-fix rerun."
+    },
+    "factCoveredVsOracle": {
+      "MOET-22-2021-page8": [false, false, false],
+      "MOET-89-2026-page9": [false]
+    },
+    "ocrSignalsNotOracle": {
+      "MOET-22-2021-page8": "en-US OCR (2,639 chars, 0 U+FFFD) drops Vietnamese diacritics needed by factCovered; requires human review",
+      "MOET-89-2026-page9": "en-US OCR (2,596 chars, 0 U+FFFD) did not match handwritten effective date; requires human review"
+    }
+  },
+  "heldChat005": {
+    "requiredSourcesTogether": ["MOET-89-2026", "MOET-22-2021"],
+    "oneSourceRecoveryInsufficient": true,
+    "officialExecution": "unmapped"
+  },
+  "notInThisFixture": [
+    "held-out byte changes",
+    "oracle edits",
+    "revision/year shifts",
+    "t13-chat-source-loader cache branch",
+    "Minh Khai corpus writes",
+    "T05 extractDocument OCR"
+  ]
+}

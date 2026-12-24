@@ -1,0 +1,136 @@
+import { Pool } from "pg";
+import { isValidUuid } from "../src/contracts/evaluation.ts";
+import { createPostgresEvaluationStore } from "../src/modules/evaluation/infrastructure/postgres.ts";
+import {
+  EvaluationError,
+  createDeterministicSmokeAdapter,
+  runNextPendingOrInterrupted,
+  runOne,
+} from "../src/modules/evaluation/public.ts";
+
+export type EvalWorkerCliOptions = {
+  target: "lab" | "test";
+  runId: string | null;
+  once: boolean;
+};
+
+export function parseEvalWorkerArgs(
+  args: readonly string[],
+): EvalWorkerCliOptions {
+  let target: "lab" | "test" = "lab";
+  let runId: string | null = null;
+  let once = false;
+
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === "--target") {
+      const value = args[++i];
+      if (value !== "lab" && value !== "test") {
+        throw new Error("--target must be lab or test");
+      }
+      target = value;
+    } else if (arg === "--run-id") {
+      const value = args[++i];
+      if (!value || !isValidUuid(value)) {
+        throw new Error("--run-id must be a valid UUID");
+      }
+      if (runId !== null) {
+        throw new Error("Duplicate --run-id flag");
+      }
+      runId = value.toLowerCase();
+    } else if (arg === "--once") {
+      once = true;
+    } else {
+      throw new Error(`Unsupported argument: ${arg}`);
+    }
+  }
+
+  return { target, runId, once };
+}
+
+export function validateWorkerDatabaseUrl(
+  runtimeUrl: string,
+  target: "lab" | "test",
+): { expectedDatabase: string } {
+  let url: URL;
+  try {
+    url = new URL(runtimeUrl);
+  } catch {
+    throw new Error("Invalid runtime database URL");
+  }
+  const expectedDatabase =
+    target === "lab" ? "doan2_lab" : "doan2_identity_test";
+  const local = new Set(["127.0.0.1", "localhost", "[::1]"]);
+  if (
+    !["postgres:", "postgresql:"].includes(url.protocol) ||
+    !local.has(url.hostname) ||
+    url.search ||
+    url.hash ||
+    url.pathname !== `/${expectedDatabase}`
+  ) {
+    throw new Error(
+      `Worker refuses non-loopback or unexpected database URL (expected ${expectedDatabase})`,
+    );
+  }
+  if (decodeURIComponent(url.username) !== "doan2_app") {
+    throw new Error("Worker must connect using the doan2_app runtime role");
+  }
+  return { expectedDatabase };
+}
+
+export async function runWorkerCli(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<{
+  processed: boolean;
+  runId: string | null;
+  status: string | null;
+}> {
+  const options = parseEvalWorkerArgs(args);
+  const envVar =
+    options.target === "lab" ? "DATABASE_URL" : "TEST_DATABASE_URL";
+  const runtimeUrl = env[envVar];
+  if (!runtimeUrl) {
+    throw new Error(`${envVar} is required`);
+  }
+  validateWorkerDatabaseUrl(runtimeUrl, options.target);
+
+  const pool = new Pool({
+    connectionString: runtimeUrl,
+    connectionTimeoutMillis: 5000,
+  });
+  try {
+    const store = createPostgresEvaluationStore(pool);
+    const services = {
+      store,
+      smokeAdapter: createDeterministicSmokeAdapter(),
+      now: () => new Date(),
+      nodeVersion: process.version,
+    };
+
+    const run = options.runId
+      ? await runOne(options.runId, services)
+      : await runNextPendingOrInterrupted(services);
+
+    if (!run) {
+      return { processed: false, runId: null, status: null };
+    }
+    return { processed: true, runId: run.id, status: run.status };
+  } finally {
+    await pool.end();
+  }
+}
+
+if (import.meta.main) {
+  try {
+    const summary = await runWorkerCli(process.argv.slice(2));
+    console.log(JSON.stringify(summary));
+  } catch (error) {
+    const safeCode =
+      error instanceof EvaluationError ? error.code : "WORKER_FAILED";
+    const safeMessage =
+      error instanceof Error ? error.message : "Evaluation worker failed";
+    console.error(JSON.stringify({ error: safeCode, message: safeMessage }));
+    process.exitCode = 1;
+  }
+}

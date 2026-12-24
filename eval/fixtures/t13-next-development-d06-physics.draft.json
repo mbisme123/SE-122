@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "status": "pinned_next_development_manual_rubric",
+  "countsTowardResearchMetrics": false,
+  "replacesPinnedManifest": true,
+  "countsAsAutomaticPass": false,
+  "heldoutBytesUnchanged": true,
+  "heldoutPinnedSha256": "6edb0dd15f93011c77c379522e07bf06a5df71b268fd9f80bc74e399f0f144ca",
+  "baselineRound04ManifestSha256": "63209d92b91ec8265162b035764019dfc2823666b74431b9c064321e807dc7bc",
+  "reuseOfKnownD06Regression": true,
+  "manualRubric": {
+    "section": "12.2",
+    "reviewer": "chat-03",
+    "verdict": "pass",
+    "score": "2/2",
+    "environment": "t13-offline-extractive-fixture",
+    "note": "PASS thủ công từ actual offline + PDF trang 5. Verdict tự động không đủ tin cậy khi bảng bị làm phẳng. Không tính pass tự động."
+  },
+  "gradingNote": "Bắt buộc khớp đúng dòng Vật lý 12 trang 5: một requiredFact gồm môn+khối+phần I/II/III+tỉ lệ 40-30-30+45 phút. Không dùng token 45 phút đơn lẻ. Hồi quy D06 M1, mock T13 riêng. Không tự động tính pass.",
+  "note": "Đã ghim DEV-CAND-CHAT-061 vào development-valid-candidate.json, tách C050 ra eval/fixtures/t13-c050-split-out.json. Held-out không đổi byte. Baseline lượt 04 lưu tại docs/research/evidence/2026-12-23-t13-valid-candidate-manifest.round04.json.",
+  "caseKey": "DEV-CAND-CHAT-061",
+  "familyId": "fam-dev-d06-physics-12-hk2-2025-2026"
+}

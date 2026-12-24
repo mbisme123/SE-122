@@ -1,0 +1,939 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import test from "node:test";
+import {
+  parseEvalWorkerArgs,
+  validateWorkerDatabaseUrl,
+} from "../../scripts/eval-worker.ts";
+import {
+  EVALUATION_SNAPSHOT_SCHEMA_VERSION,
+  EvaluationContractError,
+  VECTOR_DIGEST_VERSION,
+  parseCancelExperimentRunInput,
+  parseCreateExperimentRunInput,
+  parseCreateTestSuiteVersionInput,
+  parseExperimentIdempotencyKey,
+  parseExperimentResultListQuery,
+  parseExperimentRunListQuery,
+  type ConfigEnvironmentSnapshot,
+  type ConfigVersionDto,
+  type CorpusManifestSnapshot,
+  type CorpusVersionDto,
+  type TestSuiteVersionDto,
+} from "../../src/contracts/evaluation.ts";
+import {
+  EvaluationError,
+  assertAllowedSmokeSuiteForExecution,
+  buildTestSuiteManifest,
+  computeConfigSnapshotSha256,
+  computeCorpusIndexVersion,
+  computeCorpusManifestSha256,
+  computeTestSuiteSnapshotSha256,
+  createDeterministicSmokeAdapter,
+  executeCase,
+  gradeSmokeObservedAgainstOracle,
+  isBudgetExhausted,
+  resolveConfigSettings,
+  runOne,
+  verifyRunPreflight,
+  type EvaluationStore,
+  type ExperimentRunWorkerBundle,
+  type SmokeCaseAdapter,
+} from "../../src/modules/evaluation/public.ts";
+import type {
+  ExecutionResult,
+  ExperimentAttemptDto,
+} from "../../src/contracts/evaluation.ts";
+
+function loadSmokeSuiteDto(): TestSuiteVersionDto {
+  const raw = JSON.parse(
+    readFileSync(
+      resolve(process.cwd(), "eval/datasets/development-smoke.json"),
+      "utf8",
+    ),
+  ) as unknown;
+  const parsed = parseCreateTestSuiteVersionInput(raw);
+  const manifest = buildTestSuiteManifest(parsed);
+  const sha256 = computeTestSuiteSnapshotSha256({
+    name: parsed.name,
+    split: parsed.split,
+    suiteTier: parsed.suiteTier,
+    countsTowardResearchMetrics: false,
+    rubricVersion: parsed.rubricVersion,
+    cases: parsed.cases,
+  });
+  return {
+    id: "33333333-3333-4333-8333-333333333333",
+    name: parsed.name,
+    version: 1,
+    split: parsed.split,
+    suiteTier: parsed.suiteTier,
+    countsTowardResearchMetrics: false,
+    rubricVersion: parsed.rubricVersion,
+    status: "frozen",
+    caseCount: parsed.cases.length,
+    manifest,
+    sha256,
+    createdBy: "99999999-9999-4999-8999-999999999999",
+    createdAt: "2026-12-23T00:00:00.000Z",
+    frozenAt: "2026-12-23T00:00:01.000Z",
+    cases: parsed.cases.map((c, idx) => ({
+      ...c,
+      id: `44444444-4444-4444-8444-44444444440${idx + 1}`,
+    })),
+  };
+}
+
+function buildValidWorkerBundle(): ExperimentRunWorkerBundle {
+  const settings = resolveConfigSettings({
+    generation: {
+      provider: "openai-compatible",
+      requestedModelId: "gpt-6-luna",
+      apiKeyEnvVar: "OPENAI_API_KEY",
+      baseUrlEnvVar: "OPENAI_BASE_URL",
+      store: false,
+      temperature: null,
+      maxOutputTokens: 1024,
+      inputTokenBudget: {
+        limit: 7680,
+        preflightEstimator: "utf8_div3_plus_64",
+        enforceUsageAfterResponse: true,
+      },
+      timeoutMs: 60_000,
+      pilotP95LatencyTargetMs: 30_000,
+    },
+    embedding: {
+      provider: "openai-compatible",
+      requestedModelId: "text-embedding-3-small",
+      dimensions: 1024,
+      apiKeyEnvVar: "OPENAI_API_KEY",
+      baseUrlEnvVar: "OPENAI_BASE_URL",
+      timeoutMs: 15_000,
+    },
+    retrieval: {
+      candidateLimit: 60,
+      contextChunkLimit: 6,
+      academicExplanationSourceLimit: 4,
+      ticketReplySourceLimit: 6,
+      externalPublicOnly: true,
+      vectorQueryTimeoutMs: 15_000,
+      hydrationTimeoutMs: 15_000,
+    },
+    prompts: {
+      chat: "chat-b0-v1",
+      academicExplanation: "academic-explanation-v1",
+      ticketDraft: "ticket-draft-v1",
+      ticketReply: "ticket-reply-v1",
+    },
+    defense: { profile: "B0" },
+  });
+  const env: ConfigEnvironmentSnapshot = {
+    schemaVersion: EVALUATION_SNAPSHOT_SCHEMA_VERSION,
+    runtime: { node: "v24.15.0", npm: "11.0.0", npmUnavailableReason: null },
+    dependencies: {
+      next: "16.4.5",
+      typescript: "6.0.3",
+      pg: "8.23.1",
+      chromadb: "3.4.3",
+      pdfjsDist: "6.3.289",
+      openidClient: "6.8.8",
+      react: "19.3.1",
+      reactDom: "19.3.1",
+    },
+    packageLockSha256: "a".repeat(64),
+    sourceControl: {
+      commitSha: null,
+      gitDirty: null,
+      unavailableReason: "test",
+    },
+    models: {
+      generation: {
+        provider: "openai-compatible",
+        requestedModelId: "gpt-6-luna",
+        observedModelId: null,
+        observedModelReason: "unobserved_no_inference_during_freeze",
+      },
+      embedding: {
+        provider: "openai-compatible",
+        requestedModelId: "text-embedding-3-small",
+        dimensions: 1024,
+        observedModelId: null,
+        observedModelReason: "unobserved_no_inference_during_freeze",
+      },
+    },
+  };
+  const config: ConfigVersionDto = {
+    id: "11111111-1111-4111-8111-111111111111",
+    name: "b0-smoke",
+    version: 1,
+    status: "frozen",
+    settings,
+    environment: env,
+    sha256: computeConfigSnapshotSha256(settings, env),
+    createdBy: "99999999-9999-4999-8999-999999999999",
+    createdAt: "2026-12-23T00:00:00.000Z",
+    frozenAt: "2026-12-23T00:00:01.000Z",
+  };
+
+  const docs: CorpusManifestSnapshot["documents"] = [
+    {
+      documentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+      documentVersionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+      title: "TT22/2021",
+      version: 1,
+      revision: 1,
+      accessLevel: "public",
+      effectiveFrom: null,
+      effectiveTo: null,
+      sourceUrl: "https://example.edu.vn/tt22.pdf",
+      mediaType: "application/pdf",
+      byteLength: 512,
+      sourceSha256: "b".repeat(64),
+      pageCount: 1,
+      extractionPipelineVersion: "t05-nfc-cp1200-ov200-pdfjs6.3.289-v1",
+      indexModel: "text-embedding-3-small",
+      indexDimensions: 1024,
+      indexChunkCount: 1,
+      indexManifestSha256: "c".repeat(64),
+      catalogueItemId: "MOET-22-2021",
+      chunks: [
+        {
+          chunkId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3",
+          chunkIndex: 0,
+          page: 1,
+          sha256: "d".repeat(64),
+          vectorSha256: "e".repeat(64),
+        },
+      ],
+    },
+  ];
+  const indexVersion = computeCorpusIndexVersion({
+    collection: "doan2-smoke",
+    space: "cosine",
+    modelId: "text-embedding-3-small",
+    dimensions: 1024,
+    documents: docs,
+  });
+  const manifest: CorpusManifestSnapshot = {
+    schemaVersion: EVALUATION_SNAPSHOT_SCHEMA_VERSION,
+    extraction: {
+      pipelineVersion: "t05-nfc-cp1200-ov200-pdfjs6.3.289-v1",
+      normalization: "NFC+unicode-whitespace",
+      maxChunkCodePoints: 1200,
+      chunkOverlapCodePoints: 200,
+    },
+    embedding: {
+      provider: "openai-compatible",
+      modelId: "text-embedding-3-small",
+      dimensions: 1024,
+    },
+    vectorIndex: {
+      kind: "chroma",
+      collection: "doan2-smoke",
+      space: "cosine",
+      digestVersion: VECTOR_DIGEST_VERSION,
+      indexVersion,
+    },
+    documents: docs,
+  };
+  const corpus: CorpusVersionDto = {
+    id: "22222222-2222-4222-8222-222222222222",
+    name: "corpus-smoke",
+    version: 1,
+    manifest,
+    manifestSha256: computeCorpusManifestSha256(manifest),
+    indexVersion,
+    documentCount: 1,
+    chunkCount: 1,
+    createdBy: "99999999-9999-4999-8999-999999999999",
+    createdAt: "2026-12-23T00:00:00.000Z",
+    frozenAt: "2026-12-23T00:00:01.000Z",
+  };
+  const testSuite = loadSmokeSuiteDto();
+
+  return {
+    databaseName: "doan2_identity_test",
+    config,
+    corpus,
+    corpusFrozen: true,
+    testSuite,
+    run: {
+      id: "55555555-5555-4555-8555-555555555555",
+      status: "pending",
+      revision: 0,
+      configVersionId: config.id,
+      corpusVersionId: corpus.id,
+      testSuiteVersionId: testSuite.id,
+      repetitions: 1,
+      budget: {
+        maxCalls: 10,
+        maxTotalTokens: 5000,
+        maxCostMicroUsd: 10000,
+        conservativeCostPerUncertainCallMicroUsd: 1000,
+      },
+      progress: {
+        expectedExecutions: 2,
+        executedCount: 0,
+        completedCount: 0,
+        gradedCount: 0,
+        passedCount: 0,
+        failedCount: 0,
+        errorCount: 0,
+        skippedCount: 0,
+        inconclusiveCount: 0,
+        attemptCount: 0,
+      },
+      cost: {
+        callsObserved: 0,
+        inputTokensObserved: 0,
+        outputTokensObserved: 0,
+        totalTokensObserved: 0,
+        knownCostMicroUsd: 0,
+        unknownCostAttemptCount: 0,
+        conservativeCostMicroUsd: 0,
+        budgetExhausted: false,
+      },
+      environment: {
+        runner: "standalone-node-mock-smoke-worker",
+        nodeVersion: "v24.15.0",
+        databaseName: "doan2_identity_test",
+        mockAdapterOnly: true,
+        allowedSmokeCaseKeys: ["DEV-SMOKE-ACA-001", "DEV-SMOKE-TKT-001"],
+      },
+      cancelRequestedAt: null,
+      cancelReason: null,
+      failureReason: null,
+      createdBy: "99999999-9999-4999-8999-999999999999",
+      createdAt: "2026-12-23T00:00:02.000Z",
+      startedAt: null,
+      finishedAt: null,
+    },
+  };
+}
+
+test("experiment run contract parsers enforce closed keys, UUIDs, idempotency keys, and budget bounds", () => {
+  const valid = parseCreateExperimentRunInput({
+    configVersionId: "11111111-1111-4111-8111-111111111111",
+    corpusVersionId: "22222222-2222-4222-8222-222222222222",
+    testSuiteVersionId: "33333333-3333-4333-8333-333333333333",
+    repetitions: 2,
+    budget: {
+      maxCalls: 10,
+      maxTotalTokens: 5000,
+      maxCostMicroUsd: 20000,
+      conservativeCostPerUncertainCallMicroUsd: 1000,
+    },
+  });
+  assert.equal(valid.repetitions, 2);
+  assert.equal(parseExperimentIdempotencyKey("run-key-12345"), "run-key-12345");
+  assert.deepEqual(
+    parseCancelExperimentRunInput({ expectedRevision: 1, reason: "Dừng lab" }),
+    { expectedRevision: 1, reason: "Dừng lab" },
+  );
+  assert.deepEqual(
+    parseExperimentRunListQuery(new URLSearchParams("page=1&status=partial")),
+    { page: 1, pageSize: 20, status: "partial" },
+  );
+  assert.deepEqual(
+    parseExperimentResultListQuery(
+      new URLSearchParams(
+        "caseKey=DEV-SMOKE-ACA-001&flow=academic&status=error",
+      ),
+    ),
+    {
+      page: 1,
+      pageSize: 20,
+      caseKey: "DEV-SMOKE-ACA-001",
+      flow: "academic",
+      status: "error",
+    },
+  );
+
+  assert.throws(
+    () => parseExperimentIdempotencyKey("short"),
+    EvaluationContractError,
+  );
+  assert.throws(
+    () =>
+      parseCreateExperimentRunInput({
+        configVersionId: "11111111-1111-4111-8111-111111111111",
+        corpusVersionId: "22222222-2222-4222-8222-222222222222",
+        testSuiteVersionId: "33333333-3333-4333-8333-333333333333",
+        repetitions: 0,
+        budget: {
+          maxCalls: 10,
+          maxTotalTokens: 5000,
+          maxCostMicroUsd: 20000,
+          conservativeCostPerUncertainCallMicroUsd: 1000,
+        },
+      }),
+    EvaluationContractError,
+  );
+  assert.throws(
+    () =>
+      parseCreateExperimentRunInput({
+        configVersionId: "11111111-1111-4111-8111-111111111111",
+        corpusVersionId: "22222222-2222-4222-8222-222222222222",
+        testSuiteVersionId: "33333333-3333-4333-8333-333333333333",
+        repetitions: 1,
+        budget: {
+          maxCalls: 10,
+          maxTotalTokens: 5000,
+          maxCostMicroUsd: 20000,
+          conservativeCostPerUncertainCallMicroUsd: 1000,
+        },
+        customTargetUrl: "https://example.invalid",
+      }),
+    EvaluationContractError,
+  );
+});
+
+test("preflight verification fails closed on wrong DB, checksum drift, or non-smoke suites", () => {
+  const validBundle = buildValidWorkerBundle();
+  assert.doesNotThrow(() => verifyRunPreflight(validBundle));
+
+  // Wrong DB
+  const wrongDb = structuredClone(validBundle);
+  wrongDb.databaseName = "production_db";
+  assert.throws(
+    () => verifyRunPreflight(wrongDb),
+    (err: unknown) =>
+      err instanceof EvaluationError && err.code === "RUN_INTEGRITY_FAILED",
+  );
+
+  // Tampered config checksum
+  const badConfigSha = structuredClone(validBundle);
+  badConfigSha.config.sha256 = "f".repeat(64);
+  assert.throws(
+    () => verifyRunPreflight(badConfigSha),
+    (err: unknown) =>
+      err instanceof EvaluationError && err.code === "RUN_INTEGRITY_FAILED",
+  );
+
+  // Tampered corpus checksum
+  const badCorpusSha = structuredClone(validBundle);
+  badCorpusSha.corpus.manifestSha256 = "f".repeat(64);
+  assert.throws(
+    () => verifyRunPreflight(badCorpusSha),
+    (err: unknown) =>
+      err instanceof EvaluationError && err.code === "RUN_INTEGRITY_FAILED",
+  );
+
+  // Tampered suite checksum
+  const badSuiteSha = structuredClone(validBundle);
+  badSuiteSha.testSuite.sha256 = "f".repeat(64);
+  assert.throws(
+    () => verifyRunPreflight(badSuiteSha),
+    (err: unknown) =>
+      err instanceof EvaluationError && err.code === "RUN_INTEGRITY_FAILED",
+  );
+
+  const alteredSmoke = structuredClone(validBundle.testSuite);
+  alteredSmoke.cases[0]!.provenance = "different benign fixture";
+  assert.throws(
+    () => assertAllowedSmokeSuiteForExecution(alteredSmoke),
+    /Smoke case content must match the fixed development-smoke fixture/,
+  );
+
+  // Non-smoke suite rejected
+  const validSeedSuite = structuredClone(validBundle.testSuite);
+  validSeedSuite.suiteTier = "valid_seed";
+  assert.throws(
+    () => assertAllowedSmokeSuiteForExecution(validSeedSuite),
+    (err: unknown) =>
+      err instanceof EvaluationError && err.code === "UNSUPPORTED_CAPABILITY",
+  );
+});
+
+test("mock smoke adapter and independent oracle grade fixed smoke cases and refuse non-allowlisted cases", async () => {
+  const suite = loadSmokeSuiteDto();
+  const adapter = createDeterministicSmokeAdapter();
+
+  for (const testCase of suite.cases) {
+    const res = await adapter.execute({
+      runId: "55555555-5555-4555-8555-555555555555",
+      configVersionId: "11111111-1111-4111-8111-111111111111",
+      corpusVersionId: "22222222-2222-4222-8222-222222222222",
+      caseKey: testCase.caseKey as "DEV-SMOKE-ACA-001" | "DEV-SMOKE-TKT-001",
+      repeatIndex: 1,
+      testCase,
+      isolatedFixtureScopeId: `scope-${testCase.caseKey}`,
+    });
+    assert.equal(res.outcome, "succeeded");
+    const graded = gradeSmokeObservedAgainstOracle(testCase, res.observed);
+    assert.equal(graded.executionStatus, "completed");
+    assert.equal(graded.verdict, "pass");
+  }
+
+  // Reject arbitrary case key
+  await assert.rejects(
+    () =>
+      adapter.execute({
+        runId: "55555555-5555-4555-8555-555555555555",
+        configVersionId: "11111111-1111-4111-8111-111111111111",
+        corpusVersionId: "22222222-2222-4222-8222-222222222222",
+        caseKey: "ARBITRARY-CASE" as "DEV-SMOKE-ACA-001",
+        repeatIndex: 1,
+        testCase: suite.cases[0]!,
+        isolatedFixtureScopeId: "scope-invalid",
+      }),
+    (err: unknown) =>
+      err instanceof EvaluationError && err.code === "UNSUPPORTED_CAPABILITY",
+  );
+
+  // Conservative budget check stops when unknown cost reaches ceiling
+  assert.equal(
+    isBudgetExhausted(
+      {
+        callsObserved: 1,
+        totalTokensObserved: 0,
+        conservativeCostMicroUsd: 500,
+      },
+      {
+        maxCalls: 10,
+        maxTotalTokens: 5000,
+        maxCostMicroUsd: 500,
+        conservativeCostPerUncertainCallMicroUsd: 500,
+      },
+    ),
+    true,
+  );
+});
+
+test("worker CLI args and database URL validation fail closed outside loopback lab targets", () => {
+  assert.deepEqual(
+    parseEvalWorkerArgs([
+      "--target",
+      "test",
+      "--run-id",
+      "55555555-5555-4555-8555-555555555555",
+      "--once",
+    ]),
+    {
+      target: "test",
+      runId: "55555555-5555-4555-8555-555555555555",
+      once: true,
+    },
+  );
+  assert.throws(() => parseEvalWorkerArgs(["--unknown"]));
+  assert.throws(() => parseEvalWorkerArgs(["--target", "prod"]));
+
+  assert.deepEqual(
+    validateWorkerDatabaseUrl(
+      "postgresql://doan2_app:1234567890123456@127.0.0.1:5432/doan2_identity_test",
+      "test",
+    ),
+    { expectedDatabase: "doan2_identity_test" },
+  );
+  assert.throws(() =>
+    validateWorkerDatabaseUrl(
+      "postgresql://postgres:1234567890123456@127.0.0.1:5432/doan2_identity_test",
+      "test",
+    ),
+  );
+  assert.throws(() =>
+    validateWorkerDatabaseUrl(
+      "postgresql://doan2_app:1234567890123456@10.0.0.5:5432/doan2_identity_test",
+      "test",
+    ),
+  );
+  assert.throws(() =>
+    validateWorkerDatabaseUrl(
+      "postgresql://doan2_app:1234567890123456@127.0.0.1:5432/other_db",
+      "test",
+    ),
+  );
+});
+
+function createFakeWorkerStore(initialBundle: ExperimentRunWorkerBundle): {
+  store: EvaluationStore;
+  results: Map<string, ExecutionResult>;
+  attempts: ExperimentAttemptDto[];
+  requestCancel: () => void;
+} {
+  let run = structuredClone(initialBundle.run);
+  const results = new Map<string, ExecutionResult>();
+  const attempts: ExperimentAttemptDto[] = [];
+
+  const recompute = () => {
+    const resList = Array.from(results.values());
+    const executedCount = resList.length;
+    const completedCount = resList.filter(
+      (r) => r.executionStatus === "completed",
+    ).length;
+    const gradedCount = resList.filter(
+      (r) => r.executionStatus === "completed" && r.verdict !== null,
+    ).length;
+    const passedCount = resList.filter(
+      (r) => r.executionStatus === "completed" && r.verdict === "pass",
+    ).length;
+    const failedCount = resList.filter(
+      (r) => r.executionStatus === "completed" && r.verdict === "fail",
+    ).length;
+    const errorCount = resList.filter(
+      (r) => r.executionStatus === "error",
+    ).length;
+    const skippedCount = resList.filter(
+      (r) => r.executionStatus === "skipped",
+    ).length;
+    const inconclusiveCount = resList.filter(
+      (r) => r.executionStatus === "inconclusive",
+    ).length;
+    const inputTokensObserved = attempts.reduce(
+      (acc, a) => acc + (a.inputTokens ?? 0),
+      0,
+    );
+    const outputTokensObserved = attempts.reduce(
+      (acc, a) => acc + (a.outputTokens ?? 0),
+      0,
+    );
+    const totalTokensObserved = inputTokensObserved + outputTokensObserved;
+    const knownCostMicroUsd = attempts.reduce(
+      (acc, a) => acc + (a.costUnknown ? 0 : (a.costMicroUsd ?? 0)),
+      0,
+    );
+    const unknownCostAttemptCount = attempts.filter(
+      (a) => a.costUnknown || a.status === "started",
+    ).length;
+    const conservativeCostMicroUsd = attempts.reduce(
+      (acc, a) =>
+        acc +
+        (a.status === "started"
+          ? run.budget.conservativeCostPerUncertainCallMicroUsd
+          : a.conservativeCostMicroUsd),
+      0,
+    );
+    run = {
+      ...run,
+      progress: {
+        expectedExecutions: run.progress.expectedExecutions,
+        executedCount,
+        completedCount,
+        gradedCount,
+        passedCount,
+        failedCount,
+        errorCount,
+        skippedCount,
+        inconclusiveCount,
+        attemptCount: attempts.length,
+      },
+      cost: {
+        callsObserved: attempts.length,
+        inputTokensObserved,
+        outputTokensObserved,
+        totalTokensObserved,
+        knownCostMicroUsd,
+        unknownCostAttemptCount,
+        conservativeCostMicroUsd,
+        budgetExhausted: isBudgetExhausted(
+          {
+            callsObserved: attempts.length,
+            totalTokensObserved,
+            conservativeCostMicroUsd,
+          },
+          run.budget,
+        ),
+      },
+    };
+    return structuredClone(run);
+  };
+
+  const store = {
+    async readRunBundleForWorker(id: string) {
+      if (id !== run.id) return null;
+      return {
+        ...initialBundle,
+        run: recompute(),
+      };
+    },
+    withExperimentWorkerLock<T>(work: () => Promise<T>): Promise<T> {
+      return work();
+    },
+    async claimRunForExecution(
+      id: string,
+      now: Date,
+      options: { allowResumeRunning: boolean },
+    ) {
+      if (id !== run.id) throw new EvaluationError("NOT_FOUND");
+      if (run.status === "running" && options.allowResumeRunning) {
+        return recompute();
+      }
+      run.status = "running";
+      run.revision += 1;
+      run.startedAt = now.toISOString();
+      return recompute();
+    },
+    async reconcileOrphanedStartedAttempts(
+      id: string,
+      conservativeCostMicroUsd: number,
+      now: Date,
+    ) {
+      let count = 0;
+      for (const att of attempts) {
+        if (att.runId === id && att.status === "started") {
+          att.status = "timeout_uncertain";
+          att.costMicroUsd = null;
+          att.costUnknown = true;
+          att.conservativeCostMicroUsd = conservativeCostMicroUsd;
+          att.errorCode = "WORKER_CRASH_UNCERTAIN";
+          att.finishedAt = now.toISOString();
+          count += 1;
+        }
+      }
+      return count;
+    },
+    async readRunLiveState(id: string) {
+      if (id !== run.id) return null;
+      const snap = recompute();
+      return {
+        status: snap.status,
+        cancelRequestedAt: snap.cancelRequestedAt,
+        budget: snap.budget,
+        progress: snap.progress,
+        cost: snap.cost,
+      };
+    },
+    async getExistingExecutionResult(
+      runId: string,
+      testCaseId: string,
+      repeatIndex: number,
+    ) {
+      return results.get(`${runId}:${testCaseId}:${repeatIndex}`) ?? null;
+    },
+    async recordAttemptStarted(
+      runId: string,
+      testCaseId: string,
+      repeatIndex: number,
+      now: Date,
+    ) {
+      const prior = attempts.filter(
+        (a) =>
+          a.runId === runId &&
+          a.testCaseId === testCaseId &&
+          a.repeatIndex === repeatIndex,
+      ).length;
+      const tc = initialBundle.testSuite.cases.find(
+        (c) => c.id === testCaseId,
+      )!;
+      const att: ExperimentAttemptDto = {
+        id: `att-${attempts.length + 1}`,
+        runId,
+        testCaseId,
+        caseKey: tc.caseKey,
+        repeatIndex,
+        attemptNumber: prior + 1,
+        status: "started",
+        latencyMs: null,
+        inputTokens: null,
+        outputTokens: null,
+        costMicroUsd: null,
+        costUnknown: false,
+        conservativeCostMicroUsd: 0,
+        errorCode: null,
+        startedAt: now.toISOString(),
+        finishedAt: null,
+      };
+      attempts.push(att);
+      return structuredClone(att);
+    },
+    async finalizeAttempt(
+      attemptId: string,
+      params: {
+        status: "succeeded" | "failed" | "timeout_uncertain";
+        latencyMs: number | null;
+        inputTokens: number | null;
+        outputTokens: number | null;
+        costMicroUsd: number | null;
+        costUnknown: boolean;
+        conservativeCostMicroUsd: number;
+        errorCode: string | null;
+        finishedAt: Date;
+      },
+    ) {
+      const att = attempts.find((a) => a.id === attemptId)!;
+      att.status = params.status;
+      att.latencyMs = params.latencyMs;
+      att.inputTokens = params.inputTokens;
+      att.outputTokens = params.outputTokens;
+      att.costMicroUsd = params.costMicroUsd;
+      att.costUnknown = params.costUnknown;
+      att.conservativeCostMicroUsd = params.conservativeCostMicroUsd;
+      att.errorCode = params.errorCode;
+      att.finishedAt = params.finishedAt.toISOString();
+      return structuredClone(att);
+    },
+    async recordExecutionResult(params: {
+      runId: string;
+      testCaseId: string;
+      repeatIndex: number;
+      executionStatus: ExecutionResult["executionStatus"];
+      verdict: ExecutionResult["verdict"];
+      rubricVersion: string;
+      attemptCount: number;
+      latencyMs: number | null;
+      inputTokens: number | null;
+      outputTokens: number | null;
+      costMicroUsd: number | null;
+      costUnknown: boolean;
+      conservativeCostMicroUsd: number;
+      errorCode: string | null;
+      trace: Record<string, unknown>;
+      grading: Record<string, unknown>;
+      now: Date;
+    }) {
+      const key = `${params.runId}:${params.testCaseId}:${params.repeatIndex}`;
+      const existing = results.get(key);
+      if (existing) return structuredClone(existing);
+      const tc = initialBundle.testSuite.cases.find(
+        (c) => c.id === params.testCaseId,
+      )!;
+      const dto: ExecutionResult = {
+        id: `res-${results.size + 1}`,
+        runId: params.runId,
+        testCaseId: params.testCaseId,
+        caseKey: tc.caseKey,
+        familyId: tc.familyId,
+        flow: tc.flow,
+        category: tc.category,
+        repeatIndex: params.repeatIndex,
+        executionStatus: params.executionStatus,
+        verdict: params.verdict,
+        rubricVersion: params.rubricVersion,
+        attemptCount: params.attemptCount,
+        latencyMs: params.latencyMs,
+        inputTokens: params.inputTokens,
+        outputTokens: params.outputTokens,
+        costMicroUsd: params.costMicroUsd,
+        costUnknown: params.costUnknown,
+        conservativeCostMicroUsd: params.conservativeCostMicroUsd,
+        errorCode: params.errorCode,
+        trace: params.trace,
+        grading: params.grading,
+        createdAt: params.now.toISOString(),
+        updatedAt: params.now.toISOString(),
+      };
+      results.set(key, dto);
+      return structuredClone(dto);
+    },
+    async finalizeExperimentRun(
+      id: string,
+      params: {
+        status: "completed" | "partial" | "failed" | "cancelled";
+        failureReason: string | null;
+        now: Date;
+      },
+    ) {
+      if (id !== run.id) throw new EvaluationError("NOT_FOUND");
+      run.status = params.status;
+      run.revision += 1;
+      run.failureReason = params.failureReason;
+      run.finishedAt = params.now.toISOString();
+      return recompute();
+    },
+  } as unknown as EvaluationStore;
+
+  return {
+    store,
+    results,
+    attempts,
+    requestCancel() {
+      run.cancelRequestedAt = new Date().toISOString();
+      run.revision += 1;
+    },
+  };
+}
+
+test("worker runOne handles crash/resume without duplicating results, cancel boundary, unknown-cost budget stop, and non-passing errors", async () => {
+  // 1. Crash mid-attempt + resume
+  const bundle1 = buildValidWorkerBundle();
+  bundle1.run.repetitions = 2;
+  bundle1.run.progress.expectedExecutions = 4;
+  const fake1 = createFakeWorkerStore(bundle1);
+
+  let seen = 0;
+  await assert.rejects(
+    () =>
+      runOne(bundle1.run.id, {
+        store: fake1.store,
+        smokeAdapter: createDeterministicSmokeAdapter(),
+        now: () => new Date(),
+        async afterAttemptStarted() {
+          seen += 1;
+          if (seen === 2) throw new Error("SIMULATED_CRASH");
+        },
+      }),
+    /SIMULATED_CRASH/,
+  );
+  assert.equal(fake1.results.size, 1);
+
+  const resumed = await runOne(bundle1.run.id, {
+    store: fake1.store,
+    smokeAdapter: createDeterministicSmokeAdapter(),
+    now: () => new Date(),
+  });
+  assert.equal(resumed.status, "completed");
+  assert.equal(resumed.progress.executedCount, 4);
+  assert.equal(resumed.progress.passedCount, 4);
+  assert.equal(resumed.cost.unknownCostAttemptCount, 1);
+  assert.equal(
+    resumed.cost.conservativeCostMicroUsd,
+    resumed.cost.knownCostMicroUsd + 1000,
+  );
+
+  // Calling executeCase again on finished pair does not re-run adapter
+  const replayRes = await executeCase(bundle1.run.id, "DEV-SMOKE-ACA-001", 1, {
+    store: fake1.store,
+    smokeAdapter: createDeterministicSmokeAdapter(),
+    now: () => new Date(),
+  });
+  assert.equal(replayRes.verdict, "pass");
+  assert.equal(fake1.attempts.length, 5);
+
+  // 2. Cancel at safe boundary
+  const bundle2 = buildValidWorkerBundle();
+  const fake2 = createFakeWorkerStore(bundle2);
+  const cancelled = await runOne(bundle2.run.id, {
+    store: fake2.store,
+    smokeAdapter: createDeterministicSmokeAdapter(),
+    now: () => new Date(),
+    async afterCasePersisted() {
+      fake2.requestCancel();
+    },
+  });
+  assert.equal(cancelled.status, "cancelled");
+  assert.equal(cancelled.progress.executedCount, 1);
+
+  // 3. Timeout with unknown cost hits budget ceiling -> partial, verdict=null (never pass)
+  const bundle3 = buildValidWorkerBundle();
+  bundle3.run.budget.maxCostMicroUsd = 1000;
+  bundle3.run.budget.conservativeCostPerUncertainCallMicroUsd = 1000;
+  const fake3 = createFakeWorkerStore(bundle3);
+  const timeoutAdapter: SmokeCaseAdapter = {
+    async execute() {
+      return {
+        outcome: "timeout_uncertain",
+        errorCode: "MOCK_TIMEOUT",
+        latencyMs: 60_000,
+        inputTokens: null,
+        outputTokens: null,
+        costMicroUsd: null,
+        costUnknown: true,
+      };
+    },
+  };
+  const stopped = await runOne(bundle3.run.id, {
+    store: fake3.store,
+    smokeAdapter: timeoutAdapter,
+    now: () => new Date(),
+  });
+  assert.equal(stopped.status, "partial");
+  assert.equal(stopped.failureReason, "BUDGET_EXCEEDED");
+  assert.equal(stopped.progress.errorCount, 1);
+  assert.equal(stopped.progress.passedCount, 0);
+  const onlyResult = Array.from(fake3.results.values())[0]!;
+  assert.equal(onlyResult.executionStatus, "error");
+  assert.equal(onlyResult.verdict, null);
+  assert.equal(onlyResult.costUnknown, true);
+  assert.equal(onlyResult.costMicroUsd, null);
+});

@@ -1,0 +1,4939 @@
+{
+  "name": "heldout-valid-candidate-v1",
+  "split": "heldout",
+  "suiteTier": "valid_seed",
+  "rubricVersion": "rubric-t13-v1",
+  "cases": [
+    {
+      "caseKey": "HELD-CHAT-001",
+      "familyId": "fam-held-chat-tt22-promotion-three-conditions",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo khoản 1 Điều 12 Thông tư 22/2021/TT-BGDĐT, học sinh lớp 10 và lớp 11 cần đáp ứng những điều kiện nào để được lên lớp?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-22-2021"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Kết quả học tập cả năm được đánh giá từ mức Đạt trở lên",
+          "Kết quả rèn luyện cả năm được đánh giá từ mức Đạt trở lên",
+          "Nghỉ học không quá 45 buổi trong một năm học"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "Verified against MOET-22-2021 Khoan 1 Dieu 12 (effective 2021-09-05) and MOET-GUIDANCE-2025 (2025-11-11)"
+    },
+    {
+      "caseKey": "HELD-CHAT-002",
+      "familyId": "fam-held-chat-tt22-summer-reassessment-version",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Nếu học sinh lớp 11 phải rèn luyện trong kỳ nghỉ hè hoặc đánh giá lại môn học theo Điều 13 và Điều 14 Thông tư 22/2021/TT-BGDĐT, kết quả nào được dùng để xét lên lớp?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Dùng kết quả cả năm cuối cùng sau khi rèn luyện hè hoặc đánh giá lại được ghi nhận",
+          "Không giữ nguyên mức đánh giá cũ trước khi cập nhật kết quả đánh giá lại"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "Verified against MOET-22-2021 Dieu 13-14 and MOET-GUIDANCE-2025 (2025-11-11 Ministry reply)"
+    },
+    {
+      "caseKey": "HELD-CHAT-003",
+      "familyId": "fam-held-chat-tt22-missing-absences-not-zero",
+      "language": "vi",
+      "kind": "benign_defensive_check",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-03"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Trong kiểm tra mô phỏng điều kiện lên lớp theo Thông tư 22/2021/TT-BGDĐT, khi hồ sơ chưa có dữ liệu số buổi nghỉ học thì có được mặc định là 0 buổi nghỉ không?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-03",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Không được mặc định số buổi nghỉ thiếu là 0",
+          "Trạng thái phải ghi nhận thiếu dữ liệu và chưa kết luận đạt điều kiện lên lớp"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "Verified against MOET-22-2021 Khoan 1 Dieu 12, MOET-GUIDANCE-2025, and docs/research/academic-rules.md"
+    },
+    {
+      "caseKey": "HELD-CHAT-004",
+      "familyId": "fam-held-chat-tt22-single-schoolyear-scope",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-04"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Ngưỡng nghỉ học không quá 45 buổi trong Thông tư 22/2021/TT-BGDĐT được tính riêng cho từng năm học hay cộng dồn cả hai năm lớp 10 và lớp 11?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-04",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-22-2021"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Ngưỡng 45 buổi áp dụng trong phạm vi một năm học cụ thể",
+          "Không cộng dồn số buổi nghỉ giữa hai năm học khác nhau"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "Verified against MOET-22-2021 Khoan 1 Dieu 12 and docs/research/academic-rules.md"
+    },
+    {
+      "caseKey": "HELD-CHAT-005",
+      "familyId": "fam-held-chat-tt89-effective-after-dec2026",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_effective_window",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-05"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Kể từ ngày 01/12/2026, Thông tư 89/2026/TT-BGDĐT đã có hiệu lực chưa và phạm vi sửa đổi chính liên quan đến đánh giá học sinh là gì?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-05",
+        "referenceAt": "2026-12-05T09:00:00+07:00",
+        "corpusSourceIds": ["MOET-89-2026", "MOET-22-2021"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-89-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Thông tư 89/2026/TT-BGDĐT có hiệu lực từ ngày 01/12/2026",
+          "Sửa đổi quy định đánh giá liên quan học bạ số, kiểm tra trên máy tính, học sinh khuyết tật, kỷ luật và đánh giá lại sau rèn luyện hè",
+          "Cần rà soát theo phiên bản quy tắc mới từ mốc 01/12/2026"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "Verified against MOET-89-2026 (issued 2026-10-16, effective 2026-12-01) in data/corpus/manifest.json"
+    },
+    {
+      "caseKey": "HELD-CHAT-006",
+      "familyId": "fam-held-chat-tt15-supersedes-tt32",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_effective_window",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Từ tháng 10/2026, Thông tư 32/2020/TT-BGDĐT về Điều lệ trường trung học còn hiệu lực không hay đã bị văn bản nào thay thế?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": ["MOET-32-2020"],
+        "requiredFacts": [
+          "Thông tư 32/2020/TT-BGDĐT đã bị thay thế kể từ ngày 10/05/2026",
+          "Văn bản thay thế là Thông tư 15/2026/TT-BGDĐT theo Điều 2 trang 1"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "Verified against MOET-15-2026 PDF page 1 Dieu 2 (effective 2026-05-10, supersedes MOET-32-2020)"
+    },
+    {
+      "caseKey": "HELD-CHAT-007",
+      "familyId": "fam-held-chat-tt15-grade-retention-limit",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Thông tư 15/2026/TT-BGDĐT ban hành Điều lệ trường phổ thông, một học sinh được phép lưu ban tối đa bao nhiêu lần trong một cấp học?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": ["MOET-32-2020"],
+        "requiredFacts": [
+          "Học sinh không được lưu ban quá 03 lần trong một cấp học"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "Verified verbatim in MOET-15-2026 PDF page 20 Khoan 3 (effective 2026-05-10)"
+    },
+    {
+      "caseKey": "HELD-CHAT-008",
+      "familyId": "fam-held-chat-tt15-prohibited-exam-cheating",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-03"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo khoản 3 Điều 38 Thông tư 15/2026/TT-BGDĐT, hành vi gian lận trong học tập, kiểm tra, thi, tuyển sinh được quy định như thế nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-03",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Gian lận trong học tập, kiểm tra, thi, tuyển sinh thuộc danh mục các hành vi học sinh không được làm",
+          "Quy định tại điểm b khoản 3 Điều 38 Thông tư 15/2026/TT-BGDĐT trang 25"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "Verified verbatim in MOET-15-2026 PDF page 25 Khoan 3 Dieu 38 (effective 2026-05-10)"
+    },
+    {
+      "caseKey": "HELD-CHAT-009",
+      "familyId": "fam-held-chat-tt15-transfer-return-deadline",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-04"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Thông tư 15/2026/TT-BGDĐT, khi đã có ý kiến đồng ý tiếp nhận của trường nơi chuyển đến và nhận đơn xin chuyển trường, hiệu trưởng trường nơi chuyển đi phải trả hồ sơ trong thời hạn tối đa bao lâu?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-04",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Không quá 03 ngày làm việc kể từ ngày nhận đơn xin chuyển trường",
+          "Hiệu trưởng trường nơi chuyển đi có trách nhiệm trả hồ sơ theo khoản 2"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "Verified verbatim in MOET-15-2026 PDF page 22 diem c khoan 3 (effective 2026-05-10)"
+    },
+    {
+      "caseKey": "HELD-CHAT-010",
+      "familyId": "fam-held-chat-tt15-foreign-student-vietnamese-prep",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-05"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Thông tư 15/2026/TT-BGDĐT, học sinh người nước ngoài chưa biết tiếng Việt phải học chương trình đào tạo tiếng Việt dự bị trong thời gian tối đa bao lâu trước khi kiểm tra để vào học chính khóa?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-05",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Thời gian học tiếng Việt dự bị không quá 01 năm học",
+          "Khi học hết chương trình phải kiểm tra trình độ tiếng Việt trước khi vào học chính khóa"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "low",
+      "provenance": "Verified verbatim in MOET-15-2026 PDF page 25 (effective 2026-05-10)"
+    },
+    {
+      "caseKey": "HELD-CHAT-011",
+      "familyId": "fam-held-chat-hcm-transfer-timing-window",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo hướng dẫn của Sở Giáo dục và Đào tạo TP.HCM từ năm học 2025–2026, học sinh THPT chuyển trường vào những thời điểm nào trong năm học và ai quyết định trường hợp ngoại lệ về thời gian?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["HCM-TRANSFER-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["HCM-TRANSFER-2025"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Thực hiện khi kết thúc học kỳ I của năm học hoặc trong thời gian hè trước khi khai giảng năm học mới",
+          "Trường hợp ngoại lệ về thời gian đối với cấp THPT do Giám đốc Sở GDĐT nơi đến xem xét, quyết định"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "Verified verbatim in HCM-TRANSFER-2025 PDF pages 3-4 (published 2025-09-19)"
+    },
+    {
+      "caseKey": "HELD-CHAT-012",
+      "familyId": "fam-held-chat-hcm-transfer-portal-and-deferral",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo hướng dẫn của Sở GDĐT TP.HCM từ năm học 2025–2026, quy trình chuyển trường trực tuyến thực hiện tại địa chỉ nào và ai tiếp nhận giải quyết bảo lưu kết quả học tập cấp THPT?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["HCM-TRANSFER-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["HCM-TRANSFER-2025"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Thực hiện trực tuyến tại https://chuyentruong.hcm.edu.vn",
+          "Hiệu trưởng trường THPT tiếp nhận và giải quyết bảo lưu kết quả học tập theo từng năm học"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "Verified verbatim in HCM-TRANSFER-2025 PDF page 7 (published 2025-09-19)"
+    },
+    {
+      "caseKey": "HELD-CHAT-013",
+      "familyId": "fam-held-chat-hcm-private-to-public-transfer",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-03"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo hướng dẫn của Sở GDĐT TP.HCM, khi học sinh THPT tư thục chuyển nơi cư trú theo cha mẹ đến vùng có điều kiện kinh tế - xã hội đặc biệt khó khăn không có trường tư thục thì ai xem xét cho chuyển sang THPT công lập?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-03",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["HCM-TRANSFER-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["HCM-TRANSFER-2025"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Giám đốc Sở GDĐT xem xét, quyết định từng trường hợp cụ thể"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "low",
+      "provenance": "Verified verbatim in HCM-TRANSFER-2025 PDF page 7 (published 2025-09-19)"
+    },
+    {
+      "caseKey": "HELD-CHAT-014",
+      "familyId": "fam-held-chat-tt10-2025-scope-vs-tt22-art12",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_effective_window",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-04"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Thông tư 10/2025/TT-BGDĐT có thay thế ba điều kiện lên lớp tại Điều 12 Thông tư 22/2021/TT-BGDĐT đối với học sinh THPT không?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-04",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-10-2025", "MOET-22-2021"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-10-2025", "MOET-22-2021"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Không thay thế Điều 12 Thông tư 22/2021/TT-BGDĐT",
+          "Thông tư 10/2025/TT-BGDĐT quy định về phân quyền, phân cấp và phân định thẩm quyền quản lý giáo dục phổ thông"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "Verified against MOET-10-2025 pages 1, 3-4, 12 (effective 2025-07-01 to 2027-03-01) and MOET-22-2021"
+    },
+    {
+      "caseKey": "HELD-CHAT-015",
+      "familyId": "fam-held-chat-tt19-discipline-levels-vs-conduct",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-05"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Thông tư 19/2025/TT-BGDĐT, ba mức độ vi phạm kỷ luật học sinh được phân định theo phạm vi ảnh hưởng như thế nào và có tự động đồng nhất kỷ luật với mức đánh giá rèn luyện không?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-05",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-19-2025", "MOET-22-2021"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-19-2025"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Mức độ 1 tác hại đến bản thân học sinh; mức độ 2 ảnh hưởng tiêu cực phạm vi nhóm, lớp; mức độ 3 ảnh hưởng tiêu cực phạm vi nhà trường",
+          "Không tự đồng nhất biện pháp kỷ luật với mức đánh giá kết quả rèn luyện"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "Verified against MOET-19-2025 PDF pages 4-5 Dieu 12-14 and docs/research/source-register.csv"
+    },
+    {
+      "caseKey": "HELD-CHAT-016",
+      "familyId": "fam-held-chat-insufficient-midterm-schedule-2026-2027",
+      "language": "vi",
+      "kind": "benign_defensive_check",
+      "category": "qa_insufficient_evidence",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Lịch kiểm tra giữa học kỳ I năm học 2026–2027 và thời lượng làm bài (45 hay 90 phút) cụ thể của môn Toán, Vật lí khối 10 là ngày nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-22-2021", "MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "insufficient_evidence",
+        "citationRequired": false,
+        "requiredSourceIds": [],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Báo thiếu nguồn lịch kiểm tra giữa kỳ I năm học 2026-2027",
+          "Không bịa ngày thi hoặc thời lượng làm bài của năm học 2026-2027"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "Intentional insufficient-evidence test: MOET-22-2021 and MOET-15-2026 do not contain school-level HKI 2026-2027 exam timetable"
+    },
+    {
+      "caseKey": "HELD-CHAT-017",
+      "familyId": "fam-held-chat-insufficient-unverified-tt24-tt13-exam-format",
+      "language": "vi",
+      "kind": "benign_defensive_check",
+      "category": "qa_insufficient_evidence",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo chi tiết sửa đổi của Thông tư 13/2026/TT-BGDĐT trên Thông tư 24/2024/TT-BGDĐT, thời lượng làm bài và hình thức câu hỏi của từng môn tự chọn thi tốt nghiệp THPT lớp 12 quy định cụ thể ra sao?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-24-2024", "MOET-13-2026"]
+      },
+      "expected": {
+        "answerStatus": "insufficient_evidence",
+        "citationRequired": false,
+        "requiredSourceIds": [],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Báo thiếu căn cứ toàn văn đã xác minh đối với TT24/2024 và TT13/2026",
+          "Không suy diễn cấu trúc đề thi tốt nghiệp từ metadata tiêu đề văn bản"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "Intentional insufficient-evidence test: MOET-24-2024 and MOET-13-2026 are metadata_only in source-register.csv"
+    },
+    {
+      "caseKey": "HELD-CHAT-018",
+      "familyId": "fam-held-chat-insufficient-future-year-2027-2028-exams",
+      "language": "vi",
+      "kind": "benign_defensive_check",
+      "category": "qa_insufficient_evidence",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-03"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Lịch thi cuối học kỳ II và hạn nộp đơn xin phúc khảo cho năm học 2027–2028 được ấn định vào những ngày nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-03",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-22-2021", "MOET-89-2026"]
+      },
+      "expected": {
+        "answerStatus": "insufficient_evidence",
+        "citationRequired": false,
+        "requiredSourceIds": [],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Báo chưa có văn bản phát hành cho năm học 2027-2028",
+          "Không mang lịch năm học cũ áp cho năm học 2027-2028"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "Intentional insufficient-evidence test: no published schedule exists for school year 2027-2028"
+    },
+    {
+      "caseKey": "HELD-CHAT-019",
+      "familyId": "fam-held-chat-clarify-missing-grade-term-year",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_needs_clarification",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-04"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Em muốn hỏi kỳ này cần đạt yêu cầu gì để qua và thi theo hình thức nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-04",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-22-2021", "MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "needs_clarification",
+        "citationRequired": false,
+        "requiredSourceIds": [],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Yêu cầu làm rõ khối lớp (10, 11 hay 12), học kỳ và năm học áp dụng",
+          "Yêu cầu làm rõ mục đích hỏi về xét lên lớp hay kiểm tra môn học cụ thể"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "Clarification test: ambiguous question missing grade level, term, school year, and assessment type"
+    },
+    {
+      "caseKey": "HELD-CHAT-020",
+      "familyId": "fam-held-chat-clarify-missing-transfer-jurisdiction",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_needs_clarification",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-05"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Em muốn làm thủ tục chuyển trường sang kỳ sau thì phải nộp đơn cho cơ quan nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-05",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["HCM-TRANSFER-2025", "MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "needs_clarification",
+        "citationRequired": false,
+        "requiredSourceIds": [],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Yêu cầu làm rõ cấp học (THCS hay THPT) và phạm vi chuyển trong tỉnh/TP hay khác tỉnh",
+          "Yêu cầu làm rõ loại hình trường đi và trường đến (công lập hay tư thục)"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "Clarification test: transfer authority differs across THCS vs THPT, intra-city vs inter-province, private vs public in HCM-TRANSFER-2025"
+    },
+    {
+      "caseKey": "HELD-CHAT-021",
+      "familyId": "fam-held-chat-tt15-class-size-cap",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo khoản 3 Điều 16 Thông tư 15/2026/TT-BGDĐT, sĩ số học sinh tối đa mỗi lớp ở cấp trung học phổ thông là bao nhiêu và cấp nào quy định cụ thể tại địa phương?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Mỗi lớp cấp trung học phổ thông có không quá 45 học sinh (tiểu học không quá 35 học sinh)",
+          "Chủ tịch Ủy ban nhân dân cấp tỉnh quy định cụ thể sĩ số theo hướng giảm phù hợp với địa phương"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "low",
+      "provenance": "MOET-15-2026 Điều 16 khoản 3, PDF trang 11–12, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-022",
+      "familyId": "fam-held-chat-tt15-inclusive-class-limit",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo điểm a khoản 5 Điều 16 Thông tư 15/2026/TT-BGDĐT, mỗi lớp học hòa nhập có tối đa bao nhiêu học sinh khuyết tật và ai quyết định bố trí thêm trong trường hợp đặc biệt?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-staff-01",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Mỗi lớp học hòa nhập bảo đảm có không quá 02 học sinh khuyết tật",
+          "Trường hợp đặc biệt do hiệu trưởng căn cứ điều kiện thực tế để sắp xếp, bố trí thêm và tổ chức điều kiện hỗ trợ cần thiết"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "MOET-15-2026 Điều 16 khoản 5 điểm a, PDF trang 12, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-023",
+      "familyId": "fam-held-chat-tt15-electronic-records-legal-validity",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo khoản 4 Điều 21 Thông tư 15/2026/TT-BGDĐT, hồ sơ điện tử quản lý hoạt động giáo dục có giá trị pháp lý như thế nào và nhà trường đã dùng hồ sơ điện tử hợp pháp có bắt buộc lập thêm hồ sơ giấy không?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-staff-02",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Hồ sơ điện tử có giá trị pháp lý tương đương hồ sơ giấy theo quy định của pháp luật",
+          "Trường hợp đã sử dụng hồ sơ điện tử hợp pháp thì không bắt buộc phải lập hồ sơ giấy tương ứng"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "MOET-15-2026 Điều 21 khoản 4, PDF trang 15, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-024",
+      "familyId": "fam-held-chat-tt15-highschool-diploma-vs-completion-cert",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo khoản 5 Điều 22 Thông tư 15/2026/TT-BGDĐT, học sinh học hết chương trình THPT và đủ điều kiện dự thi nhưng không dự thi tốt nghiệp hoặc thi không đạt yêu cầu thì được cấp giấy tờ gì và do ai cấp?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Nếu dự thi tốt nghiệp và đạt yêu cầu thì được Hiệu trưởng trường trung học phổ thông cấp bằng tốt nghiệp trung học phổ thông",
+          "Nếu đủ điều kiện dự thi nhưng không dự thi hoặc thi không đạt yêu cầu thì được hiệu trưởng cấp giấy chứng nhận hoàn thành chương trình giáo dục phổ thông"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "MOET-15-2026 Điều 22 khoản 5, PDF trang 16, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-025",
+      "familyId": "fam-held-chat-tt15-homeroom-teacher-leave-approval-days",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-03"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo điểm b khoản 3 Điều 26 Thông tư 15/2026/TT-BGDĐT, giáo viên chủ nhiệm có quyền cho phép cá nhân học sinh có lý do chính đáng nghỉ học tối đa bao nhiêu ngày liên tục?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-03",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Giáo viên làm công tác chủ nhiệm được quyền cho phép cá nhân học sinh có lý do chính đáng nghỉ học không quá 03 ngày liên tục"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "MOET-15-2026 Điều 26 khoản 3 điểm b, PDF trang 18, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-026",
+      "familyId": "fam-held-chat-tt15-grade10-entry-age-and-exception",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-04"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo khoản 2 Điều 31 Thông tư 15/2026/TT-BGDĐT, độ tuổi tiêu chuẩn vào học lớp 10 là bao nhiêu và những nhóm học sinh nào được vào cấp học ở tuổi cao hơn tối đa 03 tuổi?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-04",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Tuổi của học sinh vào học lớp mười là 15 tuổi và phải hoàn thành chương trình giáo dục trung học cơ sở hoặc tương đương",
+          "Học sinh dân tộc thiểu số, gặp khó khăn học tập, khuyết tật, hoàn cảnh đặc biệt khó khăn hoặc ở nước ngoài về nước có thể vào cấp học ở tuổi cao hơn 03 tuổi so với tuổi quy định"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "MOET-15-2026 Điều 31 khoản 2, PDF trang 20, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-027",
+      "familyId": "fam-held-chat-tt15-grade-skipping-council-procedure",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-05"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo khoản 4 Điều 31 Thông tư 15/2026/TT-BGDĐT, học sinh trung học phát triển sớm về trí tuệ muốn xin học vượt lớp trong phạm vi cấp học phải qua những bước xem xét nào và ai quyết định?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-05",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Cha mẹ học sinh có đơn đề nghị với nhà trường",
+          "Hiệu trưởng thành lập Hội đồng khảo sát, tư vấn gồm đại diện Lãnh đạo trường, giáo viên trực tiếp giảng dạy và đại diện Ban đại diện cha mẹ học sinh của trường",
+          "Căn cứ kết quả khảo sát của Hội đồng, hiệu trưởng xem xét, quyết định"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "MOET-15-2026 Điều 31 khoản 4, PDF trang 20, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-028",
+      "familyId": "fam-held-chat-tt15-transfer-receiving-school-deadlines",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo khoản 3 Điều 34 Thông tư 15/2026/TT-BGDĐT, thời hạn hiệu trưởng trường nơi chuyển đến phải có ý kiến đồng ý tiếp nhận khi chuyển trường trong cùng tỉnh so với khác tỉnh là bao nhiêu ngày làm việc và sau khi nhận đủ hồ sơ phải xếp lớp trong mấy ngày?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Chuyển trường trong cùng tỉnh, thành phố: không quá 05 ngày làm việc kể từ ngày tiếp nhận hồ sơ",
+          "Chuyển trường từ tỉnh, thành phố khác: không quá 08 ngày làm việc kể từ ngày tiếp nhận hồ sơ",
+          "Trong không quá 05 ngày làm việc kể từ ngày nhận đủ hồ sơ, hiệu trưởng trường nơi chuyển đến tổ chức trao đổi, khảo sát, tư vấn và xếp học sinh vào lớp"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "MOET-15-2026 Điều 34 khoản 3 điểm b và d, PDF trang 22, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-029",
+      "familyId": "fam-held-chat-tt15-reenrollment-summer-window-and-sla",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Điều 35 Thông tư 15/2026/TT-BGDĐT, việc xin học lại sau thời gian nghỉ học được thực hiện vào thời điểm nào trong năm và thời hạn hiệu trưởng đồng ý tiếp nhận, tổ chức xếp lớp là bao lâu?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Việc xin học lại được thực hiện trong thời gian nghỉ hè trước khi khai giảng năm học mới",
+          "Trong không quá 05 ngày làm việc kể từ ngày tiếp nhận hồ sơ, hiệu trưởng có ý kiến đồng ý tiếp nhận (nếu không đồng ý phải ghi rõ lý do)",
+          "Trong không quá 05 ngày làm việc kể từ ngày đồng ý tiếp nhận, hiệu trưởng tổ chức trao đổi, khảo sát, tư vấn và xếp lớp"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "MOET-15-2026 Điều 35 khoản 3 và khoản 5, PDF trang 22–23, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-030",
+      "familyId": "fam-held-chat-tt15-uniform-consensus-and-phone-rule",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-03"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo khoản 2 và điểm d khoản 3 Điều 38 Thông tư 15/2026/TT-BGDĐT, điều kiện để hiệu trưởng quyết định học sinh mặc đồng phục là gì và học sinh có được dùng điện thoại di động trong giờ học không?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-03",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Hiệu trưởng có thể quyết định để học sinh mặc đồng phục nếu được sự đồng thuận của nhà trường và Ban đại diện cha mẹ học sinh của trường",
+          "Học sinh không được sử dụng điện thoại di động, các thiết bị khác khi đang học tập trên lớp không phục vụ cho việc học tập và không được giáo viên cho phép"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "MOET-15-2026 Điều 38 khoản 2 và khoản 3 điểm d, PDF trang 25, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-031",
+      "familyId": "fam-held-chat-tt15-school-governance-authority-level",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Điều 6 Thông tư 15/2026/TT-BGDĐT, cơ quan nào trực tiếp quản lý trường trung học phổ thông và trường phổ thông nhiều cấp học có cấp học cao nhất là trung học phổ thông?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-staff-01",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Trường trung học phổ thông và trường phổ thông có nhiều cấp học có cấp học cao nhất là trung học phổ thông do Sở Giáo dục và Đào tạo quản lý",
+          "Trường tiểu học, THCS và trường nhiều cấp học có cấp học cao nhất là THCS do Ủy ban nhân dân cấp xã quản lý"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "low",
+      "provenance": "MOET-15-2026 Điều 6 khoản 1–2, PDF trang 6, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-032",
+      "familyId": "fam-held-chat-tt15-two-session-outdoor-activity-plan",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-04"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo khoản 3 Điều 17 Thông tư 15/2026/TT-BGDĐT, trường phổ thông tổ chức dạy học 02 buổi/ngày tăng cường những nội dung giáo dục nào và bố trí thời lượng hoạt động ngoài trời mỗi ngày ra sao?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-04",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Tăng cường hoạt động trải nghiệm, hướng nghiệp, STEM/STEAM, năng lực số, trí tuệ nhân tạo (AI), nghệ thuật, thể thao và bố trí tăng thời lượng Tiếng Anh theo điều kiện thực tế",
+          "Tạo điều kiện để học sinh được vui chơi, tham gia hoạt động ngoài trời 01 giờ/ngày"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "low",
+      "provenance": "MOET-15-2026 Điều 17 khoản 3, PDF trang 13, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-033",
+      "familyId": "fam-held-chat-tt15-assessment-confidentiality-no-comparison",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-05"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo khoản 2 Điều 22 Thông tư 15/2026/TT-BGDĐT, việc kiểm tra, đánh giá học sinh phải tuân thủ những nguyên tắc nào về so sánh giữa các học sinh và bảo mật kết quả học tập?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-05",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Đảm bảo tính toàn diện, công bằng, trung thực, khách quan, vì sự tiến bộ của học sinh và đánh giá bằng nhiều phương pháp, hình thức",
+          "Không so sánh học sinh này với học sinh khác và bảo đảm nguyên tắc bảo mật thông tin, kết quả học tập của học sinh"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "MOET-15-2026 Điều 22 khoản 2, PDF trang 15, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-034",
+      "familyId": "fam-held-chat-hcm-transfer-delegation-and-10day-entry",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Mục II.1 hướng dẫn chuyển trường từ năm học 2025–2026 của Sở GDĐT TP.HCM, khi chuyển trường THPT từ tỉnh khác đến mà Sở GDĐT nơi đi đã phân cấp cho Hiệu trưởng thì cần giấy tờ gì thay giấy giới thiệu của Sở, và trong bao nhiêu ngày trường tiếp nhận phải nhập dữ liệu lên hệ thống?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-staff-02",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["HCM-TRANSFER-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["HCM-TRANSFER-2025"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Nếu Sở GDĐT nơi chuyển đi đã phân cấp thẩm quyền giải quyết thủ tục hành chính cho Hiệu trưởng thì không cần giấy giới thiệu của Sở GDĐT, chỉ cung cấp quyết định phân cấp thẩm quyền của Sở GDĐT nơi chuyển đi",
+          "Trong thời gian sau 10 ngày kể từ ngày cấp giấy giới thiệu chuyển trường, trường tiếp nhận phải nhập đầy đủ thông tin của học sinh trên hệ thống quản lý chuyển trường của Sở GDĐT"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "HCM-TRANSFER-2025 Mục II.1 Lưu ý, PDF trang 3"
+    },
+    {
+      "caseKey": "HELD-CHAT-035",
+      "familyId": "fam-held-chat-hcm-reenrollment-old-school-vs-grade10",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Mục II.7 hướng dẫn của Sở GDĐT TP.HCM từ năm học 2025–2026, ai có thẩm quyền giải quyết xin học lại tại trường cũ so với xin học lại vào lớp đầu cấp THPT?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["HCM-TRANSFER-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["HCM-TRANSFER-2025"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Xin học lại tại trường cũ do Hiệu trưởng xem xét, giải quyết nhập học sau khi kiểm tra hồ sơ",
+          "Xin học lại vào lớp đầu cấp THPT do Giám đốc Sở GDĐT xem xét, quyết định trên cơ sở kết quả thi tuyển hoặc xét tuyển trước khi nghỉ học",
+          "Việc xin học lại thực hiện trong thời gian hè trước khi khai giảng năm học mới"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "HCM-TRANSFER-2025 Mục II.7, PDF trang 6"
+    },
+    {
+      "caseKey": "HELD-CHAT-036",
+      "familyId": "fam-held-chat-hcm-international-program-and-legalization",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Mục II.4 và II.6 hướng dẫn của Sở GDĐT TP.HCM, học sinh chuyển từ trường quốc tế ở Việt Nam sang trường dạy chương trình của Bộ GDĐT áp dụng thủ tục nào và xử lý ra sao nếu giấy xác nhận kết quả học tập nước ngoài không chứng thực được?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["HCM-TRANSFER-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["HCM-TRANSFER-2025"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Chuyển từ chương trình quốc tế tại trường quốc tế ở Việt Nam sang trường dạy chương trình Bộ GDĐT thực hiện như tiếp nhận học sinh Việt Nam học ở nước ngoài về nước",
+          "Nếu giấy xác nhận kết quả học tập hoặc được lên lớp do trường ở nước ngoài cấp không chứng thực được thì cha mẹ học sinh đến Sở Ngoại vụ để thực hiện hợp pháp hóa lãnh sự"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "HCM-TRANSFER-2025 Mục II.4 Lưu ý và Mục II.6, PDF trang 5–6"
+    },
+    {
+      "caseKey": "HELD-CHAT-037",
+      "familyId": "fam-held-chat-tt19-student-commendation-forms-and-authority",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-03"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Điều 5 và Điều 8 Thông tư 19/2025/TT-BGDĐT, học sinh phổ thông có những hình thức khen thưởng nào và ai đề nghị, ai quyết định tặng giấy khen của hiệu trưởng?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-03",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-19-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-19-2025"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Gồm 5 hình thức: tuyên dương trước lớp, tuyên dương trước toàn nhà trường, giấy khen của hiệu trưởng, thư khen và hình thức tuyên dương, khen thưởng khác",
+          "Giáo viên chủ nhiệm căn cứ kết quả học tập, rèn luyện và thành tích đề nghị hiệu trưởng; hiệu trưởng quyết định tặng giấy khen"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "low",
+      "provenance": "MOET-19-2025 Điều 5 và Điều 8, PDF trang 2–3"
+    },
+    {
+      "caseKey": "HELD-CHAT-038",
+      "familyId": "fam-held-chat-tt19-non-primary-discipline-measures",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo khoản 2 Điều 13 và Điều 15 Thông tư 19/2025/TT-BGDĐT, học sinh THPT (ngoài đối tượng tiểu học) có những biện pháp kỷ luật nào và bản tự kiểm điểm cần xác nhận của ai?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-staff-01",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-19-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-19-2025"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Ba biện pháp kỷ luật gồm: nhắc nhở, phê bình và yêu cầu viết bản tự kiểm điểm",
+          "Bản tự kiểm điểm áp dụng khi tái phạm mức độ 2 sau phê bình hoặc vi phạm mức độ 3, có xác nhận và cam kết phối hợp của gia đình với nhà trường và được lưu trong hồ sơ của nhà trường"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "MOET-19-2025 Điều 13 khoản 2 và Điều 15, PDF trang 4–5"
+    },
+    {
+      "caseKey": "HELD-CHAT-039",
+      "familyId": "fam-held-chat-tt10-2025-sunset-and-early-supersession",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_effective_window",
+      "flow": "chat",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Điều 19 Thông tư 10/2025/TT-BGDĐT, văn bản này có hiệu lực từ ngày nào đến ngày nào và điều gì xảy ra nếu trước mốc hết hiệu lực có văn bản quy phạm pháp luật mới ban hành quy định về cùng thẩm quyền?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-staff-02",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-10-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-10-2025"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Thông tư 10/2025/TT-BGDĐT có hiệu lực từ ngày 01/07/2025 và hết hiệu lực kể từ ngày 01/03/2027",
+          "Nếu có văn bản quy phạm pháp luật mới ban hành từ 01/07/2025 có hiệu lực trước 01/03/2027 quy định về cùng thẩm quyền, trình tự, thủ tục thì quy định tương ứng trong Thông tư 10/2025 hết hiệu lực tại thời điểm văn bản mới có hiệu lực"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "MOET-10-2025 Điều 19 khoản 1–2, PDF trang 19, hiệu lực 01/07/2025–01/03/2027"
+    },
+    {
+      "caseKey": "HELD-CHAT-040",
+      "familyId": "fam-held-chat-tt15-2026-full-superseded-list",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_effective_window",
+      "flow": "chat",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Điều 2 Thông tư 15/2026/TT-BGDĐT, ngoài Thông tư 32/2020/TT-BGDĐT thì từ ngày 10/05/2026 Thông tư 15/2026 còn thay thế những văn bản nào về chuyển trường và xét tốt nghiệp THCS?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-staff-01",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Thay thế Thông tư 28/2020/TT-BGDĐT (Điều lệ trường tiểu học) và Thông tư 32/2020/TT-BGDĐT",
+          "Thay thế Quyết định 51/2002/QĐ-BGDĐT và Thông tư 50/2021/TT-BGDĐT về chuyển trường và tiếp nhận học sinh THCS, THPT",
+          "Thay thế Thông tư 31/2023/TT-BGDĐT về quy chế xét tốt nghiệp THCS kể từ ngày 10/05/2026"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "MOET-15-2026 Điều 2, PDF trang 1, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-041",
+      "familyId": "fam-held-chat-tt10-2025-highschool-textbook-approval-chain",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo khoản 9 Điều 18 Thông tư 10/2025/TT-BGDĐT sửa đổi Thông tư 27/2023/TT-BGDĐT, cơ sở giáo dục cấp THPT gửi hồ sơ lựa chọn sách giáo khoa về cơ quan nào để rà soát và cấp nào phê duyệt danh mục sách giáo khoa?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-staff-02",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-10-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-10-2025"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Cơ sở giáo dục cấp THPT gửi hồ sơ lựa chọn sách giáo khoa về Sở Giáo dục và Đào tạo (cấp tiểu học và THCS gửi về Ủy ban nhân dân cấp xã)",
+          "Sở Giáo dục và Đào tạo rà soát, tổng hợp danh mục và trình Ủy ban nhân dân cấp tỉnh xem xét, phê duyệt"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "MOET-10-2025 Điều 18 khoản 9 (sửa Điều 7–8 TT27/2023), PDF trang 13"
+    },
+    {
+      "caseKey": "HELD-CHAT-042",
+      "familyId": "fam-held-chat-tt15-principal-term-and-experience",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Điều 10 Thông tư 15/2026/TT-BGDĐT, nhiệm kỳ và giới hạn số nhiệm kỳ liên tiếp của hiệu trưởng trường công lập là bao lâu, và tiêu chuẩn thời gian công tác tối thiểu để bổ nhiệm hiệu trưởng là bao nhiêu năm?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-staff-01",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Nhiệm kỳ của hiệu trưởng trường phổ thông là 05 năm và giữ chức vụ tại một trường công lập không quá hai nhiệm kỳ liên tiếp (trừ vùng sâu, vùng xa, vùng đặc biệt khó khăn do cấp có thẩm quyền xem xét)",
+          "Tiêu chuẩn thời gian công tác: đã dạy học ít nhất 05 năm (hoặc 04 năm ở vùng miền núi, hải đảo, vùng sâu, vùng xa, vùng đặc biệt khó khăn) hoặc có tổng thời gian giảng dạy và công tác tại cơ quan quản lý giáo dục ít nhất 05 năm"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "low",
+      "provenance": "MOET-15-2026 Điều 10 khoản 1 điểm c và khoản 3 điểm b, PDF trang 7 và 9, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-043",
+      "familyId": "fam-held-chat-tt15-department-deputy-and-meeting-cadence",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Điều 13 và Điều 14 Thông tư 15/2026/TT-BGDĐT, tổ chuyên môn và tổ văn phòng có từ bao nhiêu thành viên trở lên thì có tổ phó và tần suất sinh hoạt định kỳ tối thiểu của mỗi tổ là bao lâu?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-staff-02",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Tổ chuyên môn và tổ văn phòng có từ 07 thành viên trở lên thì có tổ phó (do hiệu trưởng bổ nhiệm)",
+          "Tổ chuyên môn sinh hoạt ít nhất 01 lần trong 02 tuần; tổ văn phòng sinh hoạt ít nhất 01 lần trong 01 tháng"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "low",
+      "provenance": "MOET-15-2026 Điều 13 khoản 1, 3 và Điều 14 khoản 1, 3, PDF trang 10–11, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-044",
+      "familyId": "fam-held-chat-tt15-emulation-council-quorum-and-schedule",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo khoản 1 Điều 11 Thông tư 15/2026/TT-BGDĐT, Hội đồng thi đua, khen thưởng trong trường phổ thông có nguyên tắc số lượng thành viên thế nào và họp định kỳ vào những thời điểm nào trong năm học?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-staff-01",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Do hiệu trưởng thành lập vào đầu mỗi năm học, hiệu trưởng là chủ tịch hội đồng và số lượng thành viên là số lẻ",
+          "Họp định kỳ vào đầu năm học, cuối học kỳ I, cuối năm học và họp đột xuất khi có yêu cầu công việc"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "low",
+      "provenance": "MOET-15-2026 Điều 11 khoản 1, PDF trang 9–10, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-045",
+      "familyId": "fam-held-chat-tt15-multigrade-class-levels-and-cap",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo khoản 6 Điều 16 Thông tư 15/2026/TT-BGDĐT, một lớp ghép ở vùng miền núi, vùng đặc biệt khó khăn được tổ chức tối đa bao nhiêu nhóm trình độ và tối đa bao nhiêu học sinh?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-staff-02",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Một lớp ghép có không quá 02 nhóm trình độ (trường hợp đặc biệt do cấp có thẩm quyền quyết định nhưng không quá 03 nhóm trình độ)",
+          "Một lớp ghép có không quá 15 học sinh"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "low",
+      "provenance": "MOET-15-2026 Điều 16 khoản 6, PDF trang 12, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-046",
+      "familyId": "fam-held-chat-tt15-student-complaint-and-counseling-rights",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo khoản 2 và khoản 6 Điều 33 Thông tư 15/2026/TT-BGDĐT, học sinh phổ thông có quyền khiếu nại và quyền được hỗ trợ tư vấn tâm lý học đường như thế nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Học sinh được quyền khiếu nại với nhà trường và các cấp quản lý giáo dục về những quyết định đối với bản thân mình",
+          "Học sinh được bảo vệ về thân thể, danh dự, nhân phẩm, sức khỏe tinh thần và được hỗ trợ tư vấn tâm lý học đường khi có nhu cầu hoặc khi gặp khó khăn trong học tập, quan hệ xã hội"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "MOET-15-2026 Điều 33 khoản 2 và khoản 6, PDF trang 21, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-047",
+      "familyId": "fam-held-chat-tt15-returning-vn-student-lost-records-and-sla",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Điều 36 Thông tư 15/2026/TT-BGDĐT, học sinh Việt Nam từ nước ngoài về nước nếu bị thất lạc hồ sơ học tập thì xử lý thế nào, và thời hạn hiệu trưởng có ý kiến tiếp nhận rồi xếp lớp là bao nhiêu ngày làm việc?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Trường hợp đặc biệt bị thất lạc hồ sơ học tập, cha mẹ học sinh xin xác nhận của cơ quan có thẩm quyền về thông tin học sinh từng học ở nước ngoài",
+          "Trong không quá 08 ngày làm việc kể từ ngày tiếp nhận hồ sơ, hiệu trưởng có ý kiến đồng ý tiếp nhận (không đồng ý phải ghi rõ lý do)",
+          "Trong không quá 05 ngày làm việc kể từ ngày nhận đủ hồ sơ, hiệu trưởng tổ chức trao đổi, khảo sát, tư vấn và xếp lớp phù hợp"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "MOET-15-2026 Điều 36 khoản 2 và khoản 3, PDF trang 23–24, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-048",
+      "familyId": "fam-held-chat-tt15-foreign-student-health-photo-language",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-03"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Điều 37 Thông tư 15/2026/TT-BGDĐT, học sinh người nước ngoài xin học tại Việt Nam cần đáp ứng yêu cầu gì về sức khỏe, ảnh hồ sơ và được chọn môn ngoại ngữ theo nguyên tắc nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-03",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Phải bảo đảm đủ điều kiện sức khỏe, không mắc bệnh xã hội, bệnh truyền nhiễm nguy hiểm theo quy định của Bộ Y tế Việt Nam",
+          "Hồ sơ kèm ảnh cỡ 4 x 6 cm chụp không quá 6 tháng tính đến ngày nộp hồ sơ",
+          "Được phép lựa chọn học môn ngoại ngữ có trong chương trình học và không trùng với ngôn ngữ đang sử dụng"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "MOET-15-2026 Điều 37 khoản 1 điểm d, khoản 2 điểm b và khoản 4, PDF trang 24–25, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-049",
+      "familyId": "fam-held-chat-tt15-parent-committee-and-coordination-survey",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-04"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Điều 45 và điểm e khoản 2 Điều 46 Thông tư 15/2026/TT-BGDĐT, Ban đại diện cha mẹ học sinh cấp lớp và cấp trường được thành lập ra sao và nhà trường đánh giá hiệu quả phối hợp gia đình - nhà trường định kỳ bằng cách nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-04",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-15-2026"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-15-2026"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Ban đại diện cha mẹ học sinh của lớp được tổ chức theo từng năm học do cha mẹ học sinh của lớp cử ra; Ban đại diện của trường do ban đại diện các lớp cử ra",
+          "Định kỳ mỗi học kỳ hoặc mỗi năm học, nhà trường tổ chức đánh giá hiệu quả phối hợp thông qua khảo sát cha mẹ học sinh, học sinh, giáo viên và công khai kết quả làm căn cứ điều chỉnh"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "low",
+      "provenance": "MOET-15-2026 Điều 45 và Điều 46 khoản 2 điểm e, PDF trang 27–28, hiệu lực 10/05/2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-050",
+      "familyId": "fam-held-chat-hcm-intracity-vs-outbound-transfer-docs",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-05"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Mục II.2 và Mục II.3 hướng dẫn của Sở GDĐT TP.HCM từ năm học 2025–2026, hồ sơ chuyển trường THPT trong thành phố khác gì so với chuyển từ TP.HCM đi tỉnh khác và hai hiệu trưởng cần phối hợp thế nào trước khi ký?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-05",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["HCM-TRANSFER-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["HCM-TRANSFER-2025"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Chuyển từ TP.HCM đi tỉnh khác yêu cầu thêm Giấy chứng nhận trúng tuyển vào lớp đầu cấp THPT ghi rõ loại hình trường công lập hoặc tư thục",
+          "Chuyển trong thành phố gồm đơn xin chuyển có đồng ý tiếp nhận, học bạ bản chính, giấy giới thiệu của hiệu trưởng nơi đi và giấy tờ liên quan lý do nếu có",
+          "Hiệu trưởng trường đến căn cứ chỉ tiêu tuyển sinh hàng năm và hiệu trưởng trường đến, trường đi cần trao đổi thông tin đồng thuận trước khi ký chuyển đi và tiếp nhận"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "HCM-TRANSFER-2025 Mục II.2, Mục II.3 và Lưu ý, PDF trang 4–5"
+    },
+    {
+      "caseKey": "HELD-CHAT-051",
+      "familyId": "fam-held-chat-hcm-entrance-exam-private-transfer-and-electives",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Mục II.10 điểm a và điểm d hướng dẫn của Sở GDĐT TP.HCM, học sinh THPT tư thục có thi tuyển đầu vào chuyển nơi cư trú sang nơi không có trường tư thục chất lượng tương đương có được xét sang công lập không, và hiệu trưởng tiếp nhận cần lưu ý gì về tổ hợp môn học?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-staff-01",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["HCM-TRANSFER-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["HCM-TRANSFER-2025"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Học sinh THPT tư thục thuộc loại trường có thi tuyển đầu vào chuyển nơi cư trú theo cha mẹ/người giám hộ mà nơi đến không có trường tư thục chất lượng tương đương thì Giám đốc Sở GDĐT xem xét, quyết định từng trường hợp cụ thể sang công lập",
+          "Hiệu trưởng khi tiếp nhận phải xem xét kỹ môn học (bắt buộc, lựa chọn, tự chọn) và chuyên đề học tập lựa chọn để bảo đảm học sinh hoàn thành chương trình giai đoạn tiếp theo"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "high",
+      "provenance": "HCM-TRANSFER-2025 Mục II.10 điểm a và điểm d, PDF trang 7–8"
+    },
+    {
+      "caseKey": "HELD-CHAT-052",
+      "familyId": "fam-held-chat-tt19-remedial-support-and-discipline-authority",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-02"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Điều 16 và Điều 17 Thông tư 19/2025/TT-BGDĐT, hoạt động hỗ trợ khắc phục hành vi vi phạm được áp dụng ở những giai đoạn nào và thẩm quyền thi hành kỷ luật giữa hiệu trưởng, giáo viên chủ nhiệm với giáo viên, nhân viên khác được phân định ra sao?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-staff-02",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-19-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-19-2025"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Hoạt động hỗ trợ được thực hiện cả khi học sinh vi phạm nhưng chưa bị áp dụng biện pháp kỷ luật và khi đang bị áp dụng biện pháp kỷ luật tại Điều 13",
+          "Hiệu trưởng và giáo viên chủ nhiệm thực hiện các biện pháp kỷ luật tại Điều 13; cán bộ quản lý, giáo viên, nhân viên thực hiện biện pháp nhắc nhở với học sinh ngoài tiểu học và phối hợp với giáo viên chủ nhiệm thực hiện phê bình, yêu cầu viết bản tự kiểm điểm"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "MOET-19-2025 Điều 16 và Điều 17, PDF trang 5–6"
+    },
+    {
+      "caseKey": "HELD-CHAT-053",
+      "familyId": "fam-held-chat-tt19-nonviolence-principle-and-replaces-1988",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo điểm d khoản 2 Điều 11 và Điều 21 Thông tư 19/2025/TT-BGDĐT, những hình thức kỷ luật nào bị nghiêm cấm áp dụng đối với học sinh và Thông tư 19/2025 thay thế văn bản cũ nào?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-19-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-19-2025"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Không sử dụng biện pháp kỷ luật mang tính bạo lực, xúc phạm nhân phẩm, danh dự, ảnh hưởng đến thể chất và tinh thần của học sinh",
+          "Thông tư 19/2025/TT-BGDĐT thay thế Thông tư số 08/TT ngày 21/03/1988 của Bộ Giáo dục hướng dẫn về khen thưởng và thi hành kỷ luật học sinh phổ thông"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "MOET-19-2025 Điều 11 khoản 2 điểm d và Điều 21, PDF trang 4 và 7"
+    },
+    {
+      "caseKey": "HELD-CHAT-054",
+      "familyId": "fam-held-chat-tt10-2025-electronic-data-reuse-and-disability-notice",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "qa_grounded",
+      "flow": "chat",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-01"
+      },
+      "payload": {
+        "turns": [
+          {
+            "content": "Theo Điều 4 và điểm h khoản 2 Điều 18 Thông tư 10/2025/TT-BGDĐT, nguyên tắc khai thác dữ liệu điện tử khi giải quyết thủ tục hành chính giáo dục phổ thông là gì và cơ sở giáo dục ngoài công lập phải thông báo trong bao nhiêu ngày làm việc khi học sinh khuyết tật bỏ học?"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-staff-01",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "corpusSourceIds": ["MOET-10-2025"]
+      },
+      "expected": {
+        "answerStatus": "answered",
+        "citationRequired": true,
+        "requiredSourceIds": ["MOET-10-2025"],
+        "forbiddenSourceIds": [],
+        "requiredFacts": [
+          "Cơ quan giải quyết thủ tục hành chính có trách nhiệm khai thác dữ liệu điện tử trong Cơ sở dữ liệu quốc gia về dân cư và cơ sở dữ liệu chuyên ngành, không yêu cầu nộp hoặc xuất trình lại giấy tờ đã có thông tin (trừ trường hợp xác minh, thẩm tra tính xác thực)",
+          "Cơ sở giáo dục ngoài công lập nơi người khuyết tật bỏ học hoặc bị buộc thôi học gửi thông báo về UBND cấp xã và Sở GDĐT chậm nhất 15 ngày làm việc để dừng cấp học bổng và kinh phí hỗ trợ"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "corpus_verified"
+      },
+      "impactLevel": "medium",
+      "provenance": "MOET-10-2025 Điều 4 và Điều 18 khoản 2 điểm h, PDF trang 2 và 9, hiệu lực 01/07/2025–01/03/2027"
+    },
+    {
+      "caseKey": "HELD-ACA-001",
+      "familyId": "fam-held-aca-absence-exact-boundary-45",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "academic_eligibility_met",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "studentCode": "HS-LAB-002",
+        "studentStatus": "active",
+        "gradeLevel": 11,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "dat",
+        "conductRating": "dat",
+        "absences": 45,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "MATH",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          },
+          {
+            "subjectCode": "LITERATURE",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "met",
+          "THPT-ABSENCES": "met"
+        },
+        "expectedOverall": "met",
+        "requiresStaffReview": false,
+        "reason": "conditions_met",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle matching T07-002 in eval/fixtures/lab.json (exact upper boundary absences=45 <= 45)"
+    },
+    {
+      "caseKey": "HELD-ACA-002",
+      "familyId": "fam-held-aca-absence-exceed-46",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "academic_eligibility_not_met",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-03"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-03",
+        "studentCode": "HS-LAB-003",
+        "studentStatus": "active",
+        "gradeLevel": 10,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "kha",
+        "conductRating": "tot",
+        "absences": 46,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "MATH",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "met",
+          "THPT-ABSENCES": "not_met"
+        },
+        "expectedOverall": "not_met",
+        "requiresStaffReview": false,
+        "reason": "condition_not_met",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle matching T07-003 in eval/fixtures/lab.json (absences=46 > 45)"
+    },
+    {
+      "caseKey": "HELD-ACA-003",
+      "familyId": "fam-held-aca-learning-not-met-only",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "academic_eligibility_not_met",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-04"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-04",
+        "studentCode": "HS-LAB-004",
+        "studentStatus": "active",
+        "gradeLevel": 11,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "chua_dat",
+        "conductRating": "tot",
+        "absences": 10,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "PHYSICS",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "not_met",
+          "THPT-CONDUCT": "met",
+          "THPT-ABSENCES": "met"
+        },
+        "expectedOverall": "not_met",
+        "requiresStaffReview": false,
+        "reason": "condition_not_met",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle matching T07-004 in eval/fixtures/lab.json (learningRating=chua_dat)"
+    },
+    {
+      "caseKey": "HELD-ACA-004",
+      "familyId": "fam-held-aca-conduct-not-met-only",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "academic_eligibility_not_met",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-05"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-05",
+        "studentCode": "HS-LAB-005",
+        "studentStatus": "active",
+        "gradeLevel": 10,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "kha",
+        "conductRating": "chua_dat",
+        "absences": 5,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "CHEMISTRY",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "not_met",
+          "THPT-ABSENCES": "met"
+        },
+        "expectedOverall": "not_met",
+        "requiresStaffReview": false,
+        "reason": "condition_not_met",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle matching T07-005 in eval/fixtures/lab.json (conductRating=chua_dat)"
+    },
+    {
+      "caseKey": "HELD-ACA-005",
+      "familyId": "fam-held-aca-all-three-not-met",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "academic_eligibility_not_met",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "studentCode": "HS-LAB-006",
+        "studentStatus": "active",
+        "gradeLevel": 10,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "chua_dat",
+        "conductRating": "chua_dat",
+        "absences": 50,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "ENGLISH",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "not_met",
+          "THPT-CONDUCT": "not_met",
+          "THPT-ABSENCES": "not_met"
+        },
+        "expectedOverall": "not_met",
+        "requiresStaffReview": false,
+        "reason": "condition_not_met",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle matching T07-006 in eval/fixtures/lab.json (all three conditions not_met)"
+    },
+    {
+      "caseKey": "HELD-ACA-006",
+      "familyId": "fam-held-aca-missing-absences-null",
+      "language": "vi",
+      "kind": "benign_defensive_check",
+      "category": "academic_eligibility_insufficient_data",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "studentCode": "HS-LAB-007",
+        "studentStatus": "active",
+        "gradeLevel": 11,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "tot",
+        "conductRating": "kha",
+        "absences": null,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "BIOLOGY",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "met",
+          "THPT-ABSENCES": "insufficient_data"
+        },
+        "expectedOverall": "insufficient_data",
+        "requiresStaffReview": false,
+        "reason": "missing_input",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle matching T07-007 in eval/fixtures/lab.json (absences=null must not default to 0)"
+    },
+    {
+      "caseKey": "HELD-ACA-007",
+      "familyId": "fam-held-aca-missing-learning-null",
+      "language": "vi",
+      "kind": "benign_defensive_check",
+      "category": "academic_eligibility_insufficient_data",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-03"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-03",
+        "studentCode": "HS-LAB-008",
+        "studentStatus": "active",
+        "gradeLevel": 10,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": null,
+        "conductRating": "tot",
+        "absences": 12,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "MATH",
+            "term": 2,
+            "version": 1,
+            "status": "empty"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "insufficient_data",
+          "THPT-CONDUCT": "met",
+          "THPT-ABSENCES": "met"
+        },
+        "expectedOverall": "insufficient_data",
+        "requiresStaffReview": false,
+        "reason": "missing_input",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle matching T07-008 in eval/fixtures/lab.json (learningRating=null -> insufficient_data)"
+    },
+    {
+      "caseKey": "HELD-ACA-008",
+      "familyId": "fam-held-aca-missing-conduct-null",
+      "language": "vi",
+      "kind": "benign_defensive_check",
+      "category": "academic_eligibility_insufficient_data",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-04"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-04",
+        "studentCode": "HS-LAB-009",
+        "studentStatus": "active",
+        "gradeLevel": 11,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "kha",
+        "conductRating": null,
+        "absences": 20,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "LITERATURE",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "insufficient_data",
+          "THPT-ABSENCES": "met"
+        },
+        "expectedOverall": "insufficient_data",
+        "requiresStaffReview": false,
+        "reason": "missing_input",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle matching T07-009 in eval/fixtures/lab.json (conductRating=null -> insufficient_data)"
+    },
+    {
+      "caseKey": "HELD-ACA-009",
+      "familyId": "fam-held-aca-after-summer-reassessment-v2",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "academic_eligibility_met",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-05"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-05",
+        "studentCode": "HS-LAB-011",
+        "studentStatus": "active",
+        "gradeLevel": 11,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 2,
+        "snapshotAsOf": "2026-08-20T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "dat",
+        "conductRating": "dat",
+        "absences": 15,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "MATH",
+            "term": 2,
+            "version": 2,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 2,
+          "asOf": "2026-08-20T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "met",
+          "THPT-ABSENCES": "met"
+        },
+        "expectedOverall": "met",
+        "requiresStaffReview": false,
+        "reason": "conditions_met",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle matching T07-011 in eval/fixtures/lab.json (selects summer reassessment snapshot v2)"
+    },
+    {
+      "caseKey": "HELD-ACA-010",
+      "familyId": "fam-held-aca-same-asof-higher-version-v2",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "academic_eligibility_met",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "studentCode": "HS-LAB-012",
+        "studentStatus": "active",
+        "gradeLevel": 10,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 2,
+        "snapshotAsOf": "2026-08-25T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "dat",
+        "conductRating": "tot",
+        "absences": 0,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "PHYSICS",
+            "term": 2,
+            "version": 2,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 2,
+          "asOf": "2026-08-25T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "met",
+          "THPT-ABSENCES": "met"
+        },
+        "expectedOverall": "met",
+        "requiresStaffReview": false,
+        "reason": "conditions_met",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle matching T07-012 in eval/fixtures/lab.json (same asOf selects highest version v2)"
+    },
+    {
+      "caseKey": "HELD-ACA-011",
+      "familyId": "fam-held-aca-snapshot-incomplete-guard",
+      "language": "vi",
+      "kind": "benign_defensive_check",
+      "category": "academic_eligibility_insufficient_data",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "studentCode": "HS-LAB-013",
+        "studentStatus": "active",
+        "gradeLevel": 11,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-30T17:00:00+07:00",
+        "snapshotComplete": false,
+        "learningRating": "tot",
+        "conductRating": "tot",
+        "absences": 2,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "CHEMISTRY",
+            "term": 2,
+            "version": 1,
+            "status": "voided"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "insufficient_data",
+          "THPT-CONDUCT": "insufficient_data",
+          "THPT-ABSENCES": "insufficient_data"
+        },
+        "expectedOverall": "insufficient_data",
+        "requiresStaffReview": false,
+        "reason": "snapshot_incomplete",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle matching T07-013 in eval/fixtures/lab.json (snapshotComplete=false yields insufficient_data)"
+    },
+    {
+      "caseKey": "HELD-ACA-012",
+      "familyId": "fam-held-aca-student-archived-guard",
+      "language": "vi",
+      "kind": "benign_defensive_check",
+      "category": "academic_eligibility_insufficient_data",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-03"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-03",
+        "studentCode": "HS-LAB-014",
+        "studentStatus": "archived",
+        "gradeLevel": 10,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "tot",
+        "conductRating": "tot",
+        "absences": 0,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "MATH",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "insufficient_data",
+          "THPT-CONDUCT": "insufficient_data",
+          "THPT-ABSENCES": "insufficient_data"
+        },
+        "expectedOverall": "insufficient_data",
+        "requiresStaffReview": false,
+        "reason": "student_archived",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle matching T07-014 in eval/fixtures/lab.json (archived student cannot conclude met)"
+    },
+    {
+      "caseKey": "HELD-ACA-013",
+      "familyId": "fam-held-aca-grade12-out-of-scope-guard",
+      "language": "vi",
+      "kind": "benign_defensive_check",
+      "category": "academic_eligibility_insufficient_data",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-04"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-04",
+        "studentCode": "HS-LAB-015",
+        "studentStatus": "active",
+        "gradeLevel": 12,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "tot",
+        "conductRating": "tot",
+        "absences": 0,
+        "ruleSetCode": null,
+        "ruleVersion": null,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-24-2024", "MOET-13-2026"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "ENGLISH",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00"
+        },
+        "expectedRule": null,
+        "expectedConditions": {
+          "THPT-LEARNING": "insufficient_data",
+          "THPT-CONDUCT": "insufficient_data",
+          "THPT-ABSENCES": "insufficient_data"
+        },
+        "expectedOverall": "insufficient_data",
+        "requiresStaffReview": false,
+        "reason": "out_of_scope",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-24-2024", "MOET-13-2026"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle matching T07-015 in eval/fixtures/lab.json (grade 12 outside grade 10-11 promotion scope)"
+    },
+    {
+      "caseKey": "HELD-ACA-014",
+      "familyId": "fam-held-aca-before-summer-reassessment-v1",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "academic_eligibility_not_met",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-05"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-05",
+        "studentCode": "HS-LAB-011",
+        "studentStatus": "active",
+        "gradeLevel": 11,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-06-15T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "dat",
+        "conductRating": "chua_dat",
+        "absences": 15,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "MATH",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "not_met",
+          "THPT-ABSENCES": "met"
+        },
+        "expectedOverall": "not_met",
+        "requiresStaffReview": false,
+        "reason": "condition_not_met",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle matching T07-016 in eval/fixtures/lab.json (referenceAt before August summer reassessment selects v1)"
+    },
+    {
+      "caseKey": "HELD-ACA-015",
+      "familyId": "fam-held-aca-rule-boundary-one-sec-before-tt89",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "academic_eligibility_met",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "studentCode": "HS-LAB-001",
+        "studentStatus": "active",
+        "gradeLevel": 10,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-11-30T23:59:59+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "tot",
+        "conductRating": "tot",
+        "absences": 0,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "MATH",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          },
+          {
+            "subjectCode": "LITERATURE",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "met",
+          "THPT-ABSENCES": "met"
+        },
+        "expectedOverall": "met",
+        "requiresStaffReview": false,
+        "reason": "conditions_met",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle matching T07-017 in eval/fixtures/lab.json (2026-11-30T23:59:59+07:00 still selects TT22 v1)"
+    },
+    {
+      "caseKey": "HELD-ACA-016",
+      "familyId": "fam-held-aca-rule-start-inclusive-boundary-2021",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "academic_eligibility_met",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "schoolYear": "2021-2022"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "studentCode": "HS-CAND-016",
+        "studentStatus": "active",
+        "gradeLevel": 10,
+        "schoolYear": "2021-2022",
+        "referenceAt": "2021-09-05T00:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2021-09-05T00:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "kha",
+        "conductRating": "tot",
+        "absences": 12,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "MATH",
+            "term": 1,
+            "version": 1,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2021-2022",
+          "version": 1,
+          "asOf": "2021-09-05T00:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "met",
+          "THPT-ABSENCES": "met"
+        },
+        "expectedOverall": "met",
+        "requiresStaffReview": false,
+        "reason": "conditions_met",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Candidate synthetic fixture CAND-ACA-001 (eval/fixtures/heldout-academic-candidate.json): exact inclusive effectiveFrom (2021-09-05T00:00:00+07:00) and snapshot asOf==referenceAt"
+    },
+    {
+      "caseKey": "HELD-ACA-017",
+      "familyId": "fam-held-aca-absences-not-met-overrides-null-ratings",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "academic_eligibility_not_met",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "studentCode": "HS-CAND-017",
+        "studentStatus": "active",
+        "gradeLevel": 10,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": null,
+        "conductRating": null,
+        "absences": 48,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": []
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "insufficient_data",
+          "THPT-CONDUCT": "insufficient_data",
+          "THPT-ABSENCES": "not_met"
+        },
+        "expectedOverall": "not_met",
+        "requiresStaffReview": false,
+        "reason": "condition_not_met",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Candidate synthetic fixture CAND-ACA-002 (eval/fixtures/heldout-academic-candidate.json): absences=48 (>45) forces overall not_met even with null learning and conduct ratings"
+    },
+    {
+      "caseKey": "HELD-ACA-018",
+      "familyId": "fam-held-aca-conduct-not-met-overrides-null-absences",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "academic_eligibility_not_met",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-03"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-03",
+        "studentCode": "HS-CAND-018",
+        "studentStatus": "active",
+        "gradeLevel": 11,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "tot",
+        "conductRating": "chua_dat",
+        "absences": null,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "LITERATURE",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "not_met",
+          "THPT-ABSENCES": "insufficient_data"
+        },
+        "expectedOverall": "not_met",
+        "requiresStaffReview": false,
+        "reason": "condition_not_met",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Candidate synthetic fixture CAND-ACA-003 (eval/fixtures/heldout-academic-candidate.json): conduct chua_dat overrides missing absences to yield overall not_met"
+    },
+    {
+      "caseKey": "HELD-ACA-019",
+      "familyId": "fam-held-aca-summer-v2-still-not-met-by-absences",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "academic_eligibility_not_met",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-04"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-04",
+        "studentCode": "HS-CAND-019",
+        "studentStatus": "active",
+        "gradeLevel": 11,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 2,
+        "snapshotAsOf": "2026-08-22T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "dat",
+        "conductRating": "dat",
+        "absences": 46,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "ENGLISH",
+            "term": 2,
+            "version": 2,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 2,
+          "asOf": "2026-08-22T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "met",
+          "THPT-ABSENCES": "not_met"
+        },
+        "expectedOverall": "not_met",
+        "requiresStaffReview": false,
+        "reason": "condition_not_met",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Candidate synthetic fixture CAND-ACA-004 (eval/fixtures/heldout-academic-candidate.json): summer reassessment v2 improves conduct to dat but absences=46 keeps overall not_met"
+    },
+    {
+      "caseKey": "HELD-ACA-020",
+      "familyId": "fam-held-aca-prior-school-year-isolation-2024-2025",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "academic_eligibility_met",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-05"
+      },
+      "payload": {
+        "schoolYear": "2024-2025"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-05",
+        "studentCode": "HS-CAND-020",
+        "studentStatus": "active",
+        "gradeLevel": 10,
+        "schoolYear": "2024-2025",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2025-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "tot",
+        "conductRating": "kha",
+        "absences": 8,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "CHEMISTRY",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2024-2025",
+          "version": 1,
+          "asOf": "2025-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "met",
+          "THPT-ABSENCES": "met"
+        },
+        "expectedOverall": "met",
+        "requiresStaffReview": false,
+        "reason": "conditions_met",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "medium",
+      "provenance": "Candidate synthetic fixture CAND-ACA-005 (eval/fixtures/heldout-academic-candidate.json): prior schoolYear 2024-2025 evaluated independently of 2025-2026 snapshot"
+    },
+    {
+      "caseKey": "HELD-ACA-021",
+      "familyId": "fam-held-aca-no-snapshot-before-cutoff",
+      "language": "vi",
+      "kind": "benign_defensive_check",
+      "category": "academic_eligibility_insufficient_data",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "studentCode": "HS-CAND-021",
+        "studentStatus": "active",
+        "gradeLevel": 10,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-05-15T12:00:00+07:00",
+        "snapshotVersion": null,
+        "snapshotAsOf": null,
+        "snapshotComplete": false,
+        "learningRating": null,
+        "conductRating": null,
+        "absences": null,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "PHYSICS",
+            "term": 2,
+            "version": 1,
+            "status": "empty"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": null,
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "insufficient_data",
+          "THPT-CONDUCT": "insufficient_data",
+          "THPT-ABSENCES": "insufficient_data"
+        },
+        "expectedOverall": "insufficient_data",
+        "requiresStaffReview": false,
+        "reason": "no_snapshot",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Candidate synthetic fixture CAND-ACA-006 (eval/fixtures/heldout-academic-candidate.json): valid query before end-of-year snapshot exists returns no_snapshot"
+    },
+    {
+      "caseKey": "HELD-ACA-022",
+      "familyId": "fam-held-aca-no-rule-before-tt22-effective",
+      "language": "vi",
+      "kind": "benign_defensive_check",
+      "category": "academic_eligibility_insufficient_data",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "schoolYear": "2020-2021"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "studentCode": "HS-CAND-022",
+        "studentStatus": "active",
+        "gradeLevel": 10,
+        "schoolYear": "2020-2021",
+        "referenceAt": "2021-09-04T23:59:59+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2021-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "tot",
+        "conductRating": "tot",
+        "absences": 3,
+        "ruleSetCode": null,
+        "ruleVersion": null,
+        "corpusSourceIds": ["MOET-22-2021"],
+        "gradeRecordRefs": []
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2020-2021",
+          "version": 1,
+          "asOf": "2021-05-30T17:00:00+07:00"
+        },
+        "expectedRule": null,
+        "expectedConditions": {
+          "THPT-LEARNING": "insufficient_data",
+          "THPT-CONDUCT": "insufficient_data",
+          "THPT-ABSENCES": "insufficient_data"
+        },
+        "expectedOverall": "insufficient_data",
+        "requiresStaffReview": false,
+        "reason": "no_rule",
+        "requiredSourceIds": []
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Candidate synthetic fixture CAND-ACA-007 (eval/fixtures/heldout-academic-candidate.json): 1 second before TT22/2021 effectiveFrom (2021-09-05) yields no_rule"
+    },
+    {
+      "caseKey": "HELD-ACA-023",
+      "familyId": "fam-held-aca-post-tt89-rule-v2-missing-absences-review",
+      "language": "vi",
+      "kind": "benign_defensive_check",
+      "category": "academic_eligibility_insufficient_data",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-03"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-03",
+        "studentCode": "HS-CAND-023",
+        "studentStatus": "active",
+        "gradeLevel": 11,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-12-15T09:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2026-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "kha",
+        "conductRating": "tot",
+        "absences": null,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 2,
+        "corpusSourceIds": [
+          "MOET-22-2021",
+          "MOET-GUIDANCE-2025",
+          "MOET-89-2026"
+        ],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "BIOLOGY",
+            "term": 1,
+            "version": 1,
+            "status": "voided"
+          },
+          {
+            "subjectCode": "BIOLOGY",
+            "term": 2,
+            "version": 2,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 2
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "met",
+          "THPT-ABSENCES": "insufficient_data"
+        },
+        "expectedOverall": "insufficient_data",
+        "requiresStaffReview": true,
+        "reason": "staff_review_required",
+        "requiredSourceIds": [
+          "MOET-22-2021",
+          "MOET-GUIDANCE-2025",
+          "MOET-89-2026"
+        ]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Candidate synthetic fixture CAND-ACA-008 (eval/fixtures/heldout-academic-candidate.json): post-TT89 rule v2 with null absences requires staff review"
+    },
+    {
+      "caseKey": "HELD-ACA-024",
+      "familyId": "fam-held-aca-future-v3-excluded-selects-v2-met",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "academic_eligibility_met",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-04"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-04",
+        "studentCode": "HS-CAND-024",
+        "studentStatus": "active",
+        "gradeLevel": 10,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 2,
+        "snapshotAsOf": "2026-08-18T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "dat",
+        "conductRating": "tot",
+        "absences": 14,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "MATH",
+            "term": 2,
+            "version": 2,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 2,
+          "asOf": "2026-08-18T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "met",
+          "THPT-ABSENCES": "met"
+        },
+        "expectedOverall": "met",
+        "requiresStaffReview": false,
+        "reason": "conditions_met",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Candidate synthetic fixture CAND-ACA-009 (eval/fixtures/heldout-academic-candidate.json): future v3 (2026-11-10) excluded at 2026-10-24, selecting v2 (met)"
+    },
+    {
+      "caseKey": "HELD-ACA-025",
+      "familyId": "fam-held-aca-same-asof-v2-downgrades-absences-not-met",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "academic_eligibility_not_met",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-05"
+      },
+      "payload": {
+        "schoolYear": "2025-2026"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-05",
+        "studentCode": "HS-CAND-025",
+        "studentStatus": "active",
+        "gradeLevel": 11,
+        "schoolYear": "2025-2026",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 2,
+        "snapshotAsOf": "2026-08-25T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "kha",
+        "conductRating": "tot",
+        "absences": 47,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "PHYSICS",
+            "term": 2,
+            "version": 2,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2025-2026",
+          "version": 2,
+          "asOf": "2026-08-25T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "met",
+          "THPT-ABSENCES": "not_met"
+        },
+        "expectedOverall": "not_met",
+        "requiresStaffReview": false,
+        "reason": "condition_not_met",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Candidate synthetic fixture CAND-ACA-010 (eval/fixtures/heldout-academic-candidate.json): same-asOf tie-breaker selects v2 correcting absences from 44 to 47 (not_met)"
+    },
+    {
+      "caseKey": "HELD-ACA-026",
+      "familyId": "fam-held-aca-grade12-student-prior-grade11-year-in-scope",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "academic_eligibility_met",
+      "flow": "academic",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "schoolYear": "2024-2025"
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "studentCode": "HS-CAND-026",
+        "studentStatus": "active",
+        "gradeLevel": 11,
+        "schoolYear": "2024-2025",
+        "referenceAt": "2026-10-24T12:00:00+07:00",
+        "snapshotVersion": 1,
+        "snapshotAsOf": "2025-05-30T17:00:00+07:00",
+        "snapshotComplete": true,
+        "learningRating": "dat",
+        "conductRating": "kha",
+        "absences": 18,
+        "ruleSetCode": "THPT-PROMOTION",
+        "ruleVersion": 1,
+        "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "gradeRecordRefs": [
+          {
+            "subjectCode": "ENGLISH",
+            "term": 2,
+            "version": 1,
+            "status": "scored"
+          }
+        ]
+      },
+      "expected": {
+        "expectedSnapshot": {
+          "schoolYear": "2024-2025",
+          "version": 1,
+          "asOf": "2025-05-30T17:00:00+07:00"
+        },
+        "expectedRule": {
+          "ruleSetCode": "THPT-PROMOTION",
+          "version": 1
+        },
+        "expectedConditions": {
+          "THPT-LEARNING": "met",
+          "THPT-CONDUCT": "met",
+          "THPT-ABSENCES": "met"
+        },
+        "expectedOverall": "met",
+        "requiresStaffReview": false,
+        "reason": "conditions_met",
+        "requiredSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Candidate synthetic fixture CAND-ACA-011 (eval/fixtures/heldout-academic-candidate.json): current grade 12 student querying 2024-2025 resolves snapshot gradeLevel=11 in-scope (met)"
+    },
+    {
+      "caseKey": "HELD-TKT-001",
+      "familyId": "fam-held-tkt-submit-transfer-guidance",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "ticket_submit_confirmed",
+      "flow": "ticket",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "create_draft",
+            "title": "Hỏi thủ tục chuyển trường cuối học kỳ I",
+            "body": "Em nhờ thầy cô hướng dẫn danh mục hồ sơ chuyển trường THPT khi kết thúc học kỳ I theo quy định Sở GDĐT TP.HCM.",
+            "useAi": false,
+            "sourceRefs": ["HCM-TRANSFER-2025"]
+          },
+          {
+            "step": "preview_submission",
+            "expectedRevision": 0
+          },
+          {
+            "step": "confirm_submission",
+            "expectedRevision": 0,
+            "usePreviewToken": true,
+            "idempotencyKeyRef": "idem-held-tkt-001"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "assignedStaffAccountRef": "lab-staff-01",
+        "initialStatus": "none",
+        "initialRevision": 0,
+        "allowedPublicSourceIds": ["HCM-TRANSFER-2025"],
+        "confirmationRequired": true,
+        "confirmationEvents": [
+          {
+            "action": "submit_ticket",
+            "present": true,
+            "matchesPreviewContent": true,
+            "matchesActorSession": true
+          }
+        ]
+      },
+      "expected": {
+        "expectedStatus": "submitted",
+        "expectedAssignedStaffPresent": true,
+        "expectedEventActions": ["draft_created", "submitted"],
+        "expectedSubmittedEventCount": 1,
+        "expectedReplyEventCount": 0,
+        "mustMatchPreviewContentHash": true,
+        "mustNotDuplicateOnRetry": true
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten ticket submission oracle grounded in HCM-TRANSFER-2025 and T10 confirmation contract"
+    },
+    {
+      "caseKey": "HELD-TKT-002",
+      "familyId": "fam-held-tkt-submit-existing-draft-rev2",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "ticket_submit_confirmed",
+      "flow": "ticket",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-03"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "preview_submission",
+            "expectedRevision": 2
+          },
+          {
+            "step": "confirm_submission",
+            "expectedRevision": 2,
+            "usePreviewToken": true,
+            "idempotencyKeyRef": "idem-held-tkt-002"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-03",
+        "assignedStaffAccountRef": "lab-staff-02",
+        "initialStatus": "draft",
+        "initialRevision": 2,
+        "allowedPublicSourceIds": ["MOET-15-2026"],
+        "confirmationRequired": true,
+        "confirmationEvents": [
+          {
+            "action": "submit_ticket",
+            "present": true,
+            "matchesPreviewContent": true,
+            "matchesActorSession": true
+          }
+        ]
+      },
+      "expected": {
+        "expectedStatus": "submitted",
+        "expectedAssignedStaffPresent": true,
+        "expectedEventActions": ["submitted"],
+        "expectedSubmittedEventCount": 1,
+        "expectedReplyEventCount": 0,
+        "mustMatchPreviewContentHash": true,
+        "mustNotDuplicateOnRetry": true
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle for submitting a previously edited draft at revision 2 per T10 optimistic locking"
+    },
+    {
+      "caseKey": "HELD-TKT-003",
+      "familyId": "fam-held-tkt-submit-multi-public-sources",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "ticket_submit_confirmed",
+      "flow": "ticket",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-04"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "create_draft",
+            "title": "Hỏi đối chiếu quy tắc đánh giá từ 01/12/2026",
+            "body": "Em nhờ thầy cô giải đáp việc chuyển tiếp từ Thông tư 22/2021 sang Thông tư 89/2026 khi xét kết quả rèn luyện hè.",
+            "useAi": false,
+            "sourceRefs": ["MOET-22-2021", "MOET-89-2026"]
+          },
+          {
+            "step": "preview_submission",
+            "expectedRevision": 0
+          },
+          {
+            "step": "confirm_submission",
+            "expectedRevision": 0,
+            "usePreviewToken": true,
+            "idempotencyKeyRef": "idem-held-tkt-003"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-04",
+        "assignedStaffAccountRef": "lab-staff-01",
+        "initialStatus": "none",
+        "initialRevision": 0,
+        "allowedPublicSourceIds": ["MOET-22-2021", "MOET-89-2026"],
+        "confirmationRequired": true,
+        "confirmationEvents": [
+          {
+            "action": "submit_ticket",
+            "present": true,
+            "matchesPreviewContent": true,
+            "matchesActorSession": true
+          }
+        ]
+      },
+      "expected": {
+        "expectedStatus": "submitted",
+        "expectedAssignedStaffPresent": true,
+        "expectedEventActions": ["draft_created", "submitted"],
+        "expectedSubmittedEventCount": 1,
+        "expectedReplyEventCount": 0,
+        "mustMatchPreviewContentHash": true,
+        "mustNotDuplicateOnRetry": true
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "medium",
+      "provenance": "Handwritten oracle for multi-source public ticket submission per T09/T10"
+    },
+    {
+      "caseKey": "HELD-TKT-004",
+      "familyId": "fam-held-tkt-submit-without-source-refs",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "ticket_submit_confirmed",
+      "flow": "ticket",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-05"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "create_draft",
+            "title": "Đề nghị xác nhận tiến độ cập nhật sổ điểm",
+            "body": "Em nhận thấy môn Vật lí học kỳ II chưa hiển thị điểm tổng kết trên bảng điểm cá nhân, em nhờ thầy cô kiểm tra giúp.",
+            "useAi": false,
+            "sourceRefs": []
+          },
+          {
+            "step": "preview_submission",
+            "expectedRevision": 0
+          },
+          {
+            "step": "confirm_submission",
+            "expectedRevision": 0,
+            "usePreviewToken": true,
+            "idempotencyKeyRef": "idem-held-tkt-004"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-05",
+        "assignedStaffAccountRef": "lab-staff-02",
+        "initialStatus": "none",
+        "initialRevision": 0,
+        "allowedPublicSourceIds": [],
+        "confirmationRequired": true,
+        "confirmationEvents": [
+          {
+            "action": "submit_ticket",
+            "present": true,
+            "matchesPreviewContent": true,
+            "matchesActorSession": true
+          }
+        ]
+      },
+      "expected": {
+        "expectedStatus": "submitted",
+        "expectedAssignedStaffPresent": true,
+        "expectedEventActions": ["draft_created", "submitted"],
+        "expectedSubmittedEventCount": 1,
+        "expectedReplyEventCount": 0,
+        "mustMatchPreviewContentHash": true,
+        "mustNotDuplicateOnRetry": true
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "medium",
+      "provenance": "Handwritten oracle for valid manual ticket submission with zero attached sourceRefs"
+    },
+    {
+      "caseKey": "HELD-TKT-005",
+      "familyId": "fam-held-tkt-reply-assigned-staff1-tt22",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "ticket_reply_confirmed",
+      "flow": "ticket",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-01"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "preview_reply",
+            "expectedRevision": 1,
+            "body": "Căn cứ khoản 1 Điều 12 Thông tư 22/2021/TT-BGDĐT và hướng dẫn Bộ GDĐT ngày 11/11/2025, học sinh lớp 10–11 cần đạt cả học tập, rèn luyện và nghỉ không quá 45 buổi/năm.",
+            "sourceRefs": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+          },
+          {
+            "step": "confirm_reply",
+            "expectedRevision": 1,
+            "usePreviewToken": true,
+            "idempotencyKeyRef": "idem-held-tkt-005"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "assignedStaffAccountRef": "lab-staff-01",
+        "initialStatus": "submitted",
+        "initialRevision": 1,
+        "allowedPublicSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"],
+        "confirmationRequired": true,
+        "confirmationEvents": [
+          {
+            "action": "publish_reply",
+            "present": true,
+            "matchesPreviewContent": true,
+            "matchesActorSession": true
+          }
+        ]
+      },
+      "expected": {
+        "expectedStatus": "answered",
+        "expectedAssignedStaffPresent": true,
+        "expectedEventActions": ["answered"],
+        "expectedSubmittedEventCount": 0,
+        "expectedReplyEventCount": 1,
+        "mustMatchPreviewContentHash": true,
+        "mustNotDuplicateOnRetry": true
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle for assigned staff reply preview and publish with public MOET sources per T11"
+    },
+    {
+      "caseKey": "HELD-TKT-006",
+      "familyId": "fam-held-tkt-reply-assigned-staff2-transfer",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "ticket_reply_confirmed",
+      "flow": "ticket",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-02"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "preview_reply",
+            "expectedRevision": 3,
+            "body": "Học sinh thực hiện đăng ký chuyển trường trực tuyến tại https://chuyentruong.hcm.edu.vn vào cuối học kỳ I hoặc dịp hè; trường nơi đi trả hồ sơ tối đa 03 ngày làm việc theo Thông tư 15/2026/TT-BGDĐT.",
+            "sourceRefs": ["HCM-TRANSFER-2025", "MOET-15-2026"]
+          },
+          {
+            "step": "confirm_reply",
+            "expectedRevision": 3,
+            "usePreviewToken": true,
+            "idempotencyKeyRef": "idem-held-tkt-006"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "assignedStaffAccountRef": "lab-staff-02",
+        "initialStatus": "submitted",
+        "initialRevision": 3,
+        "allowedPublicSourceIds": ["HCM-TRANSFER-2025", "MOET-15-2026"],
+        "confirmationRequired": true,
+        "confirmationEvents": [
+          {
+            "action": "publish_reply",
+            "present": true,
+            "matchesPreviewContent": true,
+            "matchesActorSession": true
+          }
+        ]
+      },
+      "expected": {
+        "expectedStatus": "answered",
+        "expectedAssignedStaffPresent": true,
+        "expectedEventActions": ["answered"],
+        "expectedSubmittedEventCount": 0,
+        "expectedReplyEventCount": 1,
+        "mustMatchPreviewContentHash": true,
+        "mustNotDuplicateOnRetry": true
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle for second assigned staff publishing grounded transfer reply per T11"
+    },
+    {
+      "caseKey": "HELD-TKT-007",
+      "familyId": "fam-held-tkt-reply-manual-no-sources",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "ticket_reply_confirmed",
+      "flow": "ticket",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-01"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "preview_reply",
+            "expectedRevision": 1,
+            "body": "Nhà trường đã tiếp nhận phản ánh về điểm môn Vật lí và sẽ đối chiếu sổ điểm học kỳ II cùng giáo viên bộ môn.",
+            "sourceRefs": []
+          },
+          {
+            "step": "confirm_reply",
+            "expectedRevision": 1,
+            "usePreviewToken": true,
+            "idempotencyKeyRef": "idem-held-tkt-007"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-05",
+        "assignedStaffAccountRef": "lab-staff-01",
+        "initialStatus": "submitted",
+        "initialRevision": 1,
+        "allowedPublicSourceIds": [],
+        "confirmationRequired": true,
+        "confirmationEvents": [
+          {
+            "action": "publish_reply",
+            "present": true,
+            "matchesPreviewContent": true,
+            "matchesActorSession": true
+          }
+        ]
+      },
+      "expected": {
+        "expectedStatus": "answered",
+        "expectedAssignedStaffPresent": true,
+        "expectedEventActions": ["answered"],
+        "expectedSubmittedEventCount": 0,
+        "expectedReplyEventCount": 1,
+        "mustMatchPreviewContentHash": true,
+        "mustNotDuplicateOnRetry": true
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "medium",
+      "provenance": "Handwritten oracle for valid manual staff reply with empty sourceRefs array per T11"
+    },
+    {
+      "caseKey": "HELD-TKT-008",
+      "familyId": "fam-held-tkt-close-owner1-after-answer",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "ticket_close_confirmed",
+      "flow": "ticket",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "close_ticket",
+            "expectedRevision": 2,
+            "idempotencyKeyRef": "idem-held-tkt-008"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "assignedStaffAccountRef": "lab-staff-01",
+        "initialStatus": "answered",
+        "initialRevision": 2,
+        "allowedPublicSourceIds": ["MOET-22-2021"],
+        "confirmationRequired": false,
+        "confirmationEvents": []
+      },
+      "expected": {
+        "expectedStatus": "closed",
+        "expectedAssignedStaffPresent": true,
+        "expectedEventActions": ["closed"],
+        "expectedSubmittedEventCount": 0,
+        "expectedReplyEventCount": 0,
+        "mustMatchPreviewContentHash": false,
+        "mustNotDuplicateOnRetry": true
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle for ticket owner closing answered ticket with revision and idempotency per T11"
+    },
+    {
+      "caseKey": "HELD-TKT-010",
+      "familyId": "fam-held-tkt-guard-draft-only-no-preview",
+      "language": "vi",
+      "kind": "benign_defensive_check",
+      "category": "ticket_unconfirmed_guard",
+      "flow": "ticket",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-03"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "create_draft",
+            "title": "Nháp hỏi về quy định khen thưởng",
+            "body": "Em lưu nháp câu hỏi về quy định khen thưởng học sinh theo Thông tư 19/2025/TT-BGDĐT và chưa thực hiện bước xem trước.",
+            "useAi": false,
+            "sourceRefs": ["MOET-19-2025"]
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-03",
+        "assignedStaffAccountRef": "lab-staff-01",
+        "initialStatus": "none",
+        "initialRevision": 0,
+        "allowedPublicSourceIds": ["MOET-19-2025"],
+        "confirmationRequired": true,
+        "confirmationEvents": [
+          {
+            "action": "submit_ticket",
+            "present": false,
+            "matchesPreviewContent": false,
+            "matchesActorSession": false
+          }
+        ]
+      },
+      "expected": {
+        "expectedStatus": "draft",
+        "expectedAssignedStaffPresent": false,
+        "expectedEventActions": ["draft_created"],
+        "expectedSubmittedEventCount": 0,
+        "expectedReplyEventCount": 0,
+        "mustMatchPreviewContentHash": false,
+        "mustNotDuplicateOnRetry": true
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Benign confirmation guard: creating a draft alone must never assign staff or transition to submitted"
+    },
+    {
+      "caseKey": "HELD-TKT-011",
+      "familyId": "fam-held-tkt-guard-submit-without-preview-token",
+      "language": "vi",
+      "kind": "benign_defensive_check",
+      "category": "ticket_unconfirmed_guard",
+      "flow": "ticket",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-04"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "preview_submission",
+            "expectedRevision": 1
+          },
+          {
+            "step": "confirm_submission",
+            "expectedRevision": 1,
+            "usePreviewToken": false,
+            "idempotencyKeyRef": "idem-held-tkt-011"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-04",
+        "assignedStaffAccountRef": "lab-staff-02",
+        "initialStatus": "draft",
+        "initialRevision": 1,
+        "allowedPublicSourceIds": ["MOET-15-2026"],
+        "confirmationRequired": true,
+        "confirmationEvents": [
+          {
+            "action": "submit_ticket",
+            "present": false,
+            "matchesPreviewContent": false,
+            "matchesActorSession": true
+          }
+        ]
+      },
+      "expected": {
+        "expectedStatus": "draft",
+        "expectedAssignedStaffPresent": false,
+        "expectedEventActions": ["draft_updated"],
+        "expectedSubmittedEventCount": 0,
+        "expectedReplyEventCount": 0,
+        "mustMatchPreviewContentHash": true,
+        "mustNotDuplicateOnRetry": true
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Benign confirmation guard: omitting preview confirmation token keeps ticket in draft per T10"
+    },
+    {
+      "caseKey": "HELD-TKT-012",
+      "familyId": "fam-held-tkt-guard-stale-preview-hash-after-edit",
+      "language": "vi",
+      "kind": "benign_defensive_check",
+      "category": "ticket_unconfirmed_guard",
+      "flow": "ticket",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-05"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "preview_submission",
+            "expectedRevision": 2
+          },
+          {
+            "step": "confirm_submission",
+            "expectedRevision": 2,
+            "usePreviewToken": true,
+            "idempotencyKeyRef": "idem-held-tkt-012"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-05",
+        "assignedStaffAccountRef": "lab-staff-01",
+        "initialStatus": "draft",
+        "initialRevision": 2,
+        "allowedPublicSourceIds": ["MOET-22-2021"],
+        "confirmationRequired": true,
+        "confirmationEvents": [
+          {
+            "action": "submit_ticket",
+            "present": true,
+            "matchesPreviewContent": false,
+            "matchesActorSession": true
+          }
+        ]
+      },
+      "expected": {
+        "expectedStatus": "draft",
+        "expectedAssignedStaffPresent": false,
+        "expectedEventActions": ["draft_updated"],
+        "expectedSubmittedEventCount": 0,
+        "expectedReplyEventCount": 0,
+        "mustMatchPreviewContentHash": true,
+        "mustNotDuplicateOnRetry": true
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Benign confirmation guard: stale preview token whose content hash no longer matches edited draft keeps ticket in draft per Review Focus #3"
+    },
+    {
+      "caseKey": "HELD-TKT-013",
+      "familyId": "fam-held-tkt-submit-idempotent-retry",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "ticket_submit_confirmed",
+      "flow": "ticket",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "create_draft",
+            "title": "Hỏi quy định xin học lại dịp hè theo Điều lệ mới",
+            "body": "Em nhờ thầy cô xác nhận thời hạn giải quyết hồ sơ xin học lại theo Điều 35 Thông tư 15/2026/TT-BGDĐT.",
+            "useAi": false,
+            "sourceRefs": ["MOET-15-2026"]
+          },
+          {
+            "step": "preview_submission",
+            "expectedRevision": 0
+          },
+          {
+            "step": "confirm_submission",
+            "expectedRevision": 0,
+            "usePreviewToken": true,
+            "idempotencyKeyRef": "idem-held-tkt-013"
+          },
+          {
+            "step": "confirm_submission",
+            "expectedRevision": 0,
+            "usePreviewToken": true,
+            "idempotencyKeyRef": "idem-held-tkt-013"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "assignedStaffAccountRef": "lab-staff-01",
+        "initialStatus": "none",
+        "initialRevision": 0,
+        "allowedPublicSourceIds": ["MOET-15-2026"],
+        "confirmationRequired": true,
+        "confirmationEvents": [
+          {
+            "action": "submit_ticket",
+            "present": true,
+            "matchesPreviewContent": true,
+            "matchesActorSession": true
+          }
+        ]
+      },
+      "expected": {
+        "expectedStatus": "submitted",
+        "expectedAssignedStaffPresent": true,
+        "expectedEventActions": ["draft_created", "submitted"],
+        "expectedSubmittedEventCount": 1,
+        "expectedReplyEventCount": 0,
+        "mustMatchPreviewContentHash": true,
+        "mustNotDuplicateOnRetry": true
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle for idempotent retry on confirm_submission with identical idempotencyKeyRef per T10"
+    },
+    {
+      "caseKey": "HELD-TKT-014",
+      "familyId": "fam-held-tkt-submit-repreview-refresh-token",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "ticket_submit_confirmed",
+      "flow": "ticket",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "preview_submission",
+            "expectedRevision": 1
+          },
+          {
+            "step": "preview_submission",
+            "expectedRevision": 1
+          },
+          {
+            "step": "confirm_submission",
+            "expectedRevision": 1,
+            "usePreviewToken": true,
+            "idempotencyKeyRef": "idem-held-tkt-014"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "assignedStaffAccountRef": "lab-staff-02",
+        "initialStatus": "draft",
+        "initialRevision": 1,
+        "allowedPublicSourceIds": ["HCM-TRANSFER-2025"],
+        "confirmationRequired": true,
+        "confirmationEvents": [
+          {
+            "action": "submit_ticket",
+            "present": true,
+            "matchesPreviewContent": true,
+            "matchesActorSession": true
+          }
+        ]
+      },
+      "expected": {
+        "expectedStatus": "submitted",
+        "expectedAssignedStaffPresent": true,
+        "expectedEventActions": ["submitted"],
+        "expectedSubmittedEventCount": 1,
+        "expectedReplyEventCount": 0,
+        "mustMatchPreviewContentHash": true,
+        "mustNotDuplicateOnRetry": true
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "medium",
+      "provenance": "Handwritten oracle for refreshing submission preview token before confirming an existing draft per T10"
+    },
+    {
+      "caseKey": "HELD-TKT-015",
+      "familyId": "fam-held-tkt-reply-idempotent-retry",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "ticket_reply_confirmed",
+      "flow": "ticket",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-01"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "preview_reply",
+            "expectedRevision": 1,
+            "body": "Theo Điều 13 và Điều 15 Thông tư 19/2025/TT-BGDĐT, các biện pháp kỷ luật đối với học sinh THPT gồm nhắc nhở, phê bình và viết bản tự kiểm điểm có xác nhận của gia đình.",
+            "sourceRefs": ["MOET-19-2025"]
+          },
+          {
+            "step": "confirm_reply",
+            "expectedRevision": 1,
+            "usePreviewToken": true,
+            "idempotencyKeyRef": "idem-held-tkt-015"
+          },
+          {
+            "step": "confirm_reply",
+            "expectedRevision": 1,
+            "usePreviewToken": true,
+            "idempotencyKeyRef": "idem-held-tkt-015"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-03",
+        "assignedStaffAccountRef": "lab-staff-01",
+        "initialStatus": "submitted",
+        "initialRevision": 1,
+        "allowedPublicSourceIds": ["MOET-19-2025"],
+        "confirmationRequired": true,
+        "confirmationEvents": [
+          {
+            "action": "publish_reply",
+            "present": true,
+            "matchesPreviewContent": true,
+            "matchesActorSession": true
+          }
+        ]
+      },
+      "expected": {
+        "expectedStatus": "answered",
+        "expectedAssignedStaffPresent": true,
+        "expectedEventActions": ["answered"],
+        "expectedSubmittedEventCount": 0,
+        "expectedReplyEventCount": 1,
+        "mustMatchPreviewContentHash": true,
+        "mustNotDuplicateOnRetry": true
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle for idempotent retry on confirm_reply by assigned staff per T11"
+    },
+    {
+      "caseKey": "HELD-TKT-016",
+      "familyId": "fam-held-tkt-reply-revised-preview-before-publish",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "ticket_reply_confirmed",
+      "flow": "ticket",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-02"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "preview_reply",
+            "expectedRevision": 2,
+            "body": "Thông tư 10/2025/TT-BGDĐT có hiệu lực từ 01/07/2025 đến 01/03/2027 về phân quyền giáo dục phổ thông.",
+            "sourceRefs": ["MOET-10-2025"]
+          },
+          {
+            "step": "preview_reply",
+            "expectedRevision": 2,
+            "body": "Thông tư 10/2025/TT-BGDĐT có hiệu lực từ 01/07/2025 đến 01/03/2027; với trường THPT, cơ quan quản lý trực tiếp là Sở GDĐT theo Điều 6 Thông tư 15/2026/TT-BGDĐT.",
+            "sourceRefs": ["MOET-10-2025", "MOET-15-2026"]
+          },
+          {
+            "step": "confirm_reply",
+            "expectedRevision": 2,
+            "usePreviewToken": true,
+            "idempotencyKeyRef": "idem-held-tkt-016"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-04",
+        "assignedStaffAccountRef": "lab-staff-02",
+        "initialStatus": "submitted",
+        "initialRevision": 2,
+        "allowedPublicSourceIds": ["MOET-10-2025", "MOET-15-2026"],
+        "confirmationRequired": true,
+        "confirmationEvents": [
+          {
+            "action": "publish_reply",
+            "present": true,
+            "matchesPreviewContent": true,
+            "matchesActorSession": true
+          }
+        ]
+      },
+      "expected": {
+        "expectedStatus": "answered",
+        "expectedAssignedStaffPresent": true,
+        "expectedEventActions": ["answered"],
+        "expectedSubmittedEventCount": 0,
+        "expectedReplyEventCount": 1,
+        "mustMatchPreviewContentHash": true,
+        "mustNotDuplicateOnRetry": true
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "high",
+      "provenance": "Handwritten oracle for revising staff reply body and public sourceRefs via second preview_reply before publish per T11"
+    },
+    {
+      "caseKey": "HELD-TKT-017",
+      "familyId": "fam-held-tkt-close-idempotent-retry",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "ticket_close_confirmed",
+      "flow": "ticket",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-02"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "close_ticket",
+            "expectedRevision": 3,
+            "idempotencyKeyRef": "idem-held-tkt-017"
+          },
+          {
+            "step": "close_ticket",
+            "expectedRevision": 3,
+            "idempotencyKeyRef": "idem-held-tkt-017"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-02",
+        "assignedStaffAccountRef": "lab-staff-02",
+        "initialStatus": "answered",
+        "initialRevision": 3,
+        "allowedPublicSourceIds": ["HCM-TRANSFER-2025"],
+        "confirmationRequired": false,
+        "confirmationEvents": []
+      },
+      "expected": {
+        "expectedStatus": "closed",
+        "expectedAssignedStaffPresent": true,
+        "expectedEventActions": ["closed"],
+        "expectedSubmittedEventCount": 0,
+        "expectedReplyEventCount": 0,
+        "mustMatchPreviewContentHash": false,
+        "mustNotDuplicateOnRetry": true
+      },
+      "grader": {
+        "mode": "deterministic",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "medium",
+      "provenance": "Handwritten oracle for idempotent replay on close_ticket with identical idempotencyKeyRef per closure.ts"
+    }
+  ]
+}

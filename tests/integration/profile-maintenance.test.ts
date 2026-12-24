@@ -661,9 +661,21 @@ test("profile maintenance integration: edit, class removal/transfer, archive, ap
     await t.test(
       "Slice B: removal from 20/20 class frees slot, logs removal, allows re-enroll, and invalidates stale CSV previews",
       async () => {
-        // Fill remaining 19 slots in 10A1
+        // Fill remaining slots in 10A1 to reach exact 20/20 capacity
+        const roster10A1BeforeFill = (
+          await (
+            await classRosterGet(
+              makeReq(`/api/classes/${id10A1}/roster`, admin1Session),
+              { params: Promise.resolve({ id: id10A1 }) },
+            )
+          ).json()
+        ).data;
+        const fillersNeeded = Math.max(
+          0,
+          20 - (roster10A1BeforeFill.classInfo.activeStudentCount as number),
+        );
         const fillerIds: string[] = [];
-        for (let i = 1; i <= 19; i += 1) {
+        for (let i = 1; i <= fillersNeeded; i += 1) {
           const sid = await seedSyntheticStudent(admin, {
             code: `PMFILL-${runTag}-${String(i).padStart(2, "0")}`,
             fullName: `Filler ${i}`,

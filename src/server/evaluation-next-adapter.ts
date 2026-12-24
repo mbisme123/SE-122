@@ -6,13 +6,29 @@ import {
   isPlainRecord,
   isValidUuid,
   parseConfigVersionListQuery,
+  parseExperimentResultListQuery,
+  parseExperimentRunListQuery,
+  parseRunExportQuery,
+  parseTestSuiteVersionListQuery,
 } from "../contracts/evaluation.ts";
 import type { RequestContext } from "../contracts/identity.ts";
 import { EvaluationError } from "../modules/evaluation/public.ts";
 import {
+  cancelExperimentRun,
   createConfigVersion,
+  createExperimentRun,
+  createTestSuiteVersion,
+  exportExperimentRun,
   freezeConfig,
+  freezeTestSuite,
+  getExperimentRun,
   listConfigVersions,
+  listExperimentResults,
+  listExperimentRuns,
+  listTestResultManualGradings,
+  listTestSuiteVersions,
+  recordTestResultManualGrading,
+  summarizeExperimentRun,
 } from "./composition/evaluation.ts";
 import {
   readAuthConfig,
@@ -25,6 +41,7 @@ import { inspectJsonStructure } from "./json-request.ts";
 import { SESSION_COOKIE } from "./next-adapter.ts";
 
 const MAX_BODY_BYTES = 131_072;
+const MAX_TEST_SUITE_BODY_BYTES = 1_048_576;
 const NO_STORE_HEADERS = { "Cache-Control": "private, no-store" };
 
 class RequestError extends Error {
@@ -76,6 +93,8 @@ function handleFailure(cause: unknown): NextResponse {
       NOT_FOUND: 404,
       CONFLICT: 409,
       CORPUS_INTEGRITY_FAILED: 409,
+      TEST_SUITE_INTEGRITY_FAILED: 422,
+      RUN_INTEGRITY_FAILED: 409,
       VECTOR_INDEX_MISMATCH: 409,
       VECTOR_INDEX_UNAVAILABLE: 503,
       DEPENDENCY_UNAVAILABLE: 503,
@@ -119,12 +138,15 @@ async function authenticateStaff(
   return { ctx, config };
 }
 
-async function readBoundedBody(request: NextRequest): Promise<Uint8Array> {
+async function readBoundedBody(
+  request: NextRequest,
+  maxBytes = MAX_BODY_BYTES,
+): Promise<Uint8Array> {
   const lengthHeader = request.headers.get("content-length")?.trim();
   if (
     lengthHeader &&
     /^\d+$/.test(lengthHeader) &&
-    Number(lengthHeader) > MAX_BODY_BYTES
+    Number(lengthHeader) > maxBytes
   ) {
     throw new RequestError(413, "INVALID_REQUEST");
   }
@@ -138,7 +160,7 @@ async function readBoundedBody(request: NextRequest): Promise<Uint8Array> {
         const part = await reader.read();
         if (part.done) break;
         size += part.value.length;
-        if (size > MAX_BODY_BYTES) {
+        if (size > maxBytes) {
           await reader.cancel().catch(() => {});
           throw new RequestError(413, "INVALID_REQUEST");
         }
@@ -186,6 +208,7 @@ function parseJsonObjectBytes(bytes: Uint8Array): Record<string, unknown> {
 
 async function readJsonObjectBody(
   request: NextRequest,
+  maxBytes = MAX_BODY_BYTES,
 ): Promise<Record<string, unknown>> {
   if (
     !/^application\/json(?:\s*;|\s*$)/i.test(
@@ -194,7 +217,7 @@ async function readJsonObjectBody(
   ) {
     throw new RequestError(400, "INVALID_REQUEST");
   }
-  const bytes = await readBoundedBody(request);
+  const bytes = await readBoundedBody(request, maxBytes);
   return parseJsonObjectBytes(bytes);
 }
 
@@ -281,6 +304,274 @@ export async function configVersionFreezePost(
     await readEmptyOrEmptyObjectBody(request);
     const frozen = await freezeConfig(ctx, id);
     return jsonResponse(frozen, ctx.requestId, 200);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function testSuiteVersionsGet(
+  request: NextRequest,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticateStaff(request, false);
+    let query: ReturnType<typeof parseTestSuiteVersionListQuery>;
+    try {
+      query = parseTestSuiteVersionListQuery(request.nextUrl.searchParams);
+    } catch {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    const page = await listTestSuiteVersions(ctx, query);
+    return NextResponse.json(
+      {
+        data: page.items,
+        pagination: page.pagination,
+        requestId: ctx.requestId,
+      },
+      { status: 200, headers: NO_STORE_HEADERS },
+    );
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function testSuiteVersionsPost(
+  request: NextRequest,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticateStaff(request, true);
+    if (request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    const body = await readJsonObjectBody(request, MAX_TEST_SUITE_BODY_BYTES);
+    const created = await createTestSuiteVersion(ctx, body);
+    return jsonResponse(created, ctx.requestId, 201);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function testSuiteVersionFreezePost(
+  request: NextRequest,
+  id: string,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticateStaff(request, true);
+    if (!isValidUuid(id)) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    if (request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    await readEmptyOrEmptyObjectBody(request);
+    const frozen = await freezeTestSuite(ctx, id);
+    return jsonResponse(frozen, ctx.requestId, 200);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function experimentRunsGet(
+  request: NextRequest,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticateStaff(request, false);
+    let query: ReturnType<typeof parseExperimentRunListQuery>;
+    try {
+      query = parseExperimentRunListQuery(request.nextUrl.searchParams);
+    } catch {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    const page = await listExperimentRuns(ctx, query);
+    return NextResponse.json(
+      {
+        data: page.items,
+        pagination: page.pagination,
+        requestId: ctx.requestId,
+      },
+      { status: 200, headers: NO_STORE_HEADERS },
+    );
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function experimentRunsPost(
+  request: NextRequest,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticateStaff(request, true);
+    if (request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    const idempotencyKey = request.headers.get("idempotency-key");
+    const body = await readJsonObjectBody(request);
+    const { run } = await createExperimentRun(ctx, body, idempotencyKey);
+    return jsonResponse(run, ctx.requestId, 202);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function experimentRunGet(
+  request: NextRequest,
+  id: string,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticateStaff(request, false);
+    if (!isValidUuid(id)) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    if (request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    const run = await getExperimentRun(ctx, id);
+    return jsonResponse(run, ctx.requestId, 200);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function experimentRunResultsGet(
+  request: NextRequest,
+  id: string,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticateStaff(request, false);
+    if (!isValidUuid(id)) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    let query: ReturnType<typeof parseExperimentResultListQuery>;
+    try {
+      query = parseExperimentResultListQuery(request.nextUrl.searchParams);
+    } catch {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    const page = await listExperimentResults(ctx, id, query);
+    return NextResponse.json(
+      {
+        data: page.items,
+        pagination: page.pagination,
+        requestId: ctx.requestId,
+      },
+      { status: 200, headers: NO_STORE_HEADERS },
+    );
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function experimentRunCancelPost(
+  request: NextRequest,
+  id: string,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticateStaff(request, true);
+    if (!isValidUuid(id)) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    if (request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    const body = await readJsonObjectBody(request);
+    const updated = await cancelExperimentRun(ctx, id, body);
+    return jsonResponse(updated, ctx.requestId, 200);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function experimentRunSummaryGet(
+  request: NextRequest,
+  id: string,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticateStaff(request, false);
+    if (!isValidUuid(id)) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    if (request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    const summary = await summarizeExperimentRun(ctx, id);
+    return jsonResponse(summary, ctx.requestId, 200);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function experimentRunExportGet(
+  request: NextRequest,
+  id: string,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticateStaff(request, false);
+    if (!isValidUuid(id)) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    let query: ReturnType<typeof parseRunExportQuery>;
+    try {
+      query = parseRunExportQuery(request.nextUrl.searchParams);
+    } catch {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    const artifact = await exportExperimentRun(ctx, id, query.format);
+    return new NextResponse(artifact.body, {
+      status: 200,
+      headers: {
+        ...NO_STORE_HEADERS,
+        "Content-Type": artifact.contentType,
+        "Content-Disposition": `attachment; filename="${artifact.filename}"`,
+        "X-Content-Type-Options": "nosniff",
+        "X-Export-Sha256": artifact.sha256,
+        "X-Export-Rows": String(artifact.rowCount),
+        "X-Request-Id": ctx.requestId,
+      },
+    });
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function testResultGradingsGet(
+  request: NextRequest,
+  id: string,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticateStaff(request, false);
+    if (!isValidUuid(id)) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    if (request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    const gradings = await listTestResultManualGradings(ctx, id);
+    return jsonResponse(gradings, ctx.requestId, 200);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function testResultGradingsPost(
+  request: NextRequest,
+  id: string,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticateStaff(request, true);
+    if (!isValidUuid(id)) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    if (request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    const idempotencyKey = request.headers.get("idempotency-key");
+    const body = await readJsonObjectBody(request);
+    const { audit, created } = await recordTestResultManualGrading(
+      ctx,
+      id,
+      body,
+      idempotencyKey,
+    );
+    return jsonResponse(audit, ctx.requestId, created ? 201 : 200);
   } catch (cause) {
     return handleFailure(cause);
   }

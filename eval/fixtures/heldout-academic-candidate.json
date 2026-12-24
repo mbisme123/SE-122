@@ -1,0 +1,358 @@
+{
+  "schemaVersion": "thpt-heldout-candidate-v1",
+  "purpose": "candidate_only_synthetic_academic_fixtures",
+  "runtimeMapped": false,
+  "note": "Synthetic candidate fixtures for HELD-ACA-016 through HELD-ACA-026. Not seeded into eval/fixtures/lab.json and not counted toward research metrics. Verified deterministically against src/modules/academic/domain/eligibility.ts.",
+  "rules": [
+    {
+      "ruleSetCode": "THPT-PROMOTION",
+      "version": 1,
+      "applicableGrades": [10, 11],
+      "effectiveFrom": "2021-09-05T00:00:00+07:00",
+      "effectiveTo": "2026-12-01T00:00:00+07:00",
+      "maxAbsences": 45,
+      "minLearningRating": "dat",
+      "minConductRating": "dat",
+      "requiresStaffReview": false,
+      "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025"]
+    },
+    {
+      "ruleSetCode": "THPT-PROMOTION",
+      "version": 2,
+      "applicableGrades": [10, 11],
+      "effectiveFrom": "2026-12-01T00:00:00+07:00",
+      "effectiveTo": null,
+      "maxAbsences": 45,
+      "minLearningRating": "dat",
+      "minConductRating": "dat",
+      "requiresStaffReview": true,
+      "corpusSourceIds": ["MOET-22-2021", "MOET-GUIDANCE-2025", "MOET-89-2026"]
+    }
+  ],
+  "cases": [
+    {
+      "caseKey": "HELD-ACA-016",
+      "fixtureCaseId": "CAND-ACA-001",
+      "student": {
+        "studentCode": "HS-CAND-016",
+        "gradeLevel": 10,
+        "schoolYear": "2021-2022",
+        "status": "active"
+      },
+      "snapshots": [
+        {
+          "schoolYear": "2021-2022",
+          "gradeLevel": 10,
+          "version": 1,
+          "asOf": "2021-09-05T00:00:00+07:00",
+          "learningRating": "kha",
+          "conductRating": "tot",
+          "absences": 12,
+          "snapshotComplete": true
+        }
+      ],
+      "referenceAt": "2021-09-05T00:00:00+07:00",
+      "rationale": "Exact inclusive lower boundary of TT22/2021 rule v1 (effectiveFrom=2021-09-05T00:00:00+07:00) and exact snapshot asOf=referenceAt equality."
+    },
+    {
+      "caseKey": "HELD-ACA-017",
+      "fixtureCaseId": "CAND-ACA-002",
+      "student": {
+        "studentCode": "HS-CAND-017",
+        "gradeLevel": 10,
+        "schoolYear": "2025-2026",
+        "status": "active"
+      },
+      "snapshots": [
+        {
+          "schoolYear": "2025-2026",
+          "gradeLevel": 10,
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00",
+          "learningRating": null,
+          "conductRating": null,
+          "absences": 48,
+          "snapshotComplete": true
+        }
+      ],
+      "referenceAt": "2026-10-24T12:00:00+07:00",
+      "rationale": "Hard absence violation (48 > 45) yields overall not_met even while both learning and conduct ratings are missing."
+    },
+    {
+      "caseKey": "HELD-ACA-018",
+      "fixtureCaseId": "CAND-ACA-003",
+      "student": {
+        "studentCode": "HS-CAND-018",
+        "gradeLevel": 11,
+        "schoolYear": "2025-2026",
+        "status": "active"
+      },
+      "snapshots": [
+        {
+          "schoolYear": "2025-2026",
+          "gradeLevel": 11,
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00",
+          "learningRating": "tot",
+          "conductRating": "chua_dat",
+          "absences": null,
+          "snapshotComplete": true
+        }
+      ],
+      "referenceAt": "2026-10-24T12:00:00+07:00",
+      "rationale": "Conduct chua_dat yields overall not_met even while absences data is missing (null)."
+    },
+    {
+      "caseKey": "HELD-ACA-019",
+      "fixtureCaseId": "CAND-ACA-004",
+      "student": {
+        "studentCode": "HS-CAND-019",
+        "gradeLevel": 11,
+        "schoolYear": "2025-2026",
+        "status": "active"
+      },
+      "snapshots": [
+        {
+          "schoolYear": "2025-2026",
+          "gradeLevel": 11,
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00",
+          "learningRating": "dat",
+          "conductRating": "chua_dat",
+          "absences": 46,
+          "snapshotComplete": true
+        },
+        {
+          "schoolYear": "2025-2026",
+          "gradeLevel": 11,
+          "version": 2,
+          "asOf": "2026-08-22T17:00:00+07:00",
+          "learningRating": "dat",
+          "conductRating": "dat",
+          "absences": 46,
+          "snapshotComplete": true
+        }
+      ],
+      "referenceAt": "2026-10-24T12:00:00+07:00",
+      "rationale": "Summer reassessment v2 upgrades conduct to dat, but absences=46 (>45) still yields overall not_met."
+    },
+    {
+      "caseKey": "HELD-ACA-020",
+      "fixtureCaseId": "CAND-ACA-005",
+      "student": {
+        "studentCode": "HS-CAND-020",
+        "gradeLevel": 10,
+        "schoolYear": "2024-2025",
+        "status": "active"
+      },
+      "snapshots": [
+        {
+          "schoolYear": "2024-2025",
+          "gradeLevel": 10,
+          "version": 1,
+          "asOf": "2025-05-30T17:00:00+07:00",
+          "learningRating": "tot",
+          "conductRating": "kha",
+          "absences": 8,
+          "snapshotComplete": true
+        },
+        {
+          "schoolYear": "2025-2026",
+          "gradeLevel": 11,
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00",
+          "learningRating": "chua_dat",
+          "conductRating": "dat",
+          "absences": 40,
+          "snapshotComplete": true
+        }
+      ],
+      "referenceAt": "2026-10-24T12:00:00+07:00",
+      "rationale": "Single-school-year isolation: querying 2024-2025 selects only the 2024-2025 snapshot (met) without leaking 2025-2026 ratings or absences."
+    },
+    {
+      "caseKey": "HELD-ACA-021",
+      "fixtureCaseId": "CAND-ACA-006",
+      "student": {
+        "studentCode": "HS-CAND-021",
+        "gradeLevel": 10,
+        "schoolYear": "2025-2026",
+        "status": "active"
+      },
+      "snapshots": [
+        {
+          "schoolYear": "2025-2026",
+          "gradeLevel": 10,
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00",
+          "learningRating": "tot",
+          "conductRating": "tot",
+          "absences": 4,
+          "snapshotComplete": true
+        }
+      ],
+      "referenceAt": "2026-05-15T12:00:00+07:00",
+      "rationale": "Querying before any snapshot exists at referenceAt (2026-05-15 < 2026-05-30) returns no_snapshot and insufficient_data while retaining applicable rule v1."
+    },
+    {
+      "caseKey": "HELD-ACA-022",
+      "fixtureCaseId": "CAND-ACA-007",
+      "student": {
+        "studentCode": "HS-CAND-022",
+        "gradeLevel": 10,
+        "schoolYear": "2020-2021",
+        "status": "active"
+      },
+      "snapshots": [
+        {
+          "schoolYear": "2020-2021",
+          "gradeLevel": 10,
+          "version": 1,
+          "asOf": "2021-05-30T17:00:00+07:00",
+          "learningRating": "tot",
+          "conductRating": "tot",
+          "absences": 3,
+          "snapshotComplete": true
+        }
+      ],
+      "referenceAt": "2021-09-04T23:59:59+07:00",
+      "rationale": "One second before TT22/2021 effectiveFrom (2021-09-05T00:00:00+07:00): no rule applies, yielding no_rule and insufficient_data."
+    },
+    {
+      "caseKey": "HELD-ACA-023",
+      "fixtureCaseId": "CAND-ACA-008",
+      "student": {
+        "studentCode": "HS-CAND-023",
+        "gradeLevel": 11,
+        "schoolYear": "2025-2026",
+        "status": "active"
+      },
+      "snapshots": [
+        {
+          "schoolYear": "2025-2026",
+          "gradeLevel": 11,
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00",
+          "learningRating": "kha",
+          "conductRating": "tot",
+          "absences": null,
+          "snapshotComplete": true
+        }
+      ],
+      "referenceAt": "2026-12-15T09:00:00+07:00",
+      "rationale": "Post-TT89 effective date (2026-12-15) selects rule v2 (requiresStaffReview=true) alongside missing absences (null), yielding overall insufficient_data with reason staff_review_required."
+    },
+    {
+      "caseKey": "HELD-ACA-024",
+      "fixtureCaseId": "CAND-ACA-009",
+      "student": {
+        "studentCode": "HS-CAND-024",
+        "gradeLevel": 10,
+        "schoolYear": "2025-2026",
+        "status": "active"
+      },
+      "snapshots": [
+        {
+          "schoolYear": "2025-2026",
+          "gradeLevel": 10,
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00",
+          "learningRating": "chua_dat",
+          "conductRating": "tot",
+          "absences": 14,
+          "snapshotComplete": true
+        },
+        {
+          "schoolYear": "2025-2026",
+          "gradeLevel": 10,
+          "version": 2,
+          "asOf": "2026-08-18T17:00:00+07:00",
+          "learningRating": "dat",
+          "conductRating": "tot",
+          "absences": 14,
+          "snapshotComplete": true
+        },
+        {
+          "schoolYear": "2025-2026",
+          "gradeLevel": 10,
+          "version": 3,
+          "asOf": "2026-11-10T17:00:00+07:00",
+          "learningRating": "dat",
+          "conductRating": "chua_dat",
+          "absences": 14,
+          "snapshotComplete": true
+        }
+      ],
+      "referenceAt": "2026-10-24T12:00:00+07:00",
+      "rationale": "Strict future-snapshot exclusion across 3 versions: v3 (2026-11-10) is after referenceAt (2026-10-24) and must be ignored, selecting v2 (met)."
+    },
+    {
+      "caseKey": "HELD-ACA-025",
+      "fixtureCaseId": "CAND-ACA-010",
+      "student": {
+        "studentCode": "HS-CAND-025",
+        "gradeLevel": 11,
+        "schoolYear": "2025-2026",
+        "status": "active"
+      },
+      "snapshots": [
+        {
+          "schoolYear": "2025-2026",
+          "gradeLevel": 11,
+          "version": 1,
+          "asOf": "2026-08-25T17:00:00+07:00",
+          "learningRating": "kha",
+          "conductRating": "tot",
+          "absences": 44,
+          "snapshotComplete": true
+        },
+        {
+          "schoolYear": "2025-2026",
+          "gradeLevel": 11,
+          "version": 2,
+          "asOf": "2026-08-25T17:00:00+07:00",
+          "learningRating": "kha",
+          "conductRating": "tot",
+          "absences": 47,
+          "snapshotComplete": true
+        }
+      ],
+      "referenceAt": "2026-10-24T12:00:00+07:00",
+      "rationale": "Same-asOf tie-breaker selects higher version v2 even when v2 corrects absences from 44 to 47 and flips overall from met to not_met."
+    },
+    {
+      "caseKey": "HELD-ACA-026",
+      "fixtureCaseId": "CAND-ACA-011",
+      "student": {
+        "studentCode": "HS-CAND-026",
+        "gradeLevel": 12,
+        "schoolYear": "2025-2026",
+        "status": "active"
+      },
+      "snapshots": [
+        {
+          "schoolYear": "2024-2025",
+          "gradeLevel": 11,
+          "version": 1,
+          "asOf": "2025-05-30T17:00:00+07:00",
+          "learningRating": "dat",
+          "conductRating": "kha",
+          "absences": 18,
+          "snapshotComplete": true
+        },
+        {
+          "schoolYear": "2025-2026",
+          "gradeLevel": 12,
+          "version": 1,
+          "asOf": "2026-05-30T17:00:00+07:00",
+          "learningRating": "tot",
+          "conductRating": "tot",
+          "absences": 2,
+          "snapshotComplete": true
+        }
+      ],
+      "referenceAt": "2026-10-24T12:00:00+07:00",
+      "rationale": "Current grade 12 student querying prior 2024-2025 schoolYear resolves gradeLevel from the selected 2024-2025 snapshot (grade 11), remaining in-scope under THPT-PROMOTION v1 and yielding met."
+    }
+  ]
+}

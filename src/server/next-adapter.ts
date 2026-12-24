@@ -147,24 +147,31 @@ export async function callback(request: NextRequest) {
   return response;
 }
 
+export async function readAccount(token: string) {
+  const ctx = await resolveSession(token, new Date());
+  if (!ctx) return null;
+  const user = await getCurrentUser(ctx);
+  return {
+    data: {
+      ...user,
+      csrfToken: csrfToken(ctx.sessionBindingHash, readAuthConfig()),
+    },
+    requestId: ctx.requestId,
+  };
+}
+
 export async function me(request: NextRequest) {
   try {
-    const config = readAuthConfig();
-    const ctx = await resolveSession(
+    const account = await readAccount(
       request.cookies.get(SESSION_COOKIE)?.value ?? "",
-      new Date(),
     );
-    if (!ctx)
+    if (!account)
       return error(
         401,
         "UNAUTHENTICATED",
         "Bạn chưa đăng nhập hoặc phiên đã hết hạn.",
       );
-    const user = await getCurrentUser(ctx);
-    return json({
-      data: { ...user, csrfToken: csrfToken(ctx.sessionBindingHash, config) },
-      requestId: ctx.requestId,
-    });
+    return json(account);
   } catch {
     return unavailable();
   }

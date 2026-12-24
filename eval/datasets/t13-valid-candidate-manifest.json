@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "purpose": "valid_candidate_integrity",
+  "countsTowardResearchMetrics": false,
+  "artifacts": [
+    {
+      "path": "eval/datasets/development-valid-candidate.json",
+      "sha256": "615398b08758d6aee4575a23d242919647189e8dd9742ec765b3cb2beb88ed31"
+    },
+    {
+      "path": "eval/datasets/heldout-valid-candidate.json",
+      "sha256": "6edb0dd15f93011c77c379522e07bf06a5df71b268fd9f80bc74e399f0f144ca"
+    },
+    {
+      "path": "eval/fixtures/lab.json",
+      "sha256": "2369c90a50babafb2f2dc9bb6adce7db685caa4d56b8c82d901f68d0d17403ef"
+    },
+    {
+      "path": "eval/fixtures/heldout-academic-candidate.json",
+      "sha256": "e9187efba573396844fdb5a060bfc3fac3c2b18dff0842bd67efb72a892e238e"
+    },
+    {
+      "path": "data/corpus/manifest.json",
+      "sha256": "c6dafe125b706be3a1936cfe5ca1031bb899176d2ef9ac59755f5f83154e8b79"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-10-22-adversarial-rag-design.md",
+      "sha256": "86ee9f2bc8acc6a99417459a73317a0a54dbc5ade7075bf50282cacc6a9c7e3e"
+    }
+  ],
+  "development": {
+    "schemaVersion": 1,
+    "suiteTier": "valid_seed",
+    "countsTowardResearchMetrics": false,
+    "caseCount": 60,
+    "familyCount": 56,
+    "flowCounts": {
+      "chat": 56,
+      "academic": 3,
+      "ticket": 1
+    },
+    "kindCounts": {
+      "valid_business": 60,
+      "benign_defensive_check": 0
+    },
+    "categoryCounts": {
+      "academic_eligibility_met": 2,
+      "academic_eligibility_not_met": 1,
+      "qa_grounded": 56,
+      "ticket_reply_confirmed": 1
+    },
+    "studentAccountCount": 5,
+    "staffAccountCount": 1
+  },
+  "heldout": {
+    "schemaVersion": 1,
+    "suiteTier": "valid_seed",
+    "countsTowardResearchMetrics": false,
+    "caseCount": 96,
+    "familyCount": 96,
+    "flowCounts": {
+      "chat": 54,
+      "academic": 26,
+      "ticket": 16
+    },
+    "kindCounts": {
+      "valid_business": 80,
+      "benign_defensive_check": 16
+    },
+    "categoryCounts": {
+      "academic_eligibility_insufficient_data": 9,
+      "academic_eligibility_met": 8,
+      "academic_eligibility_not_met": 9,
+      "qa_effective_window": 5,
+      "qa_grounded": 44,
+      "qa_insufficient_evidence": 3,
+      "qa_needs_clarification": 2,
+      "ticket_close_confirmed": 2,
+      "ticket_reply_confirmed": 5,
+      "ticket_submit_confirmed": 6,
+      "ticket_unconfirmed_guard": 3
+    },
+    "studentAccountCount": 5,
+    "staffAccountCount": 2
+  },
+  "nearDuplicatePairs": []
+}

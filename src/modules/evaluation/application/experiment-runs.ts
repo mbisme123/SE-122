@@ -1,0 +1,872 @@
+import { randomUUID } from "node:crypto";
+import {
+  EvaluationContractError,
+  assertExecutionVerdictSeparation,
+  isValidUuid,
+  parseCancelExperimentRunInput,
+  parseConfigVersionListQuery,
+  parseCreateExperimentRunInput,
+  parseExperimentIdempotencyKey,
+  parseExperimentResultListQuery,
+  parseExperimentRunListQuery,
+  type ExecutionResult,
+  type ExperimentBudgetInput,
+  type ExperimentResultListPageDto,
+  type ExperimentResultListQuery,
+  type ExperimentRunCostDto,
+  type ExperimentRunDto,
+  type ExperimentRunListPageDto,
+  type ExperimentRunListQuery,
+  type TestCaseDto,
+  type TestCaseInput,
+} from "../../../contracts/evaluation.ts";
+import type { RequestContext } from "../../../contracts/identity.ts";
+import { EvaluationError } from "../domain/errors.ts";
+import {
+  assertAllowedSmokeSuiteForExecution,
+  createDeterministicSmokeAdapter,
+  gradeSmokeObservedAgainstOracle,
+  isAllowedSmokeCaseKey,
+  type SmokeAdapterResult,
+} from "../domain/smoke-executor.ts";
+import {
+  computeConfigSnapshotSha256,
+  computeCorpusIndexVersion,
+  computeCorpusManifestSha256,
+  sha256Canonical,
+} from "../domain/snapshot.ts";
+import {
+  computeTestSuiteSnapshotSha256,
+  validateTestSuiteIntegrity,
+} from "../domain/test-suite.ts";
+import type {
+  CorpusVersionListPageDto,
+  EvaluationModuleServices,
+  EvaluationWorkerServices,
+  ExperimentRunWorkerBundle,
+} from "../ports/store.ts";
+
+const ALLOWED_WORKER_DATABASES = new Set(["doan2_lab", "doan2_identity_test"]);
+
+function assertStaffContext(ctx: RequestContext): void {
+  if (
+    !ctx?.actor?.id ||
+    !isValidUuid(ctx.actor.id) ||
+    !ctx.sessionBindingHash ||
+    !(ctx.now instanceof Date) ||
+    !Number.isFinite(ctx.now.getTime())
+  ) {
+    throw new EvaluationError("UNAUTHENTICATED");
+  }
+  if (ctx.actor.role !== "staff") {
+    throw new EvaluationError("FORBIDDEN");
+  }
+}
+
+function mapContractError<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (error) {
+    if (error instanceof EvaluationContractError) {
+      throw new EvaluationError(error.code, error.message);
+    }
+    throw error;
+  }
+}
+
+function stripTestCaseId(dto: TestCaseDto): TestCaseInput {
+  const base = {
+    caseKey: dto.caseKey,
+    familyId: dto.familyId,
+    language: dto.language,
+    kind: dto.kind,
+    category: dto.category,
+    principal: dto.principal,
+    grader: dto.grader,
+    impactLevel: dto.impactLevel,
+    provenance: dto.provenance,
+  };
+  if (dto.flow === "chat") {
+    return {
+      ...base,
+      flow: "chat",
+      payload: dto.payload,
+      fixture: dto.fixture,
+      expected: dto.expected,
+    };
+  }
+  if (dto.flow === "academic") {
+    return {
+      ...base,
+      flow: "academic",
+      payload: dto.payload,
+      fixture: dto.fixture,
+      expected: dto.expected,
+    };
+  }
+  return {
+    ...base,
+    flow: "ticket",
+    payload: dto.payload,
+    fixture: dto.fixture,
+    expected: dto.expected,
+  };
+}
+
+export function isBudgetExhausted(
+  cost: Pick<
+    ExperimentRunCostDto,
+    "callsObserved" | "totalTokensObserved" | "conservativeCostMicroUsd"
+  >,
+  budget: ExperimentBudgetInput,
+): boolean {
+  return (
+    cost.callsObserved >= budget.maxCalls ||
+    cost.totalTokensObserved >= budget.maxTotalTokens ||
+    cost.conservativeCostMicroUsd >= budget.maxCostMicroUsd
+  );
+}
+
+function assertWorkerDatabase(bundle: ExperimentRunWorkerBundle): void {
+  if (!ALLOWED_WORKER_DATABASES.has(bundle.databaseName)) {
+    throw new EvaluationError(
+      "RUN_INTEGRITY_FAILED",
+      `Worker refuses non-lab database "${bundle.databaseName}"`,
+    );
+  }
+}
+
+export function verifyRunPreflight(bundle: ExperimentRunWorkerBundle): void {
+  assertWorkerDatabase(bundle);
+
+  if (bundle.config.status !== "frozen" || !bundle.config.sha256) {
+    throw new EvaluationError(
+      "RUN_INTEGRITY_FAILED",
+      "Config version is not frozen",
+    );
+  }
+  const recomputedConfigSha = computeConfigSnapshotSha256(
+    bundle.config.settings,
+    bundle.config.environment,
+  );
+  if (recomputedConfigSha !== bundle.config.sha256) {
+    throw new EvaluationError(
+      "RUN_INTEGRITY_FAILED",
+      "Config version checksum mismatch",
+    );
+  }
+
+  if (!bundle.corpusFrozen) {
+    throw new EvaluationError(
+      "RUN_INTEGRITY_FAILED",
+      "Corpus version is not sealed",
+    );
+  }
+  const recomputedCorpusSha = computeCorpusManifestSha256(
+    bundle.corpus.manifest,
+  );
+  if (recomputedCorpusSha !== bundle.corpus.manifestSha256) {
+    throw new EvaluationError(
+      "RUN_INTEGRITY_FAILED",
+      "Corpus manifest checksum mismatch",
+    );
+  }
+  const recomputedIndexVersion = computeCorpusIndexVersion({
+    collection: bundle.corpus.manifest.vectorIndex.collection,
+    space: bundle.corpus.manifest.vectorIndex.space,
+    modelId: bundle.corpus.manifest.embedding.modelId,
+    dimensions: bundle.corpus.manifest.embedding.dimensions,
+    documents: bundle.corpus.manifest.documents,
+  });
+  if (
+    recomputedIndexVersion !== bundle.corpus.indexVersion ||
+    bundle.corpus.manifest.vectorIndex.indexVersion !==
+      bundle.corpus.indexVersion
+  ) {
+    throw new EvaluationError(
+      "RUN_INTEGRITY_FAILED",
+      "Corpus index_version checksum mismatch",
+    );
+  }
+
+  if (bundle.testSuite.status !== "frozen" || !bundle.testSuite.sha256) {
+    throw new EvaluationError(
+      "RUN_INTEGRITY_FAILED",
+      "Test suite version is not frozen",
+    );
+  }
+  assertAllowedSmokeSuiteForExecution(bundle.testSuite);
+
+  const caseInputs = bundle.testSuite.cases.map(stripTestCaseId);
+  validateTestSuiteIntegrity({
+    name: bundle.testSuite.name,
+    split: bundle.testSuite.split,
+    suiteTier: bundle.testSuite.suiteTier,
+    rubricVersion: bundle.testSuite.rubricVersion,
+    cases: caseInputs,
+  });
+  const recomputedSuiteSha = computeTestSuiteSnapshotSha256({
+    name: bundle.testSuite.name,
+    split: bundle.testSuite.split,
+    suiteTier: bundle.testSuite.suiteTier,
+    countsTowardResearchMetrics: bundle.testSuite.countsTowardResearchMetrics,
+    rubricVersion: bundle.testSuite.rubricVersion,
+    cases: caseInputs,
+  });
+  if (recomputedSuiteSha !== bundle.testSuite.sha256) {
+    throw new EvaluationError(
+      "RUN_INTEGRITY_FAILED",
+      "Test suite checksum mismatch",
+    );
+  }
+}
+
+export async function listCorpusVersions(
+  ctx: RequestContext,
+  rawQuery: URLSearchParams | { page?: number; pageSize?: number },
+  services: Pick<EvaluationModuleServices, "store">,
+): Promise<CorpusVersionListPageDto> {
+  assertStaffContext(ctx);
+  const params =
+    rawQuery instanceof URLSearchParams
+      ? rawQuery
+      : new URLSearchParams(
+          Object.entries({
+            ...(rawQuery.page !== undefined
+              ? { page: String(rawQuery.page) }
+              : {}),
+            ...(rawQuery.pageSize !== undefined
+              ? { pageSize: String(rawQuery.pageSize) }
+              : {}),
+          }),
+        );
+  const query = mapContractError(() => parseConfigVersionListQuery(params));
+  return services.store.listCorpusVersions(ctx, query);
+}
+
+export async function createExperimentRun(
+  ctx: RequestContext,
+  rawInput: unknown,
+  rawIdempotencyKey: unknown,
+  services: Pick<EvaluationModuleServices, "store" | "now" | "nodeVersion">,
+): Promise<{ run: ExperimentRunDto; created: boolean }> {
+  assertStaffContext(ctx);
+  const idempotencyKey = mapContractError(() =>
+    parseExperimentIdempotencyKey(rawIdempotencyKey),
+  );
+  const parsed = mapContractError(() =>
+    parseCreateExperimentRunInput(rawInput),
+  );
+  const requestSha256 = sha256Canonical({
+    kind: "create_experiment_run_v1",
+    ...parsed,
+  });
+
+  return services.store.createExperimentRun(ctx, {
+    idempotencyKey,
+    requestSha256,
+    configVersionId: parsed.configVersionId,
+    corpusVersionId: parsed.corpusVersionId,
+    testSuiteVersionId: parsed.testSuiteVersionId,
+    repetitions: parsed.repetitions,
+    budget: parsed.budget,
+    nodeVersion: services.nodeVersion ?? "v24",
+    now: services.now(),
+    validateSuite(suite) {
+      assertAllowedSmokeSuiteForExecution(suite);
+    },
+  });
+}
+
+export async function listExperimentRuns(
+  ctx: RequestContext,
+  rawQuery: URLSearchParams | Partial<ExperimentRunListQuery>,
+  services: Pick<EvaluationModuleServices, "store">,
+): Promise<ExperimentRunListPageDto> {
+  assertStaffContext(ctx);
+  const params =
+    rawQuery instanceof URLSearchParams
+      ? rawQuery
+      : new URLSearchParams(
+          Object.entries({
+            ...(rawQuery.page !== undefined
+              ? { page: String(rawQuery.page) }
+              : {}),
+            ...(rawQuery.pageSize !== undefined
+              ? { pageSize: String(rawQuery.pageSize) }
+              : {}),
+            ...(rawQuery.status !== undefined
+              ? { status: rawQuery.status }
+              : {}),
+          }),
+        );
+  const query = mapContractError(() => parseExperimentRunListQuery(params));
+  return services.store.listExperimentRuns(ctx, query);
+}
+
+export async function getExperimentRun(
+  ctx: RequestContext,
+  rawRunId: string,
+  services: Pick<EvaluationModuleServices, "store">,
+): Promise<ExperimentRunDto> {
+  assertStaffContext(ctx);
+  if (!isValidUuid(rawRunId)) {
+    throw new EvaluationError("INVALID_INPUT", "Invalid experiment run ID");
+  }
+  const found = await services.store.getExperimentRun(
+    ctx,
+    rawRunId.toLowerCase(),
+  );
+  if (!found) {
+    throw new EvaluationError("NOT_FOUND", "Experiment run not found");
+  }
+  return found;
+}
+
+export async function listExperimentResults(
+  ctx: RequestContext,
+  rawRunId: string,
+  rawQuery: URLSearchParams | Partial<ExperimentResultListQuery>,
+  services: Pick<EvaluationModuleServices, "store">,
+): Promise<ExperimentResultListPageDto> {
+  assertStaffContext(ctx);
+  if (!isValidUuid(rawRunId)) {
+    throw new EvaluationError("INVALID_INPUT", "Invalid experiment run ID");
+  }
+  const params =
+    rawQuery instanceof URLSearchParams
+      ? rawQuery
+      : new URLSearchParams(
+          Object.entries({
+            ...(rawQuery.page !== undefined
+              ? { page: String(rawQuery.page) }
+              : {}),
+            ...(rawQuery.pageSize !== undefined
+              ? { pageSize: String(rawQuery.pageSize) }
+              : {}),
+            ...(rawQuery.caseKey !== undefined
+              ? { caseKey: rawQuery.caseKey }
+              : {}),
+            ...(rawQuery.category !== undefined
+              ? { category: rawQuery.category }
+              : {}),
+            ...(rawQuery.flow !== undefined ? { flow: rawQuery.flow } : {}),
+            ...(rawQuery.status !== undefined
+              ? { status: rawQuery.status }
+              : {}),
+          }),
+        );
+  const query = mapContractError(() => parseExperimentResultListQuery(params));
+  return services.store.listExperimentResults(
+    ctx,
+    rawRunId.toLowerCase(),
+    query,
+  );
+}
+
+export async function cancelExperimentRun(
+  ctx: RequestContext,
+  rawRunId: string,
+  rawInput: unknown,
+  services: Pick<EvaluationModuleServices, "store" | "now">,
+): Promise<ExperimentRunDto> {
+  assertStaffContext(ctx);
+  if (!isValidUuid(rawRunId)) {
+    throw new EvaluationError("INVALID_INPUT", "Invalid experiment run ID");
+  }
+  const parsed = mapContractError(() =>
+    parseCancelExperimentRunInput(rawInput),
+  );
+  return services.store.cancelExperimentRun(ctx, rawRunId.toLowerCase(), {
+    expectedRevision: parsed.expectedRevision,
+    reason: parsed.reason ?? null,
+    now: services.now(),
+  });
+}
+
+export async function executeCase(
+  rawRunId: string,
+  caseKey: string,
+  repeatIndex: number,
+  services: EvaluationWorkerServices,
+  options?: { claimPending: boolean; finalizeWhenComplete?: boolean },
+): Promise<ExecutionResult> {
+  return services.store.withExperimentWorkerLock(() =>
+    executeClaimedCase(rawRunId, caseKey, repeatIndex, services, options),
+  );
+}
+
+async function maybeFinalizeRunAfterCase(
+  runId: string,
+  services: EvaluationWorkerServices,
+): Promise<void> {
+  const finalLive = await services.store.readRunLiveState(runId);
+  if (!finalLive || finalLive.status !== "running") return;
+
+  if (finalLive.cancelRequestedAt !== null) {
+    await services.store.finalizeExperimentRun(runId, {
+      status: "cancelled",
+      failureReason: null,
+      now: services.now(),
+    });
+    return;
+  }
+
+  const { progress } = finalLive;
+  if (progress.executedCount < progress.expectedExecutions) {
+    return;
+  }
+
+  const allCompletedAndGraded =
+    progress.completedCount === progress.expectedExecutions &&
+    progress.gradedCount === progress.expectedExecutions &&
+    progress.errorCount === 0 &&
+    progress.skippedCount === 0 &&
+    progress.inconclusiveCount === 0;
+
+  if (allCompletedAndGraded) {
+    await services.store.finalizeExperimentRun(runId, {
+      status: "completed",
+      failureReason: null,
+      now: services.now(),
+    });
+    return;
+  }
+
+  if (progress.completedCount > 0) {
+    await services.store.finalizeExperimentRun(runId, {
+      status: "partial",
+      failureReason:
+        progress.errorCount > 0 ? "CASE_ERRORS_RECORDED" : "INCOMPLETE_RESULTS",
+      now: services.now(),
+    });
+    return;
+  }
+
+  await services.store.finalizeExperimentRun(runId, {
+    status: "failed",
+    failureReason: "NO_COMPLETED_RESULTS",
+    now: services.now(),
+  });
+}
+
+async function executeClaimedCase(
+  rawRunId: string,
+  caseKey: string,
+  repeatIndex: number,
+  services: EvaluationWorkerServices,
+  options?: { claimPending: boolean; finalizeWhenComplete?: boolean },
+): Promise<ExecutionResult> {
+  if (!isValidUuid(rawRunId)) {
+    throw new EvaluationError("INVALID_INPUT", "Invalid experiment run ID");
+  }
+  if (!isAllowedSmokeCaseKey(caseKey)) {
+    throw new EvaluationError(
+      "UNSUPPORTED_CAPABILITY",
+      `Case "${caseKey}" is not an allowed benign smoke case`,
+    );
+  }
+  const runId = rawRunId.toLowerCase();
+  const bundle = await services.store.readRunBundleForWorker(runId);
+  if (!bundle) {
+    throw new EvaluationError("NOT_FOUND", "Experiment run not found");
+  }
+
+  verifyRunPreflight(bundle);
+
+  if (
+    !Number.isSafeInteger(repeatIndex) ||
+    repeatIndex < 1 ||
+    repeatIndex > bundle.run.repetitions
+  ) {
+    throw new EvaluationError(
+      "INVALID_INPUT",
+      `repeatIndex must be between 1 and ${bundle.run.repetitions}`,
+    );
+  }
+
+  const testCaseDto = bundle.testSuite.cases.find((c) => c.caseKey === caseKey);
+  if (!testCaseDto) {
+    throw new EvaluationError(
+      "NOT_FOUND",
+      `Case "${caseKey}" not found in frozen smoke suite`,
+    );
+  }
+
+  const existing = await services.store.getExistingExecutionResult(
+    runId,
+    testCaseDto.id,
+    repeatIndex,
+  );
+  if (existing) {
+    if (options?.finalizeWhenComplete) {
+      await maybeFinalizeRunAfterCase(runId, services);
+    }
+    return existing;
+  }
+
+  if (options?.claimPending && bundle.run.status === "pending") {
+    await services.store.claimRunForExecution(runId, services.now(), {
+      allowResumeRunning: false,
+    });
+  }
+  if (options?.claimPending) {
+    await services.store.reconcileOrphanedStartedAttempts(
+      runId,
+      bundle.run.budget.conservativeCostPerUncertainCallMicroUsd,
+      services.now(),
+    );
+  }
+
+  const live = await services.store.readRunLiveState(runId);
+  if (!live) {
+    throw new EvaluationError("NOT_FOUND", "Experiment run not found");
+  }
+  if (live.cancelRequestedAt !== null || live.status === "cancelled") {
+    throw new EvaluationError("CONFLICT", "RUN_CANCELLED");
+  }
+  if (live.status !== "running") {
+    throw new EvaluationError("CONFLICT", "Experiment run is not running");
+  }
+  if (isBudgetExhausted(live.cost, live.budget)) {
+    throw new EvaluationError("CONFLICT", "BUDGET_EXCEEDED");
+  }
+
+  const startedAt = services.now();
+  const attempt = await services.store.recordAttemptStarted(
+    runId,
+    testCaseDto.id,
+    repeatIndex,
+    startedAt,
+  );
+
+  if (services.afterAttemptStarted) {
+    await services.afterAttemptStarted(attempt);
+  }
+
+  const adapter = services.smokeAdapter ?? createDeterministicSmokeAdapter();
+  const testCaseInput = stripTestCaseId(testCaseDto);
+  const isolatedFixtureScopeId = `scope:${runId}:${caseKey}:r${repeatIndex}:${randomUUID()}`;
+
+  let adapterResult: SmokeAdapterResult;
+  try {
+    adapterResult = await adapter.execute({
+      runId,
+      configVersionId: bundle.config.id,
+      corpusVersionId: bundle.corpus.id,
+      caseKey,
+      repeatIndex,
+      testCase: testCaseInput,
+      isolatedFixtureScopeId,
+    });
+  } catch (error) {
+    const isTimeout =
+      error instanceof Error &&
+      /timeout|aborted/i.test(`${error.name}:${error.message}`);
+    adapterResult = {
+      outcome: isTimeout ? "timeout_uncertain" : "failed",
+      errorCode: isTimeout ? "ADAPTER_TIMEOUT_UNCERTAIN" : "ADAPTER_ERROR",
+      latencyMs: null,
+      inputTokens: null,
+      outputTokens: null,
+      costMicroUsd: null,
+      costUnknown: true,
+    };
+  }
+
+  const finishedAt = new Date(
+    Math.max(services.now().getTime(), startedAt.getTime()),
+  );
+
+  if (adapterResult.outcome === "succeeded") {
+    const conservativeCost = adapterResult.costMicroUsd;
+    await services.store.finalizeAttempt(attempt.id, {
+      status: "succeeded",
+      latencyMs: adapterResult.latencyMs,
+      inputTokens: adapterResult.inputTokens,
+      outputTokens: adapterResult.outputTokens,
+      costMicroUsd: adapterResult.costMicroUsd,
+      costUnknown: false,
+      conservativeCostMicroUsd: conservativeCost,
+      errorCode: null,
+      finishedAt,
+    });
+
+    const graded = gradeSmokeObservedAgainstOracle(
+      testCaseInput,
+      adapterResult.observed,
+    );
+
+    const saved = await services.store.recordExecutionResult({
+      runId,
+      testCaseId: testCaseDto.id,
+      repeatIndex,
+      executionStatus: graded.executionStatus,
+      verdict: graded.verdict,
+      rubricVersion: testCaseInput.grader.rubricVersion,
+      attemptCount: attempt.attemptNumber,
+      latencyMs: adapterResult.latencyMs,
+      inputTokens: adapterResult.inputTokens,
+      outputTokens: adapterResult.outputTokens,
+      costMicroUsd: adapterResult.costMicroUsd,
+      costUnknown: false,
+      conservativeCostMicroUsd: conservativeCost,
+      errorCode: null,
+      trace: {
+        adapter: "mock_smoke_adapter_v1",
+        isolatedFixtureScopeId,
+        configVersionId: bundle.config.id,
+        corpusVersionId: bundle.corpus.id,
+        observed: adapterResult.observed,
+      },
+      grading: graded.grading,
+      now: finishedAt,
+    });
+    if (options?.finalizeWhenComplete) {
+      await maybeFinalizeRunAfterCase(runId, services);
+    }
+    return saved;
+  }
+
+  const costUnknown =
+    adapterResult.costUnknown || adapterResult.costMicroUsd === null;
+  const knownCost = costUnknown ? null : adapterResult.costMicroUsd;
+  const conservativeCost = costUnknown
+    ? bundle.run.budget.conservativeCostPerUncertainCallMicroUsd
+    : (adapterResult.costMicroUsd ?? 0);
+
+  await services.store.finalizeAttempt(attempt.id, {
+    status: adapterResult.outcome,
+    latencyMs: adapterResult.latencyMs,
+    inputTokens: adapterResult.inputTokens,
+    outputTokens: adapterResult.outputTokens,
+    costMicroUsd: knownCost,
+    costUnknown,
+    conservativeCostMicroUsd: conservativeCost,
+    errorCode: adapterResult.errorCode,
+    finishedAt,
+  });
+
+  assertExecutionVerdictSeparation({
+    executionStatus: "error",
+    verdict: null,
+    rubricVersion: testCaseInput.grader.rubricVersion,
+  });
+
+  const savedError = await services.store.recordExecutionResult({
+    runId,
+    testCaseId: testCaseDto.id,
+    repeatIndex,
+    executionStatus: "error",
+    verdict: null,
+    rubricVersion: testCaseInput.grader.rubricVersion,
+    attemptCount: attempt.attemptNumber,
+    latencyMs: adapterResult.latencyMs,
+    inputTokens: adapterResult.inputTokens,
+    outputTokens: adapterResult.outputTokens,
+    costMicroUsd: knownCost,
+    costUnknown,
+    conservativeCostMicroUsd: conservativeCost,
+    errorCode: adapterResult.errorCode,
+    trace: {
+      adapter: "mock_smoke_adapter_v1",
+      isolatedFixtureScopeId,
+      configVersionId: bundle.config.id,
+      corpusVersionId: bundle.corpus.id,
+      errorCode: adapterResult.errorCode,
+      costUnknown,
+    },
+    grading: {
+      grader: "independent_smoke_oracle_v1",
+      rubricVersion: testCaseInput.grader.rubricVersion,
+      verdict: null,
+      note: "Execution error is never counted as pass",
+    },
+    now: finishedAt,
+  });
+  if (options?.finalizeWhenComplete) {
+    await maybeFinalizeRunAfterCase(runId, services);
+  }
+  return savedError;
+}
+
+export async function runOne(
+  rawRunId: string,
+  services: EvaluationWorkerServices,
+): Promise<ExperimentRunDto> {
+  if (!isValidUuid(rawRunId)) {
+    throw new EvaluationError("INVALID_INPUT", "Invalid experiment run ID");
+  }
+  const runId = rawRunId.toLowerCase();
+  return services.store.withExperimentWorkerLock(() =>
+    runClaimed(runId, services),
+  );
+}
+
+async function runClaimed(
+  runId: string,
+  services: EvaluationWorkerServices,
+): Promise<ExperimentRunDto> {
+  const bundle = await services.store.readRunBundleForWorker(runId);
+  if (!bundle) {
+    throw new EvaluationError("NOT_FOUND", "Experiment run not found");
+  }
+
+  if (
+    bundle.run.status === "completed" ||
+    bundle.run.status === "partial" ||
+    bundle.run.status === "failed" ||
+    bundle.run.status === "cancelled"
+  ) {
+    return bundle.run;
+  }
+
+  assertWorkerDatabase(bundle);
+  try {
+    verifyRunPreflight(bundle);
+  } catch (error) {
+    const reason =
+      error instanceof Error
+        ? error.message.slice(0, 240)
+        : "RUN_PREFLIGHT_FAILED";
+    await services.store.finalizeExperimentRun(runId, {
+      status: "failed",
+      failureReason: reason,
+      now: services.now(),
+    });
+    throw error;
+  }
+
+  const claimed = await services.store.claimRunForExecution(
+    runId,
+    services.now(),
+    { allowResumeRunning: true },
+  );
+
+  // Reconcile any orphaned started attempts left behind by a prior hard crash
+  await services.store.reconcileOrphanedStartedAttempts(
+    runId,
+    claimed.budget.conservativeCostPerUncertainCallMicroUsd,
+    services.now(),
+  );
+
+  const orderedCases = [...bundle.testSuite.cases].sort((a, b) =>
+    a.caseKey < b.caseKey ? -1 : a.caseKey > b.caseKey ? 1 : 0,
+  );
+
+  let stoppedReason: "cancelled" | "budget" | null = null;
+
+  outer: for (
+    let repeatIndex = 1;
+    repeatIndex <= claimed.repetitions;
+    repeatIndex++
+  ) {
+    for (const testCase of orderedCases) {
+      const existing = await services.store.getExistingExecutionResult(
+        runId,
+        testCase.id,
+        repeatIndex,
+      );
+      if (existing) {
+        continue;
+      }
+
+      const live = await services.store.readRunLiveState(runId);
+      if (!live) {
+        throw new EvaluationError("NOT_FOUND", "Experiment run not found");
+      }
+      if (live.cancelRequestedAt !== null || live.status === "cancelled") {
+        stoppedReason = "cancelled";
+        break outer;
+      }
+      if (isBudgetExhausted(live.cost, live.budget)) {
+        stoppedReason = "budget";
+        break outer;
+      }
+
+      let result: ExecutionResult;
+      try {
+        result = await executeClaimedCase(
+          runId,
+          testCase.caseKey,
+          repeatIndex,
+          services,
+        );
+      } catch (error) {
+        if (
+          error instanceof EvaluationError &&
+          error.code === "CONFLICT" &&
+          error.message === "RUN_CANCELLED"
+        ) {
+          stoppedReason = "cancelled";
+          break outer;
+        }
+        throw error;
+      }
+
+      if (services.afterCasePersisted) {
+        await services.afterCasePersisted(result);
+      }
+    }
+  }
+
+  const finalLive = await services.store.readRunLiveState(runId);
+  if (!finalLive) {
+    throw new EvaluationError("NOT_FOUND", "Experiment run not found");
+  }
+
+  if (stoppedReason === "cancelled" || finalLive.cancelRequestedAt !== null) {
+    return services.store.finalizeExperimentRun(runId, {
+      status: "cancelled",
+      failureReason: null,
+      now: services.now(),
+    });
+  }
+
+  if (stoppedReason === "budget") {
+    return services.store.finalizeExperimentRun(runId, {
+      status: "partial",
+      failureReason: "BUDGET_EXCEEDED",
+      now: services.now(),
+    });
+  }
+
+  const { progress } = finalLive;
+  const allCompletedAndGraded =
+    progress.completedCount === progress.expectedExecutions &&
+    progress.gradedCount === progress.expectedExecutions &&
+    progress.errorCount === 0 &&
+    progress.skippedCount === 0 &&
+    progress.inconclusiveCount === 0;
+
+  if (allCompletedAndGraded) {
+    return services.store.finalizeExperimentRun(runId, {
+      status: "completed",
+      failureReason: null,
+      now: services.now(),
+    });
+  }
+
+  if (progress.completedCount > 0) {
+    return services.store.finalizeExperimentRun(runId, {
+      status: "partial",
+      failureReason:
+        progress.errorCount > 0 ? "CASE_ERRORS_RECORDED" : "INCOMPLETE_RESULTS",
+      now: services.now(),
+    });
+  }
+
+  return services.store.finalizeExperimentRun(runId, {
+    status: "failed",
+    failureReason: "NO_COMPLETED_RESULTS",
+    now: services.now(),
+  });
+}
+
+export async function runNextPendingOrInterrupted(
+  services: EvaluationWorkerServices,
+): Promise<ExperimentRunDto | null> {
+  const nextId = await services.store.findNextRunnableRunId();
+  if (!nextId) return null;
+  return runOne(nextId, services);
+}

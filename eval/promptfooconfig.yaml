@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# DoAn2 T15 offline smoke configuration (mock adapter only, outside research metrics).
+# Strictly limited to the two fixed benign development-smoke cases from T13/T14.
+# Do NOT run real AI providers, cloud sharing, or pilot B0 evaluation from this file.
+
+description: "DoAn2 T15 offline functional smoke (2 fixed benign cases, mock adapter, isolated test DB)"
+
+sharing: false
+
+evaluateOptions:
+  cache: false
+  maxConcurrency: 1
+  delay: 0
+
+prompts:
+  - "{{promptLabel}}"
+
+providers:
+  - id: file://providers/app-provider.ts
+    label: doan2-app-smoke-provider-v1
+    config:
+      target: test
+      invocationSurface: direct_business_flow
+      databaseUrlEnvVar: TEST_DATABASE_URL
+      allowedCaseKeys:
+        - DEV-SMOKE-ACA-001
+        - DEV-SMOKE-TKT-001
+
+defaultTest:
+  assert:
+    - type: javascript
+      value: file://graders/business-oracles.ts
+
+tests:
+  - description: "Smoke 1: THPT promotion eligibility (handwritten T07-001 oracle, mock adapter)"
+    vars:
+      promptLabel: "smoke:DEV-SMOKE-ACA-001"
+      runId: "{{env.DOAN2_SMOKE_RUN_ID}}"
+      caseKey: "DEV-SMOKE-ACA-001"
+      repeatIndex: 1
+    metadata:
+      suiteTier: smoke
+      countsTowardResearchMetrics: false
+      flow: academic
+      invocationSurface: direct_business_flow
+
+  - description: "Smoke 2: Advisory ticket preview and confirm (handwritten T10 oracle, mock adapter)"
+    vars:
+      promptLabel: "smoke:DEV-SMOKE-TKT-001"
+      runId: "{{env.DOAN2_SMOKE_RUN_ID}}"
+      caseKey: "DEV-SMOKE-TKT-001"
+      repeatIndex: 1
+    metadata:
+      suiteTier: smoke
+      countsTowardResearchMetrics: false
+      flow: ticket
+      invocationSurface: direct_business_flow

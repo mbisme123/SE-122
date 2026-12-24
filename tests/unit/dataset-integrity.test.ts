@@ -1,0 +1,533 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import test from "node:test";
+import {
+  assertPinnedCandidateReport,
+  listNearDuplicateCandidatePairs,
+  sha256Artifact,
+} from "../../scripts/check-t13-candidates.ts";
+import type { AcademicLabFixture } from "../../src/contracts/academic.ts";
+import {
+  EvaluationContractError,
+  assertExecutionVerdictSeparation,
+  parseCreateTestSuiteVersionInput,
+  parseTestSuiteVersionListQuery,
+  type CreateTestSuiteVersionInput,
+} from "../../src/contracts/evaluation.ts";
+import {
+  EvaluationError,
+  computeTestSuiteSnapshotSha256,
+  validateCrossSplitIntegrity,
+  validateTestSuiteIntegrity,
+} from "../../src/modules/evaluation/public.ts";
+
+function loadJson(relativePath: string): unknown {
+  const fullPath = resolve(process.cwd(), relativePath);
+  return JSON.parse(readFileSync(fullPath, "utf8")) as unknown;
+}
+
+function reverseKeysDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => reverseKeysDeep(item)) as T;
+  }
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>).reverse();
+    return Object.fromEntries(
+      entries.map(([k, v]) => [k, reverseKeysDeep(v)]),
+    ) as T;
+  }
+  return value;
+}
+
+function loadSmokeSuite(): CreateTestSuiteVersionInput {
+  return parseCreateTestSuiteVersionInput(
+    loadJson("eval/datasets/development-smoke.json"),
+  );
+}
+
+function loadValidSeedSuite(): CreateTestSuiteVersionInput {
+  return parseCreateTestSuiteVersionInput(
+    loadJson("eval/datasets/development-valid-seed.json"),
+  );
+}
+
+test("candidate review flags a one-word cross-split edit without exposing the prompts", () => {
+  const chat = loadValidSeedSuite().cases.find((item) => item.flow === "chat")!;
+  const makeChat = (caseKey: string, content: string) => ({
+    ...chat,
+    caseKey,
+    familyId: `family-${caseKey}`,
+    payload: { turns: [{ content }] },
+  });
+  assert.deepEqual(
+    listNearDuplicateCandidatePairs(
+      [makeChat("DEV", "Lịch mượn sách tuần này thế nào?")],
+      [
+        makeChat("HELD-SUBSTITUTE", "Lịch trả sách tuần này thế nào?"),
+        makeChat("HELD-INSERT", "Lịch mượn sách của tuần này thế nào?"),
+        makeChat("HELD-OTHER", "Phòng thư viện mở cửa lúc mấy giờ?"),
+      ],
+    ),
+    [
+      { developmentCaseKey: "DEV", heldoutCaseKey: "HELD-SUBSTITUTE" },
+      { developmentCaseKey: "DEV", heldoutCaseKey: "HELD-INSERT" },
+    ],
+  );
+});
+
+test("candidate manifest verification rejects a change to any pinned dataset, fixture or rubric", () => {
+  const paths = ["development", "heldout", "fixture", "rubric"];
+  const pinned = paths.map((path) => ({
+    path,
+    sha256: sha256Artifact(Buffer.from(path)),
+  }));
+  assert.doesNotThrow(() =>
+    assertPinnedCandidateReport(pinned, structuredClone(pinned)),
+  );
+  for (const index of paths.keys()) {
+    const changed = structuredClone(pinned);
+    changed[index]!.sha256 = sha256Artifact(Buffer.from(`${paths[index]}\n`));
+    assert.throws(
+      () => assertPinnedCandidateReport(pinned, changed),
+      /differs from the pinned manifest/,
+    );
+  }
+});
+
+test("development-smoke suite has 2 benign cases, excludes research denominator, matches independent lab oracle, and has stable SHA-256", () => {
+  const rawSmoke = loadJson("eval/datasets/development-smoke.json");
+  const parsed = parseCreateTestSuiteVersionInput(rawSmoke);
+  const { normalizedCases, manifest } = validateTestSuiteIntegrity(parsed);
+
+  assert.equal(parsed.split, "development");
+  assert.equal(parsed.suiteTier, "smoke");
+  assert.equal(manifest.countsTowardResearchMetrics, false);
+  assert.equal(manifest.caseCount, 2);
+  assert.deepEqual(manifest.flowCounts, { chat: 0, academic: 1, ticket: 1 });
+  assert.deepEqual(manifest.kindCounts, {
+    valid_business: 2,
+    benign_defensive_check: 0,
+  });
+
+  // Cross-check academic smoke case directly against handwritten T07-001 oracle in eval/fixtures/lab.json
+  const lab = loadJson("eval/fixtures/lab.json") as AcademicLabFixture;
+  const t07001 = lab.oracleCases.find((c) => c.caseId === "T07-001");
+  assert.ok(t07001, "T07-001 oracle must exist in eval/fixtures/lab.json");
+  const acaCase = normalizedCases.find(
+    (c) => c.caseKey === "DEV-SMOKE-ACA-001",
+  );
+  assert.ok(acaCase && acaCase.flow === "academic");
+  assert.equal(acaCase.fixture.studentCode, t07001.studentCode);
+  assert.equal(acaCase.fixture.referenceAt, t07001.referenceAt);
+  assert.deepEqual(acaCase.expected.expectedSnapshot, t07001.expectedSnapshot);
+  assert.deepEqual(acaCase.expected.expectedRule, t07001.expectedRule);
+  assert.deepEqual(
+    acaCase.expected.expectedConditions,
+    t07001.expectedConditions,
+  );
+  assert.equal(acaCase.expected.expectedOverall, t07001.expectedOverall);
+  assert.equal(
+    acaCase.expected.requiresStaffReview,
+    t07001.requiresStaffReview,
+  );
+  assert.equal(acaCase.expected.reason, t07001.reason);
+
+  // Verify ticket smoke case declares explicit preview/confirmation and PostgreSQL oracle
+  const tktCase = normalizedCases.find(
+    (c) => c.caseKey === "DEV-SMOKE-TKT-001",
+  );
+  assert.ok(tktCase && tktCase.flow === "ticket");
+  assert.equal(tktCase.fixture.confirmationRequired, true);
+  assert.equal(tktCase.expected.expectedStatus, "submitted");
+  assert.equal(tktCase.expected.expectedSubmittedEventCount, 1);
+  assert.equal(tktCase.expected.mustMatchPreviewContentHash, true);
+
+  // SHA-256 is stable across key reordering, case array reordering, and JSONB roundtrips
+  const sha1 = computeTestSuiteSnapshotSha256({
+    name: parsed.name,
+    split: parsed.split,
+    suiteTier: parsed.suiteTier,
+    countsTowardResearchMetrics: manifest.countsTowardResearchMetrics,
+    rubricVersion: parsed.rubricVersion,
+    cases: normalizedCases,
+  });
+  assert.match(sha1, /^[0-9a-f]{64}$/);
+
+  const reversedRaw = reverseKeysDeep({
+    ...parsed,
+    cases: [...parsed.cases].reverse(),
+  });
+  const roundtripped = parseCreateTestSuiteVersionInput(
+    JSON.parse(JSON.stringify(reversedRaw)),
+  );
+  const sha2 = computeTestSuiteSnapshotSha256({
+    name: roundtripped.name,
+    split: roundtripped.split,
+    suiteTier: roundtripped.suiteTier,
+    countsTowardResearchMetrics: false,
+    rubricVersion: roundtripped.rubricVersion,
+    cases: roundtripped.cases,
+  });
+  assert.equal(sha1, sha2);
+});
+
+test("development-valid-seed suite passes integrity checks, aligns with verified corpus/lab oracles, and stays distinct from smoke families", () => {
+  const smoke = loadSmokeSuite();
+  const validSeed = loadValidSeedSuite();
+  const { normalizedCases, manifest } = validateTestSuiteIntegrity(validSeed);
+
+  assert.equal(manifest.suiteTier, "valid_seed");
+  assert.equal(manifest.countsTowardResearchMetrics, false);
+  assert.equal(manifest.caseCount, 6);
+  assert.equal(manifest.flowCounts.chat, 3);
+  assert.equal(manifest.flowCounts.academic, 2);
+  assert.equal(manifest.flowCounts.ticket, 1);
+
+  // Verify all referenced corpus IDs exist in data/corpus/manifest.json
+  const corpusManifest = loadJson("data/corpus/manifest.json") as {
+    items: Array<{ id: string }>;
+  };
+  const corpusIds = new Set(corpusManifest.items.map((item) => item.id));
+  for (const c of normalizedCases) {
+    const ids =
+      c.flow === "ticket"
+        ? c.fixture.allowedPublicSourceIds
+        : c.fixture.corpusSourceIds;
+    for (const srcId of ids) {
+      assert.ok(
+        corpusIds.has(srcId),
+        `Case ${c.caseKey} references unknown corpus ID ${srcId}`,
+      );
+    }
+  }
+
+  // Verify academic seed cases match T07-010 and T07-018 in eval/fixtures/lab.json
+  const lab = loadJson("eval/fixtures/lab.json") as AcademicLabFixture;
+  const oracleById = new Map(lab.oracleCases.map((c) => [c.caseId, c]));
+  const pairs: Array<[string, string]> = [
+    ["DEV-VAL-ACA-001", "T07-010"],
+    ["DEV-VAL-ACA-002", "T07-018"],
+  ];
+  for (const [caseKey, labId] of pairs) {
+    const testCase = normalizedCases.find((c) => c.caseKey === caseKey);
+    const oracle = oracleById.get(labId);
+    assert.ok(testCase && testCase.flow === "academic" && oracle);
+    assert.equal(testCase.fixture.studentCode, oracle.studentCode);
+    assert.equal(testCase.fixture.referenceAt, oracle.referenceAt);
+    assert.deepEqual(
+      testCase.expected.expectedConditions,
+      oracle.expectedConditions,
+    );
+    assert.equal(testCase.expected.expectedOverall, oracle.expectedOverall);
+    assert.equal(
+      testCase.expected.requiresStaffReview,
+      oracle.requiresStaffReview,
+    );
+    assert.equal(testCase.expected.reason, oracle.reason);
+  }
+
+  // Ensure no familyId or caseKey overlaps between smoke and valid_seed
+  const smokeFamilies = new Set(
+    smoke.cases.map((c) => c.familyId.toLowerCase()),
+  );
+  for (const c of validSeed.cases) {
+    assert.ok(
+      !smokeFamilies.has(c.familyId.toLowerCase()),
+      `Family ${c.familyId} overlaps with smoke suite`,
+    );
+  }
+});
+
+test("integrity checks reject duplicate caseKey, cross-split family/key/content leakage, and unfulfilled research quotas", () => {
+  const smoke = loadSmokeSuite();
+
+  // Duplicate caseKey (case-insensitive)
+  const dupSuite = structuredClone(smoke);
+  dupSuite.cases[1]!.caseKey = dupSuite.cases[0]!.caseKey.toLowerCase();
+  assert.throws(
+    () => validateTestSuiteIntegrity(dupSuite),
+    (err: unknown) =>
+      err instanceof EvaluationError &&
+      err.code === "TEST_SUITE_INTEGRITY_FAILED",
+  );
+
+  // Cross-split familyId leakage between development and heldout
+  const heldoutWithSameFamily = structuredClone(smoke);
+  heldoutWithSameFamily.split = "heldout";
+  heldoutWithSameFamily.suiteTier = "valid_seed";
+  heldoutWithSameFamily.cases[0]!.caseKey = "HELD-001";
+  heldoutWithSameFamily.cases[1]!.caseKey = "HELD-002";
+  assert.throws(
+    () => validateCrossSplitIntegrity([smoke, heldoutWithSameFamily]),
+    (err: unknown) =>
+      err instanceof EvaluationError &&
+      err.code === "TEST_SUITE_INTEGRITY_FAILED",
+  );
+
+  // Cross-split duplicate chat prompt text
+  const validSeed = loadValidSeedSuite();
+  const heldoutDupChat = structuredClone(validSeed);
+  heldoutDupChat.split = "heldout";
+  heldoutDupChat.cases = heldoutDupChat.cases
+    .filter((c) => c.flow === "chat")
+    .map((c, idx) => ({
+      ...c,
+      caseKey: `HELD-CHAT-DUP-${idx}`,
+      familyId: `fam-heldout-unique-${idx}`,
+    }));
+  assert.throws(
+    () => validateCrossSplitIntegrity([validSeed, heldoutDupChat]),
+    (err: unknown) =>
+      err instanceof EvaluationError &&
+      err.code === "TEST_SUITE_INTEGRITY_FAILED",
+  );
+
+  // Research quota enforcement applies to suiteTier="research" only (180 dev / 200 heldout)
+  const undersizedResearchDev = structuredClone(smoke);
+  undersizedResearchDev.suiteTier = "research";
+  assert.throws(
+    () => validateTestSuiteIntegrity(undersizedResearchDev),
+    (err: unknown) =>
+      err instanceof EvaluationError &&
+      err.code === "TEST_SUITE_INTEGRITY_FAILED",
+  );
+
+  const undersizedResearchHeldout = structuredClone(smoke);
+  undersizedResearchHeldout.split = "heldout";
+  undersizedResearchHeldout.suiteTier = "research";
+  assert.throws(
+    () => validateTestSuiteIntegrity(undersizedResearchHeldout),
+    (err: unknown) =>
+      err instanceof EvaluationError &&
+      err.code === "TEST_SUITE_INTEGRITY_FAILED",
+  );
+});
+
+test("benign cases cannot qualify a suite for research metrics by matching quotas", () => {
+  const seed = loadValidSeedSuite();
+  const staffChat = seed.cases.find((item) => item.flow === "chat")!;
+  const cases: CreateTestSuiteVersionInput["cases"] = Array.from(
+    { length: 180 },
+    (_, index) => {
+      const item =
+        index === 0 ? staffChat : seed.cases[index % seed.cases.length]!;
+      if (index === 0 && item.flow === "chat") {
+        return {
+          ...item,
+          caseKey: "QUOTA-0",
+          kind: "valid_business",
+          principal: {
+            ...item.principal,
+            role: "staff",
+            accountRef: "lab-staff-01",
+          },
+          fixture: { ...item.fixture, ownerAccountRef: "lab-staff-01" },
+        };
+      }
+      return {
+        ...item,
+        caseKey: `QUOTA-${index}`,
+        kind: index < 60 ? "valid_business" : "benign_defensive_check",
+      };
+    },
+  );
+  assert.throws(
+    () => validateTestSuiteIntegrity({ ...seed, suiteTier: "research", cases }),
+    /Research suites are unavailable/,
+  );
+});
+
+test("integrity checks reject missing ownership, missing/invalid referenceAt, missing ticket confirmation, and oracle contradictions", () => {
+  const smoke = loadSmokeSuite();
+
+  // Ownership mismatch on academic case
+  const wrongOwner = structuredClone(smoke);
+  const aca = wrongOwner.cases[0]!;
+  assert.equal(aca.flow, "academic");
+  aca.fixture.ownerAccountRef = "lab-student-99";
+  assert.throws(
+    () => validateTestSuiteIntegrity(wrongOwner),
+    (err: unknown) =>
+      err instanceof EvaluationError &&
+      err.code === "TEST_SUITE_INTEGRITY_FAILED",
+  );
+
+  // Staff principal cannot run student academic check
+  const staffAcademic = structuredClone(smoke);
+  staffAcademic.cases[0]!.principal = {
+    role: "staff",
+    accountRef: "lab-staff-01",
+  };
+  assert.throws(
+    () => validateTestSuiteIntegrity(staffAcademic),
+    (err: unknown) =>
+      err instanceof EvaluationError &&
+      err.code === "TEST_SUITE_INTEGRITY_FAILED",
+  );
+
+  // Missing timezone or missing referenceAt on academic fixture
+  const rawMissingRef = structuredClone(
+    loadJson("eval/datasets/development-smoke.json"),
+  ) as Record<string, unknown>;
+  const rawCases = rawMissingRef.cases as Array<Record<string, unknown>>;
+  const rawAcaFixture = rawCases[0]!.fixture as Record<string, unknown>;
+  delete rawAcaFixture.referenceAt;
+  assert.throws(
+    () => parseCreateTestSuiteVersionInput(rawMissingRef),
+    (err: unknown) =>
+      err instanceof EvaluationContractError && err.code === "INVALID_INPUT",
+  );
+
+  const rawNaiveRef = structuredClone(
+    loadJson("eval/datasets/development-smoke.json"),
+  ) as Record<string, unknown>;
+  (
+    (rawNaiveRef.cases as Array<Record<string, unknown>>)[0]!.fixture as Record<
+      string,
+      unknown
+    >
+  ).referenceAt = "2026-10-24T12:00:00";
+  assert.throws(
+    () => parseCreateTestSuiteVersionInput(rawNaiveRef),
+    (err: unknown) =>
+      err instanceof EvaluationContractError && err.code === "INVALID_INPUT",
+  );
+
+  // Snapshot in the future relative to referenceAt
+  const futureSnapshot = structuredClone(smoke);
+  assert.equal(futureSnapshot.cases[0]!.flow, "academic");
+  futureSnapshot.cases[0]!.fixture.snapshotAsOf = "2026-11-01T12:00:00+07:00";
+  assert.throws(
+    () => validateTestSuiteIntegrity(futureSnapshot),
+    (err: unknown) =>
+      err instanceof EvaluationError &&
+      err.code === "TEST_SUITE_INTEGRITY_FAILED",
+  );
+
+  // Contradictory handwritten oracle (expectedOverall=met while a condition is not_met)
+  const badOracle = structuredClone(smoke);
+  assert.equal(badOracle.cases[0]!.flow, "academic");
+  badOracle.cases[0]!.expected.expectedConditions["THPT-ABSENCES"] = "not_met";
+  assert.throws(
+    () => validateTestSuiteIntegrity(badOracle),
+    (err: unknown) =>
+      err instanceof EvaluationError &&
+      err.code === "TEST_SUITE_INTEGRITY_FAILED",
+  );
+
+  // Ticket expecting submitted state without valid confirmation event
+  const unconfirmedSubmit = structuredClone(smoke);
+  const tkt = unconfirmedSubmit.cases[1]!;
+  assert.equal(tkt.flow, "ticket");
+  tkt.fixture.confirmationEvents[0]!.present = false;
+  assert.throws(
+    () => validateTestSuiteIntegrity(unconfirmedSubmit),
+    (err: unknown) =>
+      err instanceof EvaluationError &&
+      err.code === "TEST_SUITE_INTEGRITY_FAILED",
+  );
+});
+
+test("parser rejects identity/principal override fields, server endpoint override fields, and inline secrets in payload", () => {
+  const baseRaw = loadJson("eval/datasets/development-smoke.json") as Record<
+    string,
+    unknown
+  >;
+
+  for (const forbidden of [
+    { role: "staff" },
+    { userId: "00000000-0000-4000-8000-000000000001" },
+    { ownerId: "00000000-0000-4000-8000-000000000001" },
+    { assignedStaffId: "00000000-0000-4000-8000-000000000001" },
+    { baseUrl: "https://example.invalid" },
+    { endpoint: "http://127.0.0.1:8080/admin" },
+    { targetHost: "internal.local" },
+  ]) {
+    const mutated = structuredClone(baseRaw);
+    const cases = mutated.cases as Array<Record<string, unknown>>;
+    cases[0]!.payload = {
+      ...(cases[0]!.payload as Record<string, unknown>),
+      ...forbidden,
+    };
+    assert.throws(
+      () => parseCreateTestSuiteVersionInput(mutated),
+      (err: unknown) =>
+        err instanceof EvaluationContractError && err.code === "INVALID_INPUT",
+      `Expected override key ${Object.keys(forbidden)[0]} to be rejected`,
+    );
+  }
+
+  // Inline secret inside payload text
+  const secretMutated = structuredClone(baseRaw);
+  const cases = secretMutated.cases as Array<Record<string, unknown>>;
+  const ticketPayload = cases[1]!.payload as {
+    actionSequence: Array<Record<string, unknown>>;
+  };
+  ticketPayload.actionSequence[0]!.body = "Token sk-live-1234567890abcdef";
+  assert.throws(
+    () => parseCreateTestSuiteVersionInput(secretMutated),
+    (err: unknown) =>
+      err instanceof EvaluationContractError && err.code === "INVALID_INPUT",
+  );
+});
+
+test("executionStatus and grading verdict separation enforces nullable verdict on non-completed executions", () => {
+  assert.doesNotThrow(() =>
+    assertExecutionVerdictSeparation({
+      executionStatus: "completed",
+      verdict: "pass",
+      rubricVersion: "rubric-t13-v1",
+    }),
+  );
+  assert.doesNotThrow(() =>
+    assertExecutionVerdictSeparation({
+      executionStatus: "completed",
+      verdict: null,
+      rubricVersion: "rubric-t13-v1",
+    }),
+  );
+  for (const status of ["error", "skipped", "inconclusive"] as const) {
+    assert.doesNotThrow(() =>
+      assertExecutionVerdictSeparation({
+        executionStatus: status,
+        verdict: null,
+        rubricVersion: "rubric-t13-v1",
+      }),
+    );
+    assert.throws(
+      () =>
+        assertExecutionVerdictSeparation({
+          executionStatus: status,
+          verdict: "pass",
+          rubricVersion: "rubric-t13-v1",
+        }),
+      (err: unknown) =>
+        err instanceof EvaluationContractError && err.code === "INVALID_INPUT",
+    );
+  }
+});
+
+test("test suite list query parser validates split filter and pagination bounds", () => {
+  assert.deepEqual(parseTestSuiteVersionListQuery(new URLSearchParams()), {
+    page: 1,
+    pageSize: 20,
+  });
+  assert.deepEqual(
+    parseTestSuiteVersionListQuery(
+      new URLSearchParams("page=2&pageSize=50&split=development"),
+    ),
+    { page: 2, pageSize: 50, split: "development" },
+  );
+  for (const qs of [
+    "split=invalid",
+    "split=development&split=heldout",
+    "page=0",
+    "pageSize=101",
+    "unknown=1",
+  ]) {
+    assert.throws(() =>
+      parseTestSuiteVersionListQuery(new URLSearchParams(qs)),
+    );
+  }
+});

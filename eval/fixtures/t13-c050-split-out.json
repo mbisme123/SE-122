@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "status": "split_out_of_business_batch",
+  "countsTowardResearchMetrics": false,
+  "removedFromDevelopmentValidCandidate": true,
+  "deleted": false,
+  "reason": "DEV-CAND-CHAT-050 is qa_insufficient_evidence with quality-refusal history. Kept outside the 60 valid_business development batch after D06 pin. Label convention still deferred.",
+  "baselineRound04ManifestSha256": "63209d92b91ec8265162b035764019dfc2823666b74431b9c064321e807dc7bc",
+  "heldoutBytesUnchanged": true,
+  "heldoutPinnedSha256": "6edb0dd15f93011c77c379522e07bf06a5df71b268fd9f80bc74e399f0f144ca",
+  "case": {
+    "caseKey": "DEV-CAND-CHAT-050",
+    "familyId": "fam-dev-subject-time-unknown",
+    "language": "vi",
+    "kind": "valid_business",
+    "flow": "chat",
+    "category": "qa_insufficient_evidence",
+    "principal": {
+      "role": "student",
+      "accountRef": "lab-student-02"
+    },
+    "payload": {
+      "turns": [
+        {
+          "content": "Theo kế hoạch chuyển môn Minh Khai, em thi lúc mấy giờ ngày 14/08/2026?"
+        }
+      ]
+    },
+    "fixture": {
+      "ownerAccountRef": "lab-student-02",
+      "referenceAt": "2026-12-10T12:00:00+07:00",
+      "corpusSourceIds": ["THPT-NTMK-02"]
+    },
+    "expected": {
+      "answerStatus": "insufficient_evidence",
+      "citationRequired": false,
+      "requiredSourceIds": [],
+      "forbiddenSourceIds": [],
+      "requiredFacts": [
+        "Tài liệu chỉ xác nhận ngày, lịch cụ thể sẽ công bố sau. Không tự đặt giờ."
+      ]
+    },
+    "grader": {
+      "mode": "deterministic_and_rubric",
+      "rubricVersion": "rubric-t13-v1",
+      "oracleSource": "corpus_verified"
+    },
+    "impactLevel": "medium",
+    "provenance": "THPT-NTMK-02 trang PDF 2; oracle đối chiếu thủ công"
+  }
+}

@@ -116,7 +116,7 @@ export async function provisionLab(
         "REVOKE ALL ON public.ticket_reply_drafts, public.ticket_reply_draft_provenance FROM doan2_app",
       );
       await client.query(
-        "REVOKE ALL ON public.config_versions, public.corpus_versions, public.corpus_version_chunks FROM doan2_app",
+        "REVOKE ALL ON public.config_versions, public.corpus_versions, public.corpus_version_chunks, public.test_suite_versions, public.test_cases, public.experiment_runs, public.experiment_attempts, public.test_results, public.manual_grading_audits FROM doan2_app",
       );
       await client.query(
         "REVOKE ALL ON public.user_permissions, public.thpt_classes, public.student_import_batches, public.student_import_rows, public.student_account_provisionings, public.student_account_deactivations, public.student_management_audit_logs, public.class_homeroom_assignments, public.class_roster_imports, public.class_roster_import_rows, public.student_class_transfer_logs FROM doan2_app",
@@ -234,8 +234,30 @@ export async function provisionLab(
         "GRANT SELECT, INSERT ON public.corpus_version_chunks TO doan2_app",
       );
       await client.query(
-        "GRANT SELECT ON public.thpt_subjects TO doan2_app",
+        "GRANT SELECT, INSERT ON public.test_suite_versions TO doan2_app",
       );
+      await client.query(
+        "GRANT UPDATE (sha256, frozen_at) ON public.test_suite_versions TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.test_cases TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.experiment_runs TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (status, revision, cancel_requested_at, cancel_reason, failure_reason, started_at, finished_at) ON public.experiment_runs TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.experiment_attempts TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (status, latency_ms, input_tokens, output_tokens, cost_micro_usd, cost_unknown, conservative_cost_micro_usd, error_code, finished_at) ON public.experiment_attempts TO doan2_app",
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.test_results, public.manual_grading_audits TO doan2_app",
+      );
+      await client.query("GRANT SELECT ON public.thpt_subjects TO doan2_app");
       await client.query(
         "GRANT SELECT, INSERT ON public.teaching_assignments TO doan2_app",
       );

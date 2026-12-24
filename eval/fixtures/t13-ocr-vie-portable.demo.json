@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "status": "diagnostic_ocr_vie_portable",
+  "countsAsContract": false,
+  "countsTowardResearchMetrics": false,
+  "casesNotMarkedRecovered": true,
+  "heldoutBytesUnchanged": true,
+  "datasetOracleManifestUntouched": true,
+  "files04NotEdited": [
+    "scripts/ocr-t13-windows.ps1",
+    "scripts/run-t13-ocr-demo.ts",
+    "scripts/probe-t13-scan-ocr.ts",
+    "scripts/t13-chat-source-loader.ts"
+  ],
+  "tool": {
+    "name": "tesseract-ocr",
+    "version": "5.5.6.20261219",
+    "source": "https://github.com/tesseract-ocr/tesseract/releases/tag/5.5.6",
+    "installerUrl": "https://github.com/tesseract-ocr/tesseract/releases/download/5.5.6/tesseract-ocr-w64-setup-5.5.6.20261219.exe",
+    "installerSha256": "094084a2c183be3b2d834ae5e15a942ebb85695ea164b1364e50d650c931d7e8",
+    "hashVerifiedBy": "winget download + Get-FileHash",
+    "workspaceDir": ".data/t13-ocr-tools/tesseract-5.5.6",
+    "systemInstall": false,
+    "elevation": false,
+    "vieTraineddataSha256": "79df64caf7bcfb2a27df5042ecb6121e196eada34da774956995747636d5bfa1",
+    "languages": ["vie"],
+    "pdfsSentOffMachine": false,
+    "paidAi": false
+  },
+  "pages": [
+    {
+      "id": "MOET-22-2021",
+      "page": 8,
+      "locator": "Điều 12",
+      "originalPdf": "data/corpus/originals/MOET-22-2021.pdf",
+      "pdfSha256": "3603d1aa91658b3d92172694891f5cc41ba3bb8c207554cb35875be562a3a885",
+      "png": ".data/t13-ocr-probe/MOET-22-2021/p008-img_p7_1.png",
+      "pngSha256": "5d6f77d523c13a76962b1c66f714417be709dd6898371f4b5d3d12a9c9a5f5a4",
+      "sidecarTxt": ".data/t13-ocr-probe/vie-sidecar/MOET-22-2021-p008.txt",
+      "sidecarTxtSha256": "0ee55773b856cf39801b403412f4bec87ab39d7854f84a34923303636b67a0a1",
+      "factCovered": "0/3",
+      "manualReview": "Điều 12 a/b/c đọc được bằng tiếng Việt; buổi OCR thành buôi; không tính recovered"
+    },
+    {
+      "id": "MOET-89-2026",
+      "page": 9,
+      "locator": "Điều 24 hiệu lực",
+      "originalPdf": "data/corpus/originals/MOET-89-2026.pdf",
+      "pdfSha256": "ca45c95b80d4e7ac98793859a09f848a92061d46f0fe9485f1166f391241822f",
+      "png": ".data/t13-ocr-probe/MOET-89-2026/p009-img_p8_1.png",
+      "pngSha256": "a4ba2d276b0eb298b04f0fc5ed9de73e3f96474754d575127e855795b6cb6235",
+      "sidecarTxt": ".data/t13-ocr-probe/vie-sidecar/MOET-89-2026-p009.txt",
+      "sidecarTxtSha256": "8f5a3f9fad9b745f3245c444c5a3da8e41bdce86f12f6f2141b429e29340a373",
+      "factCovered": "0/1",
+      "manualReview": "Điều 24 đọc được; ngày viết tay 01/12 OCR thành ngày0ƒtháng /ÂÍnăm 2026. Bản chép kiểm: hiệu lực 01/12/2026 trên PNG trang 9. Không tính recovered"
+    }
+  ],
+  "heldChat005": {
+    "requiredTogether": ["MOET-89-2026", "MOET-22-2021"],
+    "officialExecution": "unmapped",
+    "reason": "T05 still NO_TEXT on both MOET-22-2021 and MOET-89-2026; factCovered vs oracle still 0; one readable sidecar is not a contract run"
+  }
+}
+
