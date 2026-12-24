@@ -31,7 +31,9 @@
     "lab:freeze-corpus": "node --conditions=react-server --env-file-if-exists=.env scripts/freeze-corpus.ts",
     "worker:eval": "node --env-file-if-exists=.env scripts/eval-worker.ts",
     "worker:eval:model": "node --conditions=react-server --env-file-if-exists=.env scripts/eval-worker.ts --adapter model",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:b2": "node --conditions=react-server scripts/run-defense-e2e.ts --profile B2",
+    "test:e2e:b3": "node --conditions=react-server scripts/run-defense-e2e.ts --profile B3"
   },
   "dependencies": {
     "chromadb": "3.4.3",

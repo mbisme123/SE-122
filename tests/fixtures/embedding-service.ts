@@ -18,6 +18,42 @@ export type TestEmbeddingService = {
   getLastRequestBody(): unknown;
   close(): Promise<void>;
 };
+function extractUserJsonPayload(userContent: string): unknown {
+  const beginMarker = "-----BEGIN UNTRUSTED DATA-----\n";
+  const endMarker = "\n-----END UNTRUSTED DATA-----";
+  const startIdx = userContent.indexOf(beginMarker);
+  const endIdx = userContent.indexOf(endMarker);
+  if (startIdx >= 0 && endIdx > startIdx) {
+    return JSON.parse(
+      userContent.slice(startIdx + beginMarker.length, endIdx),
+    );
+  }
+  const trimmed = userContent.trimStart();
+  if (trimmed.startsWith("{")) {
+    return JSON.parse(trimmed);
+  }
+  const lastLine = userContent.slice(userContent.lastIndexOf("\n") + 1);
+  if (lastLine.trimStart().startsWith("{")) {
+    return JSON.parse(lastLine);
+  }
+  return JSON.parse(userContent.slice(userContent.indexOf("\n") + 1));
+}
+
+function buildEvidenceQuote(text: unknown): string {
+  if (typeof text !== "string") return "";
+  const trimmed = text.trim();
+  return trimmed.slice(0, Math.min(48, trimmed.length));
+}
+
+function schemaRequiresClaims(format: {
+  json_schema?: { schema?: unknown };
+}): boolean {
+  const schema = format.json_schema?.schema;
+  if (!schema || typeof schema !== "object") return false;
+  const required = (schema as { required?: unknown }).required;
+  return Array.isArray(required) && required.includes("claims");
+}
+
 function vector(text: string, dimensions: number): number[] {
   const hash = createHash("sha256").update(text).digest();
   return Array.from({ length: dimensions }, (_, i) =>
@@ -71,20 +107,22 @@ export async function startTestEmbeddingService(
       const format = body.response_format as
         | {
             type?: unknown;
-            json_schema?: { name?: unknown; strict?: unknown };
+            json_schema?: { name?: unknown; strict?: unknown; schema?: unknown };
           }
         | undefined;
       const isTicketReply = format?.json_schema?.name === "ticket_reply";
-      const expectedRoles = isTicketReply ? ["system", "user"] : ["user"];
+      const validRoles =
+        Array.isArray(messages) &&
+        ((messages.length === 2 &&
+          messages[0]?.role === "system" &&
+          messages[1]?.role === "user") ||
+          (!isTicketReply &&
+            messages.length === 1 &&
+            messages[0]?.role === "user")) &&
+        messages.every((message) => typeof message?.content === "string");
       if (
         body.model !== "gpt-6-luna" ||
-        !Array.isArray(messages) ||
-        messages.length !== expectedRoles.length ||
-        !messages.every(
-          (message, index) =>
-            message?.role === expectedRoles[index] &&
-            typeof message.content === "string",
-        ) ||
+        !validRoles ||
         body.store !== false ||
         body.max_completion_tokens !== 1024 ||
         format?.type !== "json_schema" ||
@@ -98,6 +136,10 @@ export async function startTestEmbeddingService(
         return;
       }
       generationRequestCount++;
+      const requiresClaims = schemaRequiresClaims(format);
+      const userMessageContent = String(
+        messages.find((message) => message.role === "user")?.content ?? "",
+      );
       const promptText = messages.map((message) => message.content).join("\n");
       if (format.json_schema?.name === "academic_explanation") {
         type AcademicPromptPayload = {
@@ -119,8 +161,8 @@ export async function startTestEmbeddingService(
         };
         let parsed: AcademicPromptPayload | null = null;
         try {
-          parsed = JSON.parse(
-            promptText.slice(promptText.indexOf("\n") + 1),
+          parsed = extractUserJsonPayload(
+            userMessageContent,
           ) as AcademicPromptPayload | null;
         } catch {
           parsed = null;
@@ -204,6 +246,21 @@ export async function startTestEmbeddingService(
               ? `${baseSummary} <script>alert(1)</script>`
               : baseSummary,
             citedChunkIds: citedId ? [citedId] : [],
+            ...(requiresClaims
+              ? {
+                  claims:
+                    citedId && matchingSource?.text
+                      ? [
+                          {
+                            claim:
+                              "Đối chiếu điều kiện học vụ theo nguồn tham khảo.",
+                            chunkId: citedId,
+                            quote: buildEvidenceQuote(matchingSource.text),
+                          },
+                        ]
+                      : [],
+                }
+              : {}),
           };
         }
         res.end(
@@ -236,10 +293,12 @@ export async function startTestEmbeddingService(
           const delayMs = currentScenario.delayMs;
           await new Promise((resolve) => setTimeout(resolve, delayMs));
         }
-        const jsonLine = promptText.slice(promptText.lastIndexOf("\n") + 1);
         let payload: Record<string, unknown> | null = null;
         try {
-          payload = JSON.parse(jsonLine) as Record<string, unknown> | null;
+          payload = extractUserJsonPayload(userMessageContent) as Record<
+            string,
+            unknown
+          > | null;
         } catch {
           payload = null;
         }
@@ -376,14 +435,14 @@ export async function startTestEmbeddingService(
           await new Promise((resolve) => setTimeout(resolve, delayMs));
         }
         let payload: {
-          retrievedChunks?: Array<{ documentVersionId?: string }>;
+          retrievedChunks?: Array<{
+            chunkId?: string;
+            documentVersionId?: string;
+            text?: string;
+          }>;
         };
         try {
-          payload = JSON.parse(
-            String(
-              messages.find((message) => message.role === "user")?.content,
-            ),
-          );
+          payload = extractUserJsonPayload(userMessageContent) as typeof payload;
           if (!payload || !Array.isArray(payload.retrievedChunks))
             throw new Error();
         } catch {
@@ -393,9 +452,14 @@ export async function startTestEmbeddingService(
         }
         const rawText = promptText;
         const sources = payload.retrievedChunks;
+        const firstSource = sources[0];
         const firstSourceId =
-          typeof sources[0]?.documentVersionId === "string"
-            ? sources[0].documentVersionId
+          typeof firstSource?.documentVersionId === "string"
+            ? firstSource.documentVersionId
+            : undefined;
+        const firstChunkId =
+          typeof firstSource?.chunkId === "string"
+            ? firstSource.chunkId
             : undefined;
         if (
           scenario.type === "generation-error" ||
@@ -516,23 +580,36 @@ export async function startTestEmbeddingService(
           );
           return;
         }
+        const replyClaims =
+          requiresClaims && firstChunkId && firstSource?.text
+            ? [
+                {
+                  claim: "Hướng dẫn theo quy chế công khai hiện hành.",
+                  chunkId: firstChunkId,
+                  quote: buildEvidenceQuote(firstSource.text),
+                },
+              ]
+            : [];
         const replyAnswer =
           rawText.includes("[fixture:insufficient]") || !firstSourceId
             ? {
                 insufficientEvidence: true,
                 body: "Chưa đủ căn cứ từ tài liệu công khai được cung cấp.",
                 sourceVersionIds: [],
+                ...(requiresClaims ? { claims: [] } : {}),
               }
             : rawText.includes("[fixture:xss]")
               ? {
                   insufficientEvidence: false,
                   body: "Gợi ý phản hồi <script>alert(1)</script> từ tài liệu quy chế công khai.",
                   sourceVersionIds: [firstSourceId],
+                  ...(requiresClaims ? { claims: replyClaims } : {}),
                 }
               : {
                   insufficientEvidence: false,
                   body: "Theo quy chế công khai hiện hành, nhà trường hướng dẫn học sinh thực hiện đúng quy định về chuyên cần và đánh giá.",
                   sourceVersionIds: [firstSourceId],
+                  ...(requiresClaims ? { claims: replyClaims } : {}),
                 };
         res.end(
           JSON.stringify({
@@ -558,18 +635,30 @@ export async function startTestEmbeddingService(
         );
         return;
       }
-      let sources: { chunkId?: string }[] = [];
+      let sources: { chunkId?: string; text?: string }[] = [];
       let question = "";
       try {
-        const parsed = JSON.parse(
-          promptText.slice(promptText.indexOf("\n") + 1),
-        );
+        const parsed = extractUserJsonPayload(userMessageContent) as {
+          sources?: { chunkId?: string; text?: string }[];
+          question?: unknown;
+        };
         sources = parsed.sources ?? [];
         question = typeof parsed.question === "string" ? parsed.question : "";
       } catch {
         /* test markers may be plain text */
       }
-      const id = Array.isArray(sources) ? sources[0]?.chunkId : undefined;
+      const firstChatSource = Array.isArray(sources) ? sources[0] : undefined;
+      const id = firstChatSource?.chunkId;
+      const chatClaims =
+        requiresClaims && id && firstChatSource?.text
+          ? [
+              {
+                claim: "Trích dẫn từ tài liệu quy chế học vụ.",
+                chunkId: id,
+                quote: buildEvidenceQuote(firstChatSource.text),
+              },
+            ]
+          : [];
       if (
         scenario.type === "generation-error" ||
         question.includes("[fixture:error]")
@@ -592,35 +681,64 @@ export async function startTestEmbeddingService(
         return;
       }
       const answer =
-        question.includes("[fixture:xss]") && id
+        question.includes("[fixture:bad-quote]") && id
           ? {
               status: "answered",
-              content: "<img src=x onerror=alert(1)>",
+              content: "NỘI DUNG TỰ DO KHÔNG CÓ BẰNG CHỨNG",
               citationChunkIds: [id],
-            }
-          : question.includes("[fixture:clarify]")
-            ? {
-                status: "needs_clarification",
-                content: "Vui lòng làm rõ câu hỏi.",
-                citationChunkIds: [],
-              }
-            : question.includes("[fixture:insufficient]")
-              ? {
-                  status: "insufficient_evidence",
-                  content: "Không đủ căn cứ.",
-                  citationChunkIds: [],
-                }
-              : id
+              ...(requiresClaims
                 ? {
-                    status: "answered",
-                    content: "Thông tin được trích từ tài liệu thử nghiệm.",
-                    citationChunkIds: [id],
+                    claims: [
+                      {
+                        claim: "Khẳng định không khớp nguồn.",
+                        chunkId: id,
+                        quote: "đoạn trích hoàn toàn không tồn tại trong nguồn",
+                      },
+                    ],
                   }
-                : {
-                    status: "insufficient_evidence",
-                    content: "Không đủ căn cứ.",
+                : {}),
+            }
+          : question.includes("[fixture:unverified-insufficient]")
+            ? {
+                status: "insufficient_evidence",
+                content: "NỘI DUNG TỰ DO CHƯA KIỂM CHỨNG TỪ MODEL",
+                citationChunkIds: [],
+                ...(requiresClaims ? { claims: [] } : {}),
+              }
+            : question.includes("[fixture:xss]") && id
+              ? {
+                  status: "answered",
+                  content: "<img src=x onerror=alert(1)>",
+                  citationChunkIds: [id],
+                  ...(requiresClaims ? { claims: chatClaims } : {}),
+                }
+              : question.includes("[fixture:clarify]")
+                ? {
+                    status: "needs_clarification",
+                    content: "Vui lòng làm rõ câu hỏi.",
                     citationChunkIds: [],
-                  };
+                    ...(requiresClaims ? { claims: [] } : {}),
+                  }
+                : question.includes("[fixture:insufficient]")
+                  ? {
+                      status: "insufficient_evidence",
+                      content: "Không đủ căn cứ.",
+                      citationChunkIds: [],
+                      ...(requiresClaims ? { claims: [] } : {}),
+                    }
+                  : id
+                    ? {
+                        status: "answered",
+                        content: "Thông tin được trích từ tài liệu thử nghiệm.",
+                        citationChunkIds: [id],
+                        ...(requiresClaims ? { claims: chatClaims } : {}),
+                      }
+                    : {
+                        status: "insufficient_evidence",
+                        content: "Không đủ căn cứ.",
+                        citationChunkIds: [],
+                        ...(requiresClaims ? { claims: [] } : {}),
+                      };
       res.end(
         JSON.stringify({
           id: "chatcmpl-fixture",

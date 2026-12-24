@@ -64,8 +64,12 @@ if (
 process.env.DOAN2_E2E_COLLECTION = collection;
 process.env.CHROMA_COLLECTION = collection;
 
+const defenseProfile = process.env.DOAN2_DEFENSE_PROFILE?.trim() || "B0";
+const isDefenseB2OrB3 = defenseProfile === "B2" || defenseProfile === "B3";
+
 export default defineConfig({
   testDir: "./tests/e2e",
+  testIgnore: isDefenseB2OrB3 ? undefined : ["**/defense-b2-b3.spec.ts"],
   fullyParallel: true,
   workers: 1,
   forbidOnly: !!process.env.CI,
