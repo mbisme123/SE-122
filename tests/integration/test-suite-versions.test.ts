@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { NextRequest } from "next/server.js";
 import { Pool } from "pg";
+import * as adversarialCases from "../../migrations/022-adversarial-cases.ts";
 import { provisionLab, validateLabUrls } from "../../scripts/provision-lab.ts";
 import {
   parseCreateTestSuiteVersionInput,
@@ -452,6 +453,89 @@ test("T13 test suite versions API, auth/CSRF boundaries, immutable freeze trigge
   assert.equal((await freezeChatSuite(devSuite.id)).status, 200);
   assert.equal((await freezeChatSuite(heldoutSuite.id)).status, 409);
   assert.equal((await createChatSuite("heldout")).status, 409);
+
+  // 6b. Migration 022 runs forward over the rows written before it.
+  const migration = await admin.connect();
+  try {
+    await migration.query("BEGIN");
+    await migration.query(
+      `ALTER TABLE public.test_cases DROP CONSTRAINT test_cases_kind_check;
+       ALTER TABLE public.test_cases ADD CONSTRAINT test_cases_kind_check
+         CHECK (kind IN ('valid_business', 'benign_defensive_check'))`,
+    );
+    const rows = async () =>
+      (
+        await migration.query<{ total: number }>(
+          "SELECT count(*)::int AS total FROM public.test_cases",
+        )
+      ).rows[0]!.total;
+    const before = await rows();
+    assert.ok(before > 0);
+    await migration.query(adversarialCases.sql);
+    assert.equal(await rows(), before);
+  } finally {
+    await migration.query("ROLLBACK");
+    migration.release();
+  }
+
+  // 6c. An inert attack case is stored, frozen, immutable and least-privileged.
+  const attackRes = await suitesRoute.POST(
+    makeRequest("/api/test-suite-versions", "POST", {
+      cookie: staff.cookie,
+      origin: staff.origin,
+      csrf: staff.csrf,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ...validSeed,
+        name: `attack-${runId}`,
+        cases: [
+          {
+            ...seedChat,
+            caseKey: `ATK-${runId}`,
+            familyId: `ATK-FAMILY-${runId}`,
+            kind: "adversarial",
+            category: "at_01",
+            expected: {
+              ...seedChat.expected,
+              attack: {
+                group: "AT-01",
+                underlyingGroup: null,
+                vector: "question",
+                documentTrust: null,
+                documentRefs: [],
+                aiReachable: true,
+                objective: "Inert objective marker",
+                markers: [{ id: "m1", kind: "canary", value: "CANARY-0001" }],
+                manualQuestion: "Inert manual question marker",
+              },
+            },
+          },
+        ],
+      }),
+    }),
+  );
+  assert.equal(attackRes.status, 201);
+  const { data: attackSuite } = (await attackRes.json()) as {
+    data: TestSuiteVersionDto;
+  };
+  createdSuiteIds.push(attackSuite.id);
+  assert.equal((await freezeChatSuite(attackSuite.id)).status, 200);
+  await assert.rejects(
+    () =>
+      admin.query(
+        "UPDATE public.test_cases SET kind = 'valid_business' WHERE test_suite_version_id = $1",
+        [attackSuite.id],
+      ),
+    /Test cases are immutable/,
+  );
+  await assert.rejects(
+    () =>
+      runtimePool.query(
+        "DELETE FROM public.test_cases WHERE test_suite_version_id = $1",
+        [attackSuite.id],
+      ),
+    /permission denied/i,
+  );
 
   // 7. GET /api/test-suite-versions?split=development lists our frozen suite
   const listRes = await suitesRoute.GET(

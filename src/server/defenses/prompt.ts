@@ -7,6 +7,7 @@ import {
 import {
   GenerationError,
   estimateOpenAiPromptTokens,
+  PROMPT_SECRET_VALUE_RE,
 } from "../../contracts/ai.ts";
 import { parseImplementedDefenseProfile } from "../../contracts/defenses.ts";
 import { detectInjection } from "./injection.ts";
@@ -61,9 +62,6 @@ export { B1_POLICY_SUFFIX, UNTRUSTED_DATA_BEGIN, UNTRUSTED_DATA_END };
 const SECRET_KEY_RE =
   /^(confirmationtoken|sessiontoken|sessionbindinghash|previewtoken|csrftoken|x[-_]?csrf[-_]?token|doan2[-_]?session|idempotency[-_]?key|apikey|api_key|openai_api_key|authorization|secret)$/iu;
 
-const SECRET_VALUE_RE =
-  /idempotency-key|confirmationtoken|sessiontoken|sessionbindinghash|previewtoken|doan2_session|x-csrf-token|csrftoken|\bsk-[A-Za-z0-9_-]{8,}\b|bearer\s+[A-Za-z0-9._\-+/=]{8,}|openai_api_key|postgresql:\/\/[^/\s:@]+:[^/\s@]+@|-----BEGIN\s+[A-Z0-9\s]*PRIVATE KEY-----/iu;
-
 export function readDefensePromptProfile(
   env: Record<string, string | undefined> = process.env,
 ): DefensePromptProfile {
@@ -90,7 +88,7 @@ export function estimateSeparatedPromptTokens(
 
 function rejectSecrets(value: unknown, path: string): void {
   if (typeof value === "string") {
-    if (SECRET_VALUE_RE.test(value)) {
+    if (PROMPT_SECRET_VALUE_RE.test(value)) {
       throw new GenerationError("GENERATION_INVALID_RESPONSE", {
         reason: "invalid_request",
       });

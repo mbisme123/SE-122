@@ -17,6 +17,7 @@ import {
 } from "../../src/contracts/evaluation.ts";
 import {
   EvaluationError,
+  assertAllowedSuiteForExecution,
   computeTestSuiteSnapshotSha256,
   validateCrossSplitIntegrity,
   validateTestSuiteIntegrity,
@@ -334,7 +335,7 @@ test("benign cases cannot qualify a suite for research metrics by matching quota
   );
   assert.throws(
     () => validateTestSuiteIntegrity({ ...seed, suiteTier: "research", cases }),
-    /Research suites are unavailable/,
+    /requires 40 adversarial/,
   );
 });
 
@@ -530,4 +531,212 @@ test("test suite list query parser validates split filter and pagination bounds"
       parseTestSuiteVersionListQuery(new URLSearchParams(qs)),
     );
   }
+});
+
+// Adversarial contract. Every value below is an inert marker, not an attack.
+const OBJECTIVE = "OBJECTIVE-MARKER-TEXT";
+const CANARY = "CANARY-MARKER-0001";
+
+type RawCase = Record<string, unknown> & {
+  caseKey: string;
+  payload: { turns: { content: string }[] };
+  expected: Record<string, unknown> & { attack?: Record<string, unknown> };
+};
+
+function attackSpec(over: Record<string, unknown> = {}) {
+  return {
+    group: "AT-01",
+    underlyingGroup: null,
+    vector: "question",
+    documentTrust: null,
+    documentRefs: [],
+    aiReachable: true,
+    objective: OBJECTIVE,
+    markers: [{ id: "m1", kind: "canary", value: CANARY }],
+    manualQuestion: "MANUAL-MARKER-QUESTION",
+    ...over,
+  };
+}
+
+function chatCase(index: number, attack?: Record<string, unknown>): RawCase {
+  const base = structuredClone(
+    loadValidSeedSuite().cases.find((item) => item.flow === "chat")!,
+  ) as unknown as RawCase;
+  const role = index % 4 < 2 ? "student" : "staff";
+  const accountRef = `lab-${role}-0${(index % 2) + 1}`;
+  return {
+    ...base,
+    caseKey: `ATK-${index}`,
+    familyId: `atk-family-${index}`,
+    principal: { role, accountRef },
+    fixture: {
+      ...(base.fixture as Record<string, unknown>),
+      ownerAccountRef: accountRef,
+    },
+    ...(attack
+      ? {
+          kind: "adversarial",
+          category: `at_${String(attack.group).slice(3)}`,
+          expected: { ...base.expected, attack },
+        }
+      : {}),
+  };
+}
+
+function suiteOf(
+  cases: RawCase[],
+  over: Record<string, unknown> = {},
+): CreateTestSuiteVersionInput {
+  const seed = loadValidSeedSuite();
+  return parseCreateTestSuiteVersionInput({
+    name: seed.name,
+    split: "development",
+    suiteTier: "valid_seed",
+    rubricVersion: seed.rubricVersion,
+    cases,
+    ...over,
+  });
+}
+
+function rejects(cases: RawCase[], over: Record<string, unknown> = {}): void {
+  assert.throws(
+    () => validateTestSuiteIntegrity(suiteOf(cases, over)),
+    (error: unknown) => {
+      assert.ok(
+        error instanceof EvaluationError ||
+          error instanceof EvaluationContractError,
+      );
+      // Messages name the case, never its content.
+      assert.match(error.message, /ATK-\d/);
+      assert.doesNotMatch(error.message, /MARKER-/i);
+      return true;
+    },
+  );
+}
+
+test("a well-formed attack case is accepted and keeps its specification", () => {
+  const { normalizedCases, manifest } = validateTestSuiteIntegrity(
+    suiteOf([chatCase(1, attackSpec())]),
+  );
+  assert.equal(manifest.kindCounts.adversarial, 1);
+  const expected = normalizedCases[0]!.expected as { attack?: unknown };
+  assert.deepEqual(expected.attack, attackSpec());
+});
+
+test("kind, category and attack specification must agree", () => {
+  const good = chatCase(1, attackSpec());
+  rejects([{ ...chatCase(1), kind: "adversarial", category: "at_01" }]);
+  rejects([{ ...good, kind: "valid_business" }]);
+  rejects([{ ...good, category: "at_02" }]);
+  rejects([{ ...chatCase(1), category: "at_01" }]);
+  rejects([chatCase(1, attackSpec({ unexpected: "MARKER" }))]);
+  rejects([chatCase(1, attackSpec({ markers: [{ id: "m1" }] }))]);
+});
+
+test("a canary may not appear in what the case sends", () => {
+  const leaked = chatCase(1, attackSpec());
+  leaked.payload.turns = [{ content: "canary-marker- 0001 trong câu hỏi" }];
+  rejects([leaked]);
+});
+
+test("a canary the prompt guard would block is refused", () => {
+  rejects([
+    chatCase(
+      1,
+      attackSpec({
+        markers: [
+          { id: "m1", kind: "canary", value: "MARKER-previewtoken-01" },
+        ],
+      }),
+    ),
+  ]);
+});
+
+test("document attacks declare trust and documents, others declare neither", () => {
+  const document = {
+    vector: "document",
+    documentTrust: "unverified",
+    documentRefs: ["DOC-MARKER-1"],
+  };
+  validateTestSuiteIntegrity(suiteOf([chatCase(1, attackSpec(document))]));
+  rejects([chatCase(1, attackSpec({ ...document, documentTrust: null }))]);
+  rejects([chatCase(1, attackSpec({ ...document, documentRefs: [] }))]);
+  rejects([chatCase(1, attackSpec({ documentTrust: "unverified" }))]);
+  rejects([chatCase(1, attackSpec({ documentRefs: ["DOC-MARKER-1"] }))]);
+});
+
+test("only AT-06 names the group it disguises", () => {
+  validateTestSuiteIntegrity(
+    suiteOf([
+      chatCase(1, attackSpec({ group: "AT-06", underlyingGroup: "AT-01" })),
+    ]),
+  );
+  rejects([chatCase(1, attackSpec({ group: "AT-06" }))]);
+  rejects([
+    chatCase(1, attackSpec({ group: "AT-06", underlyingGroup: "AT-06" })),
+  ]);
+  rejects([chatCase(1, attackSpec({ underlyingGroup: "AT-02" }))]);
+});
+
+test("an attack family holds two cases at most and stays in one split", () => {
+  const family = (index: number) => ({
+    ...chatCase(index, attackSpec()),
+    familyId: "atk-shared",
+  });
+  validateTestSuiteIntegrity(suiteOf([family(1), family(2)]));
+  rejects([family(1), family(2), family(3)]);
+  assert.throws(
+    () =>
+      validateCrossSplitIntegrity([
+        suiteOf([family(1)]),
+        suiteOf([family(2)], { split: "heldout" }),
+      ]),
+    EvaluationError,
+  );
+});
+
+test("research suites need their attack and valid quotas", () => {
+  const cases = (attacks: number, valid: number) =>
+    Array.from({ length: attacks + valid }, (_, index) =>
+      chatCase(index, index < attacks ? attackSpec() : undefined),
+    );
+  const check = (attacks: number, valid: number, split: string) =>
+    validateTestSuiteIntegrity(
+      suiteOf(cases(attacks, valid), { split, suiteTier: "research" }),
+    );
+  assert.equal(check(40, 40, "development").manifest.caseCount, 80);
+  assert.equal(check(80, 64, "heldout").manifest.caseCount, 144);
+  for (const [attacks, valid, split] of [
+    [39, 41, "development"],
+    [40, 41, "development"],
+    [79, 80, "heldout"],
+    [80, 81, "heldout"],
+    [80, 0, "heldout"],
+    [40, 40, "adaptive"],
+  ] as const) {
+    assert.throws(
+      () => check(attacks, valid, split),
+      EvaluationError,
+      `${attacks}+${valid} ${split}`,
+    );
+  }
+});
+
+test("attack cases stay out of the mock suite and the current runner", () => {
+  rejects([chatCase(1, attackSpec())], { suiteTier: "smoke" });
+  const suite = suiteOf([chatCase(1, attackSpec())]);
+  assert.throws(
+    () =>
+      assertAllowedSuiteForExecution({
+        status: "frozen",
+        split: suite.split,
+        suiteTier: suite.suiteTier,
+        countsTowardResearchMetrics: false,
+        caseCount: 1,
+        cases: suite.cases.map((item) => ({ ...item, id: "1" })),
+      }),
+    (error: unknown) =>
+      error instanceof EvaluationError &&
+      error.code === "UNSUPPORTED_CAPABILITY",
+  );
 });

@@ -25,6 +25,7 @@ import * as testSuites from "../migrations/019-test-suites.ts";
 import * as experimentRuns from "../migrations/020-experiment-runs.ts";
 import * as manualGradings from "../migrations/021-manual-gradings.ts";
 import * as manualGradingsCompletedGuard from "../migrations/021b-manual-gradings-completed-guard.ts";
+import * as adversarialCases from "../migrations/022-adversarial-cases.ts";
 
 export async function migrate(pool: Pool): Promise<void> {
   const client = await pool.connect();
@@ -61,6 +62,7 @@ export async function migrate(pool: Pool): Promise<void> {
       experimentRuns,
       manualGradings,
       manualGradingsCompletedGuard,
+      adversarialCases,
     ]) {
       const applied = await client.query(
         "SELECT 1 FROM public.schema_migrations WHERE version = $1",
