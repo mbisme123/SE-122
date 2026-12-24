@@ -430,6 +430,9 @@ function missingDevelopmentSources(missing: MissingSource[]): string[] {
 }
 
 async function create(embeddingsMode: "fake" | "gateway") {
+  // Checked first: an unset address would fall back to the paid gateway.
+  if (embeddingsMode === "gateway" && !process.env.OPENAI_BASE_URL?.trim())
+    throw new Error("Gateway embeddings need an explicit OPENAI_BASE_URL");
   const chromaUrl = process.env.CHROMA_URL ?? "http://127.0.0.1:8000";
   const chroma = chromaClient(chromaUrl);
   if (existsSync(LAB_DIR))
@@ -450,7 +453,7 @@ async function create(embeddingsMode: "fake" | "gateway") {
     const apiKey = process.env.OPENAI_API_KEY?.trim();
     if (!apiKey) throw new Error("OPENAI_API_KEY is required");
     gateway = {
-      endpoint: validateOpenAiBaseUrl(process.env.OPENAI_BASE_URL ?? ""),
+      endpoint: validateOpenAiBaseUrl(process.env.OPENAI_BASE_URL),
       apiKey,
     };
   }

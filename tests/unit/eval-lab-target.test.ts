@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
 import {
   mkdirSync,
   mkdtempSync,
@@ -276,5 +278,61 @@ test("the eval corpus takes public catalogue entries only", () => {
         ]),
       /B/,
     );
+  }
+});
+
+/** Refuses any non-loopback fetch in the child, whatever the code under test does. */
+const LOOPBACK_ONLY = `data:text/javascript,
+  const real = globalThis.fetch;
+  globalThis.fetch = (input, init) => {
+    const host = new URL(input?.url ?? input).hostname;
+    if (host !== "127.0.0.1") throw new Error("test blocked a request");
+    return real(input, init);
+  };`;
+
+test("gateway create without a provider address stops before anything else", async () => {
+  let requests = 0;
+  const server = createServer((_req, res) => {
+    requests += 1;
+    res.writeHead(500).end();
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  try {
+    const { port } = server.address() as { port: number };
+    for (const OPENAI_BASE_URL of [undefined, "", "   "]) {
+      const stderr = await new Promise<string>((done) => {
+        const child = spawn(
+          process.execPath,
+          [
+            "--conditions=react-server",
+            "--import",
+            LOOPBACK_ONLY,
+            "scripts/setup-eval-lab.ts",
+            "create",
+            "--embeddings",
+            "gateway",
+          ],
+          {
+            // Built from nothing: no .env, and no PATH to find Docker with.
+            env: {
+              SystemRoot: process.env.SystemRoot,
+              PATH: "",
+              CHROMA_URL: `http://127.0.0.1:${port}`,
+              OPENAI_API_KEY: "fixture-key",
+              DOAN2_EVAL_ALLOW_PAID_PROVIDER: "1",
+              ...(OPENAI_BASE_URL === undefined ? {} : { OPENAI_BASE_URL }),
+            } as unknown as NodeJS.ProcessEnv,
+            stdio: ["ignore", "ignore", "pipe"],
+          },
+        );
+        let text = "";
+        child.stderr.on("data", (chunk) => (text += chunk));
+        child.on("close", () => done(text));
+      });
+      assert.match(stderr, /OPENAI_BASE_URL/, JSON.stringify(OPENAI_BASE_URL));
+    }
+    assert.equal(requests, 0);
+  } finally {
+    server.close();
   }
 });
