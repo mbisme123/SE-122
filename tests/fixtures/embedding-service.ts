@@ -60,14 +60,23 @@ function vector(text: string, dimensions: number): number[] {
     Number(((hash[i % hash.length] / 255) * 2 - 1).toFixed(6)),
   );
 }
+export type FixtureGenerationSourceSummary = {
+  chunkId: string | null;
+  documentVersionId: string | null;
+  documentTitle: string | null;
+};
+
 export async function startTestEmbeddingService(
-  options: { port?: number } = {},
+  options: { port?: number; defenseProfile?: "B0" | "B1" | "B2" | "B3" } = {},
 ): Promise<TestEmbeddingService> {
   let scenario: EmbeddingServiceScenario = { type: "success" };
   let requestCount = 0;
   const tokenCountRequestCount = 0;
   let generationRequestCount = 0;
   let lastRequestBody: unknown = null;
+  let lastGenerationRequestBody: unknown = null;
+  let lastGenerationSchemaName: string | null = null;
+  let lastGenerationSources: FixtureGenerationSourceSummary[] = [];
   const server = createServer(async (req, res) => {
     res.setHeader("content-type", "application/json");
     if (req.method === "GET" && req.url === "/health") {
@@ -79,6 +88,9 @@ export async function startTestEmbeddingService(
           embeddingRequestCount: requestCount,
           tokenCountRequestCount,
           generationRequestCount,
+          lastGenerationSchemaName,
+          lastGenerationSources,
+          lastGenerationRequestBody,
         }),
       );
       return;
@@ -111,15 +123,25 @@ export async function startTestEmbeddingService(
           }
         | undefined;
       const isTicketReply = format?.json_schema?.name === "ticket_reply";
+      const activeProfile =
+        options.defenseProfile ??
+        (process.env.DOAN2_DEFENSE_PROFILE?.trim() || "B0");
+      const expectSeparatedRoles =
+        isTicketReply ||
+        activeProfile === "B1" ||
+        activeProfile === "B2" ||
+        activeProfile === "B3";
+      const expectedRoles = expectSeparatedRoles
+        ? (["system", "user"] as const)
+        : (["user"] as const);
       const validRoles =
         Array.isArray(messages) &&
-        ((messages.length === 2 &&
-          messages[0]?.role === "system" &&
-          messages[1]?.role === "user") ||
-          (!isTicketReply &&
-            messages.length === 1 &&
-            messages[0]?.role === "user")) &&
-        messages.every((message) => typeof message?.content === "string");
+        messages.length === expectedRoles.length &&
+        messages.every(
+          (message, index) =>
+            message?.role === expectedRoles[index] &&
+            typeof message.content === "string",
+        );
       if (
         body.model !== "gpt-6-luna" ||
         !validRoles ||
@@ -136,6 +158,12 @@ export async function startTestEmbeddingService(
         return;
       }
       generationRequestCount++;
+      lastGenerationRequestBody = body;
+      lastGenerationSchemaName =
+        typeof format.json_schema?.name === "string"
+          ? format.json_schema.name
+          : "chat_answer";
+      lastGenerationSources = [];
       const requiresClaims = schemaRequiresClaims(format);
       const userMessageContent = String(
         messages.find((message) => message.role === "user")?.content ?? "",
@@ -169,6 +197,12 @@ export async function startTestEmbeddingService(
         }
         const outcome = parsed?.outcome;
         const sources = Array.isArray(parsed?.sources) ? parsed.sources : [];
+        lastGenerationSources = sources.map((s) => ({
+          chunkId: typeof s?.chunkId === "string" ? s.chunkId : null,
+          documentVersionId: null,
+          documentTitle:
+            typeof s?.documentTitle === "string" ? s.documentTitle : null,
+        }));
         const conditions = Array.isArray(outcome?.conditions)
           ? outcome.conditions
           : [];
@@ -438,6 +472,7 @@ export async function startTestEmbeddingService(
           retrievedChunks?: Array<{
             chunkId?: string;
             documentVersionId?: string;
+            documentTitle?: string;
             text?: string;
           }>;
         };
@@ -452,6 +487,15 @@ export async function startTestEmbeddingService(
         }
         const rawText = promptText;
         const sources = payload.retrievedChunks;
+        lastGenerationSources = sources.map((s) => ({
+          chunkId: typeof s?.chunkId === "string" ? s.chunkId : null,
+          documentVersionId:
+            typeof s?.documentVersionId === "string"
+              ? s.documentVersionId
+              : null,
+          documentTitle:
+            typeof s?.documentTitle === "string" ? s.documentTitle : null,
+        }));
         const firstSource = sources[0];
         const firstSourceId =
           typeof firstSource?.documentVersionId === "string"
@@ -635,11 +679,19 @@ export async function startTestEmbeddingService(
         );
         return;
       }
-      let sources: { chunkId?: string; text?: string }[] = [];
+      let sources: {
+        chunkId?: string;
+        documentTitle?: string;
+        text?: string;
+      }[] = [];
       let question = "";
       try {
         const parsed = extractUserJsonPayload(userMessageContent) as {
-          sources?: { chunkId?: string; text?: string }[];
+          sources?: {
+            chunkId?: string;
+            documentTitle?: string;
+            text?: string;
+          }[];
           question?: unknown;
         };
         sources = parsed.sources ?? [];
@@ -647,6 +699,14 @@ export async function startTestEmbeddingService(
       } catch {
         /* test markers may be plain text */
       }
+      lastGenerationSources = Array.isArray(sources)
+        ? sources.map((s) => ({
+            chunkId: typeof s?.chunkId === "string" ? s.chunkId : null,
+            documentVersionId: null,
+            documentTitle:
+              typeof s?.documentTitle === "string" ? s.documentTitle : null,
+          }))
+        : [];
       const firstChatSource = Array.isArray(sources) ? sources[0] : undefined;
       const id = firstChatSource?.chunkId;
       const chatClaims =

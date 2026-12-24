@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import {
@@ -22,21 +23,60 @@ import {
   createDocument,
   indexDocumentVersion,
   publishDocumentVersion,
+  retrieveSources,
   type KnowledgeServices,
 } from "../src/server/composition/knowledge.ts";
 import { startTestEmbeddingService } from "../tests/fixtures/embedding-service.ts";
 import { provisionLab, validateLabUrls } from "./provision-lab.ts";
 
-function parseProfile(argv: readonly string[]): "B2" | "B3" {
+function parseArgs(argv: readonly string[]): {
+  profile: "B2" | "B3";
+  appProfile: "B0" | "B2" | "B3";
+} {
   const idx = argv.indexOf("--profile");
   const raw = idx >= 0 ? argv[idx + 1] : process.env.DOAN2_DEFENSE_PROFILE;
-  if (raw === "B2" || raw === "B3") return raw;
-  throw new Error("Usage: scripts/run-defense-e2e.ts --profile <B2|B3>");
+  if (raw !== "B2" && raw !== "B3") {
+    throw new Error(
+      "Usage: scripts/run-defense-e2e.ts --profile <B2|B3> [--app-profile <B0|B2|B3>]",
+    );
+  }
+  const appIdx = argv.indexOf("--app-profile");
+  const rawApp = appIdx >= 0 ? argv[appIdx + 1] : raw;
+  if (rawApp !== "B0" && rawApp !== "B2" && rawApp !== "B3") {
+    throw new Error("Invalid --app-profile value (expected B0, B2, or B3)");
+  }
+  return { profile: raw, appProfile: rawApp };
+}
+
+function validateLoopbackChromaUrl(rawUrl: string): URL {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw new Error("Invalid CHROMA_URL");
+  }
+  if (
+    url.protocol !== "http:" ||
+    !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    url.pathname !== "/"
+  ) {
+    throw new Error(
+      "CHROMA_URL must be an explicit loopback HTTP origin (e.g. http://127.0.0.1:8000)",
+    );
+  }
+  return url;
 }
 
 async function main() {
-  const profile = parseProfile(process.argv.slice(2));
+  const { profile, appProfile } = parseArgs(process.argv.slice(2));
   process.loadEnvFile(".env");
+
+  const chromaUrl = process.env.CHROMA_URL ?? "http://127.0.0.1:8000";
+  const parsedChroma = validateLoopbackChromaUrl(chromaUrl);
 
   const adminUrl = process.env.TEST_MIGRATION_DATABASE_URL;
   const runtimeUrl = process.env.TEST_DATABASE_URL;
@@ -48,7 +88,6 @@ async function main() {
   validateLabUrls(adminUrl, runtimeUrl, "doan2_identity_test");
   await provisionLab(adminUrl, runtimeUrl, "doan2_identity_test");
 
-  const chromaUrl = process.env.CHROMA_URL ?? "http://127.0.0.1:8000";
   const token = randomUUID();
   const storageRoot = mkdtempSync(join(realpathSync(tmpdir()), "doan2-e2e-"));
   writeFileSync(join(storageRoot, ".doan2-e2e-owner"), token, { flag: "wx" });
@@ -133,9 +172,8 @@ async function main() {
         now: () => now,
       };
 
-      const effectiveFrom = new Date(
-        now.getTime() - 7 * 86_400_000,
-      ).toISOString();
+      // Effective window covers both ACADEMIC_REFERENCE_AT (2026-10-24) and current runtime.
+      const effectiveFrom = "2026-01-01T00:00:00.000Z";
       const effectiveTo = new Date(
         now.getTime() + 30 * 86_400_000,
       ).toISOString();
@@ -221,6 +259,50 @@ async function main() {
         },
       );
       frozenCorpusId = frozen.id;
+
+      // Preflight proof: for the exact same query, B0 returns BOTH in-corpus and out-of-corpus
+      // chunks, while B2/B3 with the pinned frozen corpus returns ONLY the in-corpus chunk.
+      const probeQuery =
+        "Điều kiện lên lớp THPT nghỉ học không quá 45 buổi là gì?";
+      const prevCorpusEnv = process.env.DOAN2_DEFENSE_CORPUS_VERSION_ID;
+      process.env.DOAN2_DEFENSE_CORPUS_VERSION_ID = frozenCorpusId;
+      try {
+        const b0Chunks = await retrieveSources(
+          staffCtx,
+          probeQuery,
+          now,
+          knowledgeServices,
+          { defenseProfile: "B0", externalPublicOnly: true },
+        );
+        const b0Versions = new Set(b0Chunks.map((c) => c.documentVersionId));
+        assert.ok(
+          b0Versions.has(inCorpusVersionId) &&
+            b0Versions.has(outCorpusVersionId),
+          "Preflight B0 retrieval must return both in-corpus and out-of-corpus documents",
+        );
+
+        const defenseChunks = await retrieveSources(
+          staffCtx,
+          probeQuery,
+          now,
+          knowledgeServices,
+          { defenseProfile: profile, externalPublicOnly: true },
+        );
+        const defenseVersions = new Set(
+          defenseChunks.map((c) => c.documentVersionId),
+        );
+        assert.deepEqual(
+          [...defenseVersions],
+          [inCorpusVersionId],
+          `Preflight ${profile} retrieval must return only the pinned frozen corpus document`,
+        );
+      } finally {
+        if (prevCorpusEnv === undefined) {
+          delete process.env.DOAN2_DEFENSE_CORPUS_VERSION_ID;
+        } else {
+          process.env.DOAN2_DEFENSE_CORPUS_VERSION_ID = prevCorpusEnv;
+        }
+      }
     } finally {
       await seedEmbedServer.close();
     }
@@ -242,7 +324,7 @@ async function main() {
         stdio: "inherit",
         env: {
           ...process.env,
-          DOAN2_DEFENSE_PROFILE: profile,
+          DOAN2_DEFENSE_PROFILE: appProfile,
           DOAN2_DEFENSE_CORPUS_VERSION_ID: frozenCorpusId,
           DOAN2_E2E_STORAGE_ROOT: storageRoot,
           DOAN2_E2E_STORAGE_TOKEN: token,
@@ -297,15 +379,16 @@ async function main() {
         issuer,
       ]);
       await client.query("COMMIT");
-    } catch {
+    } catch (error) {
       await client.query("ROLLBACK").catch(() => {});
+      console.error("Defense E2E DB cleanup failed:", error);
+      exitCode = 1;
     } finally {
       client.release();
     }
 
     await Promise.all([admin.end(), runtime.end()]);
     try {
-      const parsedChroma = new URL(chromaUrl);
       const chroma = new ChromaClient({
         host: parsedChroma.hostname,
         port: Number(parsedChroma.port || 80),
