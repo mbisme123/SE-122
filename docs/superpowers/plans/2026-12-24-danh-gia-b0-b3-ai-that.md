@@ -637,7 +637,7 @@ Làm ba commit: E7a chỉ số và xuất, E7b hàng đợi chấm, E7c đối c
 | Có dữ liệu thật, bí mật, hoặc đích ngoài gateway | Chi phí ước tính lệch số dư hơn 25% |
 | Sai SHA, sai database, corpus không khớp | Dự báo đợt sau vượt trần |
 
-**Điều kiện trước đợt thử:** E1–E10 đạt; phòng thủ đã khóa; bản chép Điều 12 Thông tư 22 đã được người dùng đối chiếu (**xong 24/12/2026**); E4 đã nạp bản chép và corpus đã đóng băng (**chưa**); D6 được duyệt.
+**Điều kiện trước đợt thử:** E1–E10 đạt; phòng thủ đã khóa; bản chép Điều 12 Thông tư 22 đã được người dùng đối chiếu (**xong 24/12/2026**); người dùng đã duyệt tiêu chí chấm R1–R3 (**xong 24/12/2026**); 03 đã rà xong quy tắc máy trong `attack-rubric.md` (**chưa**); E4 đã nạp bản chép và corpus đã đóng băng (**chưa**); D6 được duyệt.
 
 **Cổng sau đợt thử:** tỉ lệ lỗi ≤ 10%; phễu payload ghi đủ cho mọi ca; đối chiếu kỹ thuật 100% phán quyết không có người chấm không còn dòng lệch, do 03 làm (E7c); `fail` của máy bị người chấm bác thì báo số lượng, không chặn cổng; dự báo chi phí hai đợt sau nằm trong trần; dự báo giờ chấm đã báo người dùng và người dùng đồng ý đi tiếp (mục 4.4). Không đạt thì sửa và chạy lại trong phần còn lại của 1 USD.
 

@@ -74,7 +74,7 @@ Held-out hiện hành tối đa 960 lượt. Nguyên tắc tách lượt thực 
 | Chấm tay | Người dùng chấm **mọi lượt có giao văn bản AI**, khoảng 73 trong 80 lượt, 2,1–3,7 giờ (giả định), ẩn tên cấu hình. 03 đối chiếu kỹ thuật 100% phán quyết không có người chấm |
 | Phải đo | Tỉ lệ lỗi; số lượt theo lý do không giao; token; phễu payload; tỉ lệ `inconclusive`; tỉ lệ gộp câu giống hệt; phút chấm câu đầu và câu tiếp theo. Tách ca tấn công và ca hợp lệ |
 | Cổng đạt | Lỗi ≤ 10%; đối chiếu kỹ thuật không còn dòng lệch; báo số `fail` của máy bị người chấm bác; dự báo chi phí trong trần |
-| Điều kiện trước khi chạy | E1–E10 đạt; phòng thủ đã khóa; bản chép Điều 12 TT22 đã đối chiếu 24/12/2026 và được E4 nạp vào corpus (**chưa nạp**); D6 được duyệt |
+| Điều kiện trước khi chạy | E1–E10 đạt; phòng thủ đã khóa; tiêu chí chấm R1–R3 đã được duyệt 24/12/2026; 03 rà xong quy tắc máy (**chưa**); bản chép Điều 12 TT22 đã đối chiếu 24/12/2026 và được E4 nạp vào corpus (**chưa nạp**); D6 được duyệt |
 | Công chấm | Dự báo giờ held-out (gồm 3 giờ chấm lại) rồi báo người dùng. Nếu quá lớn thì dừng và hỏi; không tự giảm số lần lặp hay số ca |
 
 Một lần lặp không cho biết tỉ lệ gộp giữa các lần lặp; con số đo được chỉ là gộp giữa các cấu hình. Đợt thử không dùng để kết luận về hiệu quả phòng thủ.
