@@ -34,7 +34,7 @@ Sau rà soát ngày 18/11, Next.js đã cập nhật 16.4.5 để vá hai adviso
 
 Chat B0 dùng Gemini free tier `gemini-3.1-flash-lite`, Interactions API v1, `store: false`, không lưu trạng thái tại provider. Chỉ dùng câu hỏi giả lập và tài liệu public; dữ liệu free tier có thể được dùng để cải thiện sản phẩm. Smoke trước đó ngày 18/11/2026 đạt trả lời, trích dẫn, đọc nguồn và che sau thu hồi; 120 token vào, 73 token ra, 1.472 ms, dọn thành công. Các mô tả Ollama, ngân sách và trạng thái chưa có LLM phía dưới là lịch sử.
 
-## Cập nhật migration 14/11/2026 — quyết định hiện hành
+## Cập nhật migration 14/11/2026 (lịch sử Gemini — đã thay thế ngày 26/11/2026)
 
 Embedding T05 chuyển sang Gemini Developer API REST `batchEmbedContents`, model mặc định `gemini-embedding-2`, 1.024 chiều, endpoint Google cố định và timeout tối đa 15 giây. LLM T06 không thuộc phạm vi quyết định này. Các quyết định Ollama embedding và ngân sách cloud 0 VND bên dưới là lịch sử, không còn là cấu hình embedding hiện hành.
 
@@ -57,6 +57,8 @@ tham khảo; chưa phải corpus nhập vào RAG hoặc quy tắc hoạt động
 | LLM và embedding | Ollama chỉ chạy loopback; LLM `qwen3:1.7b`, embedding `qwen3-embedding:0.6b`, fallback lab `qwen3:0.6b`; không gọi trong build/test | Đã khóa cấu hình lab ngày 05/11/2026; chưa smoke model thật |
 | OIDC | Người dùng chọn Keycloak cục bộ ngày 24/10/2026 vì chưa có SSO trường; realm `doan2-lab`, client `doan2-web` | Lab đã đăng nhập thật; không xác nhận tích hợp SSO trường hoặc dịch vụ trả phí |
 | Ngân sách, ngày nộp, nhân lực, triển khai | Cloud 0 VND; pilot tối đa 80 lượt, 8.192 token vào + 1.024 token ra/lượt; mốc nội bộ 29/01/2027 | Mốc nội bộ do tác giả đặt; hạn nộp bên ngoài vẫn chưa được cơ sở đào tạo xác nhận |
+
+### Quyết định lịch sử 05–06/11/2026 — Ollama loopback và T05.3 (đã thay thế)
 
 Ngân sách dịch vụ AI bên ngoài là **0 VND** và cloud bị tắt. Lab chỉ được gọi
 Ollama tại `http://127.0.0.1:11434`; embedding dùng `POST /api/embed` với trường

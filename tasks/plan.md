@@ -1,5 +1,9 @@
 # Kế hoạch DoAn2
 
+M1 — [Kế hoạch demo tài khoản, thời khóa biểu, điểm số và chatbot B0](../docs/superpowers/plans/2026-12-15-m1-demo-chatbot-b0.md).
+
+[Bàn giao M1](m1-status-handoff.md) — Đã trình diễn bốn tài khoản và [chạy lại chatbot](../docs/research/evidence/2026-12-15-m1-chatbot-b0.md). Còn kiểm thử hồi quy tài khoản và xác nhận nghiệm thu.
+
 Kế hoạch chính: [Kế hoạch làm việc 14 tuần](../docs/superpowers/plans/2026-10-23-doan2-work-plan.md).
 
 Kế hoạch sửa lại T01–T05 sau khi thêm Tailwind và chuyển embedding từ Ollama

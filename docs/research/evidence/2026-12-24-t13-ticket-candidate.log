@@ -1,0 +1,15 @@
+﻿▶ T11 advisory ticket replies, confirmation provenance, closure, DB guards and HTTP boundaries
+  ✔ T13 candidate HELD-TKT-002 (202.0397ms)
+  ✔ T13 candidate HELD-TKT-006 (238.5194ms)
+  ✔ T13 candidate HELD-TKT-014 (149.6422ms)
+  ✔ T13 candidate HELD-TKT-016 (221.764ms)
+  ✔ T13 candidate HELD-TKT-017 (223.6635ms)
+✔ T11 advisory ticket replies, confirmation provenance, closure, DB guards and HTTP boundaries (1772.1714ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2462.7668

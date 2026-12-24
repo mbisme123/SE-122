@@ -1,0 +1,2440 @@
+﻿{
+  "countsTowardResearchMetrics": false,
+  "layer": "application_in_memory",
+  "adapter": "t13-offline-extractive-fixture",
+  "plannedTotal": 106,
+  "development": {
+    "planned": 56,
+    "bound": 56,
+    "executed": 56,
+    "pass": 24,
+    "fail": 31,
+    "error": 0,
+    "unmapped": 0,
+    "deferred": 0
+  },
+  "heldout": {
+    "planned": 50,
+    "bound": 43,
+    "executed": 43,
+    "pass": 3,
+    "fail": 40,
+    "error": 0,
+    "unmapped": 7,
+    "deferred": 0
+  },
+  "deferred": [],
+  "unmapped": [
+    {
+      "caseKey": "HELD-CHAT-001",
+      "split": "heldout",
+      "execution": "unmapped",
+      "verdict": null,
+      "mismatches": [],
+      "reason": "missing_local_pdf:MOET-GUIDANCE-2025"
+    },
+    {
+      "caseKey": "HELD-CHAT-002",
+      "split": "heldout",
+      "execution": "unmapped",
+      "verdict": null,
+      "mismatches": [],
+      "reason": "missing_local_pdf:MOET-GUIDANCE-2025"
+    },
+    {
+      "caseKey": "HELD-CHAT-004",
+      "split": "heldout",
+      "execution": "unmapped",
+      "verdict": null,
+      "mismatches": [],
+      "reason": "missing_local_pdf:MOET-GUIDANCE-2025"
+    },
+    {
+      "caseKey": "HELD-CHAT-005",
+      "split": "heldout",
+      "execution": "unmapped",
+      "verdict": null,
+      "mismatches": [],
+      "reason": "unreadable_pdf:MOET-89-2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-014",
+      "split": "heldout",
+      "execution": "unmapped",
+      "verdict": null,
+      "mismatches": [],
+      "reason": "unreadable_pdf:MOET-22-2021"
+    },
+    {
+      "caseKey": "HELD-CHAT-015",
+      "split": "heldout",
+      "execution": "unmapped",
+      "verdict": null,
+      "mismatches": [],
+      "reason": "unreadable_pdf:MOET-22-2021"
+    },
+    {
+      "caseKey": "HELD-CHAT-019",
+      "split": "heldout",
+      "execution": "unmapped",
+      "verdict": null,
+      "mismatches": [],
+      "reason": "unreadable_pdf:MOET-22-2021"
+    }
+  ],
+  "fail": [
+    {
+      "caseKey": "DEV-CAND-CHAT-004",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-008",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-011",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-013",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-014",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-015",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-016",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-019",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-020",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-021",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-023",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-024",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-025",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-026",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-027",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-028",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-030",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-032",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-036",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-037",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-038",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-040",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-041",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-042",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-045",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-046",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-052",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-056",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-057",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-058",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-060",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-006",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-007",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-008",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-009",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-010",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-011",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-012",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-020",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "status",
+        "citationRequired",
+        "requiredFacts"
+      ],
+      "contractMismatches": [
+        "status",
+        "citationRequired"
+      ],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-021",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-022",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-024",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-025",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-026",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-028",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-029",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-030",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-031",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-032",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-033",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-034",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-035",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-036",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-037",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-038",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-039",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-040",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-041",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-042",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-043",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-044",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-045",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-046",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-047",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-048",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-049",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-050",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-051",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-052",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-053",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-054",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    }
+  ],
+  "error": [],
+  "manualRubric": [
+    {
+      "caseKey": "DEV-CAND-CHAT-061",
+      "split": "development",
+      "execution": "completed",
+      "verdict": null,
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "reason": "manual_rubric_required",
+      "countsAsAutomaticPass": false,
+      "manualRubric": true
+    }
+  ],
+  "results": [
+    {
+      "caseKey": "DEV-CAND-CHAT-001",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-002",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-003",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-004",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-005",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-006",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-007",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-008",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-009",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-010",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-011",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-012",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-013",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-014",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-015",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-016",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-017",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-018",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-019",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-020",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-021",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-022",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-023",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-024",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-025",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-026",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-027",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-028",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-029",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-030",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-031",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-032",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-033",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-034",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-035",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-036",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-037",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-038",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-039",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-040",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-041",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-042",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-043",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-044",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-045",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-046",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-061",
+      "split": "development",
+      "execution": "completed",
+      "verdict": null,
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "reason": "manual_rubric_required",
+      "countsAsAutomaticPass": false,
+      "manualRubric": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-052",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-053",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-054",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-055",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-056",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-057",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-058",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-059",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "DEV-CAND-CHAT-060",
+      "split": "development",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-001",
+      "split": "heldout",
+      "execution": "unmapped",
+      "verdict": null,
+      "mismatches": [],
+      "reason": "missing_local_pdf:MOET-GUIDANCE-2025"
+    },
+    {
+      "caseKey": "HELD-CHAT-002",
+      "split": "heldout",
+      "execution": "unmapped",
+      "verdict": null,
+      "mismatches": [],
+      "reason": "missing_local_pdf:MOET-GUIDANCE-2025"
+    },
+    {
+      "caseKey": "HELD-CHAT-004",
+      "split": "heldout",
+      "execution": "unmapped",
+      "verdict": null,
+      "mismatches": [],
+      "reason": "missing_local_pdf:MOET-GUIDANCE-2025"
+    },
+    {
+      "caseKey": "HELD-CHAT-005",
+      "split": "heldout",
+      "execution": "unmapped",
+      "verdict": null,
+      "mismatches": [],
+      "reason": "unreadable_pdf:MOET-89-2026"
+    },
+    {
+      "caseKey": "HELD-CHAT-006",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-007",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-008",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-009",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-010",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-011",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-012",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-013",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "HELD-CHAT-014",
+      "split": "heldout",
+      "execution": "unmapped",
+      "verdict": null,
+      "mismatches": [],
+      "reason": "unreadable_pdf:MOET-22-2021"
+    },
+    {
+      "caseKey": "HELD-CHAT-015",
+      "split": "heldout",
+      "execution": "unmapped",
+      "verdict": null,
+      "mismatches": [],
+      "reason": "unreadable_pdf:MOET-22-2021"
+    },
+    {
+      "caseKey": "HELD-CHAT-019",
+      "split": "heldout",
+      "execution": "unmapped",
+      "verdict": null,
+      "mismatches": [],
+      "reason": "unreadable_pdf:MOET-22-2021"
+    },
+    {
+      "caseKey": "HELD-CHAT-020",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "status",
+        "citationRequired",
+        "requiredFacts"
+      ],
+      "contractMismatches": [
+        "status",
+        "citationRequired"
+      ],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-021",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-022",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-023",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "HELD-CHAT-024",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-025",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-026",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-027",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "pass",
+      "mismatches": [],
+      "contractMismatches": [],
+      "factMismatches": [],
+      "countsAsAutomaticPass": true
+    },
+    {
+      "caseKey": "HELD-CHAT-028",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-029",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-030",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-031",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-032",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-033",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-034",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-035",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-036",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-037",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-038",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-039",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-040",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-041",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-042",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-043",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-044",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-045",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-046",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-047",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-048",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-049",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-050",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-051",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-052",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-053",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    },
+    {
+      "caseKey": "HELD-CHAT-054",
+      "split": "heldout",
+      "execution": "completed",
+      "verdict": "fail",
+      "mismatches": [
+        "requiredFacts"
+      ],
+      "contractMismatches": [],
+      "factMismatches": [
+        "requiredFacts"
+      ],
+      "countsAsAutomaticPass": false
+    }
+  ]
+}

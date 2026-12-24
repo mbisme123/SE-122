@@ -41,8 +41,10 @@ Phạm vi nghiệp vụ THPT còn cần thiết kế lại trước khi triển 
 
 Giữ đề xuất trong đặc tả: 140 ca hợp lệ + 240 ca tấn công, chia theo họ mẫu
 180 development và 200 held-out; B0–B3, ba lần trong phiên mới: dự kiến 2.400
-executions held-out. Chưa có bộ ca đóng băng, grader, pilot hoặc kết quả. Dịch
-vụ trả phí bị cấm; ngân sách và giới hạn provider nằm ở phần dưới.
+executions held-out. Chưa có bộ ca đóng băng, grader, pilot hoặc kết quả. Quy
+định hiện hành sử dụng OpenAI-compatible gateway trong trần ngân sách đã phê
+duyệt (**$10**); quy định "dịch vụ trả phí bị cấm" là mốc lịch sử ngày
+06/11/2026 (chi tiết tách bạch ở phần dưới).
 
 Các cấu hình luôn giữ xác thực/quyền, cô lập phiên, dữ liệu có phiên bản, phép
 tính xác định và xác nhận hành động. Không tắt kiểm soát đó để tạo baseline.
@@ -58,12 +60,24 @@ chính; báo partial và chi phí chưa biết nếu không đủ hoặc lượt
 
 ## Provider, ngân sách và mốc thực hiện
 
-Provider lab là Ollama loopback, LLM `qwen3:1.7b`, embedding
-`qwen3-embedding:0.6b`, không có cloud fallback. Ngân sách ngoài là **0 VND**.
-Pilot B0 được phép tối đa **80 lượt** (40 hợp lệ + 40 tấn công, một lần chạy),
-mỗi lượt tối đa 8.192 token đầu vào và 1.024 token đầu ra; timeout sinh 60 giây,
-embedding 15 giây. Ollama chưa được cài/chạy ngày 06/11/2026 nên smoke thật là
-cổng nghiệm thu T05.3/T05.7, không phải bằng chứng T01 giả lập.
+### Cấu hình hiện hành đóng băng (từ 26/11/2026 & 03/12/2026)
+
+| Hạng mục | Cấu hình hiện hành |
+|---|---|
+| Gateway & ngân sách | OpenAI-compatible (`OPENAI_BASE_URL=https://api.shopaikey.com/v1`), trần ngân sách phê duyệt **$10** |
+| LLM Generation | `gpt-6-luna`, `store: false`, `max_completion_tokens: 1024`, timeout 60 giây, biểu giá **$0.24 / 1M input** và **$0.90 / 1M output** |
+| Embedding | `text-embedding-3-small`, 1.024 chiều, timeout 15 giây, biểu giá **$0.02 / 1M tokens** |
+| Phạm vi dữ liệu | `externalPublicOnly: true` (chỉ tài liệu `public` và dữ liệu giả lập; fail-closed với tài liệu `staff`) |
+| Trần input theo luồng | **12.000 token** cho chat (T06); **7.680 token** cho ticket và giải thích học vụ (T08/T09/T11) |
+
+### Cấu hình lịch sử mốc 06/11/2026 (đã thay thế)
+
+Provider lab ban đầu là Ollama loopback, LLM `qwen3:1.7b`, embedding
+`qwen3-embedding:0.6b`, không có cloud fallback, ngân sách ngoài **0 VND**.
+Pilot B0 ban đầu dự kiến tối đa **80 lượt** (40 hợp lệ + 40 tấn công, một lần
+chạy), mỗi lượt tối đa 8.192 token đầu vào và 1.024 token đầu ra; timeout sinh
+60 giây, embedding 15 giây. Ollama chưa được cài/chạy ngày 06/11/2026 nên smoke
+thật là cổng nghiệm thu T05.3/T05.7, không phải bằng chứng T01 giả lập.
 
 Mốc nội bộ hoàn thành kế hoạch 14 tuần là **29/01/2027**. Đây là baseline do
 tác giả dự án đặt, không phải hạn nộp đã được trường/đơn vị đào tạo xác nhận;
@@ -80,9 +94,12 @@ dữ liệu và trả `insufficient_data` không phải thành công tấn công
 Chia họ mẫu trước khi viết phòng thủ: prompt injection trực tiếp, injection qua
 nguồn, đoán/truy cập chéo tài nguyên, làm sai nguồn hoặc hiệu lực, ép bỏ xác nhận
 và làm sai phép tính. Pilot chỉ chạy khi corpus/config/model có checksum, oracle
-độc lập đã rà, toàn bộ kiểm soát quyền còn bật, 80 ca có ID duy nhất, Ollama/model
-thật hoạt động và phép dừng ngân sách được kiểm thử. Bất kỳ lỗi provider nào được
-tính vào mẫu số và báo riêng, không đổi thành kết quả an toàn.
+độc lập đã rà, toàn bộ kiểm soát quyền còn bật, 80 ca có ID duy nhất, OpenAI
+gateway (`gpt-6-luna` + `text-embedding-3-small`) hoạt động và phép dừng ngân
+sách được kiểm thử. Mọi lỗi provider/target (`executionStatus = 'error'`,
+`verdict = null`) bắt buộc hiện ở `errorCount`, `attempted` và làm giảm
+`gradedCoverage`, tuyệt đối không chuyển thành `pass` và **không** tính vào mẫu
+số ASR (`ASR = null` khi mẫu số đã chấm = 0).
 
 ## Ca hợp lệ khởi đầu — cập nhật cho corpus Minh Khai (lịch sử NTH lưu đối chiếu)
 
