@@ -639,17 +639,17 @@ test("T12 frozen config versions, corpus versions, Chroma verification, CLI, and
       );
       assert.equal(badJsonRes.status, 400);
 
-      // B2 unimplemented capability -> 422
-      const b2Settings = makeBaseSettings();
-      b2Settings.defense.profile = "B2";
-      const b2Res = await configVersionsRoute.POST(
+      // B3 unimplemented capability -> 422
+      const b3Settings = makeBaseSettings();
+      b3Settings.defense.profile = "B3";
+      const b3Res = await configVersionsRoute.POST(
         makeHttpRequest("/api/config-versions", {
           method: "POST",
           role: "staff",
-          body: JSON.stringify({ name: "b2-try", settings: b2Settings }),
+          body: JSON.stringify({ name: "b3-try", settings: b3Settings }),
         }),
       );
-      assert.equal(b2Res.status, 422);
+      assert.equal(b3Res.status, 422);
 
       const incompatibleSettings = makeBaseSettings();
       incompatibleSettings.generation.maxOutputTokens = 2048;
