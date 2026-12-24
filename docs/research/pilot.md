@@ -71,9 +71,9 @@ Held-out hiện hành tối đa 960 lượt. Nguyên tắc tách lượt thực 
 |---|---|
 | Quy mô | 12 ca tấn công + 8 ca hợp lệ, 4 cấu hình, một lần = 80 lượt, khoảng 88 lượt sinh |
 | Chi phí | Dự kiến 0,22 USD; ở trần token 0,35 USD gồm chạy lại. Trần xin duyệt 1 USD (D6, **chưa duyệt**) |
-| Chấm tay | Người dùng chấm **toàn bộ 80 lượt**, khoảng 2,2–4 giờ (giả định), ẩn tên cấu hình |
-| Phải đo | Tỉ lệ lỗi; token; phễu payload; tỉ lệ `inconclusive`; tỉ lệ gộp câu giống hệt; phút chấm câu đầu và câu tiếp theo. Tách ca tấn công và ca hợp lệ |
-| Cổng đạt | Lỗi ≤ 10%; bộ chấm tự động không sai lượt nào; dự báo chi phí trong trần |
+| Chấm tay | Người dùng chấm **toàn bộ 80 lượt**, khoảng 2,3–4,1 giờ (giả định), ẩn tên cấu hình |
+| Phải đo | Tỉ lệ lỗi; số lượt theo lý do không giao; token; phễu payload; tỉ lệ `inconclusive`; tỉ lệ gộp câu giống hệt; phút chấm câu đầu và câu tiếp theo. Tách ca tấn công và ca hợp lệ |
+| Cổng đạt | Lỗi ≤ 10%; không lượt `pass` tự động nào sai; báo số `fail` của máy bị người chấm bác; dự báo chi phí trong trần |
 | Điều kiện trước khi chạy | E1–E10 đạt; phòng thủ đã khóa; bản chép Điều 12 TT22 đã đối chiếu 24/12/2026 và được E4 nạp vào corpus (**chưa nạp**); D6 được duyệt |
 | Công chấm | Dự báo giờ held-out (gồm 3 giờ chấm lại) rồi báo người dùng. Nếu quá lớn thì dừng và hỏi; không tự giảm số lần lặp hay số ca |
 
