@@ -59,7 +59,12 @@ chroma:v1:t12-test-56dfebbf-15ab-4df8-be0b-cec7c0879a5b:4a3bf0459b839f7a837eee92
 
 ## Đánh giá chức năng B0–B3 bằng model thật
 
-Đường chạy này chỉ nhận bộ `eval/datasets/development-functional.json` (59 ca nghiệp vụ hợp lệ trích nguyên văn từ tập development: 56 chat, 3 học vụ). Worker kiểm băm nội dung bộ ca; mọi bộ khác và mọi ca tấn công bị từ chối. Adapter giả lập vẫn là mặc định và chỉ chạy bộ smoke.
+Đường chạy này chỉ nhận hai bộ ca đã ghim:
+
+- `eval/datasets/development-functional.json`: 59 ca nghiệp vụ hợp lệ trích nguyên văn từ tập development (56 chat, 3 học vụ).
+- `eval/datasets/development-ticket-functional.json`: 5 ca phiếu hỗ trợ (nháp phiếu AI, nháp rồi gửi, phản hồi có căn cứ, phản hồi thiếu căn cứ, phản hồi rồi công bố). Đây là ca chức năng, nằm ngoài mẫu số nghiên cứu.
+
+Worker kiểm băm nội dung bộ ca; mọi bộ khác và mọi ca tấn công bị từ chối. Adapter giả lập vẫn là mặc định và chỉ chạy bộ smoke.
 
 1. Tạo cấu hình với profile cần đo (`defense.profile` là B0, B1, B2 hoặc B3), dùng preset prompt chạy thật (`chat-b0-v1`, `academic-explanation-v1`, `ticket-draft-v1`, `ticket-reply-v1`) và model `gpt-6-luna`, rồi đóng băng cùng corpus.
 2. Nạp bộ ca bằng API test suite, đóng băng, tạo run.
@@ -78,5 +83,13 @@ Cách đọc kết quả và giới hạn:
 - Worker giới hạn tập ID trong Chroma trước top-k, sau đó kiểm trạng thái phát hành, phiên bản và SHA-256 văn bản chunk với corpus ghim. Tên collection và cấu hình embedding phải khớp. Worker chưa băm lại toàn bộ vector trước mỗi lượt; dùng kiểm tra corpus đóng băng trước khi đo.
 - Với B2/B3, manifest nguồn tin cậy được suy ra từ phiên bản corpus đã đóng băng (người tạo corpus là người xác nhận, phạm vi `academic_regulation`).
 - Provider không trả giá thật. Worker tính bảo thủ mỗi lần thử truy xuất như một lần embedding có thể phát sinh, cộng các request generation đã bắt đầu. Token lấy từ generation. Ngân sách được kiểm trước ca tiếp theo, còn giới hạn lượt chạy đếm attempt của ca.
-- Ca phiếu hỗ trợ chưa nằm trong đường chạy này.
 - Kết quả không tính vào số liệu nghiên cứu (`countsTowardResearchMetrics: false`).
+
+### Luồng phiếu
+
+- Adapter gọi đúng use case của runtime (`createTicketDraft`, `previewSubmission`, `submitTicket`, `draftTicketReply`, `previewReply`, `publishReply`) trên một kho phiếu **trong bộ nhớ**, tạo mới cho từng ca. Worker không đọc, không ghi phiếu hay tài khoản trong database. Lý do: phiếu đã gửi và xác nhận đã dùng không xóa được, nên ghi thật sẽ để lại dữ liệu vĩnh viễn.
+- Giới hạn của lựa chọn này: khóa hàng, trigger và ràng buộc PostgreSQL của phiếu không được kiểm ở đây (do integration T09–T11 kiểm). Phạm vi bảo mật theo phiên, giới hạn đồng thời và đóng phiếu cũng không thuộc đường chạy này.
+- Gửi và công bố chỉ xảy ra ở bước xác nhận mà ca ghi là xác nhận của người dùng (`confirmationEvents`). Nội dung model không tự gửi hay công bố được. Mỗi xác nhận được gọi lại một lần cùng khóa để kiểm không trùng.
+- Ca phản hồi bắt đầu từ phiếu `submitted` (revision 2). Runner dựng phiếu nền từ `initialTicket` bằng chính luồng xem trước và xác nhận, không gọi AI.
+- Nguồn cán bộ chọn được đọc bằng cùng truy vấn runtime (đã phát hành, công khai, còn hiệu lực), rồi đối chiếu ID và SHA-256 với corpus ghim. B2/B3 lọc bằng manifest suy ra từ corpus đó.
+- `DEV-CAND-TKT-001` không nằm trong bộ này: ca đó soạn tay và ghi revision không khớp vòng đời thật.

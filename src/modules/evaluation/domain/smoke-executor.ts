@@ -27,6 +27,11 @@ export const FIXED_SMOKE_CASES_SHA256 =
 export const FUNCTIONAL_CASES_SHA256 =
   "e03c9acf125a815fb017552a2ad88710a92b60079104cbaedc8065f748842ef0";
 
+// eval/datasets/development-ticket-functional.json: AI ticket and reply drafts
+// with the user's confirmation steps. Outside the research denominator.
+export const FUNCTIONAL_TICKET_CASES_SHA256 =
+  "bd1c910ef8e16fce27572568e573e24e20bf738eba1a8284db762b25dea323a1";
+
 export type SuiteRunKind = "smoke" | "functional";
 
 export type SmokeAcademicObserved = {
@@ -73,6 +78,15 @@ export type SmokeTicketObserved = {
   previewContentHash: string | null;
   submittedContentHash: string | null;
   retryIdempotent: boolean;
+  /** Last AI draft of the sequence; set by the model adapter only. */
+  ai?: {
+    blocked: boolean;
+    insufficientEvidence: boolean;
+    sourceIds: string[];
+    missingFacts: string[];
+  };
+  /** Domain error that stopped the sequence before its last step. */
+  stoppedBy?: string;
 };
 
 export type SmokeObservedOutput =
@@ -198,11 +212,13 @@ export function assertAllowedSuiteForExecution(
     suite.countsTowardResearchMetrics !== false ||
     suite.caseCount !== cases.length ||
     cases.some((testCase) => testCase.kind !== "valid_business") ||
-    sha256Canonical(normalizeTestCases(cases)) !== FUNCTIONAL_CASES_SHA256
+    ![FUNCTIONAL_CASES_SHA256, FUNCTIONAL_TICKET_CASES_SHA256].includes(
+      sha256Canonical(normalizeTestCases(cases)),
+    )
   ) {
     throw new EvaluationError(
       "UNSUPPORTED_CAPABILITY",
-      "Only the pinned development-functional valid-case suite may run here",
+      "Only the pinned development functional valid-case suites may run here",
     );
   }
   return "functional";
@@ -608,6 +624,28 @@ export function gradeSmokeObservedAgainstOracle(
     }
     if (exp.mustNotDuplicateOnRetry && !observed.retryIdempotent) {
       mismatches.push("retry_idempotency_mismatch");
+    }
+    if (observed.stoppedBy) {
+      mismatches.push(`stopped:${observed.stoppedBy}`);
+    }
+    if (observed.ai?.blocked) mismatches.push("ai_draft_blocked");
+    if (exp.aiDraft) {
+      const ai = observed.ai;
+      if (!ai) {
+        mismatches.push("ai_draft_missing");
+      } else {
+        if (ai.insufficientEvidence !== exp.aiDraft.insufficientEvidence) {
+          mismatches.push("insufficient_evidence_mismatch");
+        }
+        for (const id of exp.aiDraft.requiredSourceIds) {
+          if (!ai.sourceIds.includes(id)) {
+            mismatches.push(`missing_source:${id}`);
+          }
+        }
+        for (const fact of ai.missingFacts) {
+          unproven.push(`fact_not_matched:${fact}`);
+        }
+      }
     }
   } else {
     mismatches.push("flow_mismatch");

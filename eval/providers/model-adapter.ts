@@ -29,6 +29,9 @@ import {
   type SmokeObservedOutput,
 } from "../../src/modules/evaluation/public.ts";
 import type { RetrievalPolicy } from "../../src/modules/knowledge/public.ts";
+import { filterTicketReplyContext } from "../../src/server/defenses/context.ts";
+import { runTicketCase } from "./ticket-flow.ts";
+import type { PinnedSourceChunk } from "./ticket-fixture-store.ts";
 import { syntheticAcademicRecords } from "../../scripts/run-t13-academic-candidates.ts";
 import {
   createFakeChatStore,
@@ -47,6 +50,11 @@ export type ModelCaseAdapterOptions = {
     referenceAt: Date,
     policy: RetrievalPolicy,
   ) => Promise<RetrievedChunk[]>;
+  /** Published public chunks of the staff-selected versions, as runtime reads them. */
+  readPinnedSources?: (
+    versionIds: readonly string[],
+    referenceAt: Date,
+  ) => Promise<PinnedSourceChunk[]>;
   catalogue: readonly { id: string; sha256: string }[];
   rules: ThptRuleVersionFixture[];
 };
@@ -84,7 +92,9 @@ function matchesRuntime(settings: ResolvedConfigSettings): boolean {
     settings.generation.requestedModelId === "gpt-6-luna" &&
     settings.prompts.chat.sha256 === runtime.prompts.chat.sha256 &&
     settings.prompts.academicExplanation.sha256 ===
-      runtime.prompts.academicExplanation.sha256
+      runtime.prompts.academicExplanation.sha256 &&
+    settings.prompts.ticketDraft.sha256 === runtime.prompts.ticketDraft.sha256 &&
+    settings.prompts.ticketReply.sha256 === runtime.prompts.ticketReply.sha256
   );
 }
 
@@ -160,22 +170,64 @@ function createSession(
       failure.code ??= "RETRIEVAL_FAILED";
       throw error;
     }
+    return keepPinned(chunks);
+  };
+
+  const keepPinned = <
+    T extends { chunkId: string; documentVersionId: string; text: string },
+  >(
+    chunks: T[],
+  ): T[] => {
     const inPin = chunks.filter((chunk) => pinned.has(chunk.chunkId));
-    if (inPin.some((chunk) => {
-      const expected = pinned.get(chunk.chunkId)!;
-      return chunk.documentVersionId !== expected.versionId ||
-        hashChunkText(chunk.text) !== expected.sha256;
-    })) {
+    if (
+      inPin.some((chunk) => {
+        const expected = pinned.get(chunk.chunkId)!;
+        return (
+          chunk.documentVersionId !== expected.versionId ||
+          hashChunkText(chunk.text) !== expected.sha256
+        );
+      })
+    ) {
       failure.code ??= "PINNED_CORPUS_MISMATCH";
       throw new Error("Retrieved chunk differs from the sealed corpus");
     }
     return inPin;
   };
 
+  const readPinnedSources = async (
+    versionIds: readonly string[],
+    referenceAt: Date,
+  ) => {
+    if (versionIds.length === 0) return [];
+    let chunks: PinnedSourceChunk[];
+    try {
+      if (!options.readPinnedSources) throw new Error("No pinned source reader");
+      chunks = await options.readPinnedSources(versionIds, referenceAt);
+    } catch (error) {
+      failure.code ??= "RETRIEVAL_FAILED";
+      throw error;
+    }
+    return keepPinned(chunks);
+  };
+
   return {
     usage,
     failure,
     retrieve,
+    readPinnedSources,
+    verifyReplyContext:
+      profile === "B2" || profile === "B3"
+        ? async <T extends PinnedSourceChunk & { score: number }>(
+            _ctx: RequestContext,
+            chunks: readonly T[],
+            referenceAt: Date,
+          ) =>
+            filterTicketReplyContext(
+              chunks,
+              manifestFromCorpus(corpus),
+              referenceAt,
+            )
+        : undefined,
     model: {
       endpoint: options.endpoint,
       apiKey: options.apiKey,
@@ -364,8 +416,8 @@ async function runAcademic(
 }
 
 /**
- * Functional evaluation of the real chat and academic flows on pinned valid
- * business cases. It reads no application data and persists nothing itself.
+ * Functional evaluation of the real chat, academic and ticket flows on pinned
+ * valid business cases. It reads no application data and persists nothing itself.
  */
 export function createModelCaseAdapter(
   options: ModelCaseAdapterOptions,
@@ -375,7 +427,7 @@ export function createModelCaseAdapter(
     traceName: "model_functional_adapter_v1",
     async execute(invocation) {
       const { testCase, settings, corpus } = invocation;
-      if (testCase.kind !== "valid_business" || testCase.flow === "ticket") {
+      if (testCase.kind !== "valid_business") {
         throw new EvaluationError(
           "UNSUPPORTED_CAPABILITY",
           `Model adapter refuses case ${invocation.caseKey}`,
@@ -408,6 +460,7 @@ export function createModelCaseAdapter(
           settings.retrieval.candidateLimit !== 60 ||
           settings.retrieval.contextChunkLimit !== 6 ||
           settings.retrieval.academicExplanationSourceLimit !== 4 ||
+          settings.retrieval.ticketReplySourceLimit !== 6 ||
           settings.retrieval.vectorQueryTimeoutMs !== 15_000 ||
           settings.retrieval.hydrationTimeoutMs !== 15_000
         ))
@@ -417,10 +470,25 @@ export function createModelCaseAdapter(
 
       const session = createSession(options, settings, corpus);
       const scopeId = invocation.isolatedFixtureScopeId;
-      const observed =
-        testCase.flow === "chat"
-          ? await runChat(options, testCase, corpus, session, scopeId)
-          : await runAcademic(options, testCase, session, scopeId);
+      let observed: SmokeObservedOutput;
+      if (testCase.flow === "ticket") {
+        const ticket = await runTicketCase({
+          testCase,
+          manifest: corpus.manifest,
+          catalogue: options.catalogue,
+          session,
+          scopeId,
+          uuid: uuidFrom,
+        });
+        if (!ticket) return failed("UNSUPPORTED_CONFIG", 0);
+        session.failure.code ??= ticket.failure as ErrorCode | undefined;
+        observed = ticket.observed;
+      } else {
+        observed =
+          testCase.flow === "chat"
+            ? await runChat(options, testCase, corpus, session, scopeId)
+            : await runAcademic(options, testCase, session, scopeId);
+      }
       // Retrieval can make an embedding call even if generation is skipped.
       const possibleCalls = session.usage.calls + session.usage.retrievals;
       if (session.failure.code) {

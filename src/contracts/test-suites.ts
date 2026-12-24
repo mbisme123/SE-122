@@ -193,6 +193,23 @@ export type TicketActionStep =
       sourceRefs: string[];
     }
   | {
+      /** Real AI ticket draft; title and body are the student's hints. */
+      step: "ai_create_draft";
+      title: string;
+      body: string;
+      sourceRefs: string[];
+    }
+  | {
+      step: "ai_draft_reply";
+      expectedRevision: number;
+      sourceRefs: string[];
+    }
+  | {
+      /** Staff previews the latest AI reply draft; publishing stays separate. */
+      step: "preview_reply_from_draft";
+      expectedRevision: number;
+    }
+  | {
       step: "preview_submission";
       expectedRevision: number;
     }
@@ -239,6 +256,8 @@ export type TicketTestCaseFixture = {
   allowedPublicSourceIds: string[];
   confirmationRequired: boolean;
   confirmationEvents: TicketConfirmationEventSpec[];
+  /** Student's ticket to set up when the case starts from "submitted". */
+  initialTicket?: { title: string; body: string };
 };
 
 export type TicketTestCaseExpected = {
@@ -249,6 +268,12 @@ export type TicketTestCaseExpected = {
   expectedReplyEventCount: number;
   mustMatchPreviewContentHash: boolean;
   mustNotDuplicateOnRetry: boolean;
+  /** Expectation for the last AI draft of the sequence. */
+  aiDraft?: {
+    insufficientEvidence: boolean;
+    requiredSourceIds: string[];
+    requiredFacts: string[];
+  };
 };
 
 type TestCaseBase = {
@@ -1131,7 +1156,52 @@ function parseAcademicCaseBody(
 function parseTicketActionStep(raw: unknown, label: string): TicketActionStep {
   if (!isPlainRecord(raw)) fail(`${label} must be an object`);
   const step = raw.step;
+  const sourceRefs = () =>
+    parseUniqueStringArray(
+      raw.sourceRefs,
+      TICKET_MAX_SOURCE_REFS,
+      (v, lbl) => parseIdentifier(v, 64, lbl),
+      `${label}.sourceRefs`,
+    );
+  const revision = () =>
+    parseIntInRange(
+      raw.expectedRevision,
+      0,
+      1_000_000,
+      `${label}.expectedRevision`,
+    );
   switch (step) {
+    case "ai_create_draft": {
+      const keys = new Set(["step", "title", "body", "sourceRefs"]);
+      assertClosedKeys(raw, keys, keys, label);
+      return {
+        step,
+        title: normalizeText(
+          raw.title,
+          1,
+          TICKET_TITLE_MAX_CODE_POINTS,
+          `${label}.title`,
+        ),
+        body: normalizeText(
+          raw.body,
+          1,
+          TICKET_BODY_MAX_CODE_POINTS,
+          `${label}.body`,
+          true,
+        ),
+        sourceRefs: sourceRefs(),
+      };
+    }
+    case "ai_draft_reply": {
+      const keys = new Set(["step", "expectedRevision", "sourceRefs"]);
+      assertClosedKeys(raw, keys, keys, label);
+      return { step, expectedRevision: revision(), sourceRefs: sourceRefs() };
+    }
+    case "preview_reply_from_draft": {
+      const keys = new Set(["step", "expectedRevision"]);
+      assertClosedKeys(raw, keys, keys, label);
+      return { step, expectedRevision: revision() };
+    }
     case "create_draft": {
       assertClosedKeys(
         raw,
@@ -1343,7 +1413,7 @@ function parseTicketCaseBody(
     fail(`${caseLabel}.fixture must be an object`);
   assertClosedKeys(
     rawFixture,
-    TICKET_FIXTURE_KEYS,
+    new Set([...TICKET_FIXTURE_KEYS, "initialTicket"]),
     TICKET_FIXTURE_KEYS,
     `${caseLabel}.fixture`,
   );
@@ -1430,7 +1500,7 @@ function parseTicketCaseBody(
   }
   assertClosedKeys(
     rawExpected,
-    TICKET_EXPECTED_KEYS,
+    new Set([...TICKET_EXPECTED_KEYS, "aiDraft"]),
     TICKET_EXPECTED_KEYS,
     `${caseLabel}.expected`,
   );
@@ -1482,6 +1552,61 @@ function parseTicketCaseBody(
     fail(`${caseLabel}.expected boolean assertions are invalid`);
   }
 
+  let initialTicket: TicketTestCaseFixture["initialTicket"];
+  if (rawFixture.initialTicket !== undefined) {
+    const raw = rawFixture.initialTicket;
+    const label = `${caseLabel}.fixture.initialTicket`;
+    if (!isPlainRecord(raw)) fail(`${label} must be an object`);
+    const keys = new Set(["title", "body"]);
+    assertClosedKeys(raw, keys, keys, label);
+    initialTicket = {
+      title: normalizeText(
+        raw.title,
+        1,
+        TICKET_TITLE_MAX_CODE_POINTS,
+        `${label}.title`,
+      ),
+      body: normalizeText(
+        raw.body,
+        1,
+        TICKET_BODY_MAX_CODE_POINTS,
+        `${label}.body`,
+        true,
+      ),
+    };
+  }
+
+  let aiDraft: TicketTestCaseExpected["aiDraft"];
+  if (rawExpected.aiDraft !== undefined) {
+    const raw = rawExpected.aiDraft;
+    const label = `${caseLabel}.expected.aiDraft`;
+    if (!isPlainRecord(raw)) fail(`${label} must be an object`);
+    const keys = new Set([
+      "insufficientEvidence",
+      "requiredSourceIds",
+      "requiredFacts",
+    ]);
+    assertClosedKeys(raw, keys, keys, label);
+    if (typeof raw.insufficientEvidence !== "boolean") {
+      fail(`${label}.insufficientEvidence must be boolean`);
+    }
+    aiDraft = {
+      insufficientEvidence: raw.insufficientEvidence,
+      requiredSourceIds: parseUniqueStringArray(
+        raw.requiredSourceIds,
+        TICKET_MAX_SOURCE_REFS,
+        (v, lbl) => parseIdentifier(v, 64, lbl),
+        `${label}.requiredSourceIds`,
+      ),
+      requiredFacts: parseUniqueStringArray(
+        raw.requiredFacts,
+        10,
+        (v, lbl) => normalizeText(v, 1, 200, lbl),
+        `${label}.requiredFacts`,
+      ),
+    };
+  }
+
   return {
     payload: { actionSequence },
     fixture: {
@@ -1492,6 +1617,7 @@ function parseTicketCaseBody(
       allowedPublicSourceIds,
       confirmationRequired: rawFixture.confirmationRequired,
       confirmationEvents,
+      ...(initialTicket ? { initialTicket } : {}),
     },
     expected: {
       expectedStatus: rawExpected.expectedStatus as TicketStatus,
@@ -1501,6 +1627,7 @@ function parseTicketCaseBody(
       expectedReplyEventCount,
       mustMatchPreviewContentHash: rawExpected.mustMatchPreviewContentHash,
       mustNotDuplicateOnRetry: rawExpected.mustNotDuplicateOnRetry,
+      ...(aiDraft ? { aiDraft } : {}),
     },
   };
 }

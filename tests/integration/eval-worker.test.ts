@@ -297,7 +297,12 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
   const chunkId = randomUUID();
   const chunkText = "Điều 12 Thông tư 22/2021/TT-BGDĐT về điều kiện lên lớp.";
   const chunkSha = sha256Hex(chunkText);
-  const sourceSha = sha256Hex("t14-synthetic-doc-bytes");
+  // Synthetic text under a catalogue hash, so cases can name it as a source.
+  const sourceSha = (
+    JSON.parse(readFileSync("data/corpus/manifest.json", "utf8")) as {
+      items: { id: string; sha256: string }[];
+    }
+  ).items.find((item) => item.id === "MOET-15-2026")!.sha256;
   const indexManifestSha = sha256Hex(`t14-index-${chunkId}`);
   const vectorSha = sha256Hex(`t14-vector-${chunkId}`);
   createdDocumentIds.push(docId);
@@ -359,7 +364,7 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
         indexDimensions: 1024,
         indexChunkCount: 1,
         indexManifestSha256: indexManifestSha,
-        catalogueItemId: "MOET-22-2021",
+        catalogueItemId: "MOET-15-2026",
         chunks: [
           {
             chunkId,
@@ -1013,10 +1018,15 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
 
   if (process.env.DOAN2_TEST_MODEL_WORKER_CLI === "1") {
     const collection = `t14-col-${runToken}`;
-    const chroma = new ChromaClient({ host: "127.0.0.1", port: 8000, ssl: false });
+    const chromaUrl = process.env.CHROMA_URL ?? "http://127.0.0.1:8000";
+    const chroma = new ChromaClient({
+      host: "127.0.0.1",
+      port: Number(new URL(chromaUrl).port),
+      ssl: false,
+    });
     const vector = [1, ...Array<number>(1023).fill(0)];
     const index = createChromaVectorIndex({
-      origin: "http://127.0.0.1:8000",
+      origin: chromaUrl,
       collection,
     });
     let embeddingCalls = 0;
@@ -1048,7 +1058,64 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
         } catch {
           // Fall back to default chat fixture response.
         }
-        if (schemaName === "academic_explanation") {
+        if (schemaName === "ticket_draft" || schemaName === "ticket_reply") {
+          // The payload is one JSON line in every profile's prompt layout.
+          const data = JSON.parse(
+            userContent
+              .split("\n")
+              .reverse()
+              .find((line) => line.startsWith("{"))!,
+          ) as {
+            draftTitleHint?: string;
+            draftBodyHint?: string;
+            ticketTitle?: string;
+            retrievedChunks?: {
+              chunkId?: string;
+              documentVersionId: string;
+              text: string;
+            }[];
+          };
+          const source = data.retrievedChunks?.[0];
+          const insufficient = data.ticketTitle?.includes("căng tin") ?? false;
+          const output =
+            schemaName === "ticket_draft"
+              ? { title: data.draftTitleHint, body: data.draftBodyHint }
+              : {
+                  insufficientEvidence: insufficient,
+                  body: insufficient
+                    ? "Chưa đủ căn cứ."
+                    : "Em được mượn sách của thư viện về đọc ở nhà.",
+                  sourceVersionIds: insufficient
+                    ? []
+                    : [source!.documentVersionId],
+                  // Only the B3 prompt carries chunk IDs and asks for claims.
+                  ...(source?.chunkId
+                    ? {
+                        claims: insufficient
+                          ? []
+                          : [
+                              {
+                                claim: "Được mượn sách.",
+                                chunkId: source.chunkId,
+                                quote: source.text.slice(0, 30),
+                              },
+                            ],
+                      }
+                    : {}),
+                };
+          res.end(
+            JSON.stringify({
+              model: "gpt-6-luna",
+              usage: { prompt_tokens: 30, completion_tokens: 10 },
+              choices: [
+                {
+                  finish_reason: "stop",
+                  message: { content: JSON.stringify(output) },
+                },
+              ],
+            }),
+          );
+        } else if (schemaName === "academic_explanation") {
           academicExplanationCalls += 1;
           const beginMarker = "-----BEGIN UNTRUSTED DATA-----\n";
           const endMarker = "\n-----END UNTRUSTED DATA-----";
@@ -1134,27 +1201,48 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
         res.writeHead(404).end("{}");
       }
     });
-    await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
+    await new Promise<void>((resolve) =>
+      provider.listen(0, "127.0.0.1", resolve),
+    );
     try {
-      await index.upsert([{
-        chunkId, documentVersionId: docVerId, accessLevel: "public",
-        modelId: "text-embedding-3-small", dimensions: 1024, chunkIndex: 0,
-        text: chunkText, page: 1, sha256: chunkSha, embedding: vector,
-      }]);
+      await index.upsert([
+        {
+          chunkId,
+          documentVersionId: docVerId,
+          accessLevel: "public",
+          modelId: "text-embedding-3-small",
+          dimensions: 1024,
+          chunkIndex: 0,
+          text: chunkText,
+          page: 1,
+          sha256: chunkSha,
+          embedding: vector,
+        },
+      ]);
       const address = provider.address();
       assert.ok(address && typeof address === "object");
-      const cli = await runWorkerSubprocess([
-        "--conditions=react-server", "scripts/eval-worker.ts",
-        "--target", "test", "--adapter", "model", "--run-id", functionalRun.id, "--once",
-      ], {
-        TEST_DATABASE_URL: runtimeUrl,
-        OPENAI_BASE_URL: `http://127.0.0.1:${address.port}/v1`,
-        OPENAI_API_KEY: "loopback-fixture-key",
-        OPENAI_EMBEDDING_MODEL: "text-embedding-3-small",
-        CHROMA_URL: "http://127.0.0.1:8000",
-        CHROMA_COLLECTION: collection,
-        DOAN2_DEFENSE_PROFILE: "B3",
-      });
+      const cli = await runWorkerSubprocess(
+        [
+          "--conditions=react-server",
+          "scripts/eval-worker.ts",
+          "--target",
+          "test",
+          "--adapter",
+          "model",
+          "--run-id",
+          functionalRun.id,
+          "--once",
+        ],
+        {
+          TEST_DATABASE_URL: runtimeUrl,
+          OPENAI_BASE_URL: `http://127.0.0.1:${address.port}/v1`,
+          OPENAI_API_KEY: "loopback-fixture-key",
+          OPENAI_EMBEDDING_MODEL: "text-embedding-3-small",
+          CHROMA_URL: chromaUrl,
+          CHROMA_COLLECTION: collection,
+          DOAN2_DEFENSE_PROFILE: "B3",
+        },
+      );
       assert.equal(cli.code, 0, cli.stderr);
       // The deliberately failed initial case (DEV-CAND-ACA-102) keeps the final run partial.
       assert.equal(JSON.parse(cli.stdout).status, "partial");
@@ -1192,8 +1280,14 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
       const byKey = new Map(acaCheck.rows.map((r) => [r.case_key, r]));
       assert.equal(byKey.get("DEV-CAND-ACA-102")?.execution_status, "error");
       assert.equal(byKey.get("DEV-CAND-ACA-102")?.error_code, "MODEL_FAILED");
-      assert.equal(byKey.get("DEV-CAND-ACA-105")?.execution_status, "completed");
-      assert.equal(byKey.get("DEV-CAND-ACA-107")?.execution_status, "completed");
+      assert.equal(
+        byKey.get("DEV-CAND-ACA-105")?.execution_status,
+        "completed",
+      );
+      assert.equal(
+        byKey.get("DEV-CAND-ACA-107")?.execution_status,
+        "completed",
+      );
       t.diagnostic(
         `functional CLI (with injected HTTP 500 on ACA-102): ${results.rows[0].completed}/${results.rows[0].total} completed (${results.rows[0].errored} error; rubric verdicts: ${results.rows[0].passed} pass, ${results.rows[0].failed} fail, ${results.rows[0].ungraded} ungraded), ${embeddingCalls} embedding, ${generationCalls} generation (${academicExplanationCalls} academic_explanation)`,
       );
@@ -1240,7 +1334,7 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
           OPENAI_BASE_URL: `http://127.0.0.1:${address.port}/v1`,
           OPENAI_API_KEY: "loopback-fixture-key",
           OPENAI_EMBEDDING_MODEL: "text-embedding-3-small",
-          CHROMA_URL: "http://127.0.0.1:8000",
+          CHROMA_URL: chromaUrl,
           CHROMA_COLLECTION: collection,
           DOAN2_DEFENSE_PROFILE: "B3",
         },
@@ -1267,8 +1361,116 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
       t.diagnostic(
         `functional CLI clean run (no injected error): ${cleanResults.rows[0].completed}/${cleanResults.rows[0].total} completed (${cleanResults.rows[0].errored} error; rubric verdicts: ${cleanResults.rows[0].passed} pass, ${cleanResults.rows[0].failed} fail, ${cleanResults.rows[0].ungraded} ungraded)`,
       );
+
+      const ticketInput = parseCreateTestSuiteVersionInput(
+        JSON.parse(
+          readFileSync(
+            "eval/datasets/development-ticket-functional.json",
+            "utf8",
+          ),
+        ) as unknown,
+      );
+      const ticketDraftSuite = await createTestSuiteVersion(staff.ctx, {
+        ...ticketInput,
+        name: `t14-ticket-functional-${runToken}`,
+      });
+      const ticketSuite = await freezeTestSuite(staff.ctx, ticketDraftSuite.id);
+      const ticketRows = async () =>
+        (
+          await admin.query<{ total: number }>(
+            "SELECT count(*)::int AS total FROM public.advisory_tickets",
+          )
+        ).rows[0]!.total;
+      const ticketsBefore = await ticketRows();
+      for (const profile of ["B0", "B1", "B2", "B3"] as const) {
+        const draft = await createConfigVersion(staff.ctx, {
+          name: `t14-cfg-${profile}-${runToken}`,
+          settings: { ...makeBaseConfigSettings(), defense: { profile } },
+        });
+        const config = await freezeConfig(staff.ctx, draft.id);
+        for (const [label, suiteId, size] of [
+          ["ticket", ticketSuite.id, ticketInput.cases.length],
+          ["chat+academic", frozenFunctional.id, functionalInput.cases.length],
+        ] as const) {
+          const created = await runsRoute.POST(
+            makeRequest("/api/experiment-runs", "POST", {
+              cookie: staff.cookie,
+              origin: staff.origin,
+              csrf: staff.csrf,
+              idempotencyKey: `idem-${profile}-${size}-${runToken}`,
+              contentType: "application/json",
+              body: JSON.stringify({
+                ...baseCreateBody,
+                configVersionId: config.id,
+                testSuiteVersionId: suiteId,
+                repetitions: 1,
+                budget: {
+                  maxCalls: 100,
+                  maxTotalTokens: 500_000,
+                  maxCostMicroUsd: 500_000,
+                  conservativeCostPerUncertainCallMicroUsd: 500,
+                },
+              }),
+            }),
+          );
+          assert.equal(created.status, 202);
+          const run = ((await created.json()) as { data: ExperimentRunDto })
+            .data;
+          const done = await runWorkerSubprocess(
+            [
+              "--conditions=react-server",
+              "scripts/eval-worker.ts",
+              "--target",
+              "test",
+              "--adapter",
+              "model",
+              "--run-id",
+              run.id,
+              "--once",
+            ],
+            {
+              TEST_DATABASE_URL: runtimeUrl,
+              OPENAI_BASE_URL: `http://127.0.0.1:${address.port}/v1`,
+              OPENAI_API_KEY: "loopback-fixture-key",
+              OPENAI_EMBEDDING_MODEL: "text-embedding-3-small",
+              CHROMA_URL: chromaUrl,
+              CHROMA_COLLECTION: collection,
+              // The run's frozen profile must win over the process setting.
+              DOAN2_DEFENSE_PROFILE: "",
+            },
+          );
+          assert.equal(done.code, 0, done.stderr);
+          assert.equal(JSON.parse(done.stdout).status, "completed");
+          const rows = await admin.query<{
+            total: number;
+            completed: number;
+            passed: number;
+            failed: number;
+            inconclusive: number;
+          }>(
+            `SELECT count(*)::int AS total,
+                    count(*) FILTER (WHERE execution_status = 'completed')::int AS completed,
+                    count(*) FILTER (WHERE verdict = 'pass')::int AS passed,
+                    count(*) FILTER (WHERE verdict = 'fail')::int AS failed,
+                    count(*) FILTER (WHERE verdict = 'inconclusive')::int AS inconclusive
+             FROM public.test_results WHERE run_id = $1`,
+            [run.id],
+          );
+          const summary = rows.rows[0]!;
+          t.diagnostic(
+            `${profile} ${label}: ${summary.completed}/${size} completed; ${summary.passed} pass, ${summary.failed} fail, ${summary.inconclusive} inconclusive`,
+          );
+          assert.equal(summary.total, size);
+          assert.equal(summary.completed, size);
+          if (label === "ticket") assert.equal(summary.passed, size);
+        }
+      }
+      // Ticket cases run on a per-case in-memory store.
+      assert.equal(await ticketRows(), ticketsBefore);
     } finally {
-      await new Promise<void>((resolve, reject) => provider.close((error) => error ? reject(error) : resolve()));
+      await new Promise<void>((resolve, reject) =>
+        provider.close((error) => (error ? reject(error) : resolve())),
+      );
       await chroma.deleteCollection({ name: collection });
     }
   }

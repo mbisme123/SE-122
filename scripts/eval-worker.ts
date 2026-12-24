@@ -130,6 +130,10 @@ async function createWorkerModelAdapter(pool: Pool, env: NodeJS.ProcessEnv, endp
   });
   const services = { pool, embeddings, vectors: getVectorIndex(env) } as unknown as
     Parameters<typeof knowledge.retrieveSources>[3];
+  // Same published/public/effective query the runtime uses for selected sources.
+  const { createPostgresTicketStore } =
+    await import("../src/modules/tickets/infrastructure/postgres.ts");
+  const ticketReader = createPostgresTicketStore(pool);
   const read = (path: string) => JSON.parse(readFileSync(path, "utf8"));
   return createModelCaseAdapter({
     endpoint,
@@ -142,6 +146,10 @@ async function createWorkerModelAdapter(pool: Pool, env: NodeJS.ProcessEnv, endp
     apiKey,
     catalogue: read("data/corpus/manifest.json").items,
     rules: read("eval/fixtures/lab.json").rules,
+    readPinnedSources: (versionIds, referenceAt) =>
+      ticketReader.withWriteTransaction({}, (tx) =>
+        tx.readSelectedSourceChunks(versionIds, referenceAt),
+      ),
     retrieve: (ctx, query, referenceAt, policy) =>
       knowledge.retrieveSources(ctx, query, referenceAt, services, policy),
   });

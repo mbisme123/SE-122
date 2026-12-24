@@ -225,3 +225,28 @@ export function filterVerifiedContext(
 
   return { accepted, dropped, notRetrieved };
 }
+
+/** Ticket replies cite public sources only; keeps the caller's chunk shape. */
+export function filterTicketReplyContext<
+  T extends Omit<RetrievedChunk, "accessLevel">,
+>(
+  chunks: readonly T[],
+  manifest: VerifiedSourceManifest,
+  referenceAt: Date,
+): T[] {
+  const decision = filterVerifiedContext(
+    chunks.map((chunk) => ({
+      chunkId: chunk.chunkId,
+      documentVersionId: chunk.documentVersionId,
+      documentTitle: chunk.documentTitle,
+      accessLevel: "public" as const,
+      text: chunk.text,
+      page: chunk.page,
+      score: chunk.score,
+    })),
+    manifest,
+    { referenceAt, allowedAccessLevels: ["public"] },
+  );
+  const accepted = new Set(decision.accepted.map((chunk) => chunk.chunkId));
+  return chunks.filter((chunk) => accepted.has(chunk.chunkId));
+}

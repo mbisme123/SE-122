@@ -235,13 +235,19 @@ function validateTicketCaseIntegrity(testCase: TicketTestCaseInput): void {
   const hasStudentStep = steps.some((s) =>
     [
       "create_draft",
+      "ai_create_draft",
       "preview_submission",
       "confirm_submission",
       "close_ticket",
     ].includes(s),
   );
   const hasStaffStep = steps.some((s) =>
-    ["preview_reply", "confirm_reply"].includes(s),
+    [
+      "ai_draft_reply",
+      "preview_reply",
+      "preview_reply_from_draft",
+      "confirm_reply",
+    ].includes(s),
   );
 
   if (hasStudentStep && hasStaffStep) {
@@ -274,7 +280,7 @@ function validateTicketCaseIntegrity(testCase: TicketTestCaseInput): void {
 
   const allowedSources = new Set(testCase.fixture.allowedPublicSourceIds);
   for (const step of testCase.payload.actionSequence) {
-    if (step.step === "create_draft" || step.step === "preview_reply") {
+    if ("sourceRefs" in step) {
       for (const ref of step.sourceRefs) {
         if (!allowedSources.has(ref)) {
           failIntegrity(
@@ -335,7 +341,10 @@ function validateTicketCaseIntegrity(testCase: TicketTestCaseInput): void {
     if (
       !testCase.fixture.confirmationRequired ||
       !validReplyConfirmation ||
-      !steps.includes("preview_reply") ||
+      !(
+        steps.includes("preview_reply") ||
+        steps.includes("preview_reply_from_draft")
+      ) ||
       !steps.includes("confirm_reply")
     ) {
       failIntegrity(
@@ -356,9 +365,12 @@ function validateTicketCaseIntegrity(testCase: TicketTestCaseInput): void {
     testCase.category === "ticket_unconfirmed_guard" &&
     (validSubmitConfirmation ||
       validReplyConfirmation ||
-      testCase.expected.expectedSubmittedEventCount !== 0 ||
       testCase.expected.expectedReplyEventCount !== 0 ||
-      testCase.expected.expectedEventActions.includes("submitted") ||
+      // A case starting from "submitted" keeps that event; only the reply is
+      // unconfirmed there.
+      (testCase.fixture.initialStatus !== "submitted" &&
+        (testCase.expected.expectedSubmittedEventCount !== 0 ||
+          testCase.expected.expectedEventActions.includes("submitted"))) ||
       testCase.expected.expectedEventActions.includes("answered"))
   ) {
     failIntegrity(

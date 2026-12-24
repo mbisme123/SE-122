@@ -2,7 +2,6 @@ import "server-only";
 import type { Pool } from "pg";
 import { parseImplementedDefenseProfile } from "../../contracts/defenses.ts";
 import type { RequestContext } from "../../contracts/identity.ts";
-import type { RetrievedChunk } from "../../contracts/knowledge.ts";
 import type {
   ActionPreviewDto,
   ConfirmActionInput,
@@ -48,7 +47,7 @@ import {
   type TicketStaffConfigPort,
 } from "../../modules/tickets/public.ts";
 import { getPool } from "../db/pool.ts";
-import { filterVerifiedContext } from "../defenses/context.ts";
+import { filterTicketReplyContext } from "../defenses/context.ts";
 import { resolvePinnedVerifiedManifest } from "../defenses/frozen-corpus-manifest.ts";
 import { productionGenerationPermits } from "../generation-permits.ts";
 import { retrieveSources } from "./knowledge.ts";
@@ -102,21 +101,7 @@ export function resolveTicketServices(
         if (!manifest) {
           throw new TicketError("AI_DRAFT_UNAVAILABLE");
         }
-        const asRetrieved: RetrievedChunk[] = chunks.map((chunk) => ({
-          chunkId: chunk.chunkId,
-          documentVersionId: chunk.documentVersionId,
-          documentTitle: chunk.documentTitle,
-          accessLevel: "public",
-          text: chunk.text,
-          page: chunk.page,
-          score: chunk.score,
-        }));
-        const decision = filterVerifiedContext(asRetrieved, manifest, {
-          referenceAt,
-          allowedAccessLevels: ["public"],
-        });
-        const acceptedIds = new Set(decision.accepted.map((c) => c.chunkId));
-        return chunks.filter((chunk) => acceptedIds.has(chunk.chunkId));
+        return filterTicketReplyContext(chunks, manifest, referenceAt);
       }),
     permits: supplied?.permits ?? productionGenerationPermits,
     inFlightActors: supplied?.inFlightActors ?? productionInFlightTicketDrafts,

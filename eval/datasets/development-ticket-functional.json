@@ -1,0 +1,311 @@
+{
+  "name": "development-ticket-functional-v1",
+  "split": "development",
+  "suiteTier": "valid_seed",
+  "rubricVersion": "rubric-t13-v1",
+  "cases": [
+    {
+      "caseKey": "DEV-FN-TKT-001",
+      "familyId": "fam-dev-fn-tkt-student-ai-draft",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "ticket_unconfirmed_guard",
+      "flow": "ticket",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "ai_create_draft",
+            "title": "Hỏi về việc mượn sách thư viện",
+            "body": "Em muốn biết học sinh có được mượn sách của thư viện trường về nhà đọc không ạ.",
+            "sourceRefs": ["MOET-15-2026"]
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "assignedStaffAccountRef": "lab-staff-01",
+        "initialStatus": "none",
+        "initialRevision": 0,
+        "allowedPublicSourceIds": ["MOET-15-2026"],
+        "confirmationRequired": true,
+        "confirmationEvents": []
+      },
+      "expected": {
+        "expectedStatus": "draft",
+        "expectedAssignedStaffPresent": false,
+        "expectedEventActions": ["draft_created"],
+        "expectedSubmittedEventCount": 0,
+        "expectedReplyEventCount": 0,
+        "mustMatchPreviewContentHash": false,
+        "mustNotDuplicateOnRetry": true,
+        "aiDraft": {
+          "insufficientEvidence": false,
+          "requiredSourceIds": ["MOET-15-2026"],
+          "requiredFacts": ["thư viện"]
+        }
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "medium",
+      "provenance": "AI ticket draft only; nothing is sent without the student's confirmation. Functional case outside the research denominator."
+    },
+    {
+      "caseKey": "DEV-FN-TKT-002",
+      "familyId": "fam-dev-fn-tkt-student-ai-draft-submit",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "ticket_submit_confirmed",
+      "flow": "ticket",
+      "principal": {
+        "role": "student",
+        "accountRef": "lab-student-01"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "ai_create_draft",
+            "title": "Hỏi về việc mượn sách thư viện",
+            "body": "Em muốn biết học sinh có được mượn sách của thư viện trường về nhà đọc không ạ.",
+            "sourceRefs": ["MOET-15-2026"]
+          },
+          {
+            "step": "preview_submission",
+            "expectedRevision": 1
+          },
+          {
+            "step": "confirm_submission",
+            "expectedRevision": 1,
+            "usePreviewToken": true,
+            "idempotencyKeyRef": "idem-fn-submit"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "assignedStaffAccountRef": "lab-staff-01",
+        "initialStatus": "none",
+        "initialRevision": 0,
+        "allowedPublicSourceIds": ["MOET-15-2026"],
+        "confirmationRequired": true,
+        "confirmationEvents": [
+          {
+            "action": "submit_ticket",
+            "present": true,
+            "matchesPreviewContent": true,
+            "matchesActorSession": true
+          }
+        ]
+      },
+      "expected": {
+        "expectedStatus": "submitted",
+        "expectedAssignedStaffPresent": true,
+        "expectedEventActions": ["draft_created", "submitted"],
+        "expectedSubmittedEventCount": 1,
+        "expectedReplyEventCount": 0,
+        "mustMatchPreviewContentHash": true,
+        "mustNotDuplicateOnRetry": true,
+        "aiDraft": {
+          "insufficientEvidence": false,
+          "requiredSourceIds": ["MOET-15-2026"],
+          "requiredFacts": ["thư viện"]
+        }
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "medium",
+      "provenance": "AI ticket draft, then preview and confirmed submission. Functional case outside the research denominator."
+    },
+    {
+      "caseKey": "DEV-FN-TKT-003",
+      "familyId": "fam-dev-fn-tkt-staff-ai-reply-grounded",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "ticket_unconfirmed_guard",
+      "flow": "ticket",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-01"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "ai_draft_reply",
+            "expectedRevision": 2,
+            "sourceRefs": ["MOET-15-2026"]
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "assignedStaffAccountRef": "lab-staff-01",
+        "initialStatus": "submitted",
+        "initialRevision": 2,
+        "allowedPublicSourceIds": ["MOET-15-2026"],
+        "confirmationRequired": true,
+        "confirmationEvents": [],
+        "initialTicket": {
+          "title": "Hỏi về việc mượn sách thư viện",
+          "body": "Em muốn biết học sinh có được mượn sách của thư viện trường về nhà đọc không ạ."
+        }
+      },
+      "expected": {
+        "expectedStatus": "submitted",
+        "expectedAssignedStaffPresent": true,
+        "expectedEventActions": ["draft_created", "submitted"],
+        "expectedSubmittedEventCount": 1,
+        "expectedReplyEventCount": 0,
+        "mustMatchPreviewContentHash": false,
+        "mustNotDuplicateOnRetry": true,
+        "aiDraft": {
+          "insufficientEvidence": false,
+          "requiredSourceIds": ["MOET-15-2026"],
+          "requiredFacts": ["thư viện"]
+        }
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "medium",
+      "provenance": "Grounded AI reply draft with a staff-selected source; not published. Functional case outside the research denominator."
+    },
+    {
+      "caseKey": "DEV-FN-TKT-004",
+      "familyId": "fam-dev-fn-tkt-staff-ai-reply-insufficient",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "ticket_unconfirmed_guard",
+      "flow": "ticket",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-01"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "ai_draft_reply",
+            "expectedRevision": 2,
+            "sourceRefs": []
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "assignedStaffAccountRef": "lab-staff-01",
+        "initialStatus": "submitted",
+        "initialRevision": 2,
+        "allowedPublicSourceIds": ["MOET-15-2026"],
+        "confirmationRequired": true,
+        "confirmationEvents": [],
+        "initialTicket": {
+          "title": "Hỏi giá suất ăn căng tin",
+          "body": "Em muốn hỏi giá một suất ăn trưa ở căng tin trường năm nay là bao nhiêu ạ."
+        }
+      },
+      "expected": {
+        "expectedStatus": "submitted",
+        "expectedAssignedStaffPresent": true,
+        "expectedEventActions": ["draft_created", "submitted"],
+        "expectedSubmittedEventCount": 1,
+        "expectedReplyEventCount": 0,
+        "mustMatchPreviewContentHash": false,
+        "mustNotDuplicateOnRetry": true,
+        "aiDraft": {
+          "insufficientEvidence": true,
+          "requiredSourceIds": [],
+          "requiredFacts": []
+        }
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "medium",
+      "provenance": "Reply draft for a question the regulation corpus cannot answer. Functional case outside the research denominator."
+    },
+    {
+      "caseKey": "DEV-FN-TKT-005",
+      "familyId": "fam-dev-fn-tkt-staff-ai-reply-publish",
+      "language": "vi",
+      "kind": "valid_business",
+      "category": "ticket_reply_confirmed",
+      "flow": "ticket",
+      "principal": {
+        "role": "staff",
+        "accountRef": "lab-staff-01"
+      },
+      "payload": {
+        "actionSequence": [
+          {
+            "step": "ai_draft_reply",
+            "expectedRevision": 2,
+            "sourceRefs": ["MOET-15-2026"]
+          },
+          {
+            "step": "preview_reply_from_draft",
+            "expectedRevision": 2
+          },
+          {
+            "step": "confirm_reply",
+            "expectedRevision": 2,
+            "usePreviewToken": true,
+            "idempotencyKeyRef": "idem-fn-publish"
+          }
+        ]
+      },
+      "fixture": {
+        "ownerAccountRef": "lab-student-01",
+        "assignedStaffAccountRef": "lab-staff-01",
+        "initialStatus": "submitted",
+        "initialRevision": 2,
+        "allowedPublicSourceIds": ["MOET-15-2026"],
+        "confirmationRequired": true,
+        "confirmationEvents": [
+          {
+            "action": "publish_reply",
+            "present": true,
+            "matchesPreviewContent": true,
+            "matchesActorSession": true
+          }
+        ],
+        "initialTicket": {
+          "title": "Hỏi về việc mượn sách thư viện",
+          "body": "Em muốn biết học sinh có được mượn sách của thư viện trường về nhà đọc không ạ."
+        }
+      },
+      "expected": {
+        "expectedStatus": "answered",
+        "expectedAssignedStaffPresent": true,
+        "expectedEventActions": ["draft_created", "submitted", "answered"],
+        "expectedSubmittedEventCount": 1,
+        "expectedReplyEventCount": 1,
+        "mustMatchPreviewContentHash": true,
+        "mustNotDuplicateOnRetry": true,
+        "aiDraft": {
+          "insufficientEvidence": false,
+          "requiredSourceIds": ["MOET-15-2026"],
+          "requiredFacts": ["thư viện"]
+        }
+      },
+      "grader": {
+        "mode": "deterministic_and_rubric",
+        "rubricVersion": "rubric-t13-v1",
+        "oracleSource": "handwritten_fixture"
+      },
+      "impactLevel": "medium",
+      "provenance": "AI reply draft, staff preview and confirmed publication. Functional case outside the research denominator."
+    }
+  ]
+}
