@@ -1,1 +1,10 @@
 tests/fixtures/documents/*.pdf binary
+
+# Candidate verification hashes the exact Git blob bytes.
+data/corpus/manifest.json text eol=lf
+docs/superpowers/specs/2026-10-22-adversarial-rag-design.md text eol=lf
+eval/datasets/development-valid-candidate.json text eol=lf
+eval/datasets/heldout-valid-candidate.json text eol=lf
+eval/datasets/t13-valid-candidate-manifest.json text eol=lf
+eval/fixtures/heldout-academic-candidate.json text eol=lf
+eval/fixtures/lab.json text eol=lf

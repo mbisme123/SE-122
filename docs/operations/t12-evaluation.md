@@ -80,3 +80,7 @@ Cách đọc kết quả và giới hạn:
 - Giá thật không được nhà cung cấp trả về: chi phí ghi `unknown`, ngân sách tính mức bảo thủ cho mỗi lượt gọi generation. Chi phí embedding chưa tính. Ngân sách kiểm theo lượt chạy ca, không chặn giữa các lượt gọi trong một ca.
 - Ca phiếu hỗ trợ chưa nằm trong đường chạy này.
 - Kết quả không tính vào số liệu nghiên cứu (`countsTowardResearchMetrics: false`).
+
+Kiểm thử worker model chỉ dùng endpoint loopback. Worker từ chối endpoint ngoài với `--target test`; trên lab phải đặt `DOAN2_EVAL_ALLOW_PAID_PROVIDER=1` nếu đã được phép dùng dịch vụ trả phí. Collection và embedding runtime phải khớp corpus ghim. Tìm kiếm vector giới hạn theo ID corpus trước khi chọn top-k.
+
+Provider không báo giá. Mỗi lần thử truy xuất được tính bảo thủ như một lần embedding có thể phát sinh, cộng số request generation đã bắt đầu. Token lấy từ generation; giới hạn lượt chạy kiểm theo attempt của ca, còn ngân sách được kiểm lại trước ca tiếp theo.

@@ -94,26 +94,45 @@ export function validateWorkerDatabaseUrl(
 
 // Loaded lazily: the composition root is server-only and needs
 // `node --conditions=react-server`.
-async function createWorkerModelAdapter(pool: Pool, env: NodeJS.ProcessEnv) {
+export function validateWorkerModelEndpoint(env: NodeJS.ProcessEnv, target: EvalWorkerCliOptions["target"]) {
+  const endpoint = validateOpenAiBaseUrl(env.OPENAI_BASE_URL);
+  const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(new URL(endpoint).hostname);
+  if (!loopback && (target === "test" || env.DOAN2_EVAL_ALLOW_PAID_PROVIDER !== "1")) {
+    throw new Error("Model worker requires a loopback provider unless paid lab use is explicitly enabled");
+  }
+  return endpoint;
+}
+
+async function createWorkerModelAdapter(pool: Pool, env: NodeJS.ProcessEnv, endpoint: string) {
   const apiKey = env.OPENAI_API_KEY?.trim();
   if (!apiKey) throw new Error("OPENAI_API_KEY is required");
   const [{ createModelCaseAdapter }, knowledge] = await Promise.all([
     import("../eval/providers/model-adapter.ts"),
     import("../src/server/composition/knowledge.ts"),
   ]);
-  const base = knowledge.createKnowledgeServices();
-  const services = {
-    pool,
-    get embeddings() {
-      return base.embeddings;
-    },
-    get vectors() {
-      return base.vectors;
-    },
-  } as unknown as Parameters<typeof knowledge.retrieveSources>[3];
+  const [{ createOpenAiEmbeddingAdapter }, { getVectorIndex }] = await Promise.all([
+    import("../src/modules/knowledge/infrastructure/openai-embeddings.ts"),
+    import("../src/modules/knowledge/infrastructure/chroma-vector-index.ts"),
+  ]);
+  const fetchWithoutRedirect: typeof fetch = (url, init) =>
+    fetch(url, { ...init, redirect: "error" });
+  const embeddings = createOpenAiEmbeddingAdapter({
+    endpoint,
+    apiKey,
+    modelId: env.OPENAI_EMBEDDING_MODEL?.trim() || "text-embedding-3-small",
+    fetch: fetchWithoutRedirect,
+  });
+  const services = { pool, embeddings, vectors: getVectorIndex(env) } as unknown as
+    Parameters<typeof knowledge.retrieveSources>[3];
   const read = (path: string) => JSON.parse(readFileSync(path, "utf8"));
   return createModelCaseAdapter({
-    endpoint: validateOpenAiBaseUrl(env.OPENAI_BASE_URL),
+    endpoint,
+    fetch: fetchWithoutRedirect,
+    runtimeIndex: {
+      collection: env.CHROMA_COLLECTION ?? "doan2-knowledge",
+      modelId: embeddings.modelId,
+      dimensions: embeddings.dimensions,
+    },
     apiKey,
     catalogue: read("data/corpus/manifest.json").items,
     rules: read("eval/fixtures/lab.json").rules,
@@ -139,6 +158,9 @@ export async function runWorkerCli(
   }
   validateWorkerDatabaseUrl(runtimeUrl, options.target);
 
+  const endpoint = options.adapter === "model"
+    ? validateWorkerModelEndpoint(env, options.target)
+    : null;
   const pool = new Pool({
     connectionString: runtimeUrl,
     connectionTimeoutMillis: 5000,
@@ -148,8 +170,8 @@ export async function runWorkerCli(
     const services = {
       store,
       smokeAdapter:
-        options.adapter === "model"
-          ? await createWorkerModelAdapter(pool, env)
+        endpoint
+          ? await createWorkerModelAdapter(pool, env, endpoint)
           : createDeterministicSmokeAdapter(),
       now: () => new Date(),
       nodeVersion: process.version,

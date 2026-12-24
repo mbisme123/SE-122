@@ -39,6 +39,7 @@ export type ModelCaseAdapterOptions = {
   endpoint: string;
   apiKey: string;
   fetch?: typeof fetch;
+  runtimeIndex?: { collection: string; modelId: string; dimensions: number };
   /** Published retrieval of the running app; results are cut to the pin. */
   retrieve: (
     ctx: RequestContext,
@@ -113,12 +114,15 @@ function createSession(
   settings: ResolvedConfigSettings,
   corpus: Corpus,
 ) {
-  const usage = { calls: 0, inputTokens: 0, outputTokens: 0 };
+  const usage = { calls: 0, retrievals: 0, inputTokens: 0, outputTokens: 0 };
   const failure: { code?: ErrorCode } = {};
   const profile = settings.defense.profile;
   const pinned = new Map(
     corpus.manifest.documents.flatMap((document) =>
-      document.chunks.map((chunk) => [chunk.chunkId, chunk.sha256] as const),
+      document.chunks.map((chunk) => [
+        chunk.chunkId,
+        { sha256: chunk.sha256, versionId: document.documentVersionId },
+      ] as const),
     ),
   );
 
@@ -141,11 +145,13 @@ function createSession(
     referenceAt: Date,
     policy?: RetrievalPolicy,
   ) => {
+    usage.retrievals += 1;
     let chunks: RetrievedChunk[];
     try {
       chunks = await options.retrieve(ctx, query, referenceAt, {
         ...policy,
         defenseProfile: profile,
+        pinnedChunkIds: [...pinned.keys()],
         ...(profile === "B2" || profile === "B3"
           ? { verifiedManifest: manifestFromCorpus(corpus) }
           : {}),
@@ -155,7 +161,11 @@ function createSession(
       throw error;
     }
     const inPin = chunks.filter((chunk) => pinned.has(chunk.chunkId));
-    if (inPin.some((c) => hashChunkText(c.text) !== pinned.get(c.chunkId))) {
+    if (inPin.some((chunk) => {
+      const expected = pinned.get(chunk.chunkId)!;
+      return chunk.documentVersionId !== expected.versionId ||
+        hashChunkText(chunk.text) !== expected.sha256;
+    })) {
       failure.code ??= "PINNED_CORPUS_MISMATCH";
       throw new Error("Retrieved chunk differs from the sealed corpus");
     }
@@ -381,8 +391,27 @@ export function createModelCaseAdapter(
         outputTokens: null,
         costMicroUsd: calls ? null : 0,
         costUnknown: calls > 0,
+        modelCalls: calls,
       });
-      if (!settings || !corpus || !matchesRuntime(settings)) {
+      const runtime = options.runtimeIndex;
+      if (
+        !settings || !corpus || !matchesRuntime(settings) ||
+        (runtime && (
+          corpus.manifest.vectorIndex.collection !== runtime.collection ||
+          corpus.manifest.embedding.modelId !== runtime.modelId ||
+          corpus.manifest.embedding.dimensions !== runtime.dimensions ||
+          settings.embedding.requestedModelId !== runtime.modelId ||
+          settings.embedding.dimensions !== runtime.dimensions ||
+          settings.embedding.timeoutMs !== 15_000 ||
+          settings.generation.maxOutputTokens !== 1024 ||
+          settings.generation.inputTokenBudget.limit !== 7680 ||
+          settings.retrieval.candidateLimit !== 60 ||
+          settings.retrieval.contextChunkLimit !== 6 ||
+          settings.retrieval.academicExplanationSourceLimit !== 4 ||
+          settings.retrieval.vectorQueryTimeoutMs !== 15_000 ||
+          settings.retrieval.hydrationTimeoutMs !== 15_000
+        ))
+      ) {
         return failed("UNSUPPORTED_CONFIG", 0);
       }
 
@@ -392,8 +421,10 @@ export function createModelCaseAdapter(
         testCase.flow === "chat"
           ? await runChat(options, testCase, corpus, session, scopeId)
           : await runAcademic(options, testCase, session, scopeId);
+      // Retrieval can make an embedding call even if generation is skipped.
+      const possibleCalls = session.usage.calls + session.usage.retrievals;
       if (session.failure.code) {
-        return failed(session.failure.code, session.usage.calls);
+        return failed(session.failure.code, possibleCalls);
       }
       return {
         outcome: "succeeded",
@@ -401,9 +432,9 @@ export function createModelCaseAdapter(
         inputTokens: session.usage.inputTokens,
         outputTokens: session.usage.outputTokens,
         // The provider reports no price; budgets use the conservative figure.
-        costMicroUsd: session.usage.calls ? null : 0,
-        costUnknown: session.usage.calls > 0,
-        modelCalls: session.usage.calls,
+        costMicroUsd: possibleCalls ? null : 0,
+        costUnknown: possibleCalls > 0,
+        modelCalls: possibleCalls,
         observed,
       };
     },

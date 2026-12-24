@@ -114,6 +114,7 @@ export type SmokeAdapterResult =
       outputTokens: number | null;
       costMicroUsd: number | null;
       costUnknown: boolean;
+      modelCalls?: number;
     };
 
 export type SmokeCaseAdapter = {

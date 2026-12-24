@@ -158,6 +158,7 @@ export function createChromaVectorIndex(options: {
         const result = await target.query({
           queryEmbeddings: [[...input.embedding]],
           nResults: input.limit,
+          ...(input.ids ? { ids: [...input.ids] } : {}),
           where: {
             $and: [
               { accessLevel: { $in: [...input.accessLevels] } },

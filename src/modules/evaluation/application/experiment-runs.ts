@@ -647,7 +647,8 @@ async function executeClaimedCase(
     adapterResult.costUnknown || adapterResult.costMicroUsd === null;
   const knownCost = costUnknown ? null : adapterResult.costMicroUsd;
   const conservativeCost = costUnknown
-    ? bundle.run.budget.conservativeCostPerUncertainCallMicroUsd
+    ? bundle.run.budget.conservativeCostPerUncertainCallMicroUsd *
+      Math.max(1, adapterResult.modelCalls ?? 1)
     : (adapterResult.costMicroUsd ?? 0);
 
   await services.store.finalizeAttempt(attempt.id, {

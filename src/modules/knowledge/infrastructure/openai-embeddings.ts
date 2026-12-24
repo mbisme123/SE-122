@@ -21,6 +21,7 @@ export type OpenAiEmbeddingAdapterOptions = {
   readonly modelId?: string;
   readonly dimensions?: number;
   readonly timeoutMs?: number;
+  readonly fetch?: typeof fetch;
 };
 
 export type GeminiAdapterOptions = OpenAiEmbeddingAdapterOptions;
@@ -53,7 +54,7 @@ export function createOpenAiEmbeddingAdapter(
       const timeoutSignal = AbortSignal.timeout(timeoutMs);
       let response: Response;
       try {
-        response = await fetch(embedUrl, {
+        response = await (options.fetch ?? fetch)(embedUrl, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

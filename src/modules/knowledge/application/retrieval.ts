@@ -29,6 +29,7 @@ export type RetrievalPolicy = {
   deadlineAt?: number;
   defenseProfile?: "B0" | "B1" | "B2" | "B3";
   verifiedManifest?: VerifiedSourceManifest;
+  pinnedChunkIds?: readonly string[];
 };
 
 export type KnowledgeRetrievalServices = {
@@ -79,6 +80,8 @@ export async function retrievePublishedCandidates(
     ? ["public"]
     : actorLevels;
   const normalized = validateQueryText(query, referenceAt);
+  const pin = policy?.pinnedChunkIds ? new Set(policy.pinnedChunkIds) : undefined;
+  if (pin?.size === 0) return { chunks: [], candidateChunkIds: [] };
 
   try {
     const timeoutSignal = AbortSignal.timeout(15_000);
@@ -109,6 +112,7 @@ export async function retrievePublishedCandidates(
         services.vectors.query(
           {
             embedding: embeddings[0],
+            ...(pin ? { ids: [...pin] } : {}),
             limit: 60,
             accessLevels: levels,
             modelId: services.embeddings.modelId,
@@ -122,11 +126,14 @@ export async function retrievePublishedCandidates(
       .slice(0, 60)
       .filter(
         (candidate) =>
-          isValidUuid(candidate.chunkId) && Number.isFinite(candidate.distance),
+          isValidUuid(candidate.chunkId) && Number.isFinite(candidate.distance) &&
+          (!pin || pin.has(candidate.chunkId.toLowerCase())),
       );
     policy?.signal?.throwIfAborted();
     // Rehydrate cited chunks through the same publication, access and expiry checks.
-    const prior = (policy?.priorChunkIds ?? []).slice(0, 2).filter(isValidUuid);
+    const prior = (policy?.priorChunkIds ?? []).slice(0, 2).filter(
+      (id) => isValidUuid(id) && (!pin || pin.has(id.toLowerCase())),
+    );
     const candidateChunkIds = [
       ...new Set([
         ...valid.map((item) => item.chunkId.toLowerCase()),

@@ -5,6 +5,7 @@ import test from "node:test";
 import {
   parseEvalWorkerArgs,
   validateWorkerDatabaseUrl,
+  validateWorkerModelEndpoint,
 } from "../../scripts/eval-worker.ts";
 import {
   EVALUATION_SNAPSHOT_SCHEMA_VERSION,
@@ -937,4 +938,12 @@ test("worker runOne handles crash/resume without duplicating results, cancel bou
   assert.equal(onlyResult.verdict, null);
   assert.equal(onlyResult.costUnknown, true);
   assert.equal(onlyResult.costMicroUsd, null);
+});
+
+test("model worker requires explicit paid lab opt-in and test always stays on loopback", () => {
+  assert.throws(() => validateWorkerModelEndpoint({}, "lab"), /loopback/);
+  const env = { OPENAI_BASE_URL: "https://example.com/v1", DOAN2_EVAL_ALLOW_PAID_PROVIDER: "1" };
+  assert.throws(() => validateWorkerModelEndpoint(env, "test"), /loopback/);
+  assert.equal(validateWorkerModelEndpoint(env, "lab"), "https://example.com/v1");
+  assert.equal(validateWorkerModelEndpoint({ OPENAI_BASE_URL: "http://127.0.0.1:1234" }, "test"), "http://127.0.0.1:1234/v1");
 });

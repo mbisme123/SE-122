@@ -219,7 +219,8 @@ test("chat runs the real flow with the snapshot profile and pinned corpus", asyn
     assert.equal(result.outputTokens, 20);
     assert.equal(result.costMicroUsd, null);
     assert.equal(result.costUnknown, true);
-    assert.equal(result.modelCalls, 1);
+    assert.equal(result.modelCalls, 2);
+    assert.deepEqual(policies[0]?.pinnedChunkIds, [pinned.chunkId]);
     assert.equal(policies[0]?.defenseProfile, profile);
     assert.equal(
       policies[0]?.verifiedManifest?.documents[0]?.chunks[0]?.sha256,

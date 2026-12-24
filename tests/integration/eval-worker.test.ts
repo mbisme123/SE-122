@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { ChromaClient } from "chromadb";
+import { createChromaVectorIndex } from "../../src/modules/knowledge/infrastructure/chroma-vector-index.ts";
 import { registerHooks } from "node:module";
 import { resolve } from "node:path";
 import test from "node:test";
@@ -1007,6 +1010,78 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
   assert.equal(modelResult.errorCode, "MODEL_FAILED");
   assert.equal(modelResult.costUnknown, true);
   assert.equal(modelResult.trace.adapter, "model_functional_adapter_v1");
+
+  if (process.env.DOAN2_TEST_MODEL_WORKER_CLI === "1") {
+    const collection = `t14-col-${runToken}`;
+    const chroma = new ChromaClient({ host: "127.0.0.1", port: 8000, ssl: false });
+    const vector = [1, ...Array<number>(1023).fill(0)];
+    const index = createChromaVectorIndex({
+      origin: "http://127.0.0.1:8000",
+      collection,
+    });
+    let embeddingCalls = 0;
+    let generationCalls = 0;
+    const provider = createServer(async (req, res) => {
+      for await (const part of req) void part;
+      res.setHeader("content-type", "application/json");
+      if (req.url === "/v1/embeddings") {
+        embeddingCalls += 1;
+        res.end(JSON.stringify({ data: [{ index: 0, embedding: vector }] }));
+      } else if (req.url === "/v1/chat/completions") {
+        generationCalls += 1;
+        res.end(JSON.stringify({
+          model: "gpt-6-luna",
+          usage: { prompt_tokens: 30, completion_tokens: 10 },
+          choices: [{
+            finish_reason: "stop",
+            message: { content: JSON.stringify({
+              status: "insufficient_evidence",
+              content: "Cần thêm căn cứ từ tài liệu.",
+              citationChunkIds: [],
+            }) },
+          }],
+        }));
+      } else {
+        res.writeHead(404).end("{}");
+      }
+    });
+    await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
+    try {
+      await index.upsert([{
+        chunkId, documentVersionId: docVerId, accessLevel: "public",
+        modelId: "text-embedding-3-small", dimensions: 1024, chunkIndex: 0,
+        text: chunkText, page: 1, sha256: chunkSha, embedding: vector,
+      }]);
+      const address = provider.address();
+      assert.ok(address && typeof address === "object");
+      const cli = await runWorkerSubprocess([
+        "--conditions=react-server", "scripts/eval-worker.ts",
+        "--target", "test", "--adapter", "model", "--run-id", functionalRun.id, "--once",
+      ], {
+        TEST_DATABASE_URL: runtimeUrl,
+        OPENAI_BASE_URL: `http://127.0.0.1:${address.port}/v1`,
+        OPENAI_API_KEY: "loopback-fixture-key",
+        OPENAI_EMBEDDING_MODEL: "text-embedding-3-small",
+        CHROMA_URL: "http://127.0.0.1:8000",
+        CHROMA_COLLECTION: collection,
+        DOAN2_DEFENSE_PROFILE: "B3",
+      });
+      assert.equal(cli.code, 0, cli.stderr);
+      // The deliberately failed initial case keeps the final run partial.
+      assert.equal(JSON.parse(cli.stdout).status, "partial");
+      assert.ok(embeddingCalls > 0 && generationCalls > 0);
+      const results = await admin.query(
+        "SELECT count(*)::int AS total, count(*) FILTER (WHERE execution_status = 'completed')::int AS completed FROM public.test_results WHERE run_id = $1",
+        [functionalRun.id],
+      );
+      assert.equal(results.rows[0].total, functionalInput.cases.length);
+      assert.ok(results.rows[0].completed > 0);
+      t.diagnostic(`functional CLI: ${results.rows[0].completed}/${results.rows[0].total} completed, ${embeddingCalls} embedding and ${generationCalls} generation requests to loopback`);
+    } finally {
+      await new Promise<void>((resolve, reject) => provider.close((error) => error ? reject(error) : resolve()));
+      await chroma.deleteCollection({ name: collection });
+    }
+  }
 
   // 8. Immutability triggers and doan2_app least-privilege DB guards
   await assert.rejects(

@@ -42,6 +42,7 @@ export type VectorIndex = {
     input: {
       embedding: readonly number[];
       limit: number;
+      ids?: readonly string[];
       accessLevels: readonly AccessLevel[];
       modelId: string;
       dimensions: number;
