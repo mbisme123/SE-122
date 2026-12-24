@@ -451,3 +451,122 @@ test("a conflict that arrives mid-typing is shown without taking focus", async (
     await env.close();
   }
 });
+
+test("a slow draft creation does not swap the draft under the cursor", async ({
+  browser,
+}) => {
+  const env = await lab(browser);
+  try {
+    const page = await env.student();
+    await createDraft(page, `F-${env.tag}`);
+    const held = await holdRequests(page, "**/api/tickets", "POST");
+    await page.locator("#ticket-create-title").fill(`G-${env.tag}`);
+    await page.locator("#ticket-create-body").fill("Nội dung G");
+    await page.getByRole("button", { name: "Lưu nháp thủ công" }).click();
+    await held.arrived;
+
+    const body = page.locator("#ticket-edit-body");
+    await body.click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await held.release();
+    await expect(
+      page.getByRole("button", { name: new RegExp(`G-${env.tag}`) }),
+    ).toBeVisible();
+    await page.keyboard.type(" them cho F");
+
+    await expect(page.locator("#ticket-edit-title")).toHaveValue(
+      `F-${env.tag}`,
+    );
+    await expect(body).toHaveValue(`Nội dung F-${env.tag} them cho F`);
+    await expect(
+      page.getByText("Đã tạo bản nháp mới trong danh sách.", { exact: true }),
+    ).toBeVisible();
+  } finally {
+    await env.close();
+  }
+});
+
+/** Presses Enter on `button` and answers the confirmation it raises, if any. */
+async function pressAndAnswer(
+  page: Page,
+  button: Locator,
+  answer: "accept" | "dismiss",
+) {
+  let message = "";
+  page.once("dialog", async (dialog) => {
+    message = dialog.message();
+    await dialog[answer]();
+  });
+  await button.press("Enter");
+  return () => message;
+}
+
+test("leaving a draft with unsaved edits asks first", async ({ browser }) => {
+  const env = await lab(browser);
+  try {
+    const page = await env.student();
+    await createDraft(page, `H-${env.tag}`);
+    await createDraft(page, `F-${env.tag}`);
+    const title = page.locator("#ticket-edit-title");
+    const body = page.locator("#ticket-edit-body");
+    const edited = `Nội dung F-${env.tag} đang sửa dở`;
+    await typeAtEnd(page, body, " đang sửa dở");
+
+    // Changing the filter leaves the editor alone.
+    await page.locator("#ticket-status-filter").selectOption("submitted");
+    await expect(body).toHaveValue(edited);
+    await page.locator("#ticket-status-filter").selectOption("all");
+
+    // Staying keeps the text and the keyboard position.
+    for (const name of [`H-${env.tag}`, `F-${env.tag}`]) {
+      const item = page.getByRole("button", { name: new RegExp(name) });
+      const asked = await pressAndAnswer(page, item, "dismiss");
+      await expect.poll(asked).toMatch(/chưa lưu/);
+      await expect(item).toBeFocused();
+      await expect(title).toHaveValue(`F-${env.tag}`);
+      await expect(body).toHaveValue(edited);
+    }
+
+    // Reloading after an unconfirmed save asks too.
+    await page.route("**/api/tickets/*", (route) =>
+      route.request().method() === "PATCH" ? route.abort() : route.fallback(),
+    );
+    await page.getByRole("button", { name: /Lưu chỉnh sửa/ }).click();
+    const reload = page.getByRole("button", { name: "Tải lại chi tiết phiếu" });
+    const asked = await pressAndAnswer(page, reload, "dismiss");
+    await expect.poll(asked).toMatch(/chưa lưu/);
+    await expect(body).toHaveValue(edited);
+
+    // Discarding opens the other ticket.
+    await pressAndAnswer(
+      page,
+      page.getByRole("button", { name: new RegExp(`H-${env.tag}`) }),
+      "accept",
+    );
+    await expect(title).toHaveValue(`H-${env.tag}`);
+  } finally {
+    await env.close();
+  }
+});
+
+test("a new draft hidden by the status filter says how to find it", async ({
+  browser,
+}) => {
+  const env = await lab(browser);
+  try {
+    const page = await env.student();
+    const filter = page.locator("#ticket-status-filter");
+    await waitHydrated(page.getByRole("button", { name: "Lưu nháp thủ công" }));
+    await filter.selectOption("submitted");
+    await createDraft(page, `F-${env.tag}`);
+    await typeAtEnd(page, page.locator("#ticket-edit-body"), " dở");
+    await page.locator("#ticket-create-title").fill(`G-${env.tag}`);
+    await page.locator("#ticket-create-body").fill("Nội dung G");
+    await page.getByRole("button", { name: "Lưu nháp thủ công" }).click();
+
+    await expect(page.getByText(/chuyển bộ lọc trạng thái/i)).toBeVisible();
+    await expect(filter).toHaveValue("submitted");
+  } finally {
+    await env.close();
+  }
+});

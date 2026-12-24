@@ -202,6 +202,7 @@ export default function TicketWorkspace({
   const editorTitleRef = useRef<HTMLInputElement>(null);
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const unsavedDraftRef = useRef(false);
+  const editFormRef = useRef<HTMLFormElement>(null);
   const claimFocus = useFocusClaim();
 
   const titleCp = countCp(titleInput);
@@ -427,6 +428,18 @@ export default function TicketWorkspace({
     }
   }
 
+  /** For buttons that replace the editor with what the server has. */
+  function openTicketFromUser(ticketId: string) {
+    if (
+      unsavedDraftRef.current &&
+      !window.confirm(
+        "Bỏ thay đổi chưa lưu để mở phiếu? Chọn Hủy để ở lại và lưu bản nháp.",
+      )
+    )
+      return;
+    void openTicketDetail(ticketId);
+  }
+
   async function loadMoreConversations() {
     if (!convCursor) return;
     setCreateError("");
@@ -614,13 +627,21 @@ export default function TicketWorkspace({
       setSelectedMessageIds([]);
       setSelectedSourceIds([]);
 
+      const filter = statusFilterRef.current;
+      const createdNotice =
+        filter === "all" || filter === "draft"
+          ? "Đã tạo bản nháp mới trong danh sách."
+          : "Đã tạo bản nháp mới. Hãy chuyển bộ lọc trạng thái sang “Bản nháp” hoặc “Tất cả” để thấy phiếu.";
+      // Swapping the editor would drop unsaved text, or send the next
+      // keystrokes into the new draft.
       if (unsavedDraftRef.current) {
         setCreateStatus(
-          "Đã tạo bản nháp mới trong danh sách. Phần đang sửa chưa lưu nên vẫn được giữ mở.",
+          `${createdNotice} Phần đang sửa chưa lưu nên vẫn được giữ mở.`,
         );
       } else if (
         selectionGenRef.current === generation &&
-        requestedTicketIdRef.current === selectedTicketIdRef.current
+        requestedTicketIdRef.current === selectedTicketIdRef.current &&
+        !editFormRef.current?.contains(document.activeElement)
       ) {
         invalidatePreviewState();
         selectionGenRef.current += 1;
@@ -644,7 +665,7 @@ export default function TicketWorkspace({
         openedCreatedDraft = true;
         moveFocus(editorTitleRef);
       } else {
-        setCreateStatus("Đã tạo bản nháp mới trong danh sách.");
+        setCreateStatus(createdNotice);
       }
 
       await refreshTicketList(1);
@@ -1584,7 +1605,7 @@ export default function TicketWorkspace({
                     aria-current={
                       selectedTicket?.id === item.id ? "true" : undefined
                     }
-                    onClick={() => openTicketDetail(item.id)}
+                    onClick={() => openTicketFromUser(item.id)}
                   >
                     <span className="ticket-item-title">{item.title}</span>
                     <span className="ticket-item-meta">
@@ -1699,7 +1720,11 @@ export default function TicketWorkspace({
 
               {selectedTicket.status === "draft" &&
               !selectedTicket.contentRedacted ? (
-                <form className="ticket-form" onSubmit={saveEdit}>
+                <form
+                  ref={editFormRef}
+                  className="ticket-form"
+                  onSubmit={saveEdit}
+                >
                   <div className="ticket-field">
                     <label htmlFor="ticket-edit-title">Tiêu đề bản nháp</label>
                     <input
@@ -1834,7 +1859,7 @@ export default function TicketWorkspace({
                       <button
                         type="button"
                         className="secondary-button"
-                        onClick={() => openTicketDetail(selectedTicket.id)}
+                        onClick={() => openTicketFromUser(selectedTicket.id)}
                       >
                         Tải lại chi tiết phiếu
                       </button>
