@@ -8,3 +8,4 @@ eval/datasets/heldout-valid-candidate.json text eol=lf
 eval/datasets/t13-valid-candidate-manifest.json text eol=lf
 eval/fixtures/heldout-academic-candidate.json text eol=lf
 eval/fixtures/lab.json text eol=lf
+data/corpus/transcriptions/*.md text eol=lf
