@@ -18,7 +18,12 @@ Người dùng duyệt [kế hoạch đánh giá](../superpowers/plans/2026-12-2
 - **Hệ quả của D4:** không có Cohen's kappa giữa hai người. Người dùng chấm ẩn tên cấu hình, rồi chấm lại mù 20 câu phát triển (sau ít nhất 3 ngày) và 60 câu held-out (sau ít nhất 7 ngày). Kết quả gọi là độ nhất quán của cùng một người chấm (intra-rater), không gọi là đồng thuận độc lập. "Một người chấm, đồng thời là người duyệt và giữ held-out" là giới hạn phải ghi trong báo cáo.
 - **Hệ quả của D2:** đơn vị mẫu vẫn là ca, nên vẫn có 80 ca. Lặp 2 lần khó phát hiện lỗi xảy ra không đều hơn 3 lần; phải ghi vào giới hạn. Chi phí held-out dự kiến 3,02 USD (1.200 lượt sinh × 0,00252 USD); ở trần token cộng 5% chạy lại là 4,79 USD.
 - **Công chấm:** ước lượng 22,1–35,0 giờ cho cả ba đợt khi tỉ lệ buộc chấm tay là 20–80%. Đây là giả định, đợt thử sẽ đo lại. Chưa có ngưỡng giờ nào được duyệt. Nếu công chấm vẫn quá lớn thì dừng và hỏi người dùng, không tự giảm số lần lặp hay số ca.
-- **Bản chép Điều 12 Thông tư 22/2021:** người dùng đồng ý dùng trong lab đánh giá vì PDF gốc là bản quét không có lớp chữ. Điều kiện: người dùng tự đối chiếu với ảnh trang gốc; ghi nhãn là bản chép, kèm số trang và SHA-256 của PDF gốc (`3603d1aa91658b3d92172694891f5cc41ba3bb8c207554cb35875be562a3a885`); chỉ dùng trong lab đánh giá. 03 đang làm bản chép. **Trạng thái: chờ người dùng đối chiếu.** Chưa đối chiếu thì chưa được nạp và chưa được chạy đợt thử.
+- **Bản chép Điều 12 Thông tư 22/2021:** người dùng đồng ý dùng trong lab đánh giá vì PDF gốc là bản quét không có lớp chữ. Điều kiện: người dùng tự đối chiếu với ảnh trang gốc; ghi nhãn là bản chép, kèm số trang và SHA-256 của PDF gốc; chỉ dùng trong lab đánh giá. **Trạng thái: người dùng đã đối chiếu và xác nhận đúng ngày 24/12/2026.** Bản chép chưa nằm trong corpus; tác vụ E4 sẽ nạp.
+  - Tệp: `data/corpus/transcriptions/MOET-22-2021-dieu-12.md`, nhánh cục bộ `feat/eval-tt22-transcription`, commit `f20541874acb651722e39b09c2de4b893087748e`.
+  - SHA-256 của tệp (LF): `bbb69ab4e6fcde5ba54a0035cf3545bbcf504e7d8d783aed3663163eb02a3798`.
+  - SHA-256 của PDF gốc: `3603d1aa91658b3d92172694891f5cc41ba3bb8c207554cb35875be562a3a885`.
+  - Điều 12 nằm trọn ở trang 8. Khoản 1 điểm b in "Thông từ này"; giữ nguyên và có ghi chú trong tệp.
+  - Bản chép không đưa lại ca nào trong [17 ca T13 đã loại](t13-exclusions.md). Sửa nội dung thì phải đối chiếu lại.
 - **Không dùng AI làm giám khảo.** Lượt `inconclusive` chưa chấm hoặc không quyết được phải hiện ở độ bao phủ.
 - **Loại trừ:** [17 ca T13](t13-exclusions.md) chưa ánh xạ bị loại trước khi chạy, giữ nguyên byte.
 - **Thay thế:** thiết kế 240 ca tấn công, bộ 380 ca, 2.400 lượt held-out và pilot 40 + 40 ca là lịch sử. Quy mô mới: đợt thử 80 lượt, phát triển 320 lượt, held-out tối đa 960 lượt.

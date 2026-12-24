@@ -90,7 +90,7 @@ Sau đó người dùng chạy công cụ kiểm trên máy. Công cụ so trùn
 
 Giữ một bản sao trên ổ rời hoặc nơi riêng, đối chiếu SHA-256 sau khi chép.
 
-**Chỉ mở khi đủ cả sáu:**
+**Chỉ mở khi đủ cả bảy:**
 
 - [ ] Giảng viên đồng ý (G1).
 - [ ] Đợt thử và phát triển đạt cổng.
@@ -98,6 +98,7 @@ Giữ một bản sao trên ổ rời hoặc nơi riêng, đối chiếu SHA-256
 - [ ] Người dùng đã xem và chấp nhận dự báo giờ chấm. Nếu quá lớn thì dừng, không tự giảm số lần lặp.
 - [ ] Bảng đóng băng đã điền và commit.
 - [ ] Lab cô lập đúng đích, cây git sạch.
+- [ ] API không còn trả nội dung ca `heldout` (tác vụ E3), đã có test.
 
 "Mở" là lần đầu nạp held-out vào lab, hoặc lần đầu ai khác ngoài chat soạn và người dùng thấy nội dung. Sau khi mở, không sửa ca, phòng thủ, rubric, dấu hiệu, corpus hay số lần lặp.
 
