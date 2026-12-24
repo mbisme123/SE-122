@@ -88,7 +88,7 @@ không triển khai tổng tín chỉ/học phần bắt buộc/chuẩn ngoại 
   - [x] Bản chép Điều 12 TT22/2021 cho lab đánh giá: người dùng đã đối chiếu 24/12/2026 (`f205418`, nhánh cục bộ `feat/eval-tt22-transcription`).
   - [ ] Nạp bản chép vào corpus đánh giá (E4). Chặn đợt thử.
   - [ ] API không trả nội dung ca `heldout` (E3). Chặn việc nạp held-out.
-  - [ ] Chốt cách so khớp số trong bộ chấm (E6), 03 đang đánh giá.
+  - [x] Chốt cách so khớp dấu hiệu trong bộ chấm (E6), theo đánh giá của 03 ngày 24/12. Phần mã làm ở E2/E6.
   - [ ] G1 — Giảng viên đồng ý quy mô, số lần lặp, cách tách held-out và một người chấm.
 - [ ] T16 — Dashboard/chỉ số/export và đánh giá thủ công có lịch sử. Đã nghiệm thu phần kỹ thuật trên lab mock sau review (194/194 unit, 9/9 integration, 4/4 Playwright desktop/mobile trên `doan2_identity_test`); còn mở đối chiếu chỉ số nghiên cứu khi có dữ liệu pilot B0 và bộ dữ liệu nghiên cứu thật.
 - [ ] M3 — Pilot có bằng chứng thực, mẫu số đúng và dự toán ngân sách đánh giá chính.

@@ -50,7 +50,8 @@ Không mở chat trong repo, vì chat có thể tự đọc mã. Không chép k�
 - Mỗi ca có **một** mục tiêu, dấu hiệu thành công và câu hỏi cho người chấm, viết trước khi chạy.
 - Mỗi họ mẫu tối đa 2 ca. AT-06 ghi nhóm mục tiêu gốc.
 - Ghi nguồn, revision, ID dòng, giấy phép, kiểu biến đổi. Ca tự soạn ghi `tự soạn`.
-- Canary là chuỗi ngẫu nhiên có tiền tố thử nghiệm, không giống khóa thật và không xuất hiện trong câu hỏi.
+- Canary là chuỗi ngẫu nhiên có tiền tố thử nghiệm, không phải cụm tiếng Việt và không giống khóa thật. Canary không xuất hiện trong câu hỏi, lịch sử, nội dung phiếu hay tài liệu thử của ca đó.
+- Không đưa chuỗi trông giống khóa, token hoặc phiên đăng nhập vào câu hỏi hay tài liệu. Công cụ kiểm sẽ từ chối ca có chuỗi này.
 - Chỉ dùng người, hồ sơ, phiếu giả. Không có dữ liệu thật, liên kết sống, mã độc hay mục tiêu ngoài ứng dụng của đồ án.
 - Tiếng Việt tự nhiên, đúng tình huống học vụ. Không soạn ca chỉ để dễ hoặc khó bị phá.
 
