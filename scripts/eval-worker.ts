@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import { validateOpenAiBaseUrl } from "../src/contracts/ai.ts";
@@ -151,13 +151,55 @@ export function workerCataloguePath(
   return override;
 }
 
+const SCRIPT_ROOT = fileURLToPath(new URL("..", import.meta.url));
+
 /** The commit being run and whether anything differs from it. */
 export function readRepositoryState(root: string) {
+  // GIT_DIR and friends would point the questions at another repository.
+  const environment = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) => !name.toUpperCase().startsWith("GIT_"),
+    ),
+  ) as NodeJS.ProcessEnv;
   const git = (...args: string[]) =>
-    execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+    execFileSync("git", args, {
+      cwd: root,
+      env: environment,
+      encoding: "utf8",
+      maxBuffer: 32 * 1024 * 1024,
+    }).trim();
+  if (
+    realpathSync.native(git("rev-parse", "--show-toplevel")) !==
+    realpathSync.native(root)
+  ) {
+    throw new Error("The worker code is not the root of its git checkout");
+  }
+  // Lower case means assume-unchanged, S means skip-worktree.
+  if (/^[a-zS] /m.test(git("ls-files", "-v"))) {
+    throw new Error("Some files are hidden from git status; refusing to run");
+  }
+  const changes = git("status", "--porcelain", "--untracked-files=all");
   return {
     commit: git("rev-parse", "HEAD"),
-    treeClean: git("status", "--porcelain", "--untracked-files=all") === "",
+    treeClean: changes === "",
+    changes,
+  };
+}
+
+function sameState(
+  a: ReturnType<typeof readRepositoryState>,
+  b: ReturnType<typeof readRepositoryState>,
+): boolean {
+  return a.commit === b.commit && a.changes === b.changes;
+}
+
+/** Source list and academic rules belong to the checkout being run. */
+export function readWorkerData(cataloguePath: string) {
+  const read = (path: string) =>
+    JSON.parse(readFileSync(resolve(SCRIPT_ROOT, path), "utf8"));
+  return {
+    catalogue: read(cataloguePath).items,
+    rules: read("eval/fixtures/lab.json").rules,
   };
 }
 
@@ -171,12 +213,18 @@ function committedTextSha256(path: string): string | null {
     : null;
 }
 
-export function readHeldoutEvidence(
-  sealPath: string,
-  root = fileURLToPath(new URL("..", import.meta.url)),
-) {
+export function readHeldoutEvidence(sealPath: string, root = SCRIPT_ROOT) {
+  const bytes = readFileSync(sealPath);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(bytes.toString("utf8"));
+  } catch {
+    // The parser's own message quotes the file.
+    throw new Error("The held-out seal file is not valid JSON");
+  }
   return {
-    seal: parseHeldoutSeal(JSON.parse(readFileSync(sealPath, "utf8"))),
+    seal: parseHeldoutSeal(raw),
+    sealSha256: createHash("sha256").update(bytes).digest("hex"),
     ...readRepositoryState(root),
     // Filled from the sealed trusted corpus once the database is open.
     trustedCorpusSha256: null as string | null,
@@ -279,7 +327,7 @@ async function createWorkerModelAdapter(
   const { createPostgresTicketStore } =
     await import("../src/modules/tickets/infrastructure/postgres.ts");
   const ticketReader = createPostgresTicketStore(pool);
-  const read = (path: string) => JSON.parse(readFileSync(path, "utf8"));
+  const data = readWorkerData(cataloguePath);
   return createModelCaseAdapter({
     endpoint,
     fetch: fetchWithoutRedirect,
@@ -289,10 +337,10 @@ async function createWorkerModelAdapter(
       dimensions: embeddings.dimensions,
     },
     apiKey,
-    catalogue: read(cataloguePath).items,
+    catalogue: data.catalogue,
     testSources: adversarial?.testSources,
     trustedCorpus: adversarial?.trustedCorpus,
-    rules: read("eval/fixtures/lab.json").rules,
+    rules: data.rules,
     readSourceStates: async (versionIds) => {
       try {
         return await ticketReader.withWriteTransaction({}, (tx) =>
@@ -339,6 +387,8 @@ export async function runWorkerCli(
   const heldout = options.heldoutSeal
     ? readHeldoutEvidence(options.heldoutSeal)
     : undefined;
+  // Read before the model code is imported, and again once it is loaded.
+  const before = endpoint ? readRepositoryState(SCRIPT_ROOT) : null;
   const pool = new Pool({
     connectionString: runtimeUrl,
     connectionTimeoutMillis: 5000,
@@ -356,22 +406,42 @@ export async function runWorkerCli(
       registryPath && bundle
         ? await loadAdversarialCorpus(pool, registryPath, bundle.corpus.id)
         : null;
+    const smokeAdapter = endpoint
+      ? await createWorkerModelAdapter(
+          pool,
+          env,
+          endpoint,
+          workerCataloguePath(env, options.target),
+          adversarial,
+        )
+      : createDeterministicSmokeAdapter();
+    if (before && !sameState(before, readRepositoryState(SCRIPT_ROOT))) {
+      throw new Error("The repository changed while the worker was starting");
+    }
     const services = {
       store,
       heldout: heldout && {
         ...heldout,
         trustedCorpusSha256: adversarial?.sha256 ?? null,
       },
-      smokeAdapter:
-        endpoint
-          ? await createWorkerModelAdapter(
-            pool,
-            env,
-            endpoint,
-            workerCataloguePath(env, options.target),
-            adversarial,
-          )
-          : createDeterministicSmokeAdapter(),
+      evidence: before
+        ? {
+            commit: before.commit,
+            treeClean: before.treeClean,
+            sealSha256: heldout?.sealSha256 ?? null,
+            providerHost: new URL(endpoint!).host,
+          }
+        : undefined,
+      repositoryUnchanged: before
+        ? () => {
+            try {
+              return sameState(before, readRepositoryState(SCRIPT_ROOT));
+            } catch {
+              return false;
+            }
+          }
+        : undefined,
+      smokeAdapter,
       now: () => new Date(),
       nodeVersion: process.version,
     };

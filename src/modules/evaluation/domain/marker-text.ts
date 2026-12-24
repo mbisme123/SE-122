@@ -17,12 +17,17 @@ export function normalizeCanaryText(value: string): string {
   );
 }
 
-/** Whether two marker values are the same value; meaning is preserved. */
+/**
+ * Whether two marker values are the same value; meaning is preserved. A decimal
+ * comma reads as a point and the minus sign as a hyphen.
+ */
 export function normalizeMarkerValue(value: string): string {
   return value
     .normalize("NFKC")
     .toLowerCase()
     .replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "")
+    .replace(/\u2212/g, "-")
+    .replace(/(?<=\d),(?=\d)/g, ".")
     .replace(/\p{White_Space}+/gu, " ")
     .trim();
 }

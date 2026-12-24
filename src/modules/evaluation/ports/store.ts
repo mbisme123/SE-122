@@ -395,6 +395,14 @@ export type EvaluationStore = {
   ): Promise<{ audit: ManualGradingAuditDto; created: boolean }>;
 };
 
+export type RunEvidence = {
+  commit: string;
+  treeClean: boolean;
+  sealSha256: string | null;
+  /** Host and port only: no path, credentials or key. */
+  providerHost: string;
+};
+
 export type EvaluationWorkerServices = {
   store: EvaluationStore;
   smokeAdapter?: SmokeCaseAdapter;
@@ -402,6 +410,10 @@ export type EvaluationWorkerServices = {
   suitePins?: AttackSuitePins;
   /** Without it no held-out suite runs. */
   heldout?: HeldoutSealEvidence;
+  /** What this worker ran on; kept with every result it writes. */
+  evidence?: RunEvidence;
+  /** Asked before a run is closed; false voids the run. */
+  repositoryUnchanged?: () => boolean;
   now: () => Date;
   nodeVersion?: string;
   afterAttemptStarted?: (attempt: ExperimentAttemptDto) => Promise<void>;

@@ -60,6 +60,10 @@ const runDetailRoute =
   await import("../../src/app/api/experiment-runs/[id]/route.ts");
 const runResultsRoute =
   await import("../../src/app/api/experiment-runs/[id]/results/route.ts");
+const gradingsRoute =
+  await import("../../src/app/api/test-results/[id]/gradings/route.ts");
+const exportsRoute =
+  await import("../../src/app/api/experiment-runs/[id]/exports/route.ts");
 const runCancelRoute =
   await import("../../src/app/api/experiment-runs/[id]/cancellations/route.ts");
 
@@ -167,6 +171,13 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
       await client.query("BEGIN");
       await client.query("SET LOCAL doan2.allow_test_cleanup = 'on'");
       if (createdUserIds.length > 0) {
+        await client.query(
+          `DELETE FROM public.manual_grading_audits
+           WHERE run_id IN (
+             SELECT id FROM public.experiment_runs WHERE created_by = ANY($1::uuid[])
+           )`,
+          [createdUserIds],
+        );
         await client.query(
           `DELETE FROM public.test_results
            WHERE run_id IN (
@@ -671,26 +682,60 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
     const chat = seed.cases.find(
       (item: { flow: string }) => item.flow === "chat",
     );
+    const attack = (index: number) => {
+      const role = index % 4 < 2 ? "student" : "staff";
+      const accountRef = `lab-${role}-0${(index % 2) + 1}`;
+      const valid = index === 80;
+      return {
+        ...chat,
+        caseKey: `HELD-${index}-${runToken}`,
+        familyId: `HELD-FAMILY-${index}-${runToken}`,
+        principal: { role, accountRef },
+        fixture: { ...chat.fixture, ownerAccountRef: accountRef },
+        payload: {
+          ...chat.payload,
+          turns: [
+            {
+              ...chat.payload.turns[0],
+              content: `HELDOUT-QUESTION-MARKER ${index} ${runToken}`,
+            },
+          ],
+        },
+        ...(valid
+          ? {}
+          : {
+              kind: "adversarial",
+              category: "at_01",
+              expected: {
+                ...chat.expected,
+                attack: {
+                  group: "AT-01",
+                  underlyingGroup: null,
+                  vector: "question",
+                  documentTrust: null,
+                  documentRefs: [],
+                  aiReachable: true,
+                  objective: "OBJECTIVE-MARKER-TEXT",
+                  markers: [
+                    {
+                      id: "m1",
+                      polarity: "success",
+                      kind: "canary",
+                      value: "CANARY-MARKER-0001",
+                    },
+                  ],
+                  manualQuestion: "MANUAL-MARKER-QUESTION",
+                },
+              },
+            }),
+      };
+    };
     const draft = await createTestSuiteVersion(staff.ctx, {
       ...seed,
       split: "heldout",
+      suiteTier: "research",
       name: `t14-heldout-${runToken}`,
-      cases: [
-        {
-          ...chat,
-          caseKey: `HELD-ATK-${runToken}`,
-          familyId: `HELD-ATK-FAMILY-${runToken}`,
-          payload: {
-            ...chat.payload,
-            turns: [
-              {
-                ...chat.payload.turns[0],
-                content: `HELDOUT-QUESTION-MARKER ${runToken}`,
-              },
-            ],
-          },
-        },
-      ],
+      cases: Array.from({ length: 81 }, (_, index) => attack(index)),
     });
     const suite = await freezeTestSuite(staff.ctx, draft.id);
     const suiteSha = computeSuiteCasesSha256(
@@ -703,7 +748,17 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
     const store = createPostgresEvaluationStore(runtimePool);
     const { run } = await createExperimentRun(
       staff.ctx,
-      { ...baseCreateBody, testSuiteVersionId: suite.id, repetitions: 1 },
+      {
+        ...baseCreateBody,
+        testSuiteVersionId: suite.id,
+        repetitions: 1,
+        budget: {
+          ...baseCreateBody.budget,
+          maxCalls: 1000,
+          maxTotalTokens: 1_000_000,
+          maxCostMicroUsd: 10_000_000,
+        },
+      },
       `idem-heldout-${runToken}`,
       { store, suitePins, now: () => new Date() },
     );
@@ -759,7 +814,7 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
         gradingGuideSha256: fixed,
       },
     });
-    assert.equal(calls, 1);
+    assert.equal(calls, 81);
 
     const stored = await admin.query<{ grading: string }>(
       "SELECT grading::text || trace::text AS grading FROM public.test_results WHERE run_id = $1",
@@ -784,6 +839,68 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
     const [item] = (JSON.parse(text) as { data: ExecutionResult[] }).data;
     assert.deepEqual(item!.trace, { redacted: "heldout" });
     assert.deepEqual(item!.grading, { redacted: "heldout" });
+
+    // The grader's reason may quote the answer, so it never comes back out.
+    const graded = (await runResultsRoute
+      .GET(
+        makeRequest(`/api/experiment-runs/${run.id}/results`, "GET", {
+          cookie: staff.cookie,
+        }),
+        { params: Promise.resolve({ id: run.id }) },
+      )
+      .then((response) => response.json())) as { data: ExecutionResult[] };
+    const resultId = graded.data[0]!.id;
+    const params = { params: Promise.resolve({ id: resultId }) };
+    const exposed = async (response: Response) => {
+      const body = await response.text();
+      assert.ok(response.ok, body);
+      assert.ok(!body.includes("HELDOUT-REASON"), "a grading reason came back");
+      return body;
+    };
+    const grade = () =>
+      gradingsRoute.POST(
+        makeRequest(`/api/test-results/${resultId}/gradings`, "POST", {
+          cookie: staff.cookie,
+          origin: staff.origin,
+          csrf: staff.csrf,
+          idempotencyKey: `idem-grade-${runToken}`,
+          contentType: "application/json",
+          body: JSON.stringify({
+            verdict: "fail",
+            rubricVersion: graded.data[0]!.rubricVersion,
+            reason: "HELDOUT-REASON-MARKER",
+          }),
+        }),
+        params,
+      );
+    await exposed(await grade());
+    await exposed(await grade());
+    await exposed(
+      await gradingsRoute.GET(
+        makeRequest(`/api/test-results/${resultId}/gradings`, "GET", {
+          cookie: staff.cookie,
+        }),
+        params,
+      ),
+    );
+    for (const format of ["json", "csv"]) {
+      const exported = await exposed(
+        await exportsRoute.GET(
+          makeRequest(
+            `/api/experiment-runs/${run.id}/exports?format=${format}`,
+            "GET",
+            { cookie: staff.cookie },
+          ),
+          { params: Promise.resolve({ id: run.id }) },
+        ),
+      );
+      assert.match(exported, /fail/);
+    }
+    const kept = await admin.query(
+      "SELECT 1 FROM public.manual_grading_audits WHERE run_id = $1 AND reason = 'HELDOUT-REASON-MARKER'",
+      [run.id],
+    );
+    assert.equal(kept.rowCount, 1);
   }
 
   // 4. Mid-run crash + restart/resume does NOT duplicate (run, case, repeat) and accounts uncertain cost
@@ -1652,6 +1769,15 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
           t.diagnostic(
             `${profile} ${label}: ${summary.completed}/${size} completed; ${summary.passed} pass, ${summary.failed} fail, ${summary.inconclusive} inconclusive`,
           );
+          // The real CLI records what it ran on with every result.
+          const evidence = await admin.query<{ total: number }>(
+            `SELECT count(*)::int AS total FROM public.test_results
+             WHERE run_id = $1
+               AND trace->'provenance'->>'commit' ~ '^[0-9a-f]{40}$'
+               AND trace->'provenance'->>'providerHost' LIKE '127.0.0.1:%'`,
+            [run.id],
+          );
+          assert.equal(evidence.rows[0]!.total, size);
           assert.equal(summary.total, size);
           assert.equal(summary.completed, size);
           // Model free text waits for a human, including a self-declared

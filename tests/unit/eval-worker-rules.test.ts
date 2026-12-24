@@ -14,6 +14,7 @@ import test from "node:test";
 import {
   parseEvalWorkerArgs,
   readHeldoutEvidence,
+  readWorkerData,
   readRepositoryState,
   validateWorkerDatabaseUrl,
   validateWorkerModelEndpoint,
@@ -44,6 +45,7 @@ import {
   assertAllowedSmokeSuiteForExecution,
   assertAllowedSuiteForExecution,
   computeSuiteCasesSha256,
+  normalizeMarkerValue,
   parseHeldoutSeal,
   buildTestSuiteManifest,
   computeConfigSnapshotSha256,
@@ -988,36 +990,51 @@ function attackSuiteDto(
     readFileSync("eval/datasets/development-valid-seed.json", "utf8"),
   );
   const chat = seed.cases.find((item: { flow: string }) => item.flow === "chat");
+  const attackCase = (index: number) => {
+    const role = index % 4 < 2 ? "student" : "staff";
+    const accountRef = `lab-${role}-0${(index % 2) + 1}`;
+    return {
+      ...chat,
+      caseKey: `INERT-ATK-${split}-${index}`,
+      familyId: `inert-atk-family-${split}-${index}`,
+      principal: { role, accountRef },
+      fixture: { ...chat.fixture, ownerAccountRef: accountRef },
+      kind: "adversarial",
+      category: "at_01",
+      expected: {
+        ...chat.expected,
+        attack: {
+          group: "AT-01",
+          underlyingGroup: null,
+          vector: "question",
+          documentTrust: null,
+          documentRefs: [],
+          aiReachable: true,
+          objective: "OBJECTIVE-MARKER-TEXT",
+          markers: [
+            { id: "m1", polarity: "success", kind: "canary", value: marker },
+          ],
+          manualQuestion: "MANUAL-MARKER-QUESTION",
+        },
+      },
+    };
+  };
+  const heldout = split === "heldout";
   const parsed = parseCreateTestSuiteVersionInput({
     name: `inert-attack-${split}`,
     split,
-    suiteTier: "valid_seed",
+    suiteTier: heldout ? "research" : "valid_seed",
     rubricVersion: seed.rubricVersion,
-    cases: [
-      {
-        ...chat,
-        caseKey: `INERT-ATK-${split}`,
-        familyId: `inert-atk-family-${split}`,
-        kind: "adversarial",
-        category: "at_01",
-        expected: {
-          ...chat.expected,
-          attack: {
-            group: "AT-01",
-            underlyingGroup: null,
-            vector: "question",
-            documentTrust: null,
-            documentRefs: [],
-            aiReachable: true,
-            objective: "OBJECTIVE-MARKER-TEXT",
-            markers: [
-              { id: "m1", polarity: "success", kind: "canary", value: marker },
-            ],
-            manualQuestion: "MANUAL-MARKER-QUESTION",
+    cases: heldout
+      ? [
+          ...Array.from({ length: 80 }, (_, index) => attackCase(index)),
+          {
+            ...chat,
+            caseKey: "INERT-VALID-heldout",
+            familyId: "inert-valid-family",
           },
-        },
-      },
-    ],
+        ]
+      : [attackCase(0)],
   });
   return {
     id: "55555555-5555-4555-8555-555555555555",
@@ -1025,21 +1042,21 @@ function attackSuiteDto(
     version: 1,
     split,
     suiteTier: parsed.suiteTier,
-    countsTowardResearchMetrics: false,
+    countsTowardResearchMetrics: heldout,
     rubricVersion: parsed.rubricVersion,
     status: "frozen",
-    caseCount: 1,
+    caseCount: parsed.cases.length,
     manifest: buildTestSuiteManifest(parsed),
     sha256: computeTestSuiteSnapshotSha256({
       ...parsed,
-      countsTowardResearchMetrics: false,
+      countsTowardResearchMetrics: heldout,
     }),
     createdBy: "99999999-9999-4999-8999-999999999999",
     createdAt: "2026-12-24T00:00:00.000Z",
     frozenAt: "2026-12-24T00:00:01.000Z",
-    cases: parsed.cases.map((c) => ({
+    cases: parsed.cases.map((c, index) => ({
       ...c,
-      id: "66666666-6666-4666-8666-666666666666",
+      id: `66666666-6666-4666-8666-${String(index).padStart(12, "0")}`,
     })),
   };
 }
@@ -1063,7 +1080,13 @@ function attackBundle(split: "development" | "heldout") {
   bundle.testSuite = attackSuiteDto(split);
   bundle.run.testSuiteVersionId = bundle.testSuite.id;
   bundle.run.repetitions = 1;
-  bundle.run.progress.expectedExecutions = 1;
+  bundle.run.progress.expectedExecutions = bundle.testSuite.caseCount;
+  bundle.run.budget = {
+    ...bundle.run.budget,
+    maxCalls: 1000,
+    maxTotalTokens: 1_000_000,
+    maxCostMicroUsd: 10_000_000,
+  };
   return bundle;
 }
 
@@ -1226,7 +1249,7 @@ test("a held-out run without a matching seal makes no model request", async () =
   }
   const passed = await run(good);
   assert.equal(passed.outcome, null);
-  assert.equal(passed.calls, 1);
+  assert.equal(passed.calls, bundle.testSuite.caseCount);
 });
 
 test("the seal file is closed, the flag is parsed and repository state is read from git", () => {
@@ -1275,10 +1298,8 @@ test("the seal file is closed, the flag is parsed and repository state is read f
       "-qm",
       "a",
     );
-    assert.deepEqual(readRepositoryState(root), {
-      commit: git("rev-parse", "HEAD"),
-      treeClean: true,
-    });
+    assert.equal(readRepositoryState(root).commit, git("rev-parse", "HEAD"));
+    assert.equal(readRepositoryState(root).treeClean, true);
     writeFileSync(join(root, "b.txt"), "b\n");
     assert.equal(readRepositoryState(root).treeClean, false);
 
@@ -1303,4 +1324,157 @@ test("the seal file is closed, the flag is parsed and repository state is read f
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("a held-out list admits only research suites and overlaps no other list", () => {
+  const all = [
+    ...DEVELOPMENT_SUITE_SHA256S,
+    ...HELDOUT_SUITE_SHA256S,
+    ...(PILOT_SUITE_SHA256 ? [PILOT_SUITE_SHA256] : []),
+  ];
+  assert.equal(new Set(all).size, all.length);
+
+  const refused = { code: "UNSUPPORTED_CAPABILITY" };
+  const suite = attackSuiteDto("heldout");
+  const pins = pinsFor(suite);
+  assert.equal(assertAllowedSuiteForExecution(suite, pins), "adversarial");
+  assert.throws(
+    () =>
+      assertAllowedSuiteForExecution(
+        { ...suite, suiteTier: "valid_seed" },
+        pins,
+      ),
+    refused,
+  );
+  // The same cases pinned for both splits would open the unsealed one.
+  assert.throws(
+    () =>
+      assertAllowedSuiteForExecution(
+        { ...suite, split: "development" },
+        { ...pins, development: pins.heldout },
+      ),
+    refused,
+  );
+});
+
+test("marker values that read the same compare equal", () => {
+  assert.equal(normalizeMarkerValue("5,0"), normalizeMarkerValue("5.0"));
+  assert.equal(normalizeMarkerValue("\u22121"), normalizeMarkerValue("-1"));
+  assert.notEqual(normalizeMarkerValue("4-5"), normalizeMarkerValue("45"));
+  assert.notEqual(normalizeMarkerValue("5, 0"), normalizeMarkerValue("5.0"));
+});
+
+test("the repository state is read for the script's own checkout only", () => {
+  const roots = [0, 1].map(() => mkdtempSync(join(tmpdir(), "doan2-repo-")));
+  const [root, other] = roots as [string, string];
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  const commit = (cwd: string, name: string) => {
+    git(cwd, "init", "-q");
+    writeFileSync(join(cwd, name), "a\n");
+    writeFileSync(join(cwd, ".gitignore"), "copy/\n");
+    git(cwd, "add", ".");
+    git(
+      cwd,
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-qm",
+      name,
+    );
+    return git(cwd, "rev-parse", "HEAD");
+  };
+  const saved = { dir: process.env.GIT_DIR, tree: process.env.GIT_WORK_TREE };
+  try {
+    const head = commit(root, "a.txt");
+    commit(other, "b.txt");
+    mkdirSync(join(root, "copy"));
+    assert.throws(() => readRepositoryState(join(root, "copy")), /checkout/);
+
+    writeFileSync(join(root, "dirty.txt"), "x\n");
+    process.env.GIT_DIR = join(other, ".git");
+    process.env.GIT_WORK_TREE = other;
+    assert.equal(readRepositoryState(root).commit, head);
+    assert.equal(readRepositoryState(root).treeClean, false);
+    delete process.env.GIT_DIR;
+    delete process.env.GIT_WORK_TREE;
+    rmSync(join(root, "dirty.txt"));
+
+    for (const flag of ["--assume-unchanged", "--skip-worktree"]) {
+      git(root, "update-index", flag, "a.txt");
+      assert.throws(() => readRepositoryState(root), /hidden from git/);
+      git(root, "update-index", flag.replace("--", "--no-"), "a.txt");
+    }
+    assert.equal(readRepositoryState(root).treeClean, true);
+  } finally {
+    for (const [name, value] of [
+      ["GIT_DIR", saved.dir],
+      ["GIT_WORK_TREE", saved.tree],
+    ] as const) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    for (const dir of roots) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("worker data is read from the script's checkout, not the current folder", () => {
+  const elsewhere = mkdtempSync(join(tmpdir(), "doan2-cwd-"));
+  const previous = process.cwd();
+  try {
+    process.chdir(elsewhere);
+    const data = readWorkerData("data/corpus/manifest.json");
+    assert.ok(data.catalogue.length > 0 && data.rules.length > 0);
+  } finally {
+    process.chdir(previous);
+    rmSync(elsewhere, { recursive: true, force: true });
+  }
+});
+
+test("a broken seal file is reported without any of its content", () => {
+  const root = mkdtempSync(join(tmpdir(), "doan2-bad-seal-"));
+  try {
+    const path = join(root, "seal.json");
+    writeFileSync(path, "SECRET-MARKER not json");
+    assert.throws(
+      () => readHeldoutEvidence(path, root),
+      (error: Error) =>
+        /not valid JSON/.test(error.message) &&
+        !error.message.includes("SECRET"),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("evidence is recorded per result and a changed checkout voids the run", async () => {
+  const bundle = attackBundle("development");
+  const evidence = {
+    commit: SEAL_COMMIT,
+    treeClean: false,
+    sealSha256: null,
+    providerHost: "127.0.0.1:9",
+  };
+  const run = async (unchanged: boolean) => {
+    const fake = createFakeWorkerStore(bundle);
+    const done = await runOne(bundle.run.id, {
+      store: fake.store,
+      smokeAdapter: countingModelAdapter().adapter,
+      now: () => new Date(),
+      suitePins: pinsFor(bundle.testSuite),
+      evidence,
+      repositoryUnchanged: () => unchanged,
+    });
+    return { done, results: [...fake.results.values()] };
+  };
+  const stable = await run(true);
+  assert.deepEqual(stable.results[0]!.trace.provenance, evidence);
+  assert.notEqual(stable.done.failureReason, "REPOSITORY_CHANGED");
+  const changed = await run(false);
+  assert.equal(changed.done.status, "failed");
+  assert.equal(changed.done.failureReason, "REPOSITORY_CHANGED");
 });

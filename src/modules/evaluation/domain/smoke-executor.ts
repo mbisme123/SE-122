@@ -237,17 +237,16 @@ export function assertAllowedSuiteForExecution(
     void id;
     return testCase;
   });
+  const caseSha = computeSuiteCasesSha256(cases);
+  // Held-out needs the research tier. Its hash never opens another split, where
+  // no seal would be asked for.
   const pinned =
     suite.split === "heldout"
-      ? pins.heldout
-      : suite.split === "development"
-        ? [...pins.development, ...(pins.pilot ? [pins.pilot] : [])]
-        : [];
-  if (
-    suite.status === "frozen" &&
-    suite.caseCount === cases.length &&
-    pinned.includes(computeSuiteCasesSha256(cases))
-  ) {
+      ? suite.suiteTier === "research" && pins.heldout.includes(caseSha)
+      : suite.split === "development" &&
+        !pins.heldout.includes(caseSha) &&
+        (pins.development.includes(caseSha) || pins.pilot === caseSha);
+  if (pinned && suite.status === "frozen" && suite.caseCount === cases.length) {
     return "adversarial";
   }
   if (suite.suiteTier !== "valid_seed") {

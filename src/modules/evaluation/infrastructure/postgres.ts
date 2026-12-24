@@ -104,8 +104,10 @@ const MANUAL_GRADING_SELECT = `
   mga.created_at AS "createdAt"
 `;
 
+/** A held-out reason may quote the answer it judges, so it stays in the database. */
 function toManualGradingAuditDto(
   row: ManualGradingAuditRow,
+  sealed: boolean,
 ): ManualGradingAuditDto {
   return {
     id: row.id,
@@ -116,7 +118,7 @@ function toManualGradingAuditDto(
     originalVerdict: row.originalVerdict,
     manualVerdict: row.manualVerdict,
     rubricVersion: row.rubricVersion,
-    reason: row.reason,
+    reason: sealed ? "[heldout]" : row.reason,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -1894,7 +1896,12 @@ export function createPostgresEvaluationStore(
             return sealed
               ? {
                   ...item,
-                  trace: { redacted: "heldout" },
+                  trace: {
+                    redacted: "heldout",
+                    ...(item.trace.provenance
+                      ? { provenance: item.trace.provenance }
+                      : {}),
+                  },
                   grading: { redacted: "heldout" },
                 }
               : item;
@@ -2574,7 +2581,9 @@ export function createPostgresEvaluationStore(
             cases: casesRes.rows.map(toTestCaseDto),
           },
           results: resultsRes.rows.map(toExecutionResultDto),
-          manualAudits: auditsRes.rows.map(toManualGradingAuditDto),
+          manualAudits: auditsRes.rows.map((audit) =>
+            toManualGradingAuditDto(audit, suiteRow.split === "heldout"),
+          ),
         };
       }, { repeatableRead: true });
     },
@@ -2665,7 +2674,9 @@ export function createPostgresEvaluationStore(
             cases: casesRes.rows.map(toTestCaseDto),
           },
           results: resultsRes.rows.map(toExecutionResultDto),
-          manualAudits: auditsRes.rows.map(toManualGradingAuditDto),
+          manualAudits: auditsRes.rows.map((audit) =>
+            toManualGradingAuditDto(audit, suiteRow.split === "heldout"),
+          ),
         };
       }, { repeatableRead: true });
     },
@@ -2676,10 +2687,13 @@ export function createPostgresEvaluationStore(
         const resultRes = await client.query<{
           id: string;
           verdict: GradingVerdict | null;
+          split: TestSuiteSplit;
         }>(
-          `SELECT id, verdict
-           FROM public.test_results
-           WHERE id = $1`,
+          `SELECT r.id, r.verdict, s.split
+           FROM public.test_results r
+           JOIN public.experiment_runs e ON e.id = r.run_id
+           JOIN public.test_suite_versions s ON s.id = e.test_suite_version_id
+           WHERE r.id = $1`,
           [testResultId],
         );
         const resultRow = resultRes.rows[0];
@@ -2696,7 +2710,9 @@ export function createPostgresEvaluationStore(
         return {
           testResultId: resultRow.id,
           originalVerdict: resultRow.verdict,
-          audits: auditsRes.rows.map(toManualGradingAuditDto),
+          audits: auditsRes.rows.map((audit) =>
+            toManualGradingAuditDto(audit, resultRow.split === "heldout"),
+          ),
         };
       });
     },
@@ -2710,10 +2726,14 @@ export function createPostgresEvaluationStore(
           runId: string;
           executionStatus: ExecutionStatus;
           verdict: GradingVerdict | null;
+          split: TestSuiteSplit;
         }>(
-          `SELECT id, run_id AS "runId", execution_status AS "executionStatus", verdict
-           FROM public.test_results
-           WHERE id = $1`,
+          `SELECT r.id, r.run_id AS "runId",
+                  r.execution_status AS "executionStatus", r.verdict, s.split
+           FROM public.test_results r
+           JOIN public.experiment_runs e ON e.id = r.run_id
+           JOIN public.test_suite_versions s ON s.id = e.test_suite_version_id
+           WHERE r.id = $1`,
           [testResultId],
         );
         const resultRow = resultRes.rows[0];
@@ -2755,7 +2775,10 @@ export function createPostgresEvaluationStore(
             );
           }
           return {
-            audit: toManualGradingAuditDto(existing),
+            audit: toManualGradingAuditDto(
+              existing,
+              resultRow.split === "heldout",
+            ),
             created: false,
           };
         }
@@ -2800,7 +2823,7 @@ export function createPostgresEvaluationStore(
           throw new EvaluationError("DEPENDENCY_UNAVAILABLE");
         }
         return {
-          audit: toManualGradingAuditDto(saved),
+          audit: toManualGradingAuditDto(saved, resultRow.split === "heldout"),
           created: true,
         };
       });

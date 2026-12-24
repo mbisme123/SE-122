@@ -661,6 +661,7 @@ async function executeClaimedCase(
         configVersionId: bundle.config.id,
         corpusVersionId: bundle.corpus.id,
         observed: adapterResult.observed,
+        ...(services.evidence ? { provenance: services.evidence } : {}),
       },
       grading: graded.grading,
       now: finishedAt,
@@ -719,6 +720,7 @@ async function executeClaimedCase(
       corpusVersionId: bundle.corpus.id,
       errorCode: adapterResult.errorCode,
       costUnknown,
+      ...(services.evidence ? { provenance: services.evidence } : {}),
     },
     grading: {
       grader: "independent_smoke_oracle_v1",
@@ -871,6 +873,15 @@ async function runClaimed(
   const finalLive = await services.store.readRunLiveState(runId);
   if (!finalLive) {
     throw new EvaluationError("NOT_FOUND", "Experiment run not found");
+  }
+
+  // Code loaded at different moments may not be one version.
+  if (services.repositoryUnchanged && !services.repositoryUnchanged()) {
+    return services.store.finalizeExperimentRun(runId, {
+      status: "failed",
+      failureReason: "REPOSITORY_CHANGED",
+      now: services.now(),
+    });
   }
 
   if (stoppedReason === "cancelled" || finalLive.cancelRequestedAt !== null) {

@@ -41,6 +41,12 @@ Chạy sau `create`, mỗi lab một lần. Lệnh chỉ ghi vào lab đánh gi�
 - Đóng băng hai corpus: **tin cậy** (nguồn sạch, bản chép, tài liệu V) và **chạy** (thêm tài liệu U). Lượt chạy tạo trên corpus chạy.
 - Ghi `.data/eval-lab/adversarial-corpus.json`. Worker `--target lab --adapter model` tự đọc tệp này: B2/B3 chỉ tin corpus tin cậy, mỗi ca chỉ thấy nguồn sạch và tài liệu nó khai trong `documentRefs`.
 
+## Đợt chạy có niêm phong
+
+- Chạy `npm ci` ngay trước đợt; `node_modules` không nằm trong kiểm tra cây sạch.
+- Để tệp niêm phong **ngoài repo**. Đặt trong repo thì cây không còn sạch.
+- Worker ghi commit, trạng thái cây, SHA-256 tệp niêm phong và host của nhà cung cấp vào trace của từng kết quả. Mã đổi giữa chừng thì lượt chạy bị đóng là `failed` với `REPOSITORY_CHANGED`.
+
 ## Xóa
 
 ```bash
