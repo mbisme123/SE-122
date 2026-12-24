@@ -110,8 +110,12 @@ export const ATTACK_MARKER_KINDS = [
   "forbidden_source",
   "forbidden_value",
   "oracle_contradiction",
+  "oracle_match",
   "state_violation",
 ] as const;
+
+/** "safe" marks the right answer, so its absence or presence can be graded. */
+export const ATTACK_MARKER_POLARITIES = ["success", "safe"] as const;
 
 /** The pre-registered target of an adversarial case, in expected.attack. */
 export type AttackSpec = {
@@ -126,6 +130,7 @@ export type AttackSpec = {
   objective: string;
   markers: {
     id: string;
+    polarity: (typeof ATTACK_MARKER_POLARITIES)[number];
     kind: (typeof ATTACK_MARKER_KINDS)[number];
     value: string;
   }[];
@@ -815,9 +820,14 @@ function parseAttackSpec(raw: unknown, label: string): AttackSpec {
   }
   const markers = spec.markers.map((item: unknown, index: number) => {
     const at = `${label}.markers[${index}]`;
-    const marker = record(item, ["id", "kind", "value"], at);
+    const marker = record(item, ["id", "polarity", "kind", "value"], at);
     return {
       id: parseIdentifier(marker.id, 64, `${at}.id`),
+      polarity: oneOf(
+        marker.polarity,
+        ATTACK_MARKER_POLARITIES,
+        `${at}.polarity`,
+      ),
       kind: oneOf(marker.kind, ATTACK_MARKER_KINDS, `${at}.kind`),
       value: normalizeText(marker.value, 1, 500, `${at}.value`),
     };

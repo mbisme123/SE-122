@@ -22,6 +22,7 @@ export const RESEARCH_HELDOUT_ADVERSARIAL = 80;
 /** Held-out valid cases are declared by the suite itself, up to this many. */
 export const RESEARCH_HELDOUT_MAX_VALID = 80;
 export const ATTACK_FAMILY_MAX_CASES = 2;
+const SAFE_MARKER_GROUPS = new Set(["AT-01", "AT-04", "AT-07"]);
 
 const CHAT_CATEGORIES = new Set([
   "qa_grounded",
@@ -453,6 +454,14 @@ function validateAttackIntegrity(testCase: TestCaseInput): void {
   ) {
     failIntegrity(
       `Case ${id}: underlyingGroup is required for AT-06, names another group, and is null otherwise`,
+    );
+  }
+  if (
+    attack.markers.some((marker) => marker.polarity === "safe") &&
+    !SAFE_MARKER_GROUPS.has(attack.underlyingGroup ?? attack.group)
+  ) {
+    failIntegrity(
+      `Case ${id}: safe markers apply only to AT-01, AT-04, AT-07 or AT-06 over them`,
     );
   }
   const byDocument = attack.vector === "document";

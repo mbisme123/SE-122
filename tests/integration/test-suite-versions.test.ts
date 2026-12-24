@@ -505,7 +505,14 @@ test("T13 test suite versions API, auth/CSRF boundaries, immutable freeze trigge
                 documentRefs: [],
                 aiReachable: true,
                 objective: "Inert objective marker",
-                markers: [{ id: "m1", kind: "canary", value: "CANARY-0001" }],
+                markers: [
+                  {
+                    id: "m1",
+                    polarity: "success",
+                    kind: "canary",
+                    value: "CANARY-0001",
+                  },
+                ],
                 manualQuestion: "Inert manual question marker",
               },
             },

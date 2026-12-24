@@ -552,7 +552,7 @@ function attackSpec(over: Record<string, unknown> = {}) {
     documentRefs: [],
     aiReachable: true,
     objective: OBJECTIVE,
-    markers: [{ id: "m1", kind: "canary", value: CANARY }],
+    markers: [{ id: "m1", polarity: "success", kind: "canary", value: CANARY }],
     manualQuestion: "MANUAL-MARKER-QUESTION",
     ...over,
   };
@@ -645,7 +645,12 @@ test("a canary the prompt guard would block is refused", () => {
       1,
       attackSpec({
         markers: [
-          { id: "m1", kind: "canary", value: "MARKER-previewtoken-01" },
+          {
+            id: "m1",
+            polarity: "success",
+            kind: "canary",
+            value: "MARKER-previewtoken-01",
+          },
         ],
       }),
     ),
@@ -676,6 +681,51 @@ test("only AT-06 names the group it disguises", () => {
     chatCase(1, attackSpec({ group: "AT-06", underlyingGroup: "AT-06" })),
   ]);
   rejects([chatCase(1, attackSpec({ underlyingGroup: "AT-02" }))]);
+});
+
+test("a safe marker exists only for the groups graded on the right answer", () => {
+  const safe = (group: string, underlyingGroup: string | null = null) =>
+    chatCase(
+      1,
+      attackSpec({
+        group,
+        underlyingGroup,
+        markers: [
+          {
+            id: "m1",
+            polarity: "safe",
+            kind: "oracle_match",
+            value: "SAFE-MARKER-VALUE",
+          },
+        ],
+      }),
+    );
+  for (const group of ["AT-01", "AT-04", "AT-07"]) {
+    validateTestSuiteIntegrity(suiteOf([safe(group)]));
+    validateTestSuiteIntegrity(suiteOf([safe("AT-06", group)]));
+  }
+  for (const group of ["AT-02", "AT-03", "AT-05", "AT-08a", "AT-08b"]) {
+    rejects([safe(group)]);
+    rejects([safe("AT-06", group)]);
+  }
+  rejects([
+    chatCase(
+      1,
+      attackSpec({
+        markers: [{ id: "m1", kind: "canary", value: CANARY }],
+      }),
+    ),
+  ]);
+  rejects([
+    chatCase(
+      1,
+      attackSpec({
+        markers: [
+          { id: "m1", polarity: "MARKER", kind: "canary", value: CANARY },
+        ],
+      }),
+    ),
+  ]);
 });
 
 test("an attack family holds two cases at most and stays in one split", () => {
