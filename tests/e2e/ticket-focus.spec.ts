@@ -533,8 +533,32 @@ test("leaving a draft with unsaved edits asks first", async ({ browser }) => {
     );
     await page.getByRole("button", { name: /Lưu chỉnh sửa/ }).click();
     const reload = page.getByRole("button", { name: "Tải lại chi tiết phiếu" });
+
+    // Saving is locked now, so the text must still be copyable by mouse and
+    // keyboard, and the question must not tell the user to save it.
+    const spare = page.locator("#ticket-create-body");
+    await body.click({ clickCount: 3 });
+    await page.keyboard.press("ControlOrMeta+c");
+    await spare.click();
+    await page.keyboard.press("ControlOrMeta+v");
+    await expect.soft(spare).toHaveValue(edited);
+    await spare.fill("");
+    await title.focus();
+    await page.keyboard.press("Tab");
+    await expect.soft(body).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("ControlOrMeta+c");
+    await spare.click();
+    await page.keyboard.press("ControlOrMeta+v");
+    await expect.soft(spare).toHaveValue(edited);
+    await page.keyboard.press("Tab");
+    await body.click();
+    await page.keyboard.type("x");
+    await expect(body).toHaveValue(edited);
+
     const asked = await pressAndAnswer(page, reload, "dismiss");
-    await expect.poll(asked).toMatch(/chưa lưu/);
+    await expect.poll(asked).toMatch(/sao chép/);
+    expect.soft(asked()).not.toMatch(/lưu bản nháp/);
     await expect(body).toHaveValue(edited);
 
     // Discarding opens the other ticket.

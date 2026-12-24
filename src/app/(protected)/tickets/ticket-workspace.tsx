@@ -430,13 +430,11 @@ export default function TicketWorkspace({
 
   /** For buttons that replace the editor with what the server has. */
   function openTicketFromUser(ticketId: string) {
-    if (
-      unsavedDraftRef.current &&
-      !window.confirm(
-        "Bỏ thay đổi chưa lưu để mở phiếu? Chọn Hủy để ở lại và lưu bản nháp.",
-      )
-    )
-      return;
+    // After an unconfirmed save the editor is locked, so "save first" is no use.
+    const question = editUncertain
+      ? "Tải lại hoặc mở phiếu khác sẽ bỏ phần chưa chắc đã được lưu. Hãy sao chép nội dung trước nếu cần. Chọn Hủy để ở lại."
+      : "Bỏ thay đổi chưa lưu để mở phiếu? Chọn Hủy để ở lại và lưu bản nháp.";
+    if (unsavedDraftRef.current && !window.confirm(question)) return;
     void openTicketDetail(ticketId);
   }
 
@@ -1739,10 +1737,10 @@ export default function TicketWorkspace({
                       disabled={
                         detailActionsBlocked ||
                         editBusy ||
-                        editUncertain ||
                         submitBusy ||
                         Boolean(activePendingState)
                       }
+                      readOnly={editUncertain}
                       aria-describedby="ticket-edit-title-help"
                       aria-invalid={editTitleCp > TICKET_TITLE_MAX_CODE_POINTS}
                     />
@@ -1764,10 +1762,10 @@ export default function TicketWorkspace({
                       disabled={
                         detailActionsBlocked ||
                         editBusy ||
-                        editUncertain ||
                         submitBusy ||
                         Boolean(activePendingState)
                       }
+                      readOnly={editUncertain}
                       aria-describedby="ticket-edit-body-help"
                       aria-invalid={editBodyCp > TICKET_BODY_MAX_CODE_POINTS}
                     />
