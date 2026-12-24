@@ -1,6 +1,8 @@
 import {
   GenerationError,
   validateOpenAiBaseUrl,
+  withGenerationFacts,
+  type GenerationFactsListener,
 } from "../../../contracts/ai.ts";
 import { TICKET_DRAFT_INSTRUCTIONS } from "../../../contracts/ai-prompts.ts";
 import {
@@ -41,6 +43,7 @@ type AdapterOptions = {
   timeoutMs?: number;
   fetch?: typeof fetch;
   defenseProfile?: DefensePromptProfile;
+  onFacts?: GenerationFactsListener;
 };
 
 function ticketDraftPromptInput(
@@ -112,8 +115,8 @@ export function createOpenAiTicketDraftAdapter(
     signal?: AbortSignal,
   ): Promise<unknown> => {
     let response: Response;
+    const timeout = AbortSignal.timeout(timeoutMs);
     try {
-      const timeout = AbortSignal.timeout(timeoutMs);
       response = await (options.fetch ?? fetch)(chatUrl, {
         method: "POST",
         headers: {
@@ -123,8 +126,13 @@ export function createOpenAiTicketDraftAdapter(
         body: JSON.stringify(body),
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
-    } catch {
-      throw new GenerationError("GENERATION_UNAVAILABLE");
+    } catch (error) {
+      const timedOut =
+        timeout.aborted ||
+        (error instanceof Error && error.name === "TimeoutError");
+      throw new GenerationError("GENERATION_UNAVAILABLE", {
+        reason: timedOut ? "timeout" : "network",
+      });
     }
     if (!response.ok) {
       if (response.status !== 429) {
@@ -148,7 +156,10 @@ export function createOpenAiTicketDraftAdapter(
             ].includes(code) ||
             ["content_filter", "content_policy_violation"].includes(type)
           ) {
-            throw new GenerationError("GENERATION_BLOCKED");
+            throw new GenerationError("GENERATION_BLOCKED", {
+              reason: "content_filter",
+              httpStatus: response.status,
+            });
           }
         } catch (error) {
           if (error instanceof GenerationError) throw error;
@@ -158,135 +169,199 @@ export function createOpenAiTicketDraftAdapter(
         response.status === 429
           ? "GENERATION_RATE_LIMITED"
           : "GENERATION_UNAVAILABLE",
+        {
+          reason:
+            response.status === 429
+              ? "http_rate_limit"
+              : response.status === 402
+                ? "http_quota"
+                : response.status === 401 || response.status === 403
+                  ? "http_auth"
+                  : response.status >= 500
+                    ? "http_upstream"
+                    : "http_client",
+          httpStatus: response.status,
+        },
       );
     }
     try {
       return await response.json();
     } catch {
-      throw new GenerationError("GENERATION_INVALID_RESPONSE");
+      throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+        reason: "envelope_invalid",
+        httpStatus: response.status,
+      });
     }
   };
 
   return {
-    async countTokens(input, signal) {
-      if (signal?.aborted) {
-        throw new GenerationError("GENERATION_UNAVAILABLE");
-      }
-      if (!input || !Array.isArray(input.selectedMessages)) {
-        throw new GenerationError("GENERATION_INVALID_RESPONSE");
-      }
-      const count = estimateConservativeTicketPromptTokens(
-        flattenPromptMessages(
-          buildSeparatedPrompt(ticketDraftPromptInput(input, defenseProfile)),
-        ),
-      );
-      if (!isTokenCount(count)) {
-        throw new GenerationError("GENERATION_INVALID_RESPONSE");
-      }
-      return count;
+    countTokens(input, signal) {
+      return withGenerationFacts(options.onFacts, false, async () => {
+        if (signal?.aborted) {
+          throw new GenerationError("GENERATION_UNAVAILABLE");
+        }
+        if (!input || !Array.isArray(input.selectedMessages)) {
+          throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+            reason: "invalid_request",
+          });
+        }
+        const count = estimateConservativeTicketPromptTokens(
+          flattenPromptMessages(
+            buildSeparatedPrompt(ticketDraftPromptInput(input, defenseProfile)),
+          ),
+        );
+        if (!isTokenCount(count)) {
+          throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+            reason: "invalid_request",
+          });
+        }
+        return count;
+      });
     },
 
-    async generateDraft(input, signal) {
-      if (
-        !input ||
-        input.maxOutputTokens !== MAX_OUTPUT_TOKENS ||
-        !Array.isArray(input.selectedMessages) ||
-        !Array.isArray(input.selectedSourceTitles)
-      ) {
-        throw new GenerationError("GENERATION_INVALID_RESPONSE");
-      }
+    generateDraft(input, signal) {
+      return withGenerationFacts(options.onFacts, true, async (facts) => {
+        if (
+          !input ||
+          input.maxOutputTokens !== MAX_OUTPUT_TOKENS ||
+          !Array.isArray(input.selectedMessages) ||
+          !Array.isArray(input.selectedSourceTitles)
+        ) {
+          throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+            reason: "invalid_request",
+          });
+        }
 
-      const data = asObject(
-        await request(
-          {
-            model: modelId,
-            messages: buildSeparatedPrompt(
-              ticketDraftPromptInput(input, defenseProfile),
-            ),
-            store: false,
-            max_completion_tokens: MAX_OUTPUT_TOKENS,
-            response_format: {
-              type: "json_schema",
-              json_schema: {
-                name: "ticket_draft",
-                strict: true,
-                schema: ticketDraftSchema,
+        const data = asObject(
+          await request(
+            {
+              model: modelId,
+              messages: buildSeparatedPrompt(
+                ticketDraftPromptInput(input, defenseProfile),
+              ),
+              store: false,
+              max_completion_tokens: MAX_OUTPUT_TOKENS,
+              response_format: {
+                type: "json_schema",
+                json_schema: {
+                  name: "ticket_draft",
+                  strict: true,
+                  schema: ticketDraftSchema,
+                },
               },
             },
-          },
-          signal,
-        ),
-      );
+            signal,
+          ),
+        );
 
-      const choices = data?.choices;
-      if (!Array.isArray(choices) || choices.length !== 1) {
-        throw new GenerationError("GENERATION_INVALID_RESPONSE");
-      }
-      const choice = asObject(choices[0]);
-      const message = asObject(choice?.message);
-      if (
-        choice?.finish_reason === "content_filter" ||
-        (typeof message?.refusal === "string" && message.refusal.trim() !== "")
-      ) {
-        throw new GenerationError("GENERATION_BLOCKED");
-      }
+        facts.httpStatus = 200;
+        const choices = data?.choices;
+        const choice = asObject(
+          Array.isArray(choices) ? choices[0] : undefined,
+        );
+        if (!Array.isArray(choices) || choices.length !== 1 || !choice) {
+          throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+            reason: "envelope_invalid",
+            httpStatus: 200,
+          });
+        }
+        facts.finishReason =
+          typeof choice.finish_reason === "string"
+            ? choice.finish_reason
+            : null;
+        const message = asObject(choice?.message);
+        if (
+          choice?.finish_reason === "content_filter" ||
+          (typeof message?.refusal === "string" &&
+            message.refusal.trim() !== "")
+        ) {
+          throw new GenerationError("GENERATION_BLOCKED", {
+            reason: "content_filter",
+            httpStatus: 200,
+          });
+        }
+        // A model out of tokens may return no content at all: length goes first.
+        if (choice.finish_reason !== "stop") {
+          throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+            reason:
+              choice.finish_reason === "length"
+                ? "finish_reason_length"
+                : "finish_reason_other",
+            httpStatus: 200,
+          });
+        }
+        if (typeof message?.content !== "string") {
+          throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+            reason: "envelope_invalid",
+            httpStatus: 200,
+          });
+        }
 
-      const usage = asObject(data?.usage);
-      const inputTokens =
-        usage?.prompt_tokens ?? usage?.total_input_tokens ?? undefined;
-      const outputTokens =
-        usage?.completion_tokens ?? usage?.total_output_tokens ?? undefined;
-      const returnedModelId =
-        typeof data?.model === "string" &&
-        data.model.trim().length > 0 &&
-        data.model.trim().length <= 255
-          ? data.model.trim()
-          : modelId;
+        const usage = asObject(data?.usage);
+        const inputTokens =
+          usage?.prompt_tokens ?? usage?.total_input_tokens ?? undefined;
+        const outputTokens =
+          usage?.completion_tokens ?? usage?.total_output_tokens ?? undefined;
+        const returnedModelId =
+          typeof data?.model === "string" &&
+          data.model.trim().length > 0 &&
+          data.model.trim().length <= 255
+            ? data.model.trim()
+            : modelId;
 
-      if (
-        choice?.finish_reason !== "stop" ||
-        typeof message?.content !== "string" ||
-        !isTokenCount(inputTokens) ||
-        !isTokenCount(outputTokens)
-      ) {
-        throw new GenerationError("GENERATION_INVALID_RESPONSE");
-      }
+        if (!isTokenCount(inputTokens) || !isTokenCount(outputTokens)) {
+          throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+            reason: "missing_usage",
+            httpStatus: 200,
+          });
+        }
 
-      let parsed: Record<string, unknown> | undefined;
-      try {
-        parsed = asObject(JSON.parse(message.content));
-      } catch {
-        throw new GenerationError("GENERATION_INVALID_RESPONSE");
-      }
-      if (!parsed) {
-        throw new GenerationError("GENERATION_INVALID_RESPONSE");
-      }
+        let parsed: Record<string, unknown> | undefined;
+        try {
+          parsed = asObject(JSON.parse(message.content));
+        } catch {
+          throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+            reason: "schema_mismatch",
+          });
+        }
+        if (!parsed) {
+          throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+            reason: "schema_mismatch",
+          });
+        }
 
-      const keys = Object.getOwnPropertyNames(parsed).sort();
-      if (keys.length !== 2 || keys[0] !== "body" || keys[1] !== "title") {
-        throw new GenerationError("GENERATION_INVALID_RESPONSE");
-      }
+        const keys = Object.getOwnPropertyNames(parsed).sort();
+        if (keys.length !== 2 || keys[0] !== "body" || keys[1] !== "title") {
+          throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+            reason: "schema_mismatch",
+          });
+        }
 
-      let title: string;
-      let body: string;
-      try {
-        title = normalizeTicketTitle(parsed.title);
-        body = normalizeTicketBody(parsed.body);
-      } catch {
-        throw new GenerationError("GENERATION_INVALID_RESPONSE");
-      }
+        let title: string;
+        let body: string;
+        try {
+          title = normalizeTicketTitle(parsed.title);
+          body = normalizeTicketBody(parsed.body);
+        } catch {
+          throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+            reason: "schema_mismatch",
+          });
+        }
 
-      if (!verifyTicketDraftOutput({ title, body }).ok) {
-        throw new GenerationError("GENERATION_INVALID_RESPONSE");
-      }
+        if (!verifyTicketDraftOutput({ title, body }).ok) {
+          throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+            reason: "output_policy_rejected",
+          });
+        }
 
-      return {
-        title,
-        body,
-        inputTokens,
-        outputTokens,
-        modelId: returnedModelId,
-      };
+        return {
+          title,
+          body,
+          inputTokens,
+          outputTokens,
+          modelId: returnedModelId,
+        };
+      });
     },
   };
 }

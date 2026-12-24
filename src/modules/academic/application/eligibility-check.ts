@@ -42,6 +42,11 @@ export type AcademicModuleServices = {
   now: () => Date;
   env?: Record<string, string | undefined>;
   deadlineMs?: number;
+  /**
+   * Why the application itself withheld the explanation, where the provider
+   * adapter cannot see it. For the evaluation runner; never part of the DTO.
+   */
+  onAiRejection?: (reason: string) => void;
 };
 
 async function awaitWithSignal<T>(
@@ -192,6 +197,7 @@ export async function checkEligibility(
 
     const releasePermit = services.permits.acquire();
     if (!releasePermit) {
+      services.onAiRejection?.("permit_unavailable");
       aiWarning = "AI_EXPLANATION_UNAVAILABLE";
     } else {
       try {
@@ -199,6 +205,7 @@ export async function checkEligibility(
         try {
           explainer = services.getExplainer();
         } catch {
+          services.onAiRejection?.("provider_unavailable");
           aiWarning = "AI_EXPLANATION_UNAVAILABLE";
         }
 
@@ -216,6 +223,7 @@ export async function checkEligibility(
               deadlineSignal,
             );
             if (retrieved.some((chunk) => chunk.accessLevel !== "public")) {
+              services.onAiRejection?.("unsafe_source");
               aiWarning = "AI_EXPLANATION_UNAVAILABLE";
             } else {
               sources = [...retrieved]
@@ -235,8 +243,10 @@ export async function checkEligibility(
               error instanceof GenerationError &&
               error.code === "GENERATION_BLOCKED"
             ) {
+              services.onAiRejection?.(error.reason ?? "content_filter");
               aiWarning = "AI_EXPLANATION_BLOCKED";
             } else if (deadlineSignal.aborted) {
+              services.onAiRejection?.("timeout");
               aiWarning = "AI_EXPLANATION_UNAVAILABLE";
             } else {
               sources = [];
@@ -256,6 +266,7 @@ export async function checkEligibility(
                 deadlineSignal,
               );
               if (!Number.isSafeInteger(tokenCount) || tokenCount < 0) {
+                services.onAiRejection?.("invalid_request");
                 aiWarning = "AI_EXPLANATION_UNAVAILABLE";
                 break;
               }
@@ -263,6 +274,7 @@ export async function checkEligibility(
               if (sources.length > 0) {
                 sources = sources.slice(0, -1);
               } else {
+                services.onAiRejection?.("budget_before_call");
                 aiWarning = "AI_EXPLANATION_UNAVAILABLE";
                 break;
               }
@@ -285,6 +297,13 @@ export async function checkEligibility(
                   allowedChunkIds,
                 )
               ) {
+                services.onAiRejection?.(
+                  generated.citedChunkIds?.some(
+                    (id) => !allowedChunkIds.includes(id),
+                  )
+                    ? "invalid_citation"
+                    : "explanation_inconsistent",
+                );
                 aiWarning = "AI_EXPLANATION_INCONSISTENT";
               } else {
                 const composedExplanation = composeVerifiedExplanation(
@@ -306,6 +325,7 @@ export async function checkEligibility(
                   !Number.isSafeInteger(generated.outputTokens) ||
                   generated.outputTokens < 0
                 ) {
+                  services.onAiRejection?.("schema_mismatch");
                   aiWarning = "AI_EXPLANATION_INCONSISTENT";
                 } else {
                   const sourceById = new Map(
@@ -327,6 +347,7 @@ export async function checkEligibility(
                     });
                   }
                   if (invalidCitation) {
+                    services.onAiRejection?.("invalid_citation");
                     aiWarning = "AI_EXPLANATION_INCONSISTENT";
                   } else {
                     aiPayload = {
@@ -348,15 +369,14 @@ export async function checkEligibility(
               }
             }
           } catch (error) {
+            // The adapter reports its own errors; a deadline may beat it.
+            if (deadlineSignal.aborted) services.onAiRejection?.("timeout");
             if (
               error instanceof GenerationError &&
               error.code === "GENERATION_BLOCKED"
             ) {
               aiWarning = "AI_EXPLANATION_BLOCKED";
-            } else if (
-              error instanceof GenerationError &&
-              error.reason === "insufficient_evidence"
-            ) {
+            } else if (error instanceof GenerationError && error.evidenceGate) {
               aiWarning = "AI_EXPLANATION_INCONSISTENT";
             } else {
               aiWarning = "AI_EXPLANATION_UNAVAILABLE";

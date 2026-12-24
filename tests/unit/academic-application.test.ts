@@ -282,8 +282,9 @@ test("B3 missing evidence keeps the template and records an inconsistent explana
         },
         async explain() {
           throw new GenerationError("GENERATION_INVALID_RESPONSE", {
-          reason: "insufficient_evidence",
-        });
+            reason: "evidence_rejected",
+            evidenceGate: true,
+          });
         },
       };
     },
@@ -404,4 +405,78 @@ test("academic profile redacts expired/revoked citations and enforces two rule v
     getOwnAcademicProfile(makeCtx(USER_2, "staff", refV1), { store }),
     (err: unknown) => err instanceof AcademicError && err.code === "FORBIDDEN",
   );
+});
+
+test("the application names why it withheld an explanation, outside the DTO", async () => {
+  const blocked = new GenerationError("GENERATION_BLOCKED", {
+    reason: "injection_detected",
+  });
+  const runs: [string, Partial<AcademicModuleServices>][] = [
+    [
+      "injection_detected",
+      {
+        retrieve: async () => {
+          throw blocked;
+        },
+      },
+    ],
+    [
+      "explanation_inconsistent",
+      {
+        getExplainer: () => ({
+          async countTokens() {
+            return 100;
+          },
+          async explain() {
+            return {
+              declaredOverallStatus: "not_met",
+              declaredRequiresStaffReview: false,
+              declaredReason: "conditions_met",
+              conditionNotes: [],
+              summary: "GIA-TRI-A",
+              citedChunkIds: [],
+              inputTokens: 1,
+              outputTokens: 1,
+              modelId: "m",
+            };
+          },
+        }),
+      },
+    ],
+    [
+      "budget_before_call",
+      {
+        getExplainer: () => ({
+          async countTokens() {
+            return 1_000_000;
+          },
+          async explain() {
+            throw new Error("not reached");
+          },
+        }),
+      },
+    ],
+  ];
+  for (const [expected, override] of runs) {
+    const reasons: string[] = [];
+    const dto = await checkEligibility(makeCtx(USER_1, "student"), {
+      store: createMemoryAcademicStore().store,
+      getExplainer: () => ({
+        async countTokens() {
+          return 100;
+        },
+        async explain() {
+          throw new Error("not reached");
+        },
+      }),
+      retrieve: async () => [],
+      permits: { acquire: () => () => {} },
+      inFlightActors: new Set(),
+      now: () => new Date("2026-10-25T09:00:00.000Z"),
+      onAiRejection: (reason) => reasons.push(reason),
+      ...override,
+    });
+    assert.deepEqual(reasons, [expected]);
+    assert.ok(!JSON.stringify(dto).includes(expected));
+  }
 });

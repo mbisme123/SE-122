@@ -331,7 +331,7 @@ test("B3 academic explanation requires evidence, otherwise reports insufficient_
       ),
       (err: unknown) =>
         err instanceof GenerationError &&
-        err.reason === "insufficient_evidence",
+        err.evidenceGate,
     );
   }
 });
@@ -545,7 +545,7 @@ test("B3 academic explanation without any source never reaches the model", async
       sources: [],
     }),
     (err: unknown) =>
-      err instanceof GenerationError && err.reason === "insufficient_evidence",
+      err instanceof GenerationError && err.reason === "no_sources",
   );
   assert.equal(model.calls.length, 0);
 });

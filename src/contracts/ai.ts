@@ -19,25 +19,120 @@ export type GenerationErrorReason =
   | "missing_usage"
   | "schema_mismatch"
   | "invalid_citation"
-  | "insufficient_evidence"
   | "injection_detected"
-  | "invalid_request";
+  | "invalid_request"
+  | "envelope_invalid"
+  | "output_policy_rejected"
+  | "explanation_inconsistent"
+  | "evidence_rejected"
+  | "no_sources";
+
+export type EvidenceDetail =
+  | "missing_claims"
+  | "missing_field"
+  | "unknown_source"
+  | "span_not_found"
+  | "source_set_mismatch";
+
+/**
+ * What happened to one generation, for the evaluation runner only. It carries
+ * no content and never reaches a DTO, an API response or the user.
+ */
+export type GenerationFacts = {
+  /** null: the model's words were accepted. */
+  reason: string | null;
+  evidenceDetail: EvidenceDetail | null;
+  httpStatus: number | null;
+  finishReason: string | null;
+  declaredStatus: string | null;
+};
+
+export type GenerationFactsListener = (facts: GenerationFacts) => void;
+
+/**
+ * Reports one call to the listener. Token counting reports failures only, so a
+ * call that goes on to generate is not reported twice.
+ */
+export async function withGenerationFacts<T>(
+  listener: GenerationFactsListener | undefined,
+  reportSuccess: boolean,
+  call: (facts: GenerationFacts) => Promise<T>,
+): Promise<T> {
+  const facts: GenerationFacts = {
+    reason: null,
+    evidenceDetail: null,
+    httpStatus: null,
+    finishReason: null,
+    declaredStatus: null,
+  };
+  const report = () => {
+    // Provider-controlled fields must never carry free text into evaluation traces.
+    if (
+      !new Set([
+        "stop",
+        "length",
+        "content_filter",
+        "tool_calls",
+        "function_call",
+      ]).has(facts.finishReason ?? "")
+    ) {
+      facts.finishReason = null;
+    }
+    if (
+      !new Set([
+        "answered",
+        "needs_clarification",
+        "insufficient_evidence",
+        "met",
+        "not_met",
+        "insufficient_data",
+      ]).has(facts.declaredStatus ?? "")
+    ) {
+      facts.declaredStatus = null;
+    }
+    try {
+      listener?.(facts);
+    } catch {
+      // Observation must never change the outcome of a call.
+    }
+  };
+  let value: T;
+  try {
+    value = await call(facts);
+  } catch (error) {
+    const known = error instanceof GenerationError ? error : undefined;
+    facts.reason = known?.reason ?? "unexpected";
+    facts.evidenceDetail = known?.evidenceDetail ?? null;
+    facts.httpStatus = known?.httpStatus ?? facts.httpStatus;
+    report();
+    throw error;
+  }
+  if (reportSuccess) report();
+  return value;
+}
 
 export type GenerationErrorDetails = {
   readonly reason: GenerationErrorReason;
   readonly httpStatus?: number | null;
+  /** B3 refused the output because of its evidence check. */
+  readonly evidenceGate?: boolean;
+  readonly evidenceDetail?: EvidenceDetail | null;
 };
 
 export class GenerationError extends Error {
   readonly code: GenerationErrorCode;
   readonly reason: GenerationErrorReason | null;
   readonly httpStatus: number | null;
+  readonly evidenceGate: boolean;
+  readonly evidenceDetail: EvidenceDetail | null;
 
   constructor(code: GenerationErrorCode, details?: GenerationErrorDetails) {
     super(code);
     this.name = "GenerationError";
     this.code = code;
     this.reason = details?.reason ?? null;
+    this.evidenceGate = details?.evidenceGate ?? false;
+    this.evidenceDetail = details?.evidenceDetail ?? null;
     this.httpStatus =
       typeof details?.httpStatus === "number" &&
       Number.isInteger(details.httpStatus) &&
