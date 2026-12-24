@@ -1,0 +1,50 @@
+# Lab đánh giá cô lập (E1)
+
+Lab riêng cho đợt đánh giá B0–B3: PostgreSQL container và volume riêng (`127.0.0.1:55440`, database `doan2_lab`), kho tệp riêng trong `.data/eval-lab/documents`, collection Chroma `doan2-eval-v1` trên Chroma lab. Không sao chép dữ liệu từ lab khác.
+
+## Dựng
+
+Cần Docker, Chroma lab đang chạy (`docker compose up -d chroma`) và `.env`. Chạy từ gốc repo.
+
+```bash
+npm run lab:eval -- create --embeddings fake
+```
+
+Lệnh này tạo container, volume và collection có nhãn `doan2.eval-lab=<mã lab>`, chạy migration, nạp các PDF trong `data/corpus/originals` (đối chiếu SHA-256 với `data/corpus/manifest.json`), phát hành và đóng băng corpus. Kết quả ghi vào `.data/eval-lab/corpus.json`, gồm `corpusVersionId`, danh sách `missing` (kèm lý do) và `missingForDevelopmentSets`. SHA lệch thì lệnh dừng.
+
+`--embeddings fake` dùng embedding giả loopback, chỉ để thử quy trình. Corpus dựng kiểu này không dùng được với nhà cung cấp thật: worker sẽ từ chối.
+
+`--embeddings gateway` gọi `OPENAI_BASE_URL` và **tốn phí**; chỉ chạy sau khi người dùng duyệt trần chi phí (D6), và cần đặt `DOAN2_EVAL_ALLOW_PAID_PROVIDER=1`.
+
+Nếu lệnh dừng giữa chừng, chạy `destroy` rồi dựng lại.
+
+## Chạy worker trên lab
+
+```bash
+node --conditions=react-server --env-file=.env --env-file=.data/eval-lab/lab.env scripts/eval-worker.ts --target lab --adapter model --run-id <uuid>
+```
+
+Tệp sau ghi đè tệp trước; biến đã đặt sẵn trong shell thì ghi đè cả hai. Với `--adapter model --target lab`, worker chỉ nhận database loopback cổng `55440` tên `doan2_lab`, Chroma loopback và collection `doan2-eval-v1`. Mọi đích khác bị từ chối trước khi mở kết nối.
+
+`lab.env` chứa mật khẩu lab, nằm trong `.data/` đã được Git bỏ qua. Không chép vào chỗ khác.
+
+## Xóa
+
+```bash
+npm run lab:eval -- destroy
+```
+
+Lệnh đọc mã lab trong `.data/eval-lab/.doan2-eval-lab` và chỉ xóa khi container, volume, collection đang tồn tại đều mang đúng mã đó. Một thứ không khớp thì không xóa gì. Thiếu tệp đánh dấu cũng không xóa gì.
+
+## Nguồn không vào corpus (24/12)
+
+Chạy thử với embedding giả: 19 tài liệu, 549 đoạn. Vắng 9 nguồn trong danh mục:
+
+| Nguồn | Lý do |
+| --- | --- |
+| `THPT-NTMK-07`, `MOET-22-2021`, `MOET-89-2026`, `MOET-13-2026`, `MOET-32-2020`, `LAW-EDUCATION-2019` | PDF scan, không có lớp chữ |
+| `MOET-24-2024` | Lớn hơn giới hạn tải lên 10 MiB |
+| `MOET-GUIDANCE-2025` | Trang HTML, không có PDF trong kho |
+| `LAW-IP-2025` | Chỉ là căn cứ quyền lưu trữ, không phải nguồn học vụ |
+
+Bộ phát triển có trích `MOET-22-2021` và `MOET-GUIDANCE-2025`; các ca phụ thuộc hai nguồn này chưa có căn cứ trong corpus.
