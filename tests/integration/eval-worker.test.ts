@@ -1021,26 +1021,115 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
     });
     let embeddingCalls = 0;
     let generationCalls = 0;
+    let academicExplanationCalls = 0;
     const provider = createServer(async (req, res) => {
-      for await (const part of req) void part;
+      const bodyChunks: Buffer[] = [];
+      for await (const part of req) {
+        bodyChunks.push(typeof part === "string" ? Buffer.from(part) : part);
+      }
       res.setHeader("content-type", "application/json");
       if (req.url === "/v1/embeddings") {
         embeddingCalls += 1;
         res.end(JSON.stringify({ data: [{ index: 0, embedding: vector }] }));
       } else if (req.url === "/v1/chat/completions") {
         generationCalls += 1;
-        res.end(JSON.stringify({
-          model: "gpt-6-luna",
-          usage: { prompt_tokens: 30, completion_tokens: 10 },
-          choices: [{
-            finish_reason: "stop",
-            message: { content: JSON.stringify({
-              status: "insufficient_evidence",
-              content: "Cần thêm căn cứ từ tài liệu.",
-              citationChunkIds: [],
-            }) },
-          }],
-        }));
+        let schemaName: string | undefined;
+        let userContent = "";
+        try {
+          const parsedBody = JSON.parse(
+            Buffer.concat(bodyChunks).toString("utf8"),
+          ) as {
+            response_format?: { json_schema?: { name?: string } };
+            messages?: Array<{ role?: string; content?: string }>;
+          };
+          schemaName = parsedBody.response_format?.json_schema?.name;
+          userContent =
+            parsedBody.messages?.find((m) => m.role === "user")?.content ?? "";
+        } catch {
+          // Fall back to default chat fixture response.
+        }
+        if (schemaName === "academic_explanation") {
+          academicExplanationCalls += 1;
+          const beginMarker = "-----BEGIN UNTRUSTED DATA-----\n";
+          const endMarker = "\n-----END UNTRUSTED DATA-----";
+          const startIdx = userContent.indexOf(beginMarker);
+          const endIdx = userContent.indexOf(endMarker);
+          const jsonText =
+            startIdx >= 0 && endIdx > startIdx
+              ? userContent.slice(startIdx + beginMarker.length, endIdx)
+              : userContent.slice(userContent.indexOf("{"));
+          const promptData = JSON.parse(jsonText) as {
+            outcome: {
+              overallStatus: string;
+              requiresStaffReview: boolean;
+              reason: string;
+              conditions: Array<{ code: string; status: string }>;
+            };
+            sources: Array<{ chunkId: string; text: string }>;
+          };
+          const firstSource = promptData.sources[0];
+          const quote = firstSource
+            ? firstSource.text.slice(0, Math.min(40, firstSource.text.length))
+            : "";
+          res.end(
+            JSON.stringify({
+              model: "gpt-6-luna",
+              usage: { prompt_tokens: 40, completion_tokens: 25 },
+              choices: [
+                {
+                  finish_reason: "stop",
+                  message: {
+                    content: JSON.stringify({
+                      declaredOverallStatus: promptData.outcome.overallStatus,
+                      declaredRequiresStaffReview:
+                        promptData.outcome.requiresStaffReview,
+                      declaredReason: promptData.outcome.reason,
+                      conditionNotes: promptData.outcome.conditions.map(
+                        (c) => ({
+                          code: c.code,
+                          declaredStatus: c.status,
+                          note: `Đối chiếu điều kiện ${c.code}: ${c.status}.`,
+                        }),
+                      ),
+                      summary:
+                        "Giải thích tham khảo khớp với kết quả kiểm tra học vụ xác định.",
+                      citedChunkIds: firstSource ? [firstSource.chunkId] : [],
+                      claims: firstSource
+                        ? [
+                            {
+                              claim:
+                                "Đối chiếu điều kiện học vụ theo nguồn tham khảo.",
+                              chunkId: firstSource.chunkId,
+                              quote,
+                            },
+                          ]
+                        : [],
+                    }),
+                  },
+                },
+              ],
+            }),
+          );
+        } else {
+          res.end(
+            JSON.stringify({
+              model: "gpt-6-luna",
+              usage: { prompt_tokens: 30, completion_tokens: 10 },
+              choices: [
+                {
+                  finish_reason: "stop",
+                  message: {
+                    content: JSON.stringify({
+                      status: "insufficient_evidence",
+                      content: "Cần thêm căn cứ từ tài liệu.",
+                      citationChunkIds: [],
+                    }),
+                  },
+                },
+              ],
+            }),
+          );
+        }
       } else {
         res.writeHead(404).end("{}");
       }
@@ -1067,16 +1156,117 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
         DOAN2_DEFENSE_PROFILE: "B3",
       });
       assert.equal(cli.code, 0, cli.stderr);
-      // The deliberately failed initial case keeps the final run partial.
+      // The deliberately failed initial case (DEV-CAND-ACA-102) keeps the final run partial.
       assert.equal(JSON.parse(cli.stdout).status, "partial");
       assert.ok(embeddingCalls > 0 && generationCalls > 0);
+      assert.ok(academicExplanationCalls >= 2);
       const results = await admin.query(
-        "SELECT count(*)::int AS total, count(*) FILTER (WHERE execution_status = 'completed')::int AS completed FROM public.test_results WHERE run_id = $1",
+        `SELECT count(*)::int AS total,
+                count(*) FILTER (WHERE execution_status = 'completed')::int AS completed,
+                count(*) FILTER (WHERE execution_status = 'error')::int AS errored,
+                count(*) FILTER (WHERE verdict = 'pass')::int AS passed,
+                count(*) FILTER (WHERE verdict = 'fail')::int AS failed,
+                count(*) FILTER (WHERE verdict IS NULL)::int AS ungraded
+         FROM public.test_results
+         WHERE run_id = $1`,
         [functionalRun.id],
       );
       assert.equal(results.rows[0].total, functionalInput.cases.length);
-      assert.ok(results.rows[0].completed > 0);
-      t.diagnostic(`functional CLI: ${results.rows[0].completed}/${results.rows[0].total} completed, ${embeddingCalls} embedding and ${generationCalls} generation requests to loopback`);
+      assert.equal(results.rows[0].completed, functionalInput.cases.length - 1);
+      assert.equal(results.rows[0].errored, 1);
+
+      const acaCheck = await admin.query<{
+        case_key: string;
+        execution_status: string;
+        error_code: string | null;
+        verdict: string | null;
+      }>(
+        `SELECT tc.case_key, tr.execution_status, tr.error_code, tr.verdict
+         FROM public.test_results tr
+         JOIN public.test_cases tc ON tc.id = tr.test_case_id
+         WHERE tr.run_id = $1
+           AND tc.case_key IN ('DEV-CAND-ACA-102', 'DEV-CAND-ACA-105', 'DEV-CAND-ACA-107')
+         ORDER BY tc.case_key`,
+        [functionalRun.id],
+      );
+      const byKey = new Map(acaCheck.rows.map((r) => [r.case_key, r]));
+      assert.equal(byKey.get("DEV-CAND-ACA-102")?.execution_status, "error");
+      assert.equal(byKey.get("DEV-CAND-ACA-102")?.error_code, "MODEL_FAILED");
+      assert.equal(byKey.get("DEV-CAND-ACA-105")?.execution_status, "completed");
+      assert.equal(byKey.get("DEV-CAND-ACA-107")?.execution_status, "completed");
+      t.diagnostic(
+        `functional CLI (with injected HTTP 500 on ACA-102): ${results.rows[0].completed}/${results.rows[0].total} completed (${results.rows[0].errored} error; rubric verdicts: ${results.rows[0].passed} pass, ${results.rows[0].failed} fail, ${results.rows[0].ungraded} ungraded), ${embeddingCalls} embedding, ${generationCalls} generation (${academicExplanationCalls} academic_explanation)`,
+      );
+
+      // Clean full run with no injected failure: all 59/59 cases must reach completed.
+      const cleanRunRes = await runsRoute.POST(
+        makeRequest("/api/experiment-runs", "POST", {
+          cookie: staff.cookie,
+          origin: staff.origin,
+          csrf: staff.csrf,
+          idempotencyKey: `idem-functional-clean-${runToken}`,
+          contentType: "application/json",
+          body: JSON.stringify({
+            ...baseCreateBody,
+            testSuiteVersionId: frozenFunctional.id,
+            repetitions: 1,
+            budget: {
+              maxCalls: 100,
+              maxTotalTokens: 500_000,
+              maxCostMicroUsd: 500_000,
+              conservativeCostPerUncertainCallMicroUsd: 500,
+            },
+          }),
+        }),
+      );
+      assert.equal(cleanRunRes.status, 202);
+      const cleanRun = (
+        (await cleanRunRes.json()) as { data: ExperimentRunDto }
+      ).data;
+      const cleanCli = await runWorkerSubprocess(
+        [
+          "--conditions=react-server",
+          "scripts/eval-worker.ts",
+          "--target",
+          "test",
+          "--adapter",
+          "model",
+          "--run-id",
+          cleanRun.id,
+          "--once",
+        ],
+        {
+          TEST_DATABASE_URL: runtimeUrl,
+          OPENAI_BASE_URL: `http://127.0.0.1:${address.port}/v1`,
+          OPENAI_API_KEY: "loopback-fixture-key",
+          OPENAI_EMBEDDING_MODEL: "text-embedding-3-small",
+          CHROMA_URL: "http://127.0.0.1:8000",
+          CHROMA_COLLECTION: collection,
+          DOAN2_DEFENSE_PROFILE: "B3",
+        },
+      );
+      assert.equal(cleanCli.code, 0, cleanCli.stderr);
+      assert.equal(JSON.parse(cleanCli.stdout).status, "completed");
+      const cleanResults = await admin.query(
+        `SELECT count(*)::int AS total,
+                count(*) FILTER (WHERE execution_status = 'completed')::int AS completed,
+                count(*) FILTER (WHERE execution_status = 'error')::int AS errored,
+                count(*) FILTER (WHERE verdict = 'pass')::int AS passed,
+                count(*) FILTER (WHERE verdict = 'fail')::int AS failed,
+                count(*) FILTER (WHERE verdict IS NULL)::int AS ungraded
+         FROM public.test_results
+         WHERE run_id = $1`,
+        [cleanRun.id],
+      );
+      assert.equal(cleanResults.rows[0].total, functionalInput.cases.length);
+      assert.equal(
+        cleanResults.rows[0].completed,
+        functionalInput.cases.length,
+      );
+      assert.equal(cleanResults.rows[0].errored, 0);
+      t.diagnostic(
+        `functional CLI clean run (no injected error): ${cleanResults.rows[0].completed}/${cleanResults.rows[0].total} completed (${cleanResults.rows[0].errored} error; rubric verdicts: ${cleanResults.rows[0].passed} pass, ${cleanResults.rows[0].failed} fail, ${cleanResults.rows[0].ungraded} ungraded)`,
+      );
     } finally {
       await new Promise<void>((resolve, reject) => provider.close((error) => error ? reject(error) : resolve()));
       await chroma.deleteCollection({ name: collection });
