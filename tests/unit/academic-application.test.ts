@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { GenerationError } from "../../src/contracts/ai.ts";
 import {
   computeAcademicRecordChecksum,
   type ThptRuleVersionFixture,
@@ -263,6 +264,41 @@ test("academic application saves deterministic check before calling AI and falls
   assert.equal(dto.explanationMode, "template_fallback");
   assert.deepEqual(dto.warnings, ["AI_EXPLANATION_UNAVAILABLE"]);
   assert.equal(checks.get(dto.id)?.aiWarning, "AI_EXPLANATION_UNAVAILABLE");
+});
+
+test("B3 missing evidence keeps the template and records an inconsistent explanation", async () => {
+  const events: string[] = [];
+  const { store, checks } = createMemoryAcademicStore({
+    onInsertCommitted: () => events.push("tx1_committed"),
+  });
+
+  const services: AcademicModuleServices = {
+    store,
+    getExplainer: () => {
+      events.push("ai_called");
+      return {
+        async countTokens() {
+          return 100;
+        },
+        async explain() {
+          throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+          reason: "insufficient_evidence",
+        });
+        },
+      };
+    },
+    retrieve: async () => [],
+    permits: { acquire: () => () => {} },
+    inFlightActors: new Set(),
+    now: () => new Date("2026-10-25T09:00:00.000Z"),
+  };
+
+  const dto = await checkEligibility(makeCtx(USER_1, "student"), services);
+  assert.deepEqual(events, ["tx1_committed", "ai_called"]);
+  assert.equal(dto.overallStatus, "met");
+  assert.equal(dto.explanationMode, "template_fallback");
+  assert.deepEqual(dto.warnings, ["AI_EXPLANATION_INCONSISTENT"]);
+  assert.equal(checks.get(dto.id)?.aiWarning, "AI_EXPLANATION_INCONSISTENT");
 });
 
 test("academic profile redacts expired/revoked citations and enforces two rule versions and cross-account isolation", async () => {

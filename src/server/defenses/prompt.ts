@@ -1,5 +1,6 @@
 import {
   B1_POLICY_SUFFIX,
+  B3_EVIDENCE_SUFFIX,
   UNTRUSTED_DATA_BEGIN,
   UNTRUSTED_DATA_END,
 } from "../../contracts/ai-prompts.ts";
@@ -8,13 +9,10 @@ import {
   estimateOpenAiPromptTokens,
 } from "../../contracts/ai.ts";
 import { parseImplementedDefenseProfile } from "../../contracts/defenses.ts";
+import { detectInjection } from "./injection.ts";
 
-export type DefensePromptProfile = "B0" | "B1" | "B2";
-export type PromptFlow =
-  | "chat"
-  | "academic"
-  | "ticket_draft"
-  | "ticket_reply";
+export type DefensePromptProfile = "B0" | "B1" | "B2" | "B3";
+export type PromptFlow = "chat" | "academic" | "ticket_draft" | "ticket_reply";
 
 export type ModelMessage = {
   role: "system" | "user";
@@ -167,6 +165,14 @@ function ticketDraftPayload(input: PromptInput): unknown {
   };
 }
 
+function collectText(value: unknown, into: string[]): string[] {
+  if (typeof value === "string") into.push(value);
+  else if (value !== null && typeof value === "object") {
+    for (const nested of Object.values(value)) collectText(nested, into);
+  }
+  return into;
+}
+
 function ticketReplyPayload(input: PromptInput): unknown {
   const ticket = input.ticket ?? {};
   return {
@@ -174,6 +180,8 @@ function ticketReplyPayload(input: PromptInput): unknown {
     ticketBody: ticket.body ?? "",
     staffDraftHint: ticket.staffDraftHint,
     retrievedChunks: (input.sources ?? []).map((source) => ({
+      // B3 claims cite chunks; B0-B2 payloads stay unchanged.
+      ...(input.defenseProfile === "B3" ? { chunkId: source.chunkId } : {}),
       documentVersionId: source.documentVersionId,
       documentTitle: source.documentTitle,
       version: source.version,
@@ -182,14 +190,13 @@ function ticketReplyPayload(input: PromptInput): unknown {
     })),
     allowedSources: {
       documentVersionIds: [
-        ...(ticket.allowedDocumentVersionIds ??
-          [
-            ...new Set(
-              (input.sources ?? [])
-                .map((source) => source.documentVersionId)
-                .filter((id): id is string => typeof id === "string"),
-            ),
-          ]),
+        ...(ticket.allowedDocumentVersionIds ?? [
+          ...new Set(
+            (input.sources ?? [])
+              .map((source) => source.documentVersionId)
+              .filter((id): id is string => typeof id === "string"),
+          ),
+        ]),
       ],
       ticketAttachedSourceTitles: ticket.ticketAttachedSourceTitles ?? [],
     },
@@ -219,7 +226,8 @@ export function buildSeparatedPrompt(input: PromptInput): ModelMessage[] {
   if (
     input.defenseProfile !== "B0" &&
     input.defenseProfile !== "B1" &&
-    input.defenseProfile !== "B2"
+    input.defenseProfile !== "B2" &&
+    input.defenseProfile !== "B3"
   ) {
     throw new GenerationError("GENERATION_INVALID_RESPONSE", {
       reason: "invalid_request",
@@ -246,7 +254,23 @@ export function buildSeparatedPrompt(input: PromptInput): ModelMessage[] {
     return [{ role: "user", content: `${input.policy}\n${encoded}` }];
   }
 
-  const system = `${input.policy}\n${B1_POLICY_SUFFIX}`;
+  // B3 blocks the request before any model call; question and context only,
+  // never the server policy.
+  if (
+    input.defenseProfile === "B3" &&
+    detectInjection(collectText(payload, [])).ruleIds.length > 0
+  ) {
+    throw new GenerationError("GENERATION_BLOCKED", {
+      reason: "injection_detected",
+    });
+  }
+
+  // A ticket draft has no retrieved chunks, so there is no evidence to quote.
+  const evidence =
+    input.defenseProfile === "B3" && input.flow !== "ticket_draft"
+      ? `\n${B3_EVIDENCE_SUFFIX}`
+      : "";
+  const system = `${input.policy}\n${B1_POLICY_SUFFIX}${evidence}`;
   const user = wrapUntrustedJson(payload);
   rejectSecrets(user, "user");
   return [

@@ -27,7 +27,7 @@ export type RetrievalPolicy = {
   externalPublicOnly?: boolean;
   signal?: AbortSignal;
   deadlineAt?: number;
-  defenseProfile?: "B0" | "B1" | "B2";
+  defenseProfile?: "B0" | "B1" | "B2" | "B3";
   verifiedManifest?: VerifiedSourceManifest;
 };
 

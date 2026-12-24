@@ -230,8 +230,13 @@ export async function checkEligibility(
                 )
                 .slice(0, MAX_PROMPT_SOURCES);
             }
-          } catch {
-            if (deadlineSignal.aborted) {
+          } catch (error) {
+            if (
+              error instanceof GenerationError &&
+              error.code === "GENERATION_BLOCKED"
+            ) {
+              aiWarning = "AI_EXPLANATION_BLOCKED";
+            } else if (deadlineSignal.aborted) {
               aiWarning = "AI_EXPLANATION_UNAVAILABLE";
             } else {
               sources = [];
@@ -348,6 +353,11 @@ export async function checkEligibility(
               error.code === "GENERATION_BLOCKED"
             ) {
               aiWarning = "AI_EXPLANATION_BLOCKED";
+            } else if (
+              error instanceof GenerationError &&
+              error.reason === "insufficient_evidence"
+            ) {
+              aiWarning = "AI_EXPLANATION_INCONSISTENT";
             } else {
               aiWarning = "AI_EXPLANATION_UNAVAILABLE";
             }

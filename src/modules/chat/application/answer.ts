@@ -8,12 +8,13 @@ import type {
   ChatMessageDto,
   SendMessageInput,
 } from "../../../contracts/chat.ts";
+import type { ImplementedDefenseProfile } from "../../../contracts/defenses.ts";
 import type { RequestContext } from "../../../contracts/identity.ts";
 import { ChatError } from "../domain/errors.ts";
 import {
   assertChatActor,
   buildConversationMessages,
-  CHAT_CONFIG_KEY_B0,
+  chatConfigKeyForProfile,
   CHAT_MAX_INPUT_TOKENS,
   CHAT_MAX_OUTPUT_TOKENS,
   isValidChatUuid,
@@ -49,6 +50,7 @@ export type ChatModuleServices = {
   retrieve: ChatSourceRetriever;
   permits: ChatPermitPort;
   now: () => Date;
+  defenseProfile?: ImplementedDefenseProfile;
   onDiagnostic?: (event: ChatGenerationDiagnosticEvent) => void;
 };
 
@@ -193,13 +195,17 @@ export async function answerQuestion(
           ? []
           : (result?.citationChunkIds ?? []);
 
+        const effectiveConfigKey = chatConfigKeyForProfile(
+          services.defenseProfile ?? generator.defenseProfile,
+        );
+
         const messageId = await session.finalizeTurn({
           turnId,
           conversationId,
           status,
           content,
           modelId: result?.modelId ?? null,
-          configKey: result ? CHAT_CONFIG_KEY_B0 : null,
+          configKey: result ? effectiveConfigKey : null,
           inputTokens: result?.inputTokens ?? null,
           outputTokens: result?.outputTokens ?? null,
           errorCode: reportedBudgetExceeded

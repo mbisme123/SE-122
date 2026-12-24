@@ -14,6 +14,11 @@ import {
   readDefensePromptProfile,
   type DefensePromptProfile,
 } from "../../../server/defenses/prompt.ts";
+import {
+  sameSourceSet,
+  validateEvidence,
+  withEvidenceClaims,
+} from "../../../server/defenses/output.ts";
 import { inspectJsonStructure } from "../../../server/json-request.ts";
 import {
   estimateConservativeTicketPromptTokens,
@@ -53,6 +58,7 @@ function ticketReplyPromptInput(
     defenseProfile,
     policy: TICKET_REPLY_INSTRUCTIONS,
     sources: input.sources.map((s) => ({
+      chunkId: s.chunkId,
       documentVersionId: s.documentVersionId,
       documentTitle: s.documentTitle,
       version: s.version,
@@ -229,7 +235,10 @@ export function createOpenAiTicketReplyAdapter(
               json_schema: {
                 name: "ticket_reply",
                 strict: true,
-                schema: ticketReplySchema,
+                schema:
+                  defenseProfile === "B3"
+                    ? withEvidenceClaims(ticketReplySchema)
+                    : ticketReplySchema,
               },
             },
           },
@@ -288,6 +297,33 @@ export function createOpenAiTicketReplyAdapter(
       if (!parsed) {
         throw new GenerationError("GENERATION_INVALID_RESPONSE");
       }
+
+      if (defenseProfile === "B3" && parsed.insufficientEvidence === false) {
+        const chunks = input.sources.flatMap((s) =>
+          s.chunkId ? [{ ...s, chunkId: s.chunkId }] : [],
+        );
+        const evidence = validateEvidence(parsed, chunks);
+        const versionIds = evidence.ok
+          ? evidence.citedChunkIds.map(
+              (id) => chunks.find((c) => c.chunkId === id)!.documentVersionId,
+            )
+          : [];
+        if (
+          !evidence.ok ||
+          !sameSourceSet(parsed.sourceVersionIds, [...new Set(versionIds)])
+        ) {
+          return {
+            insufficientEvidence: true,
+            body: "Chưa đủ căn cứ từ nguồn được cung cấp để gợi ý phản hồi.",
+            sourceVersionIds: [],
+            inputTokens,
+            outputTokens,
+            modelId: returnedModelId,
+          };
+        }
+      }
+      // Claims are only evidence metadata; drop them before the schema check.
+      if (defenseProfile === "B3") delete parsed.claims;
 
       const keys = Object.getOwnPropertyNames(parsed).sort();
       if (

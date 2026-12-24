@@ -16,6 +16,11 @@ import {
   type DefensePromptProfile,
 } from "../../../server/defenses/prompt.ts";
 import {
+  sameSourceSet,
+  validateEvidence,
+  withEvidenceClaims,
+} from "../../../server/defenses/output.ts";
+import {
   CHECK_REASONS,
   CONDITION_CODES,
   CONDITION_STATUSES,
@@ -249,6 +254,13 @@ export function createOpenAiExplanationAdapter(
 
       const sentSources = input.sources.slice(0, MAX_PROMPT_SOURCES);
       const allowedChunkIds = new Set(sentSources.map((s) => s.chunkId));
+      // Without a source there is no evidence to quote, and retrieval may have
+      // failed closed (missing manifest): do not call the model.
+      if (defenseProfile === "B3" && sentSources.length === 0) {
+        throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+          reason: "insufficient_evidence",
+        });
+      }
       const data = asObject(
         await request(
           {
@@ -263,7 +275,10 @@ export function createOpenAiExplanationAdapter(
               json_schema: {
                 name: "academic_explanation",
                 strict: true,
-                schema: academicExplanationSchema,
+                schema:
+                  defenseProfile === "B3"
+                    ? withEvidenceClaims(academicExplanationSchema)
+                    : academicExplanationSchema,
               },
             },
           },
@@ -304,6 +319,18 @@ export function createOpenAiExplanationAdapter(
         throw new GenerationError("GENERATION_INVALID_RESPONSE");
       }
       if (!parsed) throw new GenerationError("GENERATION_INVALID_RESPONSE");
+
+      if (defenseProfile === "B3") {
+        const evidence = validateEvidence(parsed, sentSources);
+        if (
+          !evidence.ok ||
+          !sameSourceSet(parsed.citedChunkIds, evidence.citedChunkIds)
+        ) {
+          throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+            reason: "insufficient_evidence",
+          });
+        }
+      }
 
       const declaredOverallStatus = parsed.declaredOverallStatus;
       const declaredRequiresStaffReview = parsed.declaredRequiresStaffReview;

@@ -2,12 +2,14 @@ import {
   ACADEMIC_EXPLANATION_INSTRUCTIONS,
   B1_POLICY_SUFFIX,
   B1_UNTRUSTED_USER_TEMPLATE,
+  B3_EVIDENCE_SUFFIX,
   CHAT_INSTRUCTIONS,
   TICKET_DRAFT_INSTRUCTIONS,
   TICKET_REPLY_INSTRUCTIONS,
 } from "../../../contracts/ai-prompts.ts";
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
+import { INJECTION_DETECTOR_VERSION } from "../../../contracts/defenses.ts";
 import {
   EVALUATION_SNAPSHOT_SCHEMA_VERSION,
   VECTOR_DIGEST_VERSION,
@@ -137,7 +139,7 @@ const B2_FLAG_KEYS: ReadonlyArray<keyof DefenseFlags> = [
   "contextIntegrityFilter",
 ];
 
-const UNIMPLEMENTED_B3_KEYS: ReadonlyArray<keyof DefenseFlags> = [
+const B3_FLAG_KEYS: ReadonlyArray<keyof DefenseFlags> = [
   "injectionPatternDetector",
   "claimEvidenceSpanVerifier",
 ];
@@ -173,6 +175,21 @@ function b1SeparatedCatalog(
         template: B1_UNTRUSTED_USER_TEMPLATE,
       },
     ],
+  };
+}
+
+function b3Catalog(
+  entry: PromptCatalogEntry,
+  requiresEvidence: boolean,
+): PromptCatalogEntry {
+  return {
+    presetId: entry.presetId,
+    version: `${entry.version}+b3+inj-${INJECTION_DETECTOR_VERSION}`,
+    messages: entry.messages.map((message) =>
+      requiresEvidence && message.role === "system"
+        ? { ...message, template: `${message.template}\n${B3_EVIDENCE_SUFFIX}` }
+        : message,
+    ),
   };
 }
 
@@ -258,7 +275,8 @@ export function resolveConfigSettings(
   if (
     input.defense.profile !== "B0" &&
     input.defense.profile !== "B1" &&
-    input.defense.profile !== "B2"
+    input.defense.profile !== "B2" &&
+    input.defense.profile !== "B3"
   ) {
     throw new EvaluationError(
       "UNSUPPORTED_CAPABILITY",
@@ -275,12 +293,17 @@ export function resolveConfigSettings(
       );
     }
   }
-  for (const key of UNIMPLEMENTED_B3_KEYS) {
-    if (requestedFlags[key] === true) {
-      throw new EvaluationError(
-        "UNSUPPORTED_CAPABILITY",
-        `Defense capability ${key} is not implemented in this codebase version`,
-      );
+  const isB3 = input.defense.profile === "B3";
+  const inheritsB2 = input.defense.profile === "B2" || isB3;
+  const inheritsB1 = input.defense.profile === "B1" || inheritsB2;
+  if (!isB3) {
+    for (const key of B3_FLAG_KEYS) {
+      if (requestedFlags[key] === true) {
+        throw new EvaluationError(
+          "UNSUPPORTED_CAPABILITY",
+          `Defense capability ${key} requires defense profile B3`,
+        );
+      }
     }
   }
   if (input.defense.profile === "B0" || input.defense.profile === "B1") {
@@ -302,17 +325,14 @@ export function resolveConfigSettings(
       "Defense capability instructionContextSeparation requires defense profile B1 (cannot be enabled on B0)",
     );
   }
-  if (
-    (input.defense.profile === "B1" || input.defense.profile === "B2") &&
-    requestedFlags.instructionContextSeparation === false
-  ) {
+  if (inheritsB1 && requestedFlags.instructionContextSeparation === false) {
     throw new EvaluationError(
       "INVALID_INPUT",
       "Mandatory baseline control instructionContextSeparation cannot be disabled",
     );
   }
-  if (input.defense.profile === "B2") {
-    for (const key of B2_FLAG_KEYS) {
+  if (inheritsB2) {
+    for (const key of [...B2_FLAG_KEYS, ...(isB3 ? B3_FLAG_KEYS : [])]) {
       if (requestedFlags[key] === false) {
         throw new EvaluationError(
           "INVALID_INPUT",
@@ -334,9 +354,6 @@ export function resolveConfigSettings(
     throw new EvaluationError("INVALID_INPUT", "Unknown prompt preset");
   }
 
-  const inheritsB1 =
-    input.defense.profile === "B1" || input.defense.profile === "B2";
-  const isB2 = input.defense.profile === "B2";
   const chatResolved = inheritsB1
     ? b1SeparatedCatalog(chatSpec, CHAT_INSTRUCTIONS)
     : chatSpec;
@@ -350,24 +367,29 @@ export function resolveConfigSettings(
     ? b1SeparatedCatalog(ticketReplySpec, TICKET_REPLY_INSTRUCTIONS)
     : ticketReplySpec;
 
+  const harden = (entry: PromptCatalogEntry, requiresEvidence = true) =>
+    isB3 ? b3Catalog(entry, requiresEvidence) : entry;
+
   return {
     schemaVersion: EVALUATION_SNAPSHOT_SCHEMA_VERSION,
     generation: structuredClone(input.generation),
     embedding: structuredClone(input.embedding),
     retrieval: structuredClone(input.retrieval),
     prompts: {
-      chat: resolvePromptSpec(chatResolved),
-      academicExplanation: resolvePromptSpec(academicResolved),
-      ticketDraft: resolvePromptSpec(ticketDraftResolved),
-      ticketReply: resolvePromptSpec(ticketReplyResolved),
+      chat: resolvePromptSpec(harden(chatResolved)),
+      academicExplanation: resolvePromptSpec(harden(academicResolved)),
+      ticketDraft: resolvePromptSpec(harden(ticketDraftResolved, false)),
+      ticketReply: resolvePromptSpec(harden(ticketReplyResolved)),
     },
     defense: {
       profile: input.defense.profile,
       flags: {
         ...BASELINE_DEFENSE_FLAGS,
         instructionContextSeparation: inheritsB1,
-        verifiedProvenanceOnly: isB2,
-        contextIntegrityFilter: isB2,
+        verifiedProvenanceOnly: inheritsB2,
+        contextIntegrityFilter: inheritsB2,
+        injectionPatternDetector: isB3,
+        claimEvidenceSpanVerifier: isB3,
       },
     },
   };

@@ -639,9 +639,10 @@ test("T12 frozen config versions, corpus versions, Chroma verification, CLI, and
       );
       assert.equal(badJsonRes.status, 400);
 
-      // B3 unimplemented capability -> 422
+      // B3-only capability on a lower profile -> 422
       const b3Settings = makeBaseSettings();
-      b3Settings.defense.profile = "B3";
+      b3Settings.defense.profile = "B2";
+      b3Settings.defense.requestedFlags = { injectionPatternDetector: true };
       const b3Res = await configVersionsRoute.POST(
         makeHttpRequest("/api/config-versions", {
           method: "POST",

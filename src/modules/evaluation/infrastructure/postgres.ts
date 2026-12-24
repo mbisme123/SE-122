@@ -2790,3 +2790,32 @@ export function createPostgresEvaluationStore(
     },
   };
 }
+
+export type FrozenCorpusDefenseRow = {
+  id: string;
+  manifest: unknown;
+  manifestSha256: string;
+  createdBy: string;
+  frozenAt: Date | null;
+};
+
+/**
+ * Read-only lookup of a pinned corpus_versions row for B2/B3 runtime context
+ * verification. Requires only SELECT on public.corpus_versions (doan2_app).
+ */
+export async function readFrozenCorpusVersionForDefense(
+  pool: Pick<Pool, "query">,
+  corpusVersionId: string,
+): Promise<FrozenCorpusDefenseRow | null> {
+  const res = await pool.query<FrozenCorpusDefenseRow>(
+    `SELECT id,
+            manifest,
+            manifest_sha256 AS "manifestSha256",
+            created_by AS "createdBy",
+            frozen_at AS "frozenAt"
+     FROM public.corpus_versions
+     WHERE id = $1`,
+    [corpusVersionId],
+  );
+  return res.rows[0] ?? null;
+}

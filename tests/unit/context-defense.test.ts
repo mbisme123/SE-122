@@ -138,11 +138,12 @@ test("B2 drops self-attested official text without staff provenance, tampered ch
   ]);
 });
 
-test("defense profile env parser accepts B0-B2 and fail-closes on B3", () => {
+test("defense profile env parser accepts B0-B3 and fail-closes on unknown values", () => {
   assert.equal(parseImplementedDefenseProfile(undefined), "B0");
   assert.equal(parseImplementedDefenseProfile("B1"), "B1");
   assert.equal(parseImplementedDefenseProfile("B2"), "B2");
-  assert.equal(parseImplementedDefenseProfile("B3"), "invalid");
+  assert.equal(parseImplementedDefenseProfile("B3"), "B3");
+  assert.equal(parseImplementedDefenseProfile("B4"), "invalid");
 });
 
 test("B2 enforces strict timestamp validation, [effectiveFrom, effectiveTo) boundaries, and fails closed when referenceAt is missing/invalid", () => {

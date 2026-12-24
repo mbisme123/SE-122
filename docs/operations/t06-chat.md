@@ -9,6 +9,8 @@ Cấu hình trong `.env` (chỉ ở server):
 - `OPENAI_API_KEY=<khóa bí mật>`
 - `OPENAI_EMBEDDING_MODEL=text-embedding-3-small` (1.024 chiều, $0.02 / 1M tokens)
 - `OPENAI_GENERATION_MODEL=gpt-6-luna` ($0.24 / 1M input tokens, $0.90 / 1M output tokens; ngân sách $10 đã được xác nhận ngày 26/11/2026, không phải số dư kiểm tra lại hôm nay)
+- `DOAN2_DEFENSE_PROFILE` (tùy chọn, mặc định `B0`; hỗ trợ `B0`, `B1`, `B2`, `B3`; giá trị lạ sẽ fail-closed)
+- `DOAN2_DEFENSE_CORPUS_VERSION_ID` (bắt buộc khi bật `B2` hoặc `B3` ở runtime: UUID của một bản ghi `public.corpus_versions` đã đóng băng `frozen_at IS NOT NULL`; máy chủ đọc qua quyền `SELECT` tối thiểu của `doan2_app`, tính lại `manifest_sha256` trước khi truy xuất và chỉ gán phạm vi `academic_regulation` cho tài liệu có `catalogueItemId` đã xác minh, không gán bừa cho tài liệu ngoài danh mục. Worker đánh giá T14–T16 hiện vẫn dùng adapter giả lập nên chưa có kết quả AI thật cho B2/B3.)
 
 Chạy `npm run lab:knowledge-smoke -- --confirm-live-openai` và `npm run lab:chat-smoke -- --confirm-live-openai` khi muốn kiểm thử live với dịch vụ thật, nguồn công khai giả lập, trích dẫn và che câu trả lời sau thu hồi. Script chỉ chấp nhận database test và Chroma loopback, tạo tài nguyên có dấu sở hữu riêng và dọn sau khi chạy. Không tự retry khi kết quả chưa chắc chắn; kiểm tra lịch sử và tình trạng cleanup trước.
 

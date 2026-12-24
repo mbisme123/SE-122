@@ -8,12 +8,20 @@ import {
   type CreateConversationInput,
   type SendMessageInput,
 } from "../../../contracts/chat.ts";
+import type { ImplementedDefenseProfile } from "../../../contracts/defenses.ts";
 import type { RequestContext } from "../../../contracts/identity.ts";
 import type { RetrievedChunk } from "../../../contracts/knowledge.ts";
 import { ChatError } from "./errors.ts";
 
 export { CHAT_MAX_INPUT_TOKENS, CHAT_MAX_OUTPUT_TOKENS };
 export const CHAT_CONFIG_KEY_B0 = "openai-b0";
+
+export function chatConfigKeyForProfile(
+  profile: ImplementedDefenseProfile | undefined,
+): string {
+  if (!profile || profile === "B0") return CHAT_CONFIG_KEY_B0;
+  return `openai-${profile.toLowerCase()}`;
+}
 export const CHAT_PENDING_TIMEOUT_MS = 120_000;
 const MAX_INT4 = 2_147_483_647;
 

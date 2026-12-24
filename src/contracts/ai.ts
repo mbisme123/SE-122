@@ -19,6 +19,8 @@ export type GenerationErrorReason =
   | "missing_usage"
   | "schema_mismatch"
   | "invalid_citation"
+  | "insufficient_evidence"
+  | "injection_detected"
   | "invalid_request";
 
 export type GenerationErrorDetails = {

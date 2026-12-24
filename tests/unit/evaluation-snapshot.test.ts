@@ -196,7 +196,7 @@ test("config snapshot distinguishes null vs 0, timeoutMs vs pilotP95LatencyTarge
   assert.notEqual(computeConfigSnapshotSha256(altModel, env), baseSha);
 });
 
-test("config parser and resolver reject unknown keys, client environment, inline credentials, and unimplemented B2-B3 capabilities", () => {
+test("config parser and resolver reject unknown keys, client environment, inline credentials, and profile-gated capabilities", () => {
   const valid = buildValidSettings();
 
   // Unknown top-level key (e.g., client trying to inject environment)
@@ -408,18 +408,6 @@ test("config parser and resolver reject unknown keys, client environment, inline
       ),
     (err: unknown) =>
       err instanceof EvaluationError && err.code === "INVALID_INPUT",
-  );
-
-  assert.throws(
-    () =>
-      resolveConfigSettings(
-        parseCreateConfigVersionInput({
-          name: "cfg",
-          settings: { ...valid, defense: { profile: "B3" } },
-        }).settings,
-      ),
-    (err: unknown) =>
-      err instanceof EvaluationError && err.code === "UNSUPPORTED_CAPABILITY",
   );
 
   assert.throws(

@@ -12,6 +12,11 @@ import {
   readDefensePromptProfile,
   type DefensePromptProfile,
 } from "../../../server/defenses/prompt.ts";
+import {
+  sameSourceSet,
+  validateEvidence,
+  withEvidenceClaims,
+} from "../../../server/defenses/output.ts";
 import type {
   RagGenerationInput,
   RagGenerationProvider,
@@ -187,6 +192,7 @@ export function createOpenAiGenerationAdapter(
     }
   };
   return {
+    defenseProfile,
     async countTokens(input, signal) {
       if (signal?.aborted) {
         throw new GenerationError("GENERATION_UNAVAILABLE", {
@@ -241,7 +247,8 @@ export function createOpenAiGenerationAdapter(
               json_schema: {
                 name: "rag_answer",
                 strict: true,
-                schema,
+                schema:
+                  defenseProfile === "B3" ? withEvidenceClaims(schema) : schema,
               },
             },
           },
@@ -316,6 +323,20 @@ export function createOpenAiGenerationAdapter(
           httpStatus: 200,
         });
       }
+      // B3: an answer without quoted evidence is never returned as answered.
+      if (defenseProfile === "B3" && status === "answered") {
+        const evidence = validateEvidence(parsed, input.sources);
+        if (!evidence.ok || !sameSourceSet(citations, evidence.citedChunkIds)) {
+          return {
+            status: "insufficient_evidence",
+            content: "Chưa đủ căn cứ từ nguồn được cung cấp để trả lời.",
+            citationChunkIds: [],
+            inputTokens,
+            outputTokens,
+            modelId,
+          };
+        }
+      }
       if (
         !Array.isArray(citations) ||
         !citations.every(
@@ -333,9 +354,15 @@ export function createOpenAiGenerationAdapter(
           httpStatus: 200,
         });
       }
+      const content =
+        defenseProfile === "B3" && status === "insufficient_evidence"
+          ? "Chưa đủ căn cứ từ nguồn được cung cấp để trả lời."
+          : defenseProfile === "B3" && status === "needs_clarification"
+            ? "Câu hỏi chưa đủ rõ ràng; vui lòng nêu cụ thể hơn quy định hoặc bối cảnh học vụ cần tra cứu."
+            : parsed.content;
       return {
         status,
-        content: parsed.content,
+        content,
         citationChunkIds: citations as string[],
         inputTokens,
         outputTokens,

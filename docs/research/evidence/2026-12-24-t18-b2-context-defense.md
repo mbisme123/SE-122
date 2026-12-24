@@ -18,22 +18,25 @@ Manifest là allowlist do staff/máy chủ xác minh (`verifiedByStaffId` UUID +
 - Phạm vi & quyền: `scope !== academic_regulation` → `out_of_scope`; kiểm tra `allowedAccessLevels` (`externalPublicOnly ? ["public"] : allowedAccessLevelsForActor(ctx)`) cho cả `entry.accessLevel` và `chunk.accessLevel` → `access_level_mismatch`.
 - Cửa sổ hiệu lực: tách rõ `null` (không giới hạn) với chuỗi thời gian sai định dạng hoặc `effectiveTo <= effectiveFrom` (fail-closed loại khỏi manifest); khi entry có biên hiệu lực mà `referenceAt` thiếu/không hợp lệ hoặc ngoài `[effectiveFrom, effectiveTo)` → `outside_effective_window`.
 - `ContextDecision`: `accepted`, `dropped` (đã retrieve nhưng B2 loại), `notRetrieved` (ứng viên vector/prior không hydrate được qua ACL B0, ví dụ bản nháp).
-- Fail-closed trước retrieval: `DOAN2_DEFENSE_PROFILE` (`B3`/giá trị lạ) và `B2` thiếu `verifiedManifest` ném `KnowledgeError DEPENDENCY_UNAVAILABLE` **trước** khi gọi embedding/Chroma/PostgreSQL (0 lượt gọi phụ thuộc).
+- Fail-closed trước retrieval: `DOAN2_DEFENSE_PROFILE` (`B4`/giá trị lạ) và `B2`/`B3` thiếu `verifiedManifest` (khi không có `policy.verifiedManifest` và `DOAN2_DEFENSE_CORPUS_VERSION_ID` thiếu/sai/chưa đóng băng/lệch `manifest_sha256`) ném `KnowledgeError DEPENDENCY_UNAVAILABLE` **trước** khi gọi embedding/Chroma/PostgreSQL chunks (0 lượt gọi phụ thuộc).
+- Nguồn cấp `verifiedManifest` ở runtime (`src/server/defenses/frozen-corpus-manifest.ts` + `readFrozenCorpusVersionForDefense` tại `src/modules/evaluation/infrastructure/postgres.ts`): máy chủ ghim UUID bản ghi `public.corpus_versions` đã đóng băng (`frozen_at IS NOT NULL`) qua `DOAN2_DEFENSE_CORPUS_VERSION_ID`, đọc bằng quyền `SELECT` tối thiểu của `doan2_app` (không thêm migration), tính lại và đối chiếu `manifest_sha256` qua `computeCorpusManifestSha256`, suy ra `scope` chặt từ `catalogueItemId` đã xác minh (`academic_regulation` khi có `catalogueItemId`, `other` khi `null`). Áp dụng chung cho chat, học vụ và phiếu tại composition; `policy.verifiedManifest` truyền tường minh vẫn được ưu tiên.
+- Phản hồi phiếu (`src/modules/tickets/application/reply-drafting.ts` + `src/server/composition/tickets.ts`): ở B2/B3, `verifyReplyContextChunks` chạy cùng bộ lọc `filterVerifiedContext` trên cả chunk đọc lại từ PostgreSQL và `sourceRefs` cán bộ chọn trước khi đếm token, dựng prompt và lập allowlist trích dẫn.
 - Cấu hình đánh giá `resolveConfigSettings`:
   - Mở `defense.profile: "B2"` với `instructionContextSeparation`, `verifiedProvenanceOnly`, `contextIntegrityFilter` đều true.
   - SHA-256 snapshot B0 và B1 giữ nguyên khi freeze lại cùng settings; SHA B2 khác B1 vì cờ provenance/integrity.
   - Prompt catalog B2 = catalog tách B1 (sha prompt B1 không đổi).
-  - Chặn profile `B3`; chặn cờ B3 `injectionPatternDetector` / `claimEvidenceSpanVerifier`; không được tắt 3 cờ B2 trên B2; không được bật cờ B2 trên B0/B1.
+  - Không được tắt 3 cờ B2 trên B2; không được bật cờ B2 trên B0/B1; không được bật cờ B3 trên B2.
 
-Không tuyên bố B2 loại bỏ injection hay thay thế ACL B0.
+Không tuyên bố B2 loại bỏ injection hay thay thế ACL B0. Worker đánh giá T14–T16 vẫn dùng adapter giả lập nên chưa có kết quả AI thật cho B2/B3.
 
 ## Kiểm thử offline
 
 | Lệnh | Kết quả |
 | --- | --- |
-| `node --test tests/unit/context-defense.test.ts tests/unit/evaluation-snapshot.test.ts tests/unit/prompt-defense.test.ts` | **20/20 pass** |
-| `node --conditions=react-server --env-file-if-exists=.env --test --test-concurrency=1 tests/integration/context-defense.test.ts` | **2/2 pass** (`doan2_identity_test`) |
-| `npm test` | **229/229 pass** |
+| `node --test tests/unit/context-defense.test.ts tests/unit/evaluation-snapshot.test.ts tests/unit/prompt-defense.test.ts tests/unit/output-defense.test.ts` | **PASS** (`output-defense`: **21/21 pass**) |
+| `node --conditions=react-server --env-file-if-exists=.env --test --test-concurrency=1 tests/integration/context-defense.test.ts` | **3/3 pass** (`doan2_identity_test`, gồm luồng B2/B3 dùng `corpus_versions` đã đóng băng) |
+| `npm test` | **251/251 pass** |
+| `npm run test:integration` (`OPENAI_BASE_URL=http://127.0.0.1:1/v1`) | **229/229 pass** |
 | `npm run typecheck` | pass |
 | `npm run lint` | pass (eslint + architecture:check) |
 | `node scripts/check-t13-candidates.ts --verify eval/datasets/t13-valid-candidate-manifest.json` | `Candidate manifest verified` |

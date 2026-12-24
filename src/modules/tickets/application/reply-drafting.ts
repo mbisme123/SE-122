@@ -40,6 +40,7 @@ export type ReplyDraftDeps = Pick<
   | "store"
   | "replyProvider"
   | "retrieveReplySources"
+  | "verifyReplyContextChunks"
   | "permits"
   | "inFlightActors"
   | "now"
@@ -298,10 +299,7 @@ export async function draftTicketReply(
           deadlineSignal,
         );
       } catch (error) {
-        if (error instanceof TicketError) throw error;
-        throw new TicketError("AI_DRAFT_UNAVAILABLE", undefined, {
-          cause: error,
-        });
+        mapAiDraftError(error);
       }
 
       const publicRetrieved = retrievedChunks.filter(
@@ -312,7 +310,7 @@ export async function draftTicketReply(
         scoreByChunkId.set(c.chunkId.toLowerCase(), c.score);
       }
 
-      const candidateChunks = await deps.store.withWriteTransaction(
+      const rawCandidateChunks = await deps.store.withWriteTransaction(
         { deadlineAt, signal: deadlineSignal },
         async (tx) => {
           const sessionRow = await tx.lockSession(
@@ -403,6 +401,24 @@ export async function draftTicketReply(
           );
         },
       );
+
+      const candidateChunks = deps.verifyReplyContextChunks
+        ? await (async () => {
+            try {
+              return await awaitWithSignal(
+                () =>
+                  deps.verifyReplyContextChunks!(
+                    ctx,
+                    rawCandidateChunks,
+                    retrievalNow,
+                  ),
+                deadlineSignal,
+              );
+            } catch (error) {
+              mapAiDraftError(error);
+            }
+          })()
+        : rawCandidateChunks;
 
       if (candidateChunks.length > 0) {
         retrievedDependencyIds = candidateChunks.map(

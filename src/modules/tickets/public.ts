@@ -62,7 +62,10 @@ export type {
   ActorLockRequirement,
 } from "./ports/store.ts";
 
-export type { TicketApplicationDeps } from "./application/shared.ts";
+export type {
+  TicketApplicationDeps,
+  TicketReplyContextVerifier,
+} from "./application/shared.ts";
 export {
   createTicketDraft,
   editTicketDraft,

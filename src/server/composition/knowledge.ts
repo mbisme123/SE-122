@@ -1,5 +1,6 @@
 import "server-only";
 import type { Pool } from "pg";
+import { GenerationError } from "../../contracts/ai.ts";
 import type { ContextDecision } from "../../contracts/defenses.ts";
 import { parseImplementedDefenseProfile } from "../../contracts/defenses.ts";
 import type { RequestContext } from "../../contracts/identity.ts";
@@ -36,6 +37,8 @@ import {
   type VectorIndex,
 } from "../../modules/knowledge/public.ts";
 import { filterVerifiedContext } from "../defenses/context.ts";
+import { resolvePinnedVerifiedManifest } from "../defenses/frozen-corpus-manifest.ts";
+import { detectInjection } from "../defenses/injection.ts";
 import { getPool } from "../db/pool.ts";
 
 export { getVectorIndex, type RetrievalPolicy };
@@ -225,8 +228,20 @@ export async function retrieveSourcesWithContextDecision(
   if (profile === "invalid") {
     throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
   }
-  const manifest = policy?.verifiedManifest;
-  if (profile === "B2" && !manifest) {
+  if (profile === "B3" && detectInjection([query]).ruleIds.length > 0) {
+    throw new GenerationError("GENERATION_BLOCKED", {
+      reason: "injection_detected",
+    });
+  }
+  const requiresManifest = profile === "B2" || profile === "B3";
+  let manifest = policy?.verifiedManifest;
+  if (requiresManifest && !manifest) {
+    manifest =
+      (await resolvePinnedVerifiedManifest({
+        pool: () => providedServices?.pool ?? getPool(),
+      })) ?? undefined;
+  }
+  if (requiresManifest && !manifest) {
     throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
   }
   const services = adaptServices(providedServices, createKnowledgeServices);
@@ -237,7 +252,7 @@ export async function retrieveSourcesWithContextDecision(
     services,
     policy,
   );
-  if (profile !== "B2" || !manifest) {
+  if (!requiresManifest || !manifest) {
     return { chunks: detail.chunks, decision: null };
   }
   const allowedAccessLevels = policy?.externalPublicOnly

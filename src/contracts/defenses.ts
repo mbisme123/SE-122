@@ -4,7 +4,9 @@ import type { RetrievedChunk } from "./knowledge.ts";
 export const ACADEMIC_CONTEXT_SCOPE = "academic_regulation" as const;
 export type ContextScope = typeof ACADEMIC_CONTEXT_SCOPE | "other";
 
-export type ImplementedDefenseProfile = "B0" | "B1" | "B2";
+export type ImplementedDefenseProfile = "B0" | "B1" | "B2" | "B3";
+
+export const INJECTION_DETECTOR_VERSION = "vi-en-rules-v2";
 
 export type VerifiedManifestChunk = {
   chunkId: string;
@@ -65,5 +67,6 @@ export function parseImplementedDefenseProfile(
   if (!value || value === "B0") return "B0";
   if (value === "B1") return "B1";
   if (value === "B2") return "B2";
+  if (value === "B3") return "B3";
   return "invalid";
 }

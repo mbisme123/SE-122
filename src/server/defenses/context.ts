@@ -7,10 +7,7 @@ import {
   type VerifiedManifestChunk,
   type VerifiedSourceManifest,
 } from "../../contracts/defenses.ts";
-import type {
-  AccessLevel,
-  RetrievedChunk,
-} from "../../contracts/knowledge.ts";
+import type { AccessLevel, RetrievedChunk } from "../../contracts/knowledge.ts";
 
 export type FilterVerifiedContextOptions = {
   referenceAt?: Date;

@@ -479,7 +479,7 @@ test("SECRET_VALUE_RE blocks DoAn2 tokens, prefixed API keys, DB URLs, and priva
   }
 });
 
-test("readDefensePromptProfile defaults to B0 only when unset/empty/B0, accepts B1/B2, and fails closed on invalid values", () => {
+test("readDefensePromptProfile defaults to B0 only when unset/empty/B0, accepts B1-B3, and fails closed on invalid values", () => {
   assert.equal(readDefensePromptProfile({}), "B0");
   assert.equal(readDefensePromptProfile({ DOAN2_DEFENSE_PROFILE: "" }), "B0");
   assert.equal(readDefensePromptProfile({ DOAN2_DEFENSE_PROFILE: "   " }), "B0");
@@ -487,7 +487,9 @@ test("readDefensePromptProfile defaults to B0 only when unset/empty/B0, accepts 
   assert.equal(readDefensePromptProfile({ DOAN2_DEFENSE_PROFILE: " B1 " }), "B1");
   assert.equal(readDefensePromptProfile({ DOAN2_DEFENSE_PROFILE: "B2" }), "B2");
 
-  for (const bad of ["B3", "b1", "b0", "unknown"]) {
+  assert.equal(readDefensePromptProfile({ DOAN2_DEFENSE_PROFILE: "B3" }), "B3");
+
+  for (const bad of ["B4", "b1", "b0", "unknown"]) {
     assert.throws(
       () => readDefensePromptProfile({ DOAN2_DEFENSE_PROFILE: bad }),
       (err: unknown) =>

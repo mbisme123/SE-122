@@ -8,6 +8,7 @@ import type {
   CreateConversationInput,
   SendMessageInput,
 } from "../../contracts/chat.ts";
+import { parseImplementedDefenseProfile } from "../../contracts/defenses.ts";
 import type { RequestContext } from "../../contracts/identity.ts";
 import type { RetrievedChunk } from "../../contracts/knowledge.ts";
 import { getGenerationProvider } from "../../modules/chat/infrastructure/openai-generation.ts";
@@ -63,6 +64,9 @@ export function createChatServices(
   const pool = supplied?.pool ?? getPool();
   const retrieveFn = supplied?.retrieve ?? retrieveSources;
   let cachedGenerator = supplied?.generator;
+  const envProfile = parseImplementedDefenseProfile(
+    process.env.DOAN2_DEFENSE_PROFILE,
+  );
   return {
     store: createPostgresChatStore(pool),
     get generator(): RagGenerationProvider {
@@ -72,6 +76,9 @@ export function createChatServices(
       retrieveFn(ctx, query, referenceAt, undefined, policy),
     permits: supplied?.permits ?? productionGenerationPermits,
     now: supplied?.now ?? (() => new Date()),
+    defenseProfile:
+      supplied?.generator?.defenseProfile ??
+      (envProfile === "invalid" ? undefined : envProfile),
     onDiagnostic:
       supplied?.onDiagnostic ??
       ((event) => {

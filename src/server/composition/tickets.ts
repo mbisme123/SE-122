@@ -1,6 +1,8 @@
 import "server-only";
 import type { Pool } from "pg";
+import { parseImplementedDefenseProfile } from "../../contracts/defenses.ts";
 import type { RequestContext } from "../../contracts/identity.ts";
+import type { RetrievedChunk } from "../../contracts/knowledge.ts";
 import type {
   ActionPreviewDto,
   ConfirmActionInput,
@@ -36,14 +38,18 @@ import {
   pruneExpiredUnconsumedConfirmations as pruneExpiredUnconsumedConfirmationsUseCase,
   publishReply as publishReplyUseCase,
   submitTicket as submitTicketUseCase,
+  TicketError,
   type TicketApplicationDeps,
   type TicketDraftProvider,
   type TicketPermitPort,
+  type TicketReplyContextVerifier,
   type TicketReplyProvider,
   type TicketSourceRetriever,
   type TicketStaffConfigPort,
 } from "../../modules/tickets/public.ts";
 import { getPool } from "../db/pool.ts";
+import { filterVerifiedContext } from "../defenses/context.ts";
+import { resolvePinnedVerifiedManifest } from "../defenses/frozen-corpus-manifest.ts";
 import { productionGenerationPermits } from "../generation-permits.ts";
 import { retrieveSources } from "./knowledge.ts";
 
@@ -54,6 +60,7 @@ export type AdvisoryTicketServices = {
   draftProvider: () => TicketDraftProvider;
   replyProvider?: () => TicketReplyProvider;
   retrieveReplySources?: TicketSourceRetriever;
+  verifyReplyContextChunks?: TicketReplyContextVerifier;
   permits: TicketPermitPort;
   inFlightActors: Set<string>;
   defaultStaffTarget: TicketStaffConfigPort;
@@ -66,8 +73,9 @@ export type ResolvedAdvisoryTicketServices = Required<AdvisoryTicketServices>;
 export function resolveTicketServices(
   supplied?: Partial<AdvisoryTicketServices>,
 ): ResolvedAdvisoryTicketServices {
+  const pool = supplied?.pool ?? getPool();
   return {
-    pool: supplied?.pool ?? getPool(),
+    pool,
     draftProvider: supplied?.draftProvider ?? (() => getTicketDraftProvider()),
     replyProvider: supplied?.replyProvider ?? (() => getTicketReplyProvider()),
     retrieveReplySources:
@@ -78,6 +86,38 @@ export function resolveTicketServices(
           signal,
           deadlineAt,
         })),
+    verifyReplyContextChunks:
+      supplied?.verifyReplyContextChunks ??
+      (async (_ctx, chunks, referenceAt) => {
+        const profile = parseImplementedDefenseProfile(
+          process.env.DOAN2_DEFENSE_PROFILE,
+        );
+        if (profile === "invalid") {
+          throw new TicketError("AI_DRAFT_UNAVAILABLE");
+        }
+        if (profile !== "B2" && profile !== "B3") {
+          return [...chunks];
+        }
+        const manifest = await resolvePinnedVerifiedManifest({ pool });
+        if (!manifest) {
+          throw new TicketError("AI_DRAFT_UNAVAILABLE");
+        }
+        const asRetrieved: RetrievedChunk[] = chunks.map((chunk) => ({
+          chunkId: chunk.chunkId,
+          documentVersionId: chunk.documentVersionId,
+          documentTitle: chunk.documentTitle,
+          accessLevel: "public",
+          text: chunk.text,
+          page: chunk.page,
+          score: chunk.score,
+        }));
+        const decision = filterVerifiedContext(asRetrieved, manifest, {
+          referenceAt,
+          allowedAccessLevels: ["public"],
+        });
+        const acceptedIds = new Set(decision.accepted.map((c) => c.chunkId));
+        return chunks.filter((chunk) => acceptedIds.has(chunk.chunkId));
+      }),
     permits: supplied?.permits ?? productionGenerationPermits,
     inFlightActors: supplied?.inFlightActors ?? productionInFlightTicketDrafts,
     defaultStaffTarget:
@@ -96,6 +136,7 @@ function toAppDeps(
     draftProvider: resolved.draftProvider,
     replyProvider: resolved.replyProvider,
     retrieveReplySources: resolved.retrieveReplySources,
+    verifyReplyContextChunks: resolved.verifyReplyContextChunks,
     permits: resolved.permits,
     inFlightActors: resolved.inFlightActors,
     defaultStaffTarget: resolved.defaultStaffTarget,

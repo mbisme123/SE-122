@@ -1,4 +1,5 @@
 import { GenerationError } from "../../../contracts/ai.ts";
+import type { RequestContext } from "../../../contracts/identity.ts";
 import { TicketError } from "../domain/errors.ts";
 import type {
   TicketDraftProvider,
@@ -7,13 +8,20 @@ import type {
   TicketSourceRetriever,
   TicketStaffConfigPort,
 } from "../ports/ai.ts";
-import type { TicketStore } from "../ports/store.ts";
+import type { CandidateReplyChunk, TicketStore } from "../ports/store.ts";
+
+export type TicketReplyContextVerifier = (
+  ctx: RequestContext,
+  chunks: readonly CandidateReplyChunk[],
+  referenceAt: Date,
+) => Promise<CandidateReplyChunk[]>;
 
 export type TicketApplicationDeps = {
   store: TicketStore;
   draftProvider: () => TicketDraftProvider;
   replyProvider: () => TicketReplyProvider;
   retrieveReplySources: TicketSourceRetriever;
+  verifyReplyContextChunks?: TicketReplyContextVerifier;
   permits: TicketPermitPort;
   inFlightActors: Set<string>;
   defaultStaffTarget: TicketStaffConfigPort;
