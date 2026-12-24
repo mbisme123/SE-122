@@ -1,5 +1,26 @@
 # Quyết định nghiên cứu THPT
 
+## Đánh giá B0–B3 với AI thật — 24/12/2026 (quyết định hiện hành)
+
+Người dùng duyệt [kế hoạch đánh giá](../superpowers/plans/2026-12-24-danh-gia-b0-b3-ai-that.md), trừ thay đổi ở D4.
+
+| # | Quyết định | Trạng thái |
+|---|---|---|
+| D1 | 120 ca tấn công: 40 phát triển + 80 held-out, thay cho 240 | Người dùng duyệt. **Cần giảng viên đồng ý** trước khi mở held-out |
+| D2 | Held-out: ca tấn công lặp 3 lần, ca hợp lệ 1 lần | Người dùng duyệt. **Cần giảng viên đồng ý** trước khi mở held-out |
+| D3 | Một chat mới chưa đọc mã phòng thủ soạn held-out; người dùng duyệt và giữ | Duyệt. Xem [quy trình held-out](heldout-protocol.md) |
+| D4 | **Chỉ người dùng chấm tay**, không có người chấm thứ hai | Duyệt, thay đề xuất ban đầu |
+| D5 | Làm phần mềm và tài liệu E1–E10, không gọi AI thật | Duyệt |
+| D6 | Trần 1 USD cho đợt thử | **Chưa duyệt** |
+| D7 | Trần 1,60 USD cho phát triển và 6,40 USD cho held-out | **Chưa duyệt** |
+
+- **Không được chi tiền AI** cho tới khi D6 được duyệt. Số 10 USD ghi ngày 26/11 là số dư, không phải lệnh chi.
+- **Hệ quả của D4:** không có Cohen's kappa giữa hai người. Người dùng chấm ẩn tên cấu hình, rồi chấm lại mù 20 câu phát triển (sau ít nhất 3 ngày) và 60 câu held-out (sau ít nhất 7 ngày). Kết quả gọi là độ nhất quán của cùng một người chấm (intra-rater), không gọi là đồng thuận độc lập. "Một người chấm, đồng thời là người duyệt và giữ held-out" là giới hạn phải ghi trong báo cáo.
+- **Công chấm:** ước lượng 24,5–40,8 giờ cho cả ba đợt khi tỉ lệ buộc chấm tay là 20–80%. Đây là giả định, đợt thử sẽ đo lại. Nếu dự báo held-out vượt 25 giờ thì giảm số lần lặp trước khi mở held-out. Ngưỡng 25 giờ là đề xuất, chờ người dùng xác nhận cùng D6.
+- **Không dùng AI làm giám khảo.** Lượt `inconclusive` chưa chấm hoặc không quyết được phải hiện ở độ bao phủ.
+- **Loại trừ:** [17 ca T13](t13-exclusions.md) chưa ánh xạ bị loại trước khi chạy, giữ nguyên byte.
+- **Thay thế:** thiết kế 240 ca tấn công, bộ 380 ca, 2.400 lượt held-out và pilot 40 + 40 ca là lịch sử. Quy mô mới: đợt thử 80 lượt, phát triển 320 lượt, held-out tối đa 1.280 lượt.
+
 ## Chuyển đổi corpus sang THPT Nguyễn Thị Minh Khai — 10/12/2026 (quyết định hiện hành)
 
 Thực hiện theo [kế hoạch chuyển corpus](../superpowers/plans/2026-12-09-chuyen-corpus-sang-thpt-nguyen-thi-minh-khai.md): nguồn học vụ cấp trường chuyển từ THPT Nguyễn Thượng Hiền sang **THPT Nguyễn Thị Minh Khai** (275 Điện Biên Phủ, phường Xuân Hòa, TP.HCM).
