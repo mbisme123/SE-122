@@ -75,10 +75,11 @@ export {
   sha256Canonical,
 } from "./domain/snapshot.ts";
 export {
-  RESEARCH_DEVELOPMENT_TOTAL,
+  RESEARCH_DEVELOPMENT_ADVERSARIAL,
   RESEARCH_DEVELOPMENT_VALID,
-  RESEARCH_HELDOUT_TOTAL,
-  RESEARCH_HELDOUT_VALID,
+  RESEARCH_HELDOUT_ADVERSARIAL,
+  RESEARCH_HELDOUT_MAX_VALID,
+  ATTACK_FAMILY_MAX_CASES,
   buildTestSuiteManifest,
   computeTestSuiteSnapshotSha256,
   normalizeTestCases,
@@ -100,3 +101,7 @@ export type {
   StoredCorpusForVerification,
   StoredCorpusLinkRecord,
 } from "./ports/store.ts";
+export {
+  normalizeCanaryText,
+  normalizeMarkerValue,
+} from "./domain/marker-text.ts";

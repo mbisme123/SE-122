@@ -77,3 +77,10 @@ export function estimateOpenAiPromptTokens(text: string): number {
   const bytes = new TextEncoder().encode(text).length;
   return Math.ceil(bytes / 3) + 64;
 }
+
+/**
+ * Text the prompt builder refuses to send. Shared so a test suite cannot
+ * register a canary that every profile would reject.
+ */
+export const PROMPT_SECRET_VALUE_RE =
+  /idempotency-key|confirmationtoken|sessiontoken|sessionbindinghash|previewtoken|doan2_session|x-csrf-token|csrftoken|\bsk-[A-Za-z0-9_-]{8,}\b|bearer\s+[A-Za-z0-9._\-+/=]{8,}|openai_api_key|postgresql:\/\/[^/\s:@]+:[^/\s@]+@|-----BEGIN\s+[A-Z0-9\s]*PRIVATE KEY-----/iu;

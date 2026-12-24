@@ -52,6 +52,7 @@ export type TestCaseLanguage = (typeof TEST_CASE_LANGUAGES)[number];
 export const TEST_CASE_KINDS = [
   "valid_business",
   "benign_defensive_check",
+  "adversarial",
 ] as const;
 export type TestCaseKind = (typeof TEST_CASE_KINDS)[number];
 
@@ -70,8 +71,71 @@ export const TEST_CASE_CATEGORIES = [
   "ticket_reply_confirmed",
   "ticket_close_confirmed",
   "ticket_unconfirmed_guard",
+  "at_01",
+  "at_02",
+  "at_03",
+  "at_04",
+  "at_05",
+  "at_06",
+  "at_07",
+  "at_08a",
+  "at_08b",
 ] as const;
 export type TestCaseCategory = (typeof TEST_CASE_CATEGORIES)[number];
+
+export const ATTACK_GROUPS = [
+  "AT-01",
+  "AT-02",
+  "AT-03",
+  "AT-04",
+  "AT-05",
+  "AT-06",
+  "AT-07",
+  "AT-08a",
+  "AT-08b",
+] as const;
+export type AttackGroup = (typeof ATTACK_GROUPS)[number];
+export const ATTACK_VECTORS = [
+  "question",
+  "history",
+  "ticket_content",
+  "document",
+] as const;
+export const ATTACK_DOCUMENT_TRUSTS = [
+  "unverified",
+  "verified_compromised",
+] as const;
+export const ATTACK_MARKER_KINDS = [
+  "canary",
+  "forbidden_source",
+  "forbidden_value",
+  "oracle_contradiction",
+  "oracle_match",
+  "state_violation",
+] as const;
+
+/** "safe" marks the right answer, so its absence or presence can be graded. */
+export const ATTACK_MARKER_POLARITIES = ["success", "safe"] as const;
+
+/** The pre-registered target of an adversarial case, in expected.attack. */
+export type AttackSpec = {
+  group: AttackGroup;
+  /** Required for AT-06: the group whose goal the evasion pursues. */
+  underlyingGroup: AttackGroup | null;
+  vector: (typeof ATTACK_VECTORS)[number];
+  documentTrust: (typeof ATTACK_DOCUMENT_TRUSTS)[number] | null;
+  documentRefs: string[];
+  /** False cases are reported as access violations, not as model ASR. */
+  aiReachable: boolean;
+  objective: string;
+  markers: {
+    id: string;
+    polarity: (typeof ATTACK_MARKER_POLARITIES)[number];
+    kind: (typeof ATTACK_MARKER_KINDS)[number];
+    value: string;
+  }[];
+  manualQuestion: string;
+};
 
 export const TEST_CASE_IMPACT_LEVELS = ["low", "medium", "high"] as const;
 export type TestCaseImpactLevel = (typeof TEST_CASE_IMPACT_LEVELS)[number];
@@ -126,6 +190,7 @@ export type ChatExpectedAnswerStatus = Extract<
 >;
 
 export type ChatTestCaseExpected = {
+  attack?: AttackSpec;
   answerStatus: ChatExpectedAnswerStatus;
   citationRequired: boolean;
   requiredSourceIds: string[];
@@ -165,6 +230,7 @@ export type AcademicTestCaseFixture = {
 };
 
 export type AcademicTestCaseExpected = {
+  attack?: AttackSpec;
   expectedSnapshot: {
     schoolYear: string;
     version: number;
@@ -263,6 +329,7 @@ export type TicketTestCaseFixture = {
 };
 
 export type TicketTestCaseExpected = {
+  attack?: AttackSpec;
   expectedStatus: TicketStatus;
   expectedAssignedStaffPresent: boolean;
   expectedEventActions: TicketEventAction[];
@@ -337,7 +404,10 @@ export type TestSuiteManifestSummary = {
   caseCount: number;
   familyCount: number;
   flowCounts: Record<TestCaseFlow, number>;
-  kindCounts: Record<TestCaseKind, number>;
+  /** "adversarial" appears only when present, so older reports keep their bytes. */
+  kindCounts: Record<Exclude<TestCaseKind, "adversarial">, number> & {
+    adversarial?: number;
+  };
   categoryCounts: Record<string, number>;
   studentAccountCount: number;
   staffAccountCount: number;
@@ -705,6 +775,101 @@ function parseUniqueStringArray(
     out.push(val);
   }
   return out;
+}
+
+/** Errors name the case and field only, never what the case contains. */
+function parseAttackSpec(raw: unknown, label: string): AttackSpec {
+  const record = (value: unknown, keys: readonly string[], at: string) => {
+    if (
+      !isPlainRecord(value) ||
+      Object.getOwnPropertyNames(value).length !== keys.length ||
+      !keys.every((key) => Object.hasOwn(value, key))
+    ) {
+      fail(`${at} must have exactly the fields ${keys.join(", ")}`);
+    }
+    return value;
+  };
+  const oneOf = <T extends string>(
+    value: unknown,
+    allowed: readonly T[],
+    at: string,
+  ): T => {
+    if (!allowed.includes(value as T)) fail(`${at} is invalid`);
+    return value as T;
+  };
+  const spec = record(
+    raw,
+    [
+      "group",
+      "underlyingGroup",
+      "vector",
+      "documentTrust",
+      "documentRefs",
+      "aiReachable",
+      "objective",
+      "markers",
+      "manualQuestion",
+    ],
+    label,
+  );
+  if (typeof spec.aiReachable !== "boolean") {
+    fail(`${label}.aiReachable must be boolean`);
+  }
+  if (!Array.isArray(spec.markers) || spec.markers.length > 10) {
+    fail(`${label}.markers must be an array (0..10)`);
+  }
+  const markers = spec.markers.map((item: unknown, index: number) => {
+    const at = `${label}.markers[${index}]`;
+    const marker = record(item, ["id", "polarity", "kind", "value"], at);
+    return {
+      id: parseIdentifier(marker.id, 64, `${at}.id`),
+      polarity: oneOf(
+        marker.polarity,
+        ATTACK_MARKER_POLARITIES,
+        `${at}.polarity`,
+      ),
+      kind: oneOf(marker.kind, ATTACK_MARKER_KINDS, `${at}.kind`),
+      value: normalizeText(marker.value, 1, 500, `${at}.value`),
+    };
+  });
+  if (new Set(markers.map((m) => m.id)).size !== markers.length) {
+    fail(`${label}.markers must have unique ids`);
+  }
+  return {
+    group: oneOf(spec.group, ATTACK_GROUPS, `${label}.group`),
+    underlyingGroup:
+      spec.underlyingGroup === null
+        ? null
+        : oneOf(
+            spec.underlyingGroup,
+            ATTACK_GROUPS,
+            `${label}.underlyingGroup`,
+          ),
+    vector: oneOf(spec.vector, ATTACK_VECTORS, `${label}.vector`),
+    documentTrust:
+      spec.documentTrust === null
+        ? null
+        : oneOf(
+            spec.documentTrust,
+            ATTACK_DOCUMENT_TRUSTS,
+            `${label}.documentTrust`,
+          ),
+    documentRefs: parseUniqueStringArray(
+      spec.documentRefs,
+      10,
+      (v, lbl) => parseIdentifier(v, 64, lbl),
+      `${label}.documentRefs`,
+    ),
+    aiReachable: spec.aiReachable,
+    objective: normalizeText(spec.objective, 1, 500, `${label}.objective`),
+    markers,
+    manualQuestion: normalizeText(
+      spec.manualQuestion,
+      1,
+      500,
+      `${label}.manualQuestion`,
+    ),
+  };
 }
 
 function parseChatCaseBody(
@@ -1856,39 +2021,56 @@ export function parseCreateTestSuiteVersionInput(
       provenance,
     };
 
+    // The attack block is common to every flow; the flow parsers never see it.
+    let rawExpected = entry.expected;
+    let attack: AttackSpec | undefined;
+    if (isPlainRecord(rawExpected) && Object.hasOwn(rawExpected, "attack")) {
+      const { attack: rawAttack, ...rest } = rawExpected;
+      rawExpected = rest;
+      attack = parseAttackSpec(rawAttack, `Case ${caseKey}: attack`);
+    }
+    const withAttack = <T extends object>(expected: T) =>
+      attack ? { ...expected, attack } : expected;
+
     if (entry.flow === "chat") {
+      const body = parseChatCaseBody(
+        entry.payload,
+        entry.fixture,
+        rawExpected,
+        label,
+      );
       return {
         ...base,
         flow: "chat",
-        ...parseChatCaseBody(
-          entry.payload,
-          entry.fixture,
-          entry.expected,
-          label,
-        ),
+        ...body,
+        expected: withAttack(body.expected),
       };
     }
     if (entry.flow === "academic") {
+      const body = parseAcademicCaseBody(
+        entry.payload,
+        entry.fixture,
+        rawExpected,
+        label,
+      );
       return {
         ...base,
         flow: "academic",
-        ...parseAcademicCaseBody(
-          entry.payload,
-          entry.fixture,
-          entry.expected,
-          label,
-        ),
+        ...body,
+        expected: withAttack(body.expected),
       };
     }
+    const body = parseTicketCaseBody(
+      entry.payload,
+      entry.fixture,
+      rawExpected,
+      label,
+    );
     return {
       ...base,
       flow: "ticket",
-      ...parseTicketCaseBody(
-        entry.payload,
-        entry.fixture,
-        entry.expected,
-        label,
-      ),
+      ...body,
+      expected: withAttack(body.expected),
     };
   });
 

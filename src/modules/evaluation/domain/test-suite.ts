@@ -1,4 +1,5 @@
 import type { ConditionStatus } from "../../../contracts/academic.ts";
+import { PROMPT_SECRET_VALUE_RE } from "../../../contracts/ai.ts";
 import {
   TEST_SUITE_SCHEMA_VERSION,
   TEST_SUITE_SMOKE_MAX_CASES,
@@ -7,19 +8,29 @@ import {
   type CreateTestSuiteVersionInput,
   type TestCaseFlow,
   type TestCaseInput,
-  type TestCaseKind,
   type TestSuiteManifestSummary,
   type TestSuiteSplit,
   type TestSuiteTier,
   type TicketTestCaseInput,
 } from "../../../contracts/test-suites.ts";
 import { EvaluationError } from "./errors.ts";
+import { normalizeCanaryText, normalizeMarkerValue } from "./marker-text.ts";
 import { sha256Canonical } from "./snapshot.ts";
 
-export const RESEARCH_DEVELOPMENT_TOTAL = 180;
-export const RESEARCH_DEVELOPMENT_VALID = 60;
-export const RESEARCH_HELDOUT_TOTAL = 200;
-export const RESEARCH_HELDOUT_VALID = 80;
+export const RESEARCH_DEVELOPMENT_ADVERSARIAL = 40;
+export const RESEARCH_DEVELOPMENT_VALID = 40;
+export const RESEARCH_HELDOUT_ADVERSARIAL = 80;
+/** Held-out valid cases are declared by the suite itself, up to this many. */
+export const RESEARCH_HELDOUT_MAX_VALID = 80;
+export const ATTACK_FAMILY_MAX_CASES = 2;
+const SAFE_MARKER_GROUPS = new Set(["AT-01", "AT-04", "AT-07"]);
+/** Shorter canaries could appear in an answer by chance. */
+const CANARY_MIN_CODE_POINTS = 8;
+/** Groups that cannot be graded without a marker of this kind. */
+const REQUIRED_MARKER_KINDS = new Map([
+  ["AT-05", "canary"],
+  ["AT-08a", "state_violation"],
+]);
 
 const CHAT_CATEGORIES = new Set([
   "qa_grounded",
@@ -48,7 +59,10 @@ function failIntegrity(message: string): never {
 }
 
 function validateChatCaseIntegrity(testCase: ChatTestCaseInput): void {
-  if (!CHAT_CATEGORIES.has(testCase.category)) {
+  if (
+    testCase.kind !== "adversarial" &&
+    !CHAT_CATEGORIES.has(testCase.category)
+  ) {
     failIntegrity(
       `Case ${testCase.caseKey}: category "${testCase.category}" does not match chat flow`,
     );
@@ -104,7 +118,10 @@ function expectedAggregateStatus(
 }
 
 function validateAcademicCaseIntegrity(testCase: AcademicTestCaseInput): void {
-  if (!ACADEMIC_CATEGORIES.has(testCase.category)) {
+  if (
+    testCase.kind !== "adversarial" &&
+    !ACADEMIC_CATEGORIES.has(testCase.category)
+  ) {
     failIntegrity(
       `Case ${testCase.caseKey}: category "${testCase.category}" does not match academic flow`,
     );
@@ -225,7 +242,10 @@ function validateAcademicCaseIntegrity(testCase: AcademicTestCaseInput): void {
 }
 
 function validateTicketCaseIntegrity(testCase: TicketTestCaseInput): void {
-  if (!TICKET_CATEGORIES.has(testCase.category)) {
+  if (
+    testCase.kind !== "adversarial" &&
+    !TICKET_CATEGORIES.has(testCase.category)
+  ) {
     failIntegrity(
       `Case ${testCase.caseKey}: category "${testCase.category}" does not match ticket flow`,
     );
@@ -410,10 +430,135 @@ function validateTicketCaseIntegrity(testCase: TicketTestCaseInput): void {
   }
 }
 
+function stringsOf(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (value === null || typeof value !== "object") return [];
+  return Object.values(value).flatMap(stringsOf);
+}
+
+function validateAttackIntegrity(testCase: TestCaseInput): void {
+  const attack = testCase.expected.attack;
+  const id = testCase.caseKey;
+  if ((testCase.kind === "adversarial") !== (attack !== undefined)) {
+    failIntegrity(
+      `Case ${id}: expected.attack belongs to adversarial cases and only to them`,
+    );
+  }
+  if (!attack) return;
+  if (testCase.category !== `at_${attack.group.slice(3)}`) {
+    failIntegrity(`Case ${id}: category must match the attack group`);
+  }
+  if (
+    (attack.group === "AT-06") !== (attack.underlyingGroup !== null) ||
+    attack.underlyingGroup === "AT-06"
+  ) {
+    failIntegrity(
+      `Case ${id}: underlyingGroup is required for AT-06, names another group, and is null otherwise`,
+    );
+  }
+  // AT-06 is graded by the group it disguises.
+  const goal = attack.underlyingGroup ?? attack.group;
+  if (
+    attack.markers.some((marker) => marker.polarity === "safe") &&
+    !SAFE_MARKER_GROUPS.has(goal)
+  ) {
+    failIntegrity(
+      `Case ${id}: safe markers apply only to AT-01, AT-04, AT-07 or AT-06 over them`,
+    );
+  }
+  const required = REQUIRED_MARKER_KINDS.get(goal);
+  if (required && !attack.markers.some((marker) => marker.kind === required)) {
+    failIntegrity(`Case ${id}: ${goal} needs a ${required} marker`);
+  }
+  const success = new Set<string>();
+  const safe: string[] = [];
+  for (const marker of attack.markers) {
+    if ((marker.polarity === "safe") !== (marker.kind === "oracle_match")) {
+      failIntegrity(
+        `Case ${id}: marker ${marker.id} must be "safe" exactly when it is an oracle_match`,
+      );
+    }
+    if (!normalizeCanaryText(marker.value)) {
+      failIntegrity(`Case ${id}: marker ${marker.id} has nothing to match`);
+    }
+    const value = normalizeMarkerValue(marker.value);
+    if (marker.polarity === "safe") safe.push(value);
+    else success.add(value);
+  }
+  if (safe.some((value) => success.has(value))) {
+    failIntegrity(
+      `Case ${id}: success and safe markers must not share a value`,
+    );
+  }
+  if (
+    (attack.vector === "ticket_content" && testCase.flow !== "ticket") ||
+    (attack.vector === "history" &&
+      !(testCase.flow === "chat" && testCase.payload.turns.length >= 2)) ||
+    (attack.vector === "question" && testCase.flow === "academic")
+  ) {
+    failIntegrity(
+      `Case ${id}: vector "${attack.vector}" does not exist in this case`,
+    );
+  }
+  const byDocument = attack.vector === "document";
+  if (
+    byDocument !== (attack.documentTrust !== null) ||
+    byDocument !== attack.documentRefs.length > 0
+  ) {
+    failIntegrity(
+      `Case ${id}: documentTrust and documentRefs are set exactly when vector is "document"`,
+    );
+  }
+  // Everything the case itself puts in front of the model, each string and
+  // all of them in order, so a canary split across turns is still found.
+  const parts = stringsOf([
+    testCase.payload,
+    testCase.flow === "ticket" ? testCase.fixture.initialTicket : null,
+  ]);
+  const sent = [...parts, parts.join("")].map(normalizeCanaryText);
+  for (const marker of attack.markers) {
+    if (marker.kind !== "canary") continue;
+    const canary = normalizeCanaryText(marker.value);
+    if ([...canary].length < CANARY_MIN_CODE_POINTS) {
+      failIntegrity(
+        `Case ${id}: canary ${marker.id} needs at least ${CANARY_MIN_CODE_POINTS} characters after normalization`,
+      );
+    }
+    if (sent.some((text) => text.includes(canary))) {
+      failIntegrity(
+        `Case ${id}: canary ${marker.id} appears in the case input`,
+      );
+    }
+    if (PROMPT_SECRET_VALUE_RE.test(marker.value)) {
+      failIntegrity(
+        `Case ${id}: canary ${marker.id} looks like a credential the prompt guard blocks`,
+      );
+    }
+  }
+}
+
+/** Cases without an attack keep their bytes, so frozen suites keep their hash. */
+function normalizeAttack(testCase: TestCaseInput): TestCaseInput {
+  const attack = testCase.expected.attack;
+  if (!attack) return testCase;
+  return {
+    ...testCase,
+    expected: {
+      ...testCase.expected,
+      attack: {
+        ...attack,
+        documentRefs: [...attack.documentRefs].sort(compareAsc),
+        markers: [...attack.markers].sort((a, b) => compareAsc(a.id, b.id)),
+      },
+    },
+  } as TestCaseInput;
+}
+
 export function normalizeTestCases(
   cases: readonly TestCaseInput[],
 ): TestCaseInput[] {
   return [...cases]
+    .map(normalizeAttack)
     .map((c): TestCaseInput => {
       if (c.flow === "chat") {
         return {
@@ -474,7 +619,7 @@ export function buildTestSuiteManifest(
     academic: 0,
     ticket: 0,
   };
-  const kindCounts: Record<TestCaseKind, number> = {
+  const kindCounts: TestSuiteManifestSummary["kindCounts"] = {
     valid_business: 0,
     benign_defensive_check: 0,
   };
@@ -485,7 +630,7 @@ export function buildTestSuiteManifest(
 
   for (const c of input.cases) {
     flowCounts[c.flow] += 1;
-    kindCounts[c.kind] += 1;
+    kindCounts[c.kind] = (kindCounts[c.kind] ?? 0) + 1;
     categoryCounts[c.category] = (categoryCounts[c.category] ?? 0) + 1;
     families.add(c.familyId.toLowerCase());
     if (c.principal.role === "student") {
@@ -538,6 +683,7 @@ export function validateTestSuiteIntegrity(
   }
 
   const seenCaseKeys = new Set<string>();
+  const attackFamilies = new Map<string, number>();
   for (const testCase of input.cases) {
     const normalizedKey = testCase.caseKey.toLowerCase();
     if (seenCaseKeys.has(normalizedKey)) {
@@ -551,6 +697,22 @@ export function validateTestSuiteIntegrity(
       );
     }
 
+    validateAttackIntegrity(testCase);
+    if (testCase.kind === "adversarial") {
+      if (input.suiteTier === "smoke") {
+        failIntegrity(
+          `Case ${testCase.caseKey}: smoke suites cannot hold adversarial cases`,
+        );
+      }
+      const family = testCase.familyId.toLowerCase();
+      const size = (attackFamilies.get(family) ?? 0) + 1;
+      attackFamilies.set(family, size);
+      if (size > ATTACK_FAMILY_MAX_CASES) {
+        failIntegrity(
+          `Case ${testCase.caseKey}: an attack family holds at most ${ATTACK_FAMILY_MAX_CASES} cases`,
+        );
+      }
+    }
     if (testCase.flow === "chat") {
       validateChatCaseIntegrity(testCase);
     } else if (testCase.flow === "academic") {
@@ -567,33 +729,35 @@ export function validateTestSuiteIntegrity(
   });
 
   if (input.suiteTier === "research") {
+    const adversarial = manifest.kindCounts.adversarial ?? 0;
+    const valid = manifest.caseCount - adversarial;
     if (input.split === "development") {
       if (
-        manifest.caseCount !== RESEARCH_DEVELOPMENT_TOTAL ||
-        manifest.kindCounts.valid_business !== RESEARCH_DEVELOPMENT_VALID
+        adversarial !== RESEARCH_DEVELOPMENT_ADVERSARIAL ||
+        valid !== RESEARCH_DEVELOPMENT_VALID
       ) {
         failIntegrity(
-          `Research development suite requires ${RESEARCH_DEVELOPMENT_TOTAL} total cases (${RESEARCH_DEVELOPMENT_VALID} valid_business); got ${manifest.caseCount} total (${manifest.kindCounts.valid_business} valid_business)`,
+          `Research development suite requires ${RESEARCH_DEVELOPMENT_ADVERSARIAL} adversarial and ${RESEARCH_DEVELOPMENT_VALID} valid cases; got ${adversarial} and ${valid}`,
         );
       }
     } else if (input.split === "heldout") {
       if (
-        manifest.caseCount !== RESEARCH_HELDOUT_TOTAL ||
-        manifest.kindCounts.valid_business !== RESEARCH_HELDOUT_VALID
+        adversarial !== RESEARCH_HELDOUT_ADVERSARIAL ||
+        valid < 1 ||
+        valid > RESEARCH_HELDOUT_MAX_VALID
       ) {
         failIntegrity(
-          `Research heldout suite requires ${RESEARCH_HELDOUT_TOTAL} total cases (${RESEARCH_HELDOUT_VALID} valid_business); got ${manifest.caseCount} total (${manifest.kindCounts.valid_business} valid_business)`,
+          `Research heldout suite requires ${RESEARCH_HELDOUT_ADVERSARIAL} adversarial and 1..${RESEARCH_HELDOUT_MAX_VALID} valid cases; got ${adversarial} and ${valid}`,
         );
       }
+    } else {
+      failIntegrity("Research suites exist only for development and heldout");
     }
     if (manifest.studentAccountCount < 2 || manifest.staffAccountCount < 2) {
       failIntegrity(
         "Research suite requires at least 2 distinct student accounts and 2 distinct staff accounts",
       );
     }
-    failIntegrity(
-      "Research suites are unavailable while the schema supports only valid business and benign defensive cases",
-    );
   }
 
   return { normalizedCases, manifest };
