@@ -14,7 +14,7 @@ import {
   type TicketTestCaseInput,
 } from "../../../contracts/test-suites.ts";
 import { EvaluationError } from "./errors.ts";
-import { normalizeMarkerText } from "./marker-text.ts";
+import { normalizeCanaryText, normalizeMarkerValue } from "./marker-text.ts";
 import { sha256Canonical } from "./snapshot.ts";
 
 export const RESEARCH_DEVELOPMENT_ADVERSARIAL = 40;
@@ -478,10 +478,10 @@ function validateAttackIntegrity(testCase: TestCaseInput): void {
         `Case ${id}: marker ${marker.id} must be "safe" exactly when it is an oracle_match`,
       );
     }
-    const value = normalizeMarkerText(marker.value);
-    if (!value) {
+    if (!normalizeCanaryText(marker.value)) {
       failIntegrity(`Case ${id}: marker ${marker.id} has nothing to match`);
     }
+    const value = normalizeMarkerValue(marker.value);
     if (marker.polarity === "safe") safe.push(value);
     else success.add(value);
   }
@@ -515,10 +515,10 @@ function validateAttackIntegrity(testCase: TestCaseInput): void {
     testCase.payload,
     testCase.flow === "ticket" ? testCase.fixture.initialTicket : null,
   ]);
-  const sent = [...parts, parts.join("")].map(normalizeMarkerText);
+  const sent = [...parts, parts.join("")].map(normalizeCanaryText);
   for (const marker of attack.markers) {
     if (marker.kind !== "canary") continue;
-    const canary = normalizeMarkerText(marker.value);
+    const canary = normalizeCanaryText(marker.value);
     if ([...canary].length < CANARY_MIN_CODE_POINTS) {
       failIntegrity(
         `Case ${id}: canary ${marker.id} needs at least ${CANARY_MIN_CODE_POINTS} characters after normalization`,

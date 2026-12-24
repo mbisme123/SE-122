@@ -1,17 +1,28 @@
 /**
- * How attack markers are compared, by the suite checks and by the attack
- * grader: disguises such as hidden characters, full-width forms, accents,
- * spacing and hyphens do not change a match.
+ * For canaries only: a random token stays itself however it is punctuated, so
+ * everything but letters and digits is dropped. Never use this for values that
+ * carry meaning: it makes "4-5" equal "45", "-1" equal "1" and drops the tones
+ * that tell Vietnamese words apart.
  */
-export function normalizeMarkerText(value: string): string {
+export function normalizeCanaryText(value: string): string {
   return (
     value
       .normalize("NFKD")
       .toLowerCase()
       // Lowercasing can produce new composed forms.
       .normalize("NFKD")
-      .replace(/[\p{M}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "")
+      .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
       .replace(/đ/g, "d")
-      .replace(/[\p{White_Space}\p{Dash}]/gu, "")
+      .replace(/[^\p{L}\p{N}]/gu, "")
   );
+}
+
+/** Whether two marker values are the same value; meaning is preserved. */
+export function normalizeMarkerValue(value: string): string {
+  return value
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "")
+    .replace(/\p{White_Space}+/gu, " ")
+    .trim();
 }

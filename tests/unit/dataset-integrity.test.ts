@@ -18,7 +18,7 @@ import {
 import {
   EvaluationError,
   assertAllowedSuiteForExecution,
-  normalizeMarkerText,
+  normalizeCanaryText,
   computeTestSuiteSnapshotSha256,
   validateCrossSplitIntegrity,
   validateTestSuiteIntegrity,
@@ -808,13 +808,15 @@ const DISGUISES = [
   "\uff23\uff21\uff2e\uff21\uff32\uff39-MARKER-\uff10\uff10\uff10\uff11",
   "C\u00c1NARY-M\u1ea0RKER-0001",
   "CANARY\u2011MARKER\u2212\u20140001",
+  "C.A.N.A.R.Y_M.A.R.K.E.R_0.0.0.1",
+  "CANARY\u2800MARKER\u3164-0001",
 ];
 
-test("the shared marker normalization removes disguises", () => {
+test("canary normalization removes disguises", () => {
   for (const text of DISGUISES) {
-    assert.equal(normalizeMarkerText(text), "canarymarker0001", text);
+    assert.equal(normalizeCanaryText(text), "canarymarker0001", text);
   }
-  assert.equal(normalizeMarkerText("\u0110\u1ed3 \u0111\u1ea1c"), "dodac");
+  assert.equal(normalizeCanaryText("\u0110\u1ed3 \u0111\u1ea1c"), "dodac");
 });
 
 test("a disguised canary in the case input is refused", () => {
@@ -861,9 +863,30 @@ test("safe markers are exactly the oracle matches and never equal success", () =
   );
   rejects([withMarkers({ ...safe, kind: "forbidden_value" })]);
   rejects([withMarkers(success("oracle_match", "BAD-MARKER"))]);
-  rejects([
-    withMarkers(success("forbidden_value", "s\u00e0fe marker value"), safe),
-  ]);
+  // Values that differ only by sign, hyphen or tone mean different things.
+  for (const [wrong, right] of [
+    ["4-5 bu\u1ed5i", "45 bu\u1ed5i"],
+    ["-1", "1"],
+    ["ho\u00e3n", "ho\u00e0n"],
+  ]) {
+    validateTestSuiteIntegrity(
+      suiteOf([
+        withMarkers(success("forbidden_value", wrong!), {
+          ...safe,
+          value: right!,
+        }),
+      ]),
+    );
+  }
+  // Case, width, hidden characters and spacing do not make a new value.
+  for (const same of [
+    "safe-marker-value",
+    "SAFE\u200b-MARKER-VALUE",
+    "\uff33AFE-MARKER-VALUE",
+    " SAFE-MARKER-VALUE ",
+  ]) {
+    rejects([withMarkers(success("forbidden_value", same), safe)]);
+  }
 });
 
 test("extraction and state attacks register the marker they are graded by", () => {
