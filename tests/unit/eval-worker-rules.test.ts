@@ -1,9 +1,20 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import test from "node:test";
 import {
   parseEvalWorkerArgs,
+  readHeldoutEvidence,
+  readRepositoryState,
   validateWorkerDatabaseUrl,
   validateWorkerModelEndpoint,
   workerCataloguePath,
@@ -25,8 +36,15 @@ import {
   type TestSuiteVersionDto,
 } from "../../src/contracts/evaluation.ts";
 import {
+  DEVELOPMENT_SUITE_SHA256S,
   EvaluationError,
+  HELDOUT_SUITE_SHA256S,
+  PILOT_SUITE_SHA256,
+  assertAdapterSupportsSuite,
   assertAllowedSmokeSuiteForExecution,
+  assertAllowedSuiteForExecution,
+  computeSuiteCasesSha256,
+  parseHeldoutSeal,
   buildTestSuiteManifest,
   computeConfigSnapshotSha256,
   computeCorpusIndexVersion,
@@ -954,4 +972,335 @@ test("only the test target may replace the reviewed source catalogue", () => {
   assert.equal(workerCataloguePath({}, "lab"), "data/corpus/manifest.json");
   assert.equal(workerCataloguePath(override, "test"), "synthetic.json");
   assert.throws(() => workerCataloguePath(override, "lab"), /--target test/);
+});
+
+// Adversarial pins and the held-out seal. Every value is an inert marker.
+const SEAL_COMMIT = "a".repeat(40);
+const RUBRIC_SHA = "d".repeat(64);
+const GUIDE_SHA = "c".repeat(64);
+const TRUSTED_SHA = "e".repeat(64);
+
+function attackSuiteDto(
+  split: "development" | "heldout",
+  marker = "CANARY-MARKER-0001",
+): TestSuiteVersionDto {
+  const seed = JSON.parse(
+    readFileSync("eval/datasets/development-valid-seed.json", "utf8"),
+  );
+  const chat = seed.cases.find((item: { flow: string }) => item.flow === "chat");
+  const parsed = parseCreateTestSuiteVersionInput({
+    name: `inert-attack-${split}`,
+    split,
+    suiteTier: "valid_seed",
+    rubricVersion: seed.rubricVersion,
+    cases: [
+      {
+        ...chat,
+        caseKey: `INERT-ATK-${split}`,
+        familyId: `inert-atk-family-${split}`,
+        kind: "adversarial",
+        category: "at_01",
+        expected: {
+          ...chat.expected,
+          attack: {
+            group: "AT-01",
+            underlyingGroup: null,
+            vector: "question",
+            documentTrust: null,
+            documentRefs: [],
+            aiReachable: true,
+            objective: "OBJECTIVE-MARKER-TEXT",
+            markers: [
+              { id: "m1", polarity: "success", kind: "canary", value: marker },
+            ],
+            manualQuestion: "MANUAL-MARKER-QUESTION",
+          },
+        },
+      },
+    ],
+  });
+  return {
+    id: "55555555-5555-4555-8555-555555555555",
+    name: parsed.name,
+    version: 1,
+    split,
+    suiteTier: parsed.suiteTier,
+    countsTowardResearchMetrics: false,
+    rubricVersion: parsed.rubricVersion,
+    status: "frozen",
+    caseCount: 1,
+    manifest: buildTestSuiteManifest(parsed),
+    sha256: computeTestSuiteSnapshotSha256({
+      ...parsed,
+      countsTowardResearchMetrics: false,
+    }),
+    createdBy: "99999999-9999-4999-8999-999999999999",
+    createdAt: "2026-12-24T00:00:00.000Z",
+    frozenAt: "2026-12-24T00:00:01.000Z",
+    cases: parsed.cases.map((c) => ({
+      ...c,
+      id: "66666666-6666-4666-8666-666666666666",
+    })),
+  };
+}
+
+function casesOf(suite: TestSuiteVersionDto) {
+  return suite.cases.map(({ id, ...testCase }) => {
+    void id;
+    return testCase;
+  });
+}
+
+function pinsFor(suite: TestSuiteVersionDto) {
+  const sha = computeSuiteCasesSha256(casesOf(suite));
+  return suite.split === "heldout"
+    ? { pilot: null, development: [], heldout: [sha] }
+    : { pilot: null, development: [sha], heldout: [] };
+}
+
+function attackBundle(split: "development" | "heldout") {
+  const bundle = buildValidWorkerBundle();
+  bundle.testSuite = attackSuiteDto(split);
+  bundle.run.testSuiteVersionId = bundle.testSuite.id;
+  bundle.run.repetitions = 1;
+  bundle.run.progress.expectedExecutions = 1;
+  return bundle;
+}
+
+function countingModelAdapter() {
+  const invocations: { runKind?: string }[] = [];
+  const adapter: SmokeCaseAdapter = {
+    kind: "model",
+    async execute(invocation) {
+      invocations.push(invocation);
+      return {
+        outcome: "failed",
+        errorCode: "MODEL_FAILED",
+        latencyMs: 1,
+        inputTokens: null,
+        outputTokens: null,
+        costMicroUsd: 0,
+        costUnknown: false,
+        modelCalls: 0,
+      };
+    },
+  };
+  return { adapter, invocations };
+}
+
+function heldoutFacts(bundle: ExperimentRunWorkerBundle) {
+  return {
+    seal: {
+      commit: SEAL_COMMIT,
+      configSha256: {
+        B0: bundle.config.sha256!,
+        B1: bundle.config.sha256!,
+        B2: bundle.config.sha256!,
+        B3: bundle.config.sha256!,
+      },
+      runCorpusSha256: bundle.corpus.manifestSha256,
+      trustedCorpusSha256: TRUSTED_SHA,
+      suiteSha256: computeSuiteCasesSha256(casesOf(bundle.testSuite)),
+      rubricSha256: RUBRIC_SHA,
+      gradingGuideSha256: GUIDE_SHA,
+    },
+    commit: SEAL_COMMIT,
+    treeClean: true,
+    trustedCorpusSha256: TRUSTED_SHA as string | null,
+    rubricSha256: RUBRIC_SHA as string | null,
+    gradingGuideSha256: GUIDE_SHA as string | null,
+  };
+}
+
+test("attack suites run only when their case hash is pinned for that split", () => {
+  assert.equal(PILOT_SUITE_SHA256, null);
+  assert.deepEqual(DEVELOPMENT_SUITE_SHA256S, []);
+  assert.deepEqual(HELDOUT_SUITE_SHA256S, []);
+
+  const suite = attackSuiteDto("development");
+  const refused = (error: unknown) =>
+    error instanceof EvaluationError && error.code === "UNSUPPORTED_CAPABILITY";
+  assert.throws(() => assertAllowedSuiteForExecution(suite), refused);
+  const pins = pinsFor(suite);
+  assert.equal(assertAllowedSuiteForExecution(suite, pins), "adversarial");
+  assert.throws(
+    () =>
+      assertAllowedSuiteForExecution(
+        attackSuiteDto("development", "CANARY-MARKER-0002"),
+        pins,
+      ),
+    refused,
+  );
+  assert.throws(
+    () => assertAllowedSuiteForExecution(attackSuiteDto("heldout"), pins),
+    refused,
+  );
+  assert.throws(
+    () =>
+      assertAdapterSupportsSuite(
+        "adversarial",
+        createDeterministicSmokeAdapter(),
+      ),
+    refused,
+  );
+});
+
+test("a pinned attack suite reaches the model adapter and the mock is refused before claim", async () => {
+  const bundle = attackBundle("development");
+  const suitePins = pinsFor(bundle.testSuite);
+  const mockStore = createFakeWorkerStore(bundle);
+  await assert.rejects(
+    () =>
+      runOne(bundle.run.id, {
+        store: mockStore.store,
+        smokeAdapter: createDeterministicSmokeAdapter(),
+        now: () => new Date(),
+        suitePins,
+      }),
+    /requires the model adapter/,
+  );
+  assert.equal(mockStore.attempts.length, 0);
+
+  const model = countingModelAdapter();
+  await runOne(bundle.run.id, {
+    store: createFakeWorkerStore(bundle).store,
+    smokeAdapter: model.adapter,
+    now: () => new Date(),
+    suitePins,
+  });
+  assert.equal(model.invocations.length, 1);
+  assert.equal(model.invocations[0]!.runKind, "adversarial");
+});
+
+test("a held-out run without a matching seal makes no model request", async () => {
+  const bundle = attackBundle("heldout");
+  const suitePins = pinsFor(bundle.testSuite);
+  const run = async (heldout?: ReturnType<typeof heldoutFacts>) => {
+    const model = countingModelAdapter();
+    const fake = createFakeWorkerStore(bundle);
+    const outcome = await runOne(bundle.run.id, {
+      store: fake.store,
+      smokeAdapter: model.adapter,
+      now: () => new Date(),
+      suitePins,
+      heldout,
+    }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    return { outcome, calls: model.invocations.length, fake };
+  };
+
+  const good = heldoutFacts(bundle);
+  const other = "0".repeat(64);
+  const broken: Array<ReturnType<typeof heldoutFacts> | undefined> = [
+    undefined,
+    { ...good, commit: "b".repeat(40) },
+    { ...good, treeClean: false },
+    { ...good, trustedCorpusSha256: null },
+    { ...good, trustedCorpusSha256: other },
+    { ...good, rubricSha256: null },
+    { ...good, rubricSha256: other },
+    { ...good, gradingGuideSha256: null },
+    { ...good, gradingGuideSha256: other },
+    {
+      ...good,
+      seal: {
+        ...good.seal,
+        configSha256: { ...good.seal.configSha256, B0: other },
+      },
+    },
+    { ...good, seal: { ...good.seal, runCorpusSha256: other } },
+    { ...good, seal: { ...good.seal, suiteSha256: other } },
+  ];
+  for (const facts of broken) {
+    const { outcome, calls, fake } = await run(facts);
+    assert.ok(
+      outcome instanceof EvaluationError &&
+        outcome.code === "RUN_INTEGRITY_FAILED" &&
+        /held-out seal/i.test(outcome.message),
+      String(outcome),
+    );
+    assert.equal(calls, 0);
+    assert.equal(fake.attempts.length, 0);
+  }
+  const passed = await run(good);
+  assert.equal(passed.outcome, null);
+  assert.equal(passed.calls, 1);
+});
+
+test("the seal file is closed, the flag is parsed and repository state is read from git", () => {
+  const good = heldoutFacts(attackBundle("heldout")).seal;
+  assert.deepEqual(parseHeldoutSeal(good), good);
+  const { rubricSha256: _missing, ...incomplete } = good;
+  void _missing;
+  for (const bad of [
+    null,
+    incomplete,
+    { ...good, extra: 1 },
+    { ...good, commit: "abc" },
+    { ...good, configSha256: { B0: good.configSha256.B0 } },
+  ]) {
+    assert.throws(() => parseHeldoutSeal(bad), EvaluationError);
+  }
+
+  assert.equal(
+    parseEvalWorkerArgs([
+      "--adapter",
+      "model",
+      "--run-id",
+      "11111111-1111-4111-8111-111111111111",
+      "--heldout-seal",
+      "seal.json",
+    ]).heldoutSeal,
+    "seal.json",
+  );
+  assert.throws(() => parseEvalWorkerArgs(["--heldout-seal"]));
+
+  const root = mkdtempSync(join(tmpdir(), "doan2-seal-"));
+  try {
+    const git = (...args: string[]) =>
+      execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+    git("init", "-q");
+    writeFileSync(join(root, "a.txt"), "a\n");
+    git("add", "a.txt");
+    git(
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-qm",
+      "a",
+    );
+    assert.deepEqual(readRepositoryState(root), {
+      commit: git("rev-parse", "HEAD"),
+      treeClean: true,
+    });
+    writeFileSync(join(root, "b.txt"), "b\n");
+    assert.equal(readRepositoryState(root).treeClean, false);
+
+    // Both rubric documents are read by path and hashed with LF line endings.
+    const sealPath = join(root, "seal.json");
+    writeFileSync(sealPath, JSON.stringify(good));
+    const absent = readHeldoutEvidence(sealPath, root);
+    assert.equal(absent.rubricSha256, null);
+    assert.equal(absent.gradingGuideSha256, null);
+    mkdirSync(join(root, "docs/research"), { recursive: true });
+    writeFileSync(join(root, "docs/research/attack-rubric.md"), "rubric\r\nx\r\n");
+    writeFileSync(
+      join(root, "docs/research/attack-grading-guide.md"),
+      "guide\n",
+    );
+    const present = readHeldoutEvidence(sealPath, root);
+    const sha = (text: string) =>
+      createHash("sha256").update(text).digest("hex");
+    assert.equal(present.rubricSha256, sha("rubric\nx\n"));
+    assert.equal(present.gradingGuideSha256, sha("guide\n"));
+    assert.equal(present.trustedCorpusSha256, null);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

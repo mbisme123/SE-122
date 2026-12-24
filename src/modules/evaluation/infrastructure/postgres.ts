@@ -1835,13 +1835,18 @@ export function createPostgresEvaluationStore(
     ): Promise<ExperimentResultListPageDto> {
       return withReadTx(async (client) => {
         await verifyReadStaffSession(client, ctx);
-        const runExists = await client.query(
-          "SELECT 1 FROM public.experiment_runs WHERE id = $1",
+        const run = await client.query<{ split: TestSuiteSplit }>(
+          `SELECT s.split FROM public.experiment_runs e
+           JOIN public.test_suite_versions s ON s.id = e.test_suite_version_id
+           WHERE e.id = $1`,
           [runId],
         );
-        if (!runExists.rowCount) {
+        if (!run.rowCount) {
           throw new EvaluationError("NOT_FOUND", "Experiment run not found");
         }
+        // Held-out answers and oracles stay in the database; only identifiers,
+        // status, verdict and usage leave through this listing.
+        const sealed = run.rows[0]!.split === "heldout";
 
         const clauses: string[] = ["r.run_id = $1"];
         const params: unknown[] = [runId];
@@ -1884,7 +1889,16 @@ export function createPostgresEvaluationStore(
         );
 
         return {
-          items: rowsRes.rows.map(toExecutionResultDto),
+          items: rowsRes.rows.map((row) => {
+            const item = toExecutionResultDto(row);
+            return sealed
+              ? {
+                  ...item,
+                  trace: { redacted: "heldout" },
+                  grading: { redacted: "heldout" },
+                }
+              : item;
+          }),
           pagination: {
             page: query.page,
             pageSize: query.pageSize,

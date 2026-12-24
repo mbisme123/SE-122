@@ -48,14 +48,24 @@ export {
 } from "./domain/reporting.ts";
 export { EvaluationError, type EvaluationErrorCode } from "./domain/errors.ts";
 export {
+  parseHeldoutSeal,
+  type HeldoutSeal,
+  type HeldoutSealEvidence,
+} from "./domain/heldout-seal.ts";
+export {
+  DEVELOPMENT_SUITE_SHA256S,
   FIXED_SMOKE_CASES_SHA256,
   FUNCTIONAL_CASES_SHA256,
+  HELDOUT_SUITE_SHA256S,
+  PILOT_SUITE_SHA256,
   assertAdapterSupportsSuite,
+  computeSuiteCasesSha256,
   assertAllowedSmokeSuiteForExecution,
   assertAllowedSuiteForExecution,
   createDeterministicSmokeAdapter,
   gradeSmokeObservedAgainstOracle,
   isAllowedSmokeCaseKey,
+  type AttackSuitePins,
   type SmokeAdapterInvocation,
   type SmokeAdapterResult,
   type SmokeChatObserved,

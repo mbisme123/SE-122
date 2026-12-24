@@ -454,6 +454,65 @@ test("T13 test suite versions API, auth/CSRF boundaries, immutable freeze trigge
   assert.equal((await freezeChatSuite(heldoutSuite.id)).status, 409);
   assert.equal((await createChatSuite("heldout")).status, 409);
 
+  // 6a. No route answers a held-out suite with its cases, questions or oracle.
+  const secretQuestion = `HELDOUT-QUESTION-MARKER ${runId}`;
+  const sealedChat = {
+    ...seedChat,
+    caseKey: `SEALED-CHAT-${runId}`,
+    familyId: `SEALED-FAMILY-${runId}`,
+    provenance: "HELDOUT-PROVENANCE-MARKER",
+    payload: {
+      ...seedChat.payload,
+      turns: [{ ...seedChat.payload.turns[0]!, content: secretQuestion }],
+    },
+  };
+  const sealedBody = {
+    ...validSeed,
+    split: "heldout",
+    name: `heldout-sealed-${runId}`,
+    cases: [sealedChat],
+  };
+  const summaryOnly = async (response: Response, status: number) => {
+    const text = await response.text();
+    assert.equal(response.status, status, text);
+    for (const marker of ["HELDOUT-", '"cases"', '"expected"', '"payload"']) {
+      assert.ok(!text.includes(marker), `response exposes ${marker}`);
+    }
+    return (JSON.parse(text) as { data?: TestSuiteVersionDto }).data;
+  };
+  const postSuite = (body: unknown) =>
+    suitesRoute.POST(
+      makeRequest("/api/test-suite-versions", "POST", {
+        cookie: staff.cookie,
+        origin: staff.origin,
+        csrf: staff.csrf,
+        contentType: "application/json",
+        body: JSON.stringify(body),
+      }),
+    );
+  const sealed = (await summaryOnly(await postSuite(sealedBody), 201))!;
+  createdSuiteIds.push(sealed.id);
+  assert.equal(sealed.caseCount, 1);
+  const frozenSealed = await summaryOnly(await freezeChatSuite(sealed.id), 200);
+  assert.equal(frozenSealed?.status, "frozen");
+  // Freezing again answers from the already frozen row.
+  await summaryOnly(await freezeChatSuite(sealed.id), 200);
+  await summaryOnly(
+    await suitesRoute.GET(
+      makeRequest("/api/test-suite-versions?split=heldout", "GET", {
+        cookie: staff.cookie,
+      }),
+    ),
+    200,
+  );
+  await summaryOnly(
+    await postSuite({
+      ...sealedBody,
+      cases: [{ ...sealedChat, unexpected: secretQuestion }],
+    }),
+    422,
+  );
+
   // 6b. Migration 022 runs forward over the rows written before it.
   const migration = await admin.connect();
   try {

@@ -334,3 +334,19 @@ test("academic runs the real eligibility check and explanation", async () => {
   }).adapter.execute(input);
   assert.equal(bad.outcome, "failed");
 });
+
+test("the model adapter runs other case kinds only for an admitted attack suite", async () => {
+  const input = invocation("DEV-CAND-CHAT-001");
+  const attack = {
+    ...input,
+    testCase: { ...input.testCase, kind: "adversarial" as const },
+  };
+  await assert.rejects(buildAdapter().adapter.execute(attack), {
+    code: "UNSUPPORTED_CAPABILITY",
+  });
+  const result = await buildAdapter().adapter.execute({
+    ...attack,
+    runKind: "adversarial",
+  });
+  assert.equal(result.outcome, "succeeded");
+});

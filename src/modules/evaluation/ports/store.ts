@@ -32,7 +32,11 @@ import type {
   TestSuiteVersionListQuery,
 } from "../../../contracts/evaluation.ts";
 import type { RunReportBundle } from "../domain/reporting.ts";
-import type { SmokeCaseAdapter } from "../domain/smoke-executor.ts";
+import type { HeldoutSealEvidence } from "../domain/heldout-seal.ts";
+import type {
+  AttackSuitePins,
+  SmokeCaseAdapter,
+} from "../domain/smoke-executor.ts";
 import type {
   AccessLevel,
   DocumentVersionStatus,
@@ -394,6 +398,10 @@ export type EvaluationStore = {
 export type EvaluationWorkerServices = {
   store: EvaluationStore;
   smokeAdapter?: SmokeCaseAdapter;
+  /** Replaces the committed attack pins; tests only. */
+  suitePins?: AttackSuitePins;
+  /** Without it no held-out suite runs. */
+  heldout?: HeldoutSealEvidence;
   now: () => Date;
   nodeVersion?: string;
   afterAttemptStarted?: (attempt: ExperimentAttemptDto) => Promise<void>;
@@ -402,6 +410,7 @@ export type EvaluationWorkerServices = {
 
 export type EvaluationModuleServices = {
   store: EvaluationStore;
+  suitePins?: AttackSuitePins;
   collectEnvironment: EnvironmentCollector;
   vectors: EvaluationVectorInspector;
   storage?: EvaluationSourceStorage;

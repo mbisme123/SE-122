@@ -104,6 +104,16 @@ function handleFailure(cause: unknown): NextResponse {
   return errorResponse(503, "DEPENDENCY_UNAVAILABLE");
 }
 
+/** Held-out cases go in through this API and never come back out. */
+function withoutHeldoutCases<T extends { split: string; cases: unknown }>(
+  suite: T,
+): T | Omit<T, "cases"> {
+  if (suite.split !== "heldout") return suite;
+  const { cases, ...summary } = suite;
+  void cases;
+  return summary;
+}
+
 async function authenticateStaff(
   request: NextRequest,
   requireMutationCsrf: boolean,
@@ -343,7 +353,9 @@ export async function testSuiteVersionsPost(
       throw new RequestError(400, "INVALID_REQUEST");
     }
     const body = await readJsonObjectBody(request, MAX_TEST_SUITE_BODY_BYTES);
-    const created = await createTestSuiteVersion(ctx, body);
+    const created = withoutHeldoutCases(
+      await createTestSuiteVersion(ctx, body),
+    );
     return jsonResponse(created, ctx.requestId, 201);
   } catch (cause) {
     return handleFailure(cause);
@@ -363,7 +375,7 @@ export async function testSuiteVersionFreezePost(
       throw new RequestError(400, "INVALID_REQUEST");
     }
     await readEmptyOrEmptyObjectBody(request);
-    const frozen = await freezeTestSuite(ctx, id);
+    const frozen = withoutHeldoutCases(await freezeTestSuite(ctx, id));
     return jsonResponse(frozen, ctx.requestId, 200);
   } catch (cause) {
     return handleFailure(cause);

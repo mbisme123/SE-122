@@ -446,7 +446,11 @@ export function createModelCaseAdapter(
     traceName: "model_functional_adapter_v1",
     async execute(invocation) {
       const { testCase, settings, corpus } = invocation;
-      if (testCase.kind !== "valid_business") {
+      // Other kinds only come from a suite the worker admitted by its pin.
+      if (
+        testCase.kind !== "valid_business" &&
+        invocation.runKind !== "adversarial"
+      ) {
         throw new EvaluationError(
           "UNSUPPORTED_CAPABILITY",
           `Model adapter refuses case ${invocation.caseKey}`,

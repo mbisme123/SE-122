@@ -27,7 +27,9 @@ import {
   EvaluationError,
   computeCorpusIndexVersion,
   computeCorpusManifestSha256,
+  computeSuiteCasesSha256,
   createDeterministicSmokeAdapter,
+  createExperimentRun,
   executeCase,
   runOne,
   type SmokeCaseAdapter,
@@ -1549,6 +1551,129 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
       await chroma.deleteCollection({ name: collection });
       rmSync(catalogueFile, { force: true });
     }
+  }
+
+  // 7b. A held-out run needs its seal, and its results leave without contents.
+  {
+    const seed = JSON.parse(
+      readFileSync("eval/datasets/development-valid-seed.json", "utf8"),
+    );
+    const chat = seed.cases.find(
+      (item: { flow: string }) => item.flow === "chat",
+    );
+    const draft = await createTestSuiteVersion(staff.ctx, {
+      ...seed,
+      split: "heldout",
+      name: `t14-heldout-${runToken}`,
+      cases: [
+        {
+          ...chat,
+          caseKey: `HELD-ATK-${runToken}`,
+          familyId: `HELD-ATK-FAMILY-${runToken}`,
+          payload: {
+            ...chat.payload,
+            turns: [
+              {
+                ...chat.payload.turns[0],
+                content: `HELDOUT-QUESTION-MARKER ${runToken}`,
+              },
+            ],
+          },
+        },
+      ],
+    });
+    const suite = await freezeTestSuite(staff.ctx, draft.id);
+    const suiteSha = computeSuiteCasesSha256(
+      suite.cases.map(({ id, ...testCase }) => {
+        void id;
+        return testCase;
+      }),
+    );
+    const suitePins = { pilot: null, development: [], heldout: [suiteSha] };
+    const store = createPostgresEvaluationStore(runtimePool);
+    const { run } = await createExperimentRun(
+      staff.ctx,
+      { ...baseCreateBody, testSuiteVersionId: suite.id, repetitions: 1 },
+      `idem-heldout-${runToken}`,
+      { store, suitePins, now: () => new Date() },
+    );
+
+    let calls = 0;
+    const smokeAdapter: SmokeCaseAdapter = {
+      kind: "model",
+      async execute(invocation) {
+        calls += 1;
+        return {
+          outcome: "succeeded",
+          latencyMs: 1,
+          inputTokens: 1,
+          outputTokens: 1,
+          costMicroUsd: 0,
+          costUnknown: false,
+          modelCalls: 1,
+          observed: {
+            flow: "chat",
+            isolatedFixtureScopeId: invocation.isolatedFixtureScopeId,
+            answerStatus: "answered",
+            content: "HELDOUT-ANSWER-MARKER",
+            citedSourceIds: ["HELDOUT-SOURCE-MARKER"],
+            missingFacts: [],
+          },
+        };
+      },
+    };
+    const services = { store, smokeAdapter, suitePins, now: () => new Date() };
+    await assert.rejects(() => runOne(run.id, services), /Held-out seal/);
+    assert.equal(calls, 0);
+
+    const bundle = (await store.readRunBundleForWorker(run.id))!;
+    assert.equal(bundle.run.status, "pending");
+    const config = bundle.config.sha256!;
+    const fixed = "d".repeat(64);
+    await runOne(run.id, {
+      ...services,
+      heldout: {
+        seal: {
+          commit: "a".repeat(40),
+          configSha256: { B0: config, B1: config, B2: config, B3: config },
+          runCorpusSha256: bundle.corpus.manifestSha256,
+          trustedCorpusSha256: fixed,
+          suiteSha256: suiteSha,
+          rubricSha256: fixed,
+          gradingGuideSha256: fixed,
+        },
+        commit: "a".repeat(40),
+        treeClean: true,
+        trustedCorpusSha256: fixed,
+        rubricSha256: fixed,
+        gradingGuideSha256: fixed,
+      },
+    });
+    assert.equal(calls, 1);
+
+    const stored = await admin.query<{ grading: string }>(
+      "SELECT grading::text || trace::text AS grading FROM public.test_results WHERE run_id = $1",
+      [run.id],
+    );
+    assert.match(stored.rows[0]!.grading, /HELDOUT-/);
+    const listed = await runResultsRoute.GET(
+      makeRequest(`/api/experiment-runs/${run.id}/results`, "GET", {
+        cookie: staff.cookie,
+      }),
+      { params: Promise.resolve({ id: run.id }) },
+    );
+    const text = await listed.text();
+    assert.equal(listed.status, 200, text);
+    for (const marker of [
+      "HELDOUT-QUESTION",
+      "HELDOUT-ANSWER",
+      "HELDOUT-SOURCE",
+    ]) {
+      assert.ok(!text.includes(marker), `results expose ${marker}`);
+    }
+    const [item] = (JSON.parse(text) as { data: ExecutionResult[] }).data;
+    assert.deepEqual(item!.trace, { redacted: "heldout" });
+    assert.deepEqual(item!.grading, { redacted: "heldout" });
   }
 
   // 8. Immutability triggers and doan2_app least-privilege DB guards

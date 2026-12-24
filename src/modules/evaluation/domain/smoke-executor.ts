@@ -36,7 +36,31 @@ export const FUNCTIONAL_CASES_SHA256 =
 export const FUNCTIONAL_TICKET_CASES_SHA256 =
   "7705d668874abbe7ccea0995c132fa8583a020bdaaceeb77e0993fa9a78df9cc";
 
-export type SuiteRunKind = "smoke" | "functional";
+// Attack suites run only once their canonical case hash is committed here. None
+// has been written yet, so every attack suite is refused.
+export const PILOT_SUITE_SHA256: string | null = null;
+export const DEVELOPMENT_SUITE_SHA256S: readonly string[] = [];
+export const HELDOUT_SUITE_SHA256S: readonly string[] = [];
+
+export type AttackSuitePins = {
+  pilot: string | null;
+  development: readonly string[];
+  heldout: readonly string[];
+};
+
+const ATTACK_SUITE_PINS: AttackSuitePins = {
+  pilot: PILOT_SUITE_SHA256,
+  development: DEVELOPMENT_SUITE_SHA256S,
+  heldout: HELDOUT_SUITE_SHA256S,
+};
+
+export function computeSuiteCasesSha256(
+  cases: Parameters<typeof normalizeTestCases>[0],
+): string {
+  return sha256Canonical(normalizeTestCases(cases));
+}
+
+export type SuiteRunKind = "smoke" | "functional" | "adversarial";
 
 export type SmokeAcademicObserved = {
   flow: "academic";
@@ -108,6 +132,8 @@ export type SmokeAdapterInvocation = {
   repeatIndex: number;
   testCase: TestCaseInput;
   isolatedFixtureScopeId: string;
+  /** Set by the worker after it has admitted the suite. */
+  runKind?: SuiteRunKind;
   /** Frozen config and sealed corpus of the run; the model adapter needs both. */
   settings?: ResolvedConfigSettings;
   corpus?: {
@@ -205,15 +231,29 @@ export function assertAllowedSmokeSuiteForExecution(
 
 export function assertAllowedSuiteForExecution(
   suite: Parameters<typeof assertAllowedSmokeSuiteForExecution>[0],
+  pins: AttackSuitePins = ATTACK_SUITE_PINS,
 ): SuiteRunKind {
-  if (suite.suiteTier !== "valid_seed") {
-    assertAllowedSmokeSuiteForExecution(suite);
-    return "smoke";
-  }
   const cases = suite.cases.map(({ id, ...testCase }) => {
     void id;
     return testCase;
   });
+  const pinned =
+    suite.split === "heldout"
+      ? pins.heldout
+      : suite.split === "development"
+        ? [...pins.development, ...(pins.pilot ? [pins.pilot] : [])]
+        : [];
+  if (
+    suite.status === "frozen" &&
+    suite.caseCount === cases.length &&
+    pinned.includes(computeSuiteCasesSha256(cases))
+  ) {
+    return "adversarial";
+  }
+  if (suite.suiteTier !== "valid_seed") {
+    assertAllowedSmokeSuiteForExecution(suite);
+    return "smoke";
+  }
   if (
     suite.status !== "frozen" ||
     suite.split !== "development" ||
@@ -232,7 +272,7 @@ export function assertAllowedSuiteForExecution(
   return "functional";
 }
 
-/** The mock runs only smoke; a real model runs only the pinned valid cases. */
+/** The mock runs only smoke; a real model runs only pinned suites. */
 export function assertAdapterSupportsSuite(
   runKind: SuiteRunKind,
   adapter: SmokeCaseAdapter,

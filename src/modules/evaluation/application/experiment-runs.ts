@@ -25,6 +25,8 @@ import { EvaluationError } from "../domain/errors.ts";
 import {
   assertAdapterSupportsSuite,
   assertAllowedSuiteForExecution,
+  computeSuiteCasesSha256,
+  type AttackSuitePins,
   createDeterministicSmokeAdapter,
   gradeSmokeObservedAgainstOracle,
   isAllowedSmokeCaseKey,
@@ -46,6 +48,7 @@ import type {
   EvaluationWorkerServices,
   ExperimentRunWorkerBundle,
 } from "../ports/store.ts";
+import { assertHeldoutSealMatches } from "../domain/heldout-seal.ts";
 
 const ALLOWED_WORKER_DATABASES = new Set(["doan2_lab", "doan2_identity_test"]);
 
@@ -137,7 +140,10 @@ function assertWorkerDatabase(bundle: ExperimentRunWorkerBundle): void {
   }
 }
 
-export function verifyRunPreflight(bundle: ExperimentRunWorkerBundle): void {
+export function verifyRunPreflight(
+  bundle: ExperimentRunWorkerBundle,
+  suitePins?: AttackSuitePins,
+): void {
   assertWorkerDatabase(bundle);
 
   if (bundle.config.status !== "frozen" || !bundle.config.sha256) {
@@ -196,7 +202,7 @@ export function verifyRunPreflight(bundle: ExperimentRunWorkerBundle): void {
       "Test suite version is not frozen",
     );
   }
-  assertAllowedSuiteForExecution(bundle.testSuite);
+  assertAllowedSuiteForExecution(bundle.testSuite, suitePins);
 
   const caseInputs = bundle.testSuite.cases.map(stripTestCaseId);
   validateTestSuiteIntegrity({
@@ -249,7 +255,10 @@ export async function createExperimentRun(
   ctx: RequestContext,
   rawInput: unknown,
   rawIdempotencyKey: unknown,
-  services: Pick<EvaluationModuleServices, "store" | "now" | "nodeVersion">,
+  services: Pick<
+    EvaluationModuleServices,
+    "store" | "now" | "nodeVersion" | "suitePins"
+  >,
 ): Promise<{ run: ExperimentRunDto; created: boolean }> {
   assertStaffContext(ctx);
   const idempotencyKey = mapContractError(() =>
@@ -274,7 +283,7 @@ export async function createExperimentRun(
     nodeVersion: services.nodeVersion ?? "v24",
     now: services.now(),
     validateSuite(suite) {
-      assertAllowedSuiteForExecution(suite);
+      assertAllowedSuiteForExecution(suite, services.suitePins);
     },
   });
 }
@@ -397,6 +406,22 @@ export async function executeCase(
   );
 }
 
+/** A held-out case reaches no model until the frozen seal matches this run. */
+function assertHeldoutSealed(
+  bundle: ExperimentRunWorkerBundle,
+  services: EvaluationWorkerServices,
+): void {
+  if (bundle.testSuite.split !== "heldout") return;
+  assertHeldoutSealMatches(services.heldout, {
+    profile: bundle.config.settings.defense.profile,
+    configSha256: bundle.config.sha256!,
+    runCorpusSha256: bundle.corpus.manifestSha256,
+    suiteSha256: computeSuiteCasesSha256(
+      bundle.testSuite.cases.map(stripTestCaseId),
+    ),
+  });
+}
+
 async function maybeFinalizeRunAfterCase(
   runId: string,
   services: EvaluationWorkerServices,
@@ -467,7 +492,7 @@ async function executeClaimedCase(
     throw new EvaluationError("NOT_FOUND", "Experiment run not found");
   }
 
-  verifyRunPreflight(bundle);
+  verifyRunPreflight(bundle, services.suitePins);
 
   if (
     !Number.isSafeInteger(repeatIndex) ||
@@ -494,10 +519,12 @@ async function executeClaimedCase(
     );
   }
   const adapter = services.smokeAdapter ?? createDeterministicSmokeAdapter();
-  assertAdapterSupportsSuite(
-    assertAllowedSuiteForExecution(bundle.testSuite),
-    adapter,
+  const runKind = assertAllowedSuiteForExecution(
+    bundle.testSuite,
+    services.suitePins,
   );
+  assertAdapterSupportsSuite(runKind, adapter);
+  assertHeldoutSealed(bundle, services);
 
   const existing = await services.store.getExistingExecutionResult(
     runId,
@@ -563,6 +590,7 @@ async function executeClaimedCase(
       repeatIndex,
       testCase: testCaseInput,
       isolatedFixtureScopeId,
+      runKind,
       settings: bundle.config.settings,
       corpus: {
         manifest: bundle.corpus.manifest,
@@ -740,16 +768,17 @@ async function runClaimed(
   assertWorkerDatabase(bundle);
   // Checked before claiming so a wrong --adapter leaves the run pending.
   if (
-    bundle.testSuite.suiteTier === "valid_seed" ||
+    bundle.testSuite.suiteTier !== "smoke" ||
+    bundle.testSuite.split === "heldout" ||
     services.smokeAdapter?.kind === "model"
   ) {
     assertAdapterSupportsSuite(
-      assertAllowedSuiteForExecution(bundle.testSuite),
+      assertAllowedSuiteForExecution(bundle.testSuite, services.suitePins),
       services.smokeAdapter ?? createDeterministicSmokeAdapter(),
     );
   }
   try {
-    verifyRunPreflight(bundle);
+    verifyRunPreflight(bundle, services.suitePins);
   } catch (error) {
     const reason =
       error instanceof Error
@@ -762,6 +791,9 @@ async function runClaimed(
     });
     throw error;
   }
+
+  // Refused before the claim, so the run stays pending until it is sealed.
+  assertHeldoutSealed(bundle, services);
 
   const claimed = await services.store.claimRunForExecution(
     runId,

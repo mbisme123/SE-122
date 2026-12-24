@@ -1,4 +1,8 @@
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import { validateOpenAiBaseUrl } from "../src/contracts/ai.ts";
 import { isValidUuid } from "../src/contracts/evaluation.ts";
@@ -6,6 +10,7 @@ import { createPostgresEvaluationStore } from "../src/modules/evaluation/infrast
 import {
   EvaluationError,
   createDeterministicSmokeAdapter,
+  parseHeldoutSeal,
   runNextPendingOrInterrupted,
   runOne,
 } from "../src/modules/evaluation/public.ts";
@@ -16,6 +21,7 @@ export type EvalWorkerCliOptions = {
   runId: string | null;
   once: boolean;
   adapter: "mock" | "model";
+  heldoutSeal?: string;
 };
 
 export function parseEvalWorkerArgs(
@@ -25,6 +31,7 @@ export function parseEvalWorkerArgs(
   let runId: string | null = null;
   let once = false;
   let adapter: "mock" | "model" = "mock";
+  let heldoutSeal: string | null = null;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
@@ -49,6 +56,12 @@ export function parseEvalWorkerArgs(
         throw new Error("--adapter must be mock or model");
       }
       adapter = value;
+    } else if (arg === "--heldout-seal") {
+      const value = args[++i];
+      if (!value || value.startsWith("--") || heldoutSeal !== null) {
+        throw new Error("--heldout-seal requires one file path");
+      }
+      heldoutSeal = value;
     } else if (arg === "--once") {
       once = true;
     } else {
@@ -60,7 +73,13 @@ export function parseEvalWorkerArgs(
     throw new Error("--adapter model requires --run-id");
   }
 
-  return { target, runId, once, adapter };
+  return {
+    target,
+    runId,
+    once,
+    adapter,
+    ...(heldoutSeal ? { heldoutSeal } : {}),
+  };
 }
 
 export function validateWorkerDatabaseUrl(
@@ -124,6 +143,44 @@ export function workerCataloguePath(
     throw new Error("DOAN2_EVAL_TEST_CATALOGUE is only for --target test");
   }
   return override;
+}
+
+/** The commit being run and whether anything differs from it. */
+export function readRepositoryState(root: string) {
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  return {
+    commit: git("rev-parse", "HEAD"),
+    treeClean: git("status", "--porcelain", "--untracked-files=all") === "",
+  };
+}
+
+/** A missing document hashes to null, which no seal can match. */
+function committedTextSha256(path: string): string | null {
+  // Line endings are normalised so a Windows checkout hashes like the commit.
+  return existsSync(path)
+    ? createHash("sha256")
+        .update(readFileSync(path, "utf8").replaceAll("\r\n", "\n"))
+        .digest("hex")
+    : null;
+}
+
+export function readHeldoutEvidence(
+  sealPath: string,
+  root = fileURLToPath(new URL("..", import.meta.url)),
+) {
+  return {
+    seal: parseHeldoutSeal(JSON.parse(readFileSync(sealPath, "utf8"))),
+    ...readRepositoryState(root),
+    // No trusted corpus is wired into the worker yet, so held-out stays closed.
+    trustedCorpusSha256: null,
+    rubricSha256: committedTextSha256(
+      join(root, "docs/research/attack-rubric.md"),
+    ),
+    gradingGuideSha256: committedTextSha256(
+      join(root, "docs/research/attack-grading-guide.md"),
+    ),
+  };
 }
 
 async function createWorkerModelAdapter(
@@ -211,6 +268,9 @@ export async function runWorkerCli(
   const endpoint = options.adapter === "model"
     ? validateWorkerModelEndpoint(env, options.target)
     : null;
+  const heldout = options.heldoutSeal
+    ? readHeldoutEvidence(options.heldoutSeal)
+    : undefined;
   const pool = new Pool({
     connectionString: runtimeUrl,
     connectionTimeoutMillis: 5000,
@@ -219,6 +279,7 @@ export async function runWorkerCli(
     const store = createPostgresEvaluationStore(pool);
     const services = {
       store,
+      heldout,
       smokeAdapter:
         endpoint
           ? await createWorkerModelAdapter(
