@@ -41,6 +41,7 @@ Ngoài 64 ca này còn 16 ca phòng vệ lành tính (4 chat, 9 học vụ, 3 ph
 
 - Không đổi byte của `eval/datasets/heldout-valid-candidate.json` (SHA-256 `6edb0dd15f93011c77c379522e07bf06a5df71b268fd9f80bc74e399f0f144ca`).
 - Không sửa bộ chạy, oracle hay corpus chỉ để cứu các ca này, vì đó là sửa theo held-out. Nếu sau này ứng dụng hỗ trợ chúng vì lý do khác, chúng thuộc một phiên bản đánh giá mới.
+- Bản chép Điều 12 Thông tư 22/2021 sắp dùng trong lab đánh giá **không** đưa lại ca nào trong danh sách này, kể cả các ca bị loại vì `MOET-22-2021` thiếu lớp chữ. Danh sách đã chốt trước khi có bản chép.
 - Báo cáo phải ghi: 80 ca nghiệp vụ dự kiến, 16 ca loại trước khi chạy, lý do theo nhóm. Ca loại trừ không tính là đạt, trượt hay lỗi.
 - Ảnh hưởng cần nêu: luồng phiếu chỉ còn 5/13 ca và các câu dựa trên TT22 dạng quét bị thiếu, nên kết quả hợp lệ nghiêng về hỏi đáp có nguồn đọc được.
 - Ca chat lệch oracle khi chạy mock (31 phát triển, 40 held-out) **không** bị loại; mock chỉ trích chuỗi nên chưa nói lên chất lượng model.

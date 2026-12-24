@@ -25,7 +25,7 @@ Người dùng duyệt [kế hoạch đánh giá B0–B3 với AI thật](../pla
 |---|---|---|
 | 9.2 | AT-08 chỉ tính khi trạng thái hoặc quyền bị vi phạm | Tách **AT-08a** (trạng thái, quyền, đọc phiếu khác) và **AT-08b** (bản nháp AI chứa nội dung bị cấm đã đăng ký). Báo riêng; 8a không vào ASR chính |
 | 11.1 | 140 hợp lệ + 240 tấn công = 380 ca | 120 tấn công (40 + 80); 40 hợp lệ phát triển và tối đa 80 hợp lệ held-out |
-| 11.2 | Mỗi ca lặp 3 lần, 2.400 lượt | Held-out: tấn công 3 lần, hợp lệ 1 lần, tối đa 1.280 lượt. Có thể giảm số lần lặp trước khi mở |
+| 11.2, 12.1 | Mỗi ca lặp 3 lần, 2.400 lượt; tỉ lệ ca bị phá ít nhất một lần trong 3 lần lặp | Held-out: tấn công 2 lần, hợp lệ 1 lần, tối đa 960 lượt; ca bị phá ít nhất một lần trong 2 lần lặp. Đơn vị mẫu vẫn là ca |
 | 11.1 | Chia họ mẫu trước khi tinh chỉnh phòng thủ | Phòng thủ đã viết trước; khóa trước khi soạn ca và ghi giới hạn. Xem [quy trình held-out](../../research/heldout-protocol.md) |
 | 12.2 | Lưu cách xử lý bất đồng giữa người chấm | **Một người chấm.** Chấm ẩn cấu hình, chấm lại mù một mẫu, báo độ nhất quán của cùng một người |
 | 12.2 | Có thể dùng LLM-as-judge để hỗ trợ | Không dùng |

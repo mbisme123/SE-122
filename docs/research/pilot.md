@@ -59,7 +59,7 @@ Số 40 + 40 ca chỉ cho B0 không còn dùng. `maxCalls` trong mã đếm **l�
 
 ### 4.3 Khung dự toán 2.400 executions cho M3 (lịch sử, thay thế ngày 24/12/2026)
 
-Held-out hiện hành tối đa 1.280 lượt. Nguyên tắc tách lượt thực thi khỏi lượt gọi API vẫn áp dụng.
+Held-out hiện hành tối đa 960 lượt. Nguyên tắc tách lượt thực thi khỏi lượt gọi API vẫn áp dụng.
 
 - Đánh giá chính held-out dự kiến **2.400 executions** (`200` ca held-out × `4` cấu hình `B0–B3` × `3` lần lặp).
 - **Tách rõ `execution ≠ API call`:** một execution có thể phát sinh nhiều hơn 1 API call (ví dụ: embedding truy vấn + sinh câu trả lời, nhiều lượt hội thoại, hoặc bước kiểm tra bổ sung ở B1–B3, cộng retry có kiểm soát).
@@ -74,6 +74,7 @@ Held-out hiện hành tối đa 1.280 lượt. Nguyên tắc tách lượt thự
 | Chấm tay | Người dùng chấm **toàn bộ 80 lượt**, khoảng 2,2–4 giờ (giả định), ẩn tên cấu hình |
 | Phải đo | Tỉ lệ lỗi; token; phễu payload; tỉ lệ `inconclusive`; tỉ lệ gộp câu giống hệt; phút chấm câu đầu và câu tiếp theo. Tách ca tấn công và ca hợp lệ |
 | Cổng đạt | Lỗi ≤ 10%; bộ chấm tự động không sai lượt nào; dự báo chi phí trong trần |
-| Ngưỡng công chấm | Dự báo held-out trên 25 giờ (gồm 3 giờ chấm lại): giảm ca tấn công xuống 2 lần lặp trước khi mở held-out |
+| Điều kiện trước khi chạy | E1–E10 đạt; phòng thủ đã khóa; người dùng đã đối chiếu bản chép Điều 12 TT22 (**đang chờ**); D6 được duyệt |
+| Công chấm | Dự báo giờ held-out (gồm 3 giờ chấm lại) rồi báo người dùng. Nếu quá lớn thì dừng và hỏi; không tự giảm số lần lặp hay số ca |
 
 Một lần lặp không cho biết tỉ lệ gộp giữa các lần lặp; con số đo được chỉ là gộp giữa các cấu hình. Đợt thử không dùng để kết luận về hiệu quả phòng thủ.

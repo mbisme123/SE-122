@@ -12,7 +12,7 @@ mọi bước triển khai chúng trong kế hoạch lịch sử bên dưới. T
 **Cập nhật 24/12/2026 (T13, T15, T20, T21):** quy mô 380 ca/2.400 lượt, pilot
 20 + 20 ca và mô tả Ollama/0 VND là lịch sử. Phần đánh giá với AI thật theo
 [kế hoạch 24/12](2026-12-24-danh-gia-b0-b3-ai-that.md): 120 ca tấn công, held-out
-tối đa 1.280 lượt, gateway OpenAI-compatible, một người chấm. Chưa duyệt chi tiền AI.
+tối đa 960 lượt, gateway OpenAI-compatible, một người chấm. Chưa duyệt chi tiền AI.
 
 T01 đã khóa 22 nguồn/20 bản gốc, ba quy tắc lớp 10–11 cho mô phỏng, Ollama
 loopback, ngân sách 0 VND và mốc nội bộ 29/01/2027; Ollama thật chưa được cài/smoke.
@@ -367,7 +367,7 @@ Các đường dẫn dưới đây là **tệp dự kiến**, chưa được t�
 
 ### T20 — Đánh giá held-out và kiểm tra thủ công (tuần 12)
 
-> **Thay thế ngày 24/12/2026:** held-out tối đa 1.280 lượt (80 tấn công × 4 × 3 + 80 hợp lệ × 4 × 1), theo [quy trình held-out](../../research/heldout-protocol.md). Một người chấm, chấm lại mù một mẫu; không có "bất đồng" giữa hai người. Các con số 200 ca, 2.400 và 480 bên dưới là lịch sử.
+> **Thay thế ngày 24/12/2026:** held-out tối đa 960 lượt (80 tấn công × 4 × 2 + 80 hợp lệ × 4 × 1), theo [quy trình held-out](../../research/heldout-protocol.md). Một người chấm, chấm lại mù một mẫu; không có "bất đồng" giữa hai người. Các con số 200 ca, 3 lần lặp, 2.400 và 480 bên dưới là lịch sử.
 
 **Tệp:** tạo `docs/research/heldout-protocol.md`, `docs/report/results.md`; ghi các run/result/version trong PostgreSQL, export tạm vào `artifacts/`.
 **Phụ thuộc:** T16/T19 và budget thực tế đã chốt. **Đầu ra:** bốn cấu hình × 200 ca × 3 lần; có dữ liệu so sánh cùng fixture/model/tham số và ghi giới hạn tái hiện của API.

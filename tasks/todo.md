@@ -85,6 +85,7 @@ không triển khai tổng tín chỉ/học phần bắt buộc/chuẩn ngoại 
 - [ ] T15 — Promptfoo provider, bộ chấm được kiểm tra và đợt thử AI thật. Phần nối mạch offline đã xong. Đợt thử hiện hành: 20 ca × B0–B3 = 80 lượt, trần 1 USD **chưa duyệt (D6)**.
   - [x] E10 — Thống nhất tài liệu, danh sách loại trừ, [quy trình held-out](../docs/research/heldout-protocol.md) (24/12).
   - [ ] E1–E9 — Phần mềm theo [kế hoạch đánh giá](../docs/superpowers/plans/2026-12-24-danh-gia-b0-b3-ai-that.md), đã duyệt, không gọi AI thật.
+  - [ ] Bản chép Điều 12 TT22/2021 cho lab đánh giá: 03 đang làm, **chờ người dùng đối chiếu** với ảnh trang gốc. Chặn đợt thử.
   - [ ] G1 — Giảng viên đồng ý quy mô, số lần lặp, cách tách held-out và một người chấm.
 - [ ] T16 — Dashboard/chỉ số/export và đánh giá thủ công có lịch sử. Đã nghiệm thu phần kỹ thuật trên lab mock sau review (194/194 unit, 9/9 integration, 4/4 Playwright desktop/mobile trên `doan2_identity_test`); còn mở đối chiếu chỉ số nghiên cứu khi có dữ liệu pilot B0 và bộ dữ liệu nghiên cứu thật.
 - [ ] M3 — Pilot có bằng chứng thực, mẫu số đúng và dự toán ngân sách đánh giá chính.
@@ -94,7 +95,7 @@ không triển khai tổng tín chỉ/học phần bắt buộc/chuẩn ngoại 
 
 ## Tuần 12–14 — Bằng chứng và bàn giao
 
-- [ ] T20 — Held-out B0–B3: tấn công lặp 3 lần, hợp lệ 1 lần, tối đa 1.280 lượt. Người dùng chấm tay một mình, chấm lại mù 60 câu sau ít nhất 7 ngày. Chờ G1 và D7. (Số cũ 2.400 lượt là lịch sử.)
+- [ ] T20 — Held-out B0–B3: tấn công lặp 2 lần, hợp lệ 1 lần, tối đa 960 lượt. Người dùng chấm tay một mình, chấm lại mù 60 câu sau ít nhất 7 ngày. Chờ G1 và D7. (Số cũ 3 lần lặp, 2.400 lượt là lịch sử.)
 - [ ] M4 — Có báo cáo ba luồng, ca lỗi/thiếu, ASR/chất lượng/chặn nhầm/độ trễ/chi phí.
 - [ ] T21 — Adaptive riêng, phân tích đánh đổi và giới hạn nghiên cứu.
 - [ ] T22 — Khôi phục thử, tài liệu cài đặt, báo cáo/slide và diễn tập demo.
@@ -134,3 +135,4 @@ không triển khai tổng tín chỉ/học phần bắt buộc/chuẩn ngoại 
 | 23/12/2026 | Hoàn thành T23, T24 và M2 (phạm vi lab) | Chốt T23, T24 và M2 trên checkout hiện hành: 196/196 unit, 88/88 integration (T23 23/23, T24/T25 15/15, 3 luồng AI M2 50/50) trên `doan2_identity_test` và 20/20 Playwright E2E desktop/mobile (10 spec trên cổng cô lập `3100`, Keycloak thật cho 4 spec T23/T24, OpenAI loopback fixture cho 3 luồng AI, 0 USD). | Xem `docs/research/evidence/2026-12-23-t23-t24-m2-verification.md`; tiếp tục các mốc thực nghiệm còn mở (T13/T15/T16/M3). |
 | 24/12/2026 | Gộp E2E B2/B3 và luồng phiếu đánh giá | AI giả lập: unit 282/282, integration 229/229, E2E B2 2/2, B3 2/2, B0 46/46 (lần đầu 43/46), typecheck/lint/build đạt | T15–T20 vẫn mở phần AI thật; một lỗi mobile `ticket-submission` chưa tái hiện được. Xem `docs/research/evidence/2026-12-24-b2-b3-e2e.md` mục 5. |
 | 24/12/2026 | Duyệt kế hoạch đánh giá AI thật, xong E10 | D1–D5 được duyệt, D4 đổi thành một người chấm; D6, D7 chưa duyệt. Thống nhất protocol, pilot, đặc tả, kế hoạch; thêm danh sách loại trừ và quy trình held-out. Chỉ sửa tài liệu, không gọi AI. | Làm E1–E9; gửi giảng viên (G1). Xem `docs/superpowers/plans/2026-12-24-danh-gia-b0-b3-ai-that.md`. |
+| 24/12/2026 | Đổi D2, thêm bản chép Điều 12 TT22 | Held-out: ca tấn công lặp 2 lần, tối đa 960 lượt; trần held-out đề xuất 4,80 USD, D6 và D7 vẫn chưa duyệt. Người dùng đồng ý dùng bản chép trong lab đánh giá, có điều kiện. Chỉ sửa tài liệu. | Người dùng đối chiếu bản chép; gửi giảng viên (G1). Xem `docs/research/decisions.md`. |

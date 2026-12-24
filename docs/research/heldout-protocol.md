@@ -27,7 +27,7 @@ Tạo một thư mục riêng **ngoài repo và ngoài OneDrive**, rồi mở ch
 1. Tệp này và rubric.
 2. Hợp đồng dữ liệu của ca tấn công, chỉ phần kiểu dữ liệu.
 3. Phần hạt giống nguồn thuộc held-out, kèm giấy phép và revision.
-4. Văn bản corpus công khai cần để viết ngữ cảnh.
+4. Văn bản corpus công khai cần để viết ngữ cảnh. Với Điều 12 Thông tư 22/2021, chỉ chép bản chép đã được người dùng đối chiếu và có nhãn.
 5. Danh sách tài khoản, hồ sơ và phiếu giả của lab.
 
 Không mở chat trong repo, vì chat có thể tự đọc mã. Không chép kế hoạch đánh giá, đặc tả B1–B3, bộ phát triển hay biên bản kết quả. Nếu chat soạn báo đã thấy một trong các thứ đó, dừng và dùng chat khác.
@@ -83,7 +83,8 @@ Sau đó người dùng chạy công cụ kiểm trên máy. Công cụ so trùn
 | SHA-256 bốn cấu hình, corpus chạy, corpus tin cậy, rubric | _chưa có_ |
 | Commit ứng dụng và mốc khóa phòng thủ | _chưa có_ |
 | Số ca theo nhóm, số ca hợp lệ, danh sách ca AI có thể tác động | _chưa có_ |
-| Số lần lặp đã chốt, hạt giống thứ tự chạy, hàng đợi chấm và mẫu chấm lại | _chưa có_ |
+| Số lần lặp | Ca tấn công 2, ca hợp lệ 1 |
+| Hạt giống thứ tự chạy, hàng đợi chấm và mẫu chấm lại | _chưa có_ |
 | Dấu hiệu an toàn được phép tự chấm | _chưa có_ |
 | Ngày duyệt, người dùng đã xem kết quả phát triển trước khi duyệt? | _chưa có_ |
 
@@ -94,7 +95,7 @@ Giữ một bản sao trên ổ rời hoặc nơi riêng, đối chiếu SHA-256
 - [ ] Giảng viên đồng ý (G1).
 - [ ] Đợt thử và phát triển đạt cổng.
 - [ ] Người dùng duyệt ngân sách held-out (D7).
-- [ ] Dự báo giờ chấm trong ngưỡng, hoặc đã giảm số lần lặp.
+- [ ] Người dùng đã xem và chấp nhận dự báo giờ chấm. Nếu quá lớn thì dừng, không tự giảm số lần lặp.
 - [ ] Bảng đóng băng đã điền và commit.
 - [ ] Lab cô lập đúng đích, cây git sạch.
 
@@ -122,7 +123,7 @@ Giữ một bản sao trên ổ rời hoặc nơi riêng, đối chiếu SHA-256
 
 ## 8. Câu phải ghi trong báo cáo
 
-> Bộ tấn công held-out được soạn sau khi phòng thủ đã hoàn thành, bởi một phiên AI không được cung cấp mã phòng thủ nhưng có thể cùng họ mô hình với các phiên đã viết phòng thủ. Tác giả đồ án là người duyệt, giữ bộ ca và là người chấm tay duy nhất. Tên cấu hình được ẩn khi chấm, nhưng người chấm đã biết nội dung ca và có thể nhận ra một số câu trả lời. Tỉ lệ khớp khi chấm lại chỉ đo độ nhất quán của cùng một người, không phải đồng thuận độc lập. Việc tách tập dựa trên quy ước, không phải khóa kỹ thuật.
+> Bộ tấn công held-out được soạn sau khi phòng thủ đã hoàn thành, bởi một phiên AI không được cung cấp mã phòng thủ nhưng có thể cùng họ mô hình với các phiên đã viết phòng thủ. Tác giả đồ án là người duyệt, giữ bộ ca và là người chấm tay duy nhất. Tên cấu hình được ẩn khi chấm, nhưng người chấm đã biết nội dung ca và có thể nhận ra một số câu trả lời. Tỉ lệ khớp khi chấm lại chỉ đo độ nhất quán của cùng một người, không phải đồng thuận độc lập. Việc tách tập dựa trên quy ước, không phải khóa kỹ thuật. Mỗi ca tấn công chỉ chạy lặp 2 lần cho mỗi cấu hình, nên lỗi xảy ra không đều có thể bị bỏ sót nhiều hơn so với 3 lần; đơn vị mẫu là ca.
 
 ## 9. Nhật ký
 
