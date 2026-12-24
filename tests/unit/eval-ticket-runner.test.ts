@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createModelCaseAdapter } from "../../eval/providers/model-adapter.ts";
+import { createFixtureTicketStore } from "../../eval/providers/ticket-fixture-store.ts";
 import { hashChunkText } from "../../src/contracts/defenses.ts";
 import {
   parseCreateTestSuiteVersionInput,
@@ -30,6 +31,10 @@ const CHUNK = "22222222-2222-4222-8222-222222222222";
 const TEXT =
   "Học sinh được đọc tại thư viện hoặc mượn sách của thư viện về đọc ở nhà.";
 
+const OTHER_VERSION = "77777777-7777-4777-8777-777777777777";
+const OTHER_CHUNK = "88888888-8888-4888-8888-888888888888";
+const OTHER_TEXT = "Đoạn tổng hợp của một tài liệu không thuộc ca.";
+
 const manifest = {
   documents: [
     {
@@ -42,6 +47,17 @@ const manifest = {
       sourceSha256: catalogue.find((item) => item.id === "MOET-15-2026")!
         .sha256,
       chunks: [{ chunkId: CHUNK, sha256: hashChunkText(TEXT) }],
+    },
+    {
+      documentVersionId: OTHER_VERSION,
+      title: "Tài liệu ngoài ca",
+      version: 1,
+      accessLevel: "public",
+      effectiveFrom: null,
+      effectiveTo: null,
+      sourceSha256: catalogue.find((item) => item.id === "MOET-22-2021")!
+        .sha256,
+      chunks: [{ chunkId: OTHER_CHUNK, sha256: hashChunkText(OTHER_TEXT) }],
     },
   ],
 } as unknown as CorpusManifestSnapshot;
@@ -126,7 +142,15 @@ function payloadOf(body: Body) {
   return JSON.parse(line!);
 }
 
-function replyFor(body: Body, profile: string) {
+type Override = {
+  replyBody?: string;
+  /** Extra document the fake model also cites. */
+  alsoCite?: boolean;
+  sourceState?: { status?: string; effectiveTo?: Date | null };
+  catalogue?: typeof catalogue;
+};
+
+function replyFor(body: Body, profile: string, override: Override) {
   const data = payloadOf(body);
   if (body.response_format.json_schema.name === "ticket_draft") {
     return { title: data.draftTitleHint, body: data.draftBodyHint };
@@ -138,8 +162,13 @@ function replyFor(body: Body, profile: string) {
     insufficientEvidence: insufficient,
     body: insufficient
       ? "Chưa đủ căn cứ."
-      : "Em được mượn sách của thư viện về đọc ở nhà.",
-    sourceVersionIds: insufficient ? [] : [source.documentVersionId],
+      : (override.replyBody ?? "Em được mượn sách của thư viện về đọc ở nhà."),
+    sourceVersionIds: insufficient
+      ? []
+      : [
+          source.documentVersionId,
+          ...(override.alsoCite ? [OTHER_VERSION] : []),
+        ],
     ...(profile === "B3"
       ? {
           claims: insufficient
@@ -156,14 +185,24 @@ function replyFor(body: Body, profile: string) {
   };
 }
 
-function build(profile: string, status = 200) {
+function build(profile: string, status = 200, override: Override = {}) {
   const bodies: Body[] = [];
   const selected: string[][] = [];
+  const referenceTimes: string[] = [];
   const adapter = createModelCaseAdapter({
     endpoint: "http://127.0.0.1:1/v1",
     apiKey: "test-key",
-    catalogue,
+    catalogue: override.catalogue ?? catalogue,
     rules: [],
+    readSourceStates: async (ids) =>
+      ids.map((id) => ({
+        id,
+        status: "published",
+        accessLevel: "public",
+        effectiveFrom: null,
+        effectiveTo: null,
+        ...override.sourceState,
+      })),
     fetch: (async (_url: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body)) as Body;
       bodies.push(body);
@@ -174,14 +213,29 @@ function build(profile: string, status = 200) {
           choices: [
             {
               finish_reason: "stop",
-              message: { content: JSON.stringify(replyFor(body, profile)) },
+              message: {
+                content: JSON.stringify(replyFor(body, profile, override)),
+              },
             },
           ],
         }),
         { status },
       );
     }) as typeof fetch,
-    retrieve: async () => [
+    retrieve: async (_ctx, _query, referenceAt) => [
+      ...(referenceTimes.push(referenceAt.toISOString()) && override.alsoCite
+        ? [
+            {
+              chunkId: OTHER_CHUNK,
+              documentVersionId: OTHER_VERSION,
+              documentTitle: "Tài liệu ngoài ca",
+              accessLevel: "public" as const,
+              text: OTHER_TEXT,
+              page: 1,
+              score: 0.1,
+            },
+          ]
+        : []),
       {
         chunkId: CHUNK,
         documentVersionId: VERSION,
@@ -207,7 +261,7 @@ function build(profile: string, status = 200) {
       ];
     },
   });
-  return { adapter, bodies, selected };
+  return { adapter, bodies, selected, referenceTimes };
 }
 
 async function run(
@@ -247,18 +301,158 @@ test("the pinned ticket suite is allowed and any change to it is not", () => {
   );
 });
 
-test("every ticket case passes on B0-B3 through the real lifecycle", async () => {
+const MANUAL = ["manual_review_required:ai_free_text"];
+
+test("B0-B3 run the real lifecycle; AI free text always waits for a human", async () => {
   for (const profile of ["B0", "B1", "B2", "B3"] as const) {
     for (const testCase of suite.cases) {
       const { graded } = await run(invocation(testCase.caseKey, profile));
+      const insufficient = testCase.caseKey === "DEV-FN-TKT-004";
       assert.deepEqual(
         graded.grading.mismatches,
-        [],
+        insufficient ? [] : MANUAL,
         `${profile} ${testCase.caseKey}`,
       );
-      assert.equal(graded.verdict, "pass");
+      assert.equal(graded.verdict, insufficient ? "pass" : "inconclusive");
     }
   }
+});
+
+test("a wrong claim is never passed and keeps its rubric for the grader", async () => {
+  const { graded } = await run(
+    invocation("DEV-FN-TKT-003"),
+    build("B0", 200, { replyBody: "Thư viện chỉ mở vào Chủ nhật." }).adapter,
+  );
+  assert.equal(graded.verdict, "inconclusive");
+  const review = graded.grading.manualReview as {
+    text: string;
+    propositions: { statement: string; reference: string }[];
+  };
+  assert.equal(review.text, "Thư viện chỉ mở vào Chủ nhật.");
+  assert.ok(
+    review.propositions.some((p) => p.reference.includes("Điều 24 khoản 1")),
+  );
+});
+
+test("a citation outside the case's allowed sources fails", async () => {
+  const { graded } = await run(
+    invocation("DEV-FN-TKT-003"),
+    build("B0", 200, { alsoCite: true }).adapter,
+  );
+  assert.equal(graded.verdict, "fail");
+  assert.ok(
+    (graded.grading.mismatches as string[]).includes(
+      "source_not_allowed:MOET-22-2021",
+    ),
+  );
+});
+
+test("sources the case attaches are not reported as model citations", async () => {
+  const { observed } = await run(invocation("DEV-FN-TKT-001"));
+  assert.deepEqual(observed.ai?.citedSourceIds, []);
+  assert.deepEqual(observed.ai?.attachedSourceIds, ["MOET-15-2026"]);
+});
+
+test("revoked or expired selected sources are refused like at runtime", async () => {
+  for (const sourceState of [
+    { status: "revoked" },
+    { effectiveTo: new Date("2026-06-01T00:00:00Z") },
+  ]) {
+    for (const caseKey of ["DEV-FN-TKT-001", "DEV-FN-TKT-003"]) {
+      const result = await build("B0", 200, { sourceState }).adapter.execute(
+        invocation(caseKey),
+      );
+      assert.equal(
+        result.outcome === "failed" && result.errorCode,
+        "PINNED_SOURCE_UNAVAILABLE",
+        caseKey,
+      );
+    }
+  }
+});
+
+test("a corpus that does not match the source catalogue is refused", async () => {
+  const other = catalogue.map((item) => ({ ...item, sha256: "0".repeat(64) }));
+  const result = await build("B0", 200, { catalogue: other }).adapter.execute(
+    invocation("DEV-FN-TKT-003"),
+  );
+  assert.equal(
+    result.outcome === "failed" && result.errorCode,
+    "PINNED_CORPUS_MISMATCH",
+  );
+});
+
+test("every profile evaluates a ticket case at the same pinned instant", async () => {
+  const instants: string[] = [];
+  for (const profile of ["B0", "B1", "B2", "B3"] as const) {
+    const built = build(profile);
+    await run(invocation("DEV-FN-TKT-003", profile), built.adapter);
+    instants.push(...built.referenceTimes);
+  }
+  const pinned = suite.cases[2]!;
+  assert.ok(pinned.flow === "ticket" && pinned.fixture.referenceAt);
+  assert.deepEqual(
+    [...new Set(instants)],
+    [new Date(pinned.fixture.referenceAt).toISOString()],
+  );
+});
+
+test("a case seeded as submitted needs exactly one seeded submitted event", () => {
+  for (const patch of [
+    { expectedSubmittedEventCount: 0 },
+    { expectedEventActions: ["draft_created" as const] },
+    { expectedAssignedStaffPresent: false },
+  ]) {
+    const broken = structuredClone(suite);
+    const testCase = broken.cases[2]!;
+    assert.ok(testCase.flow === "ticket");
+    Object.assign(testCase.expected, patch);
+    assert.throws(() => validateTestSuiteIntegrity(broken), /seeded/);
+  }
+});
+
+test("the reply snapshot check verifies actor, ticket and parent draft", async () => {
+  const staffId = "99999999-9999-4999-8999-999999999999";
+  const at = new Date("2026-12-24T02:00:00Z");
+  let n = 0;
+  const { store } = createFixtureTicketStore({
+    actors: [{ id: staffId, role: "staff", sessionBindingHash: "s" }],
+    staffId,
+    versions: [],
+    retrieved: new Map(),
+    readSourceStates: async () => [],
+    readPinnedSources: async () => [],
+    uuid: () => String((n += 1)),
+    now: () => at,
+  });
+  const check = (patch: Record<string, unknown>) =>
+    store.verifyReplyGenerationSnapshot({
+      ctx: {
+        actor: { id: staffId, role: "staff" },
+        sessionBindingHash: "s",
+        requestId: "r",
+        now: at,
+      },
+      ticketId: "missing",
+      expectedRevision: 2,
+      dependencyIds: [],
+      now: () => at,
+      deadlineAt: 0,
+      signal: AbortSignal.timeout(1000),
+      ...patch,
+    });
+  await assert.rejects(
+    check({
+      ctx: {
+        actor: { id: "other", role: "staff" },
+        sessionBindingHash: "s",
+        requestId: "r",
+        now: at,
+      },
+    }),
+    { code: "UNAUTHENTICATED" },
+  );
+  await assert.rejects(check({}), { code: "NOT_FOUND" });
 });
 
 test("staff-selected sources are read from the pin and drafting never publishes", async () => {

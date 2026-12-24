@@ -19,9 +19,21 @@ export type FixtureSourceVersion = {
   id: string;
   title: string;
   version: number;
+};
+
+/** Current publication state, read like the runtime reads it. */
+export type FixtureSourceState = {
+  id: string;
+  status: string;
   accessLevel: string;
   effectiveFrom: Date | null;
   effectiveTo: Date | null;
+};
+
+export type FixtureActor = {
+  id: string;
+  role: "student" | "staff";
+  sessionBindingHash: string;
 };
 
 export type PinnedSourceChunk = Omit<CandidateReplyChunk, "score">;
@@ -48,8 +60,12 @@ type ReplyDraft = {
 };
 
 export function createFixtureTicketStore(options: {
+  actors: readonly FixtureActor[];
   staffId: string;
   versions: readonly FixtureSourceVersion[];
+  readSourceStates: (
+    versionIds: readonly string[],
+  ) => Promise<FixtureSourceState[]>;
   /** Chunks retrieval returned in this case, keyed by chunk id. */
   retrieved: ReadonlyMap<string, PinnedSourceChunk>;
   readPinnedSources: (
@@ -80,20 +96,72 @@ export function createFixtureTicketStore(options: {
       version: found.version,
     };
   };
-  const stateOf = (id: string) => {
-    const found = versions.get(id);
-    return {
-      id,
-      status: found ? "published" : "missing",
-      accessLevel: found?.accessLevel ?? "staff",
-      effectiveFrom: found?.effectiveFrom ?? null,
-      effectiveTo: found?.effectiveTo ?? null,
-    };
+  let sourceRejected = false;
+  const statesOf = async (ids: readonly string[]) => {
+    const unique = [...new Set(ids)].sort();
+    if (unique.length === 0) return [];
+    const states = await options.readSourceStates(unique);
+    if (
+      states.length !== unique.length ||
+      states.some((state) => !isTicketVersionReadable(state, options.now()))
+    ) {
+      sourceRejected = true;
+    }
+    return states;
   };
-  const sourceRow = (id: string) => ({
-    ...titleOf(id),
-    ...stateOf(id),
-  });
+  /** Runtime SQL refuses an unknown version outright. */
+  const requireStates = async (ids: readonly string[]) => {
+    const states = await statesOf(ids);
+    if (states.length !== new Set(ids).size) {
+      throw new TicketError("INVALID_INPUT");
+    }
+    return states;
+  };
+  const readableChunks = async (
+    chunks: PinnedSourceChunk[],
+    at: Date,
+  ): Promise<PinnedSourceChunk[]> => {
+    const states = await statesOf(chunks.map((c) => c.documentVersionId));
+    const readable = new Set(
+      states.filter((s) => isTicketVersionReadable(s, at)).map((s) => s.id),
+    );
+    return chunks.filter((c) => readable.has(c.documentVersionId));
+  };
+  const sourceRows = async (ids: readonly string[]) => {
+    const states = new Map((await statesOf(ids)).map((s) => [s.id, s]));
+    return ids.map((id) => ({
+      ...titleOf(id),
+      ...(states.get(id) ?? {
+        id,
+        status: "missing",
+        accessLevel: "staff",
+        effectiveFrom: null,
+        effectiveTo: null,
+      }),
+    }));
+  };
+  const actorOf = (id: string) => options.actors.find((a) => a.id === id);
+  const requireSession = (actorId: string, sessionBindingHash: string) => {
+    if (actorOf(actorId)?.sessionBindingHash !== sessionBindingHash) {
+      throw new TicketError("UNAUTHENTICATED");
+    }
+  };
+  const draftMatching = (params: {
+    draftId: string;
+    ticketId: string;
+    actorId: string;
+    sessionBindingHash: string;
+    expectedRevision: number;
+  }) => {
+    const draft = replyDrafts.get(params.draftId);
+    return draft &&
+      draft.ticketId === params.ticketId &&
+      draft.actorId === params.actorId &&
+      draft.sessionBindingHash === params.sessionBindingHash &&
+      draft.expectedRevision === params.expectedRevision
+      ? draft
+      : null;
+  };
   const append = (
     ticketId: string,
     event: Omit<FixtureTicketEvent, "id">,
@@ -128,15 +196,19 @@ export function createFixtureTicketStore(options: {
     tickets.set(ticketId, next);
     return next;
   };
-  const detailRows = (ticketId: string): TicketDetailRows => {
+  const detailRows = async (ticketId: string): Promise<TicketDetailRows> => {
     const all = events.get(ticketId) ?? [];
+    const eventSourceRows = [];
+    for (const event of all) {
+      for (const row of await sourceRows(event.sourceIds)) {
+        eventSourceRows.push({ eventId: event.id, ...row });
+      }
+    }
     return {
       contentRedacted: false,
-      sourceRows: (sources.get(ticketId) ?? []).map(sourceRow),
+      sourceRows: await sourceRows(sources.get(ticketId) ?? []),
       eventRows: all,
-      eventSourceRows: all.flatMap((event) =>
-        event.sourceIds.map((id) => ({ eventId: event.id, ...sourceRow(id) })),
-      ),
+      eventSourceRows,
       redactedAnsweredEventIds: new Set<string>(),
     };
   };
@@ -147,7 +219,8 @@ export function createFixtureTicketStore(options: {
 
   const tx: TicketWriteSession = {
     async setStatementDeadline() {},
-    async lockSession() {
+    async lockSession(sessionBindingHash, actorId) {
+      requireSession(actorId, sessionBindingHash);
       return {
         createdAt: new Date(startedAt - 60_000),
         expiresAt: new Date(startedAt + 3_600_000),
@@ -196,9 +269,15 @@ export function createFixtureTicketStore(options: {
     async resolveDefaultStaffUserId() {
       return options.staffId;
     },
-    async lockAndVerifyActors() {},
+    async lockAndVerifyActors(requirements) {
+      for (const requirement of requirements) {
+        if (actorOf(requirement.userId)?.role !== requirement.expectedRole) {
+          throw new TicketError("FORBIDDEN");
+        }
+      }
+    },
     async lockDocumentVersions(ids) {
-      return [...new Set(ids)].sort().map(stateOf);
+      return requireStates(ids);
     },
     async readVersionTitles(ids) {
       return ids.map(titleOf);
@@ -315,14 +394,7 @@ export function createFixtureTicketStore(options: {
       }));
     },
     async loadReplyDraftProvenance(params) {
-      const draft = replyDrafts.get(params.draftId);
-      return draft &&
-        draft.ticketId === params.ticketId &&
-        draft.actorId === params.actorId &&
-        draft.sessionBindingHash === params.sessionBindingHash &&
-        draft.expectedRevision === params.expectedRevision
-        ? draft.dependencyIds
-        : null;
+      return draftMatching(params)?.dependencyIds ?? null;
     },
     async listSessionReplyDraftDependencies() {
       return [
@@ -366,13 +438,17 @@ export function createFixtureTicketStore(options: {
     markTicketClosed: unsupported,
     insertClosedEvent: unsupported,
     async readVerifiedRetrievedChunks(chunkIds) {
-      return chunkIds.flatMap((id) => {
+      const chunks = chunkIds.flatMap((id) => {
         const chunk = options.retrieved.get(id.toLowerCase());
         return chunk ? [chunk] : [];
       });
+      return readableChunks(chunks, options.now());
     },
     async readSelectedSourceChunks(versionIds, at) {
-      return options.readPinnedSources(versionIds, at);
+      return readableChunks(
+        await options.readPinnedSources(versionIds, at),
+        at,
+      );
     },
     async loadTicketDetailRows(ticketId) {
       return detailRows(ticketId);
@@ -381,10 +457,9 @@ export function createFixtureTicketStore(options: {
 
   const store: TicketStore = {
     async readDraftCreationInputs(params) {
-      for (const id of params.sourceRefs) {
-        if (!isTicketVersionReadable(stateOf(id), params.referenceAt)) {
-          throw new TicketError("INVALID_INPUT");
-        }
+      const states = await requireStates(params.sourceRefs);
+      if (states.some((s) => !isTicketVersionReadable(s, params.referenceAt))) {
+        throw new TicketError("INVALID_INPUT");
       }
       return {
         selectedMessages: [],
@@ -396,17 +471,36 @@ export function createFixtureTicketStore(options: {
       return unsupported();
     },
     async verifyReplyGenerationSnapshot(params) {
+      const { actor, sessionBindingHash } = params.ctx;
+      requireSession(actor.id, sessionBindingHash);
+      if (actorOf(actor.id)?.role !== "staff") {
+        throw new TicketError("FORBIDDEN");
+      }
       const ticket = tickets.get(params.ticketId);
+      if (ticket?.assignedStaffId !== actor.id) {
+        throw new TicketError("NOT_FOUND");
+      }
       if (
-        ticket?.status !== "submitted" ||
+        ticket.status !== "submitted" ||
         ticket.revision !== params.expectedRevision
       ) {
         throw new TicketError("TICKET_CONFLICT");
       }
-      for (const id of params.dependencyIds) {
-        if (!isTicketVersionReadable(stateOf(id), params.now())) {
-          throw new TicketError("INVALID_INPUT");
-        }
+      if (
+        params.parentDraftId &&
+        !draftMatching({
+          draftId: params.parentDraftId,
+          ticketId: ticket.id,
+          actorId: actor.id,
+          sessionBindingHash,
+          expectedRevision: params.expectedRevision,
+        })
+      ) {
+        throw new TicketError("INVALID_INPUT");
+      }
+      const states = await requireStates(params.dependencyIds);
+      if (states.some((s) => !isTicketVersionReadable(s, params.now()))) {
+        throw new TicketError("INVALID_INPUT");
       }
     },
     async withWriteTransaction(_options, work) {
@@ -426,6 +520,7 @@ export function createFixtureTicketStore(options: {
         ticket,
         events: ticket ? (events.get(ticket.id) ?? []) : [],
         sourceIds: ticket ? (sources.get(ticket.id) ?? []) : [],
+        sourceRejected,
       };
     },
   };

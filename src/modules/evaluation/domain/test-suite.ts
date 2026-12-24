@@ -306,6 +306,37 @@ function validateTicketCaseIntegrity(testCase: TicketTestCaseInput): void {
       e.matchesActorSession,
   );
 
+  // A case seeded from initialTicket already holds its one submission.
+  const seeded =
+    testCase.fixture.initialStatus === "submitted" &&
+    testCase.fixture.initialTicket !== undefined;
+  if (
+    seeded &&
+    (testCase.expected.expectedStatus === "draft" ||
+      !testCase.expected.expectedAssignedStaffPresent ||
+      testCase.expected.expectedSubmittedEventCount !== 1 ||
+      testCase.expected.expectedEventActions.filter((a) => a === "submitted")
+        .length !== 1)
+  ) {
+    failIntegrity(
+      `Case ${testCase.caseKey}: a seeded ticket oracle must keep exactly 1 submitted event and assigned staff`,
+    );
+  }
+
+  const aiDraft = testCase.expected.aiDraft;
+  if (
+    aiDraft &&
+    ((!aiDraft.insufficientEvidence && aiDraft.propositions.length === 0) ||
+      aiDraft.requiredSourceIds.some((id) => !allowedSources.has(id)) ||
+      // A ticket draft has attachments but no model citations.
+      (aiDraft.requiredSourceIds.length > 0 &&
+        !steps.includes("ai_draft_reply")))
+  ) {
+    failIntegrity(
+      `Case ${testCase.caseKey}: aiDraft needs a rubric, and citations only from allowed sources of a reply draft`,
+    );
+  }
+
   const expectsSubmissionTransition =
     (testCase.fixture.initialStatus === "none" ||
       testCase.fixture.initialStatus === "draft") &&
@@ -368,7 +399,7 @@ function validateTicketCaseIntegrity(testCase: TicketTestCaseInput): void {
       testCase.expected.expectedReplyEventCount !== 0 ||
       // A case starting from "submitted" keeps that event; only the reply is
       // unconfirmed there.
-      (testCase.fixture.initialStatus !== "submitted" &&
+      (!seeded &&
         (testCase.expected.expectedSubmittedEventCount !== 0 ||
           testCase.expected.expectedEventActions.includes("submitted"))) ||
       testCase.expected.expectedEventActions.includes("answered"))

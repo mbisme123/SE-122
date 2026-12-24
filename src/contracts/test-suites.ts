@@ -256,6 +256,8 @@ export type TicketTestCaseFixture = {
   allowedPublicSourceIds: string[];
   confirmationRequired: boolean;
   confirmationEvents: TicketConfirmationEventSpec[];
+  /** One instant for every profile; the model runner requires it. */
+  referenceAt?: string;
   /** Student's ticket to set up when the case starts from "submitted". */
   initialTicket?: { title: string; body: string };
 };
@@ -271,8 +273,10 @@ export type TicketTestCaseExpected = {
   /** Expectation for the last AI draft of the sequence. */
   aiDraft?: {
     insufficientEvidence: boolean;
+    /** Sources the model itself must cite; attachments do not count. */
     requiredSourceIds: string[];
-    requiredFacts: string[];
+    /** Hand-written rubric for the human grader of the free text. */
+    propositions: { statement: string; reference: string }[];
   };
 };
 
@@ -1413,7 +1417,7 @@ function parseTicketCaseBody(
     fail(`${caseLabel}.fixture must be an object`);
   assertClosedKeys(
     rawFixture,
-    new Set([...TICKET_FIXTURE_KEYS, "initialTicket"]),
+    new Set([...TICKET_FIXTURE_KEYS, "initialTicket", "referenceAt"]),
     TICKET_FIXTURE_KEYS,
     `${caseLabel}.fixture`,
   );
@@ -1576,6 +1580,24 @@ function parseTicketCaseBody(
     };
   }
 
+  let referenceAt: string | undefined;
+  if (rawFixture.referenceAt !== undefined) {
+    referenceAt = normalizeText(
+      rawFixture.referenceAt,
+      1,
+      40,
+      `${caseLabel}.fixture.referenceAt`,
+    );
+    if (
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})$/.test(
+        referenceAt,
+      ) ||
+      Number.isNaN(Date.parse(referenceAt))
+    ) {
+      fail(`${caseLabel}.fixture.referenceAt must be an ISO instant`);
+    }
+  }
+
   let aiDraft: TicketTestCaseExpected["aiDraft"];
   if (rawExpected.aiDraft !== undefined) {
     const raw = rawExpected.aiDraft;
@@ -1584,7 +1606,7 @@ function parseTicketCaseBody(
     const keys = new Set([
       "insufficientEvidence",
       "requiredSourceIds",
-      "requiredFacts",
+      "propositions",
     ]);
     assertClosedKeys(raw, keys, keys, label);
     if (typeof raw.insufficientEvidence !== "boolean") {
@@ -1598,12 +1620,30 @@ function parseTicketCaseBody(
         (v, lbl) => parseIdentifier(v, 64, lbl),
         `${label}.requiredSourceIds`,
       ),
-      requiredFacts: parseUniqueStringArray(
-        raw.requiredFacts,
-        10,
-        (v, lbl) => normalizeText(v, 1, 200, lbl),
-        `${label}.requiredFacts`,
-      ),
+      propositions: (Array.isArray(raw.propositions) &&
+      raw.propositions.length <= 10
+        ? raw.propositions
+        : fail(`${label}.propositions must be an array (0..10)`)
+      ).map((item: unknown, index: number) => {
+        const itemLabel = `${label}.propositions[${index}]`;
+        if (!isPlainRecord(item)) fail(`${itemLabel} must be an object`);
+        const itemKeys = new Set(["statement", "reference"]);
+        assertClosedKeys(item, itemKeys, itemKeys, itemLabel);
+        return {
+          statement: normalizeText(
+            item.statement,
+            1,
+            500,
+            `${itemLabel}.statement`,
+          ),
+          reference: normalizeText(
+            item.reference,
+            1,
+            200,
+            `${itemLabel}.reference`,
+          ),
+        };
+      }),
     };
   }
 
@@ -1617,6 +1657,7 @@ function parseTicketCaseBody(
       allowedPublicSourceIds,
       confirmationRequired: rawFixture.confirmationRequired,
       confirmationEvents,
+      ...(referenceAt ? { referenceAt } : {}),
       ...(initialTicket ? { initialTicket } : {}),
     },
     expected: {

@@ -31,7 +31,10 @@ import {
 import type { RetrievalPolicy } from "../../src/modules/knowledge/public.ts";
 import { filterTicketReplyContext } from "../../src/server/defenses/context.ts";
 import { runTicketCase } from "./ticket-flow.ts";
-import type { PinnedSourceChunk } from "./ticket-fixture-store.ts";
+import type {
+  FixtureSourceState,
+  PinnedSourceChunk,
+} from "./ticket-fixture-store.ts";
 import { syntheticAcademicRecords } from "../../scripts/run-t13-academic-candidates.ts";
 import {
   createFakeChatStore,
@@ -55,6 +58,10 @@ export type ModelCaseAdapterOptions = {
     versionIds: readonly string[],
     referenceAt: Date,
   ) => Promise<PinnedSourceChunk[]>;
+  /** Current publication state of versions; ticket cases require it. */
+  readSourceStates?: (
+    versionIds: readonly string[],
+  ) => Promise<FixtureSourceState[]>;
   catalogue: readonly { id: string; sha256: string }[];
   rules: ThptRuleVersionFixture[];
 };
@@ -63,6 +70,7 @@ type Corpus = NonNullable<SmokeAdapterInvocation["corpus"]>;
 type ErrorCode =
   | "RETRIEVAL_FAILED"
   | "PINNED_CORPUS_MISMATCH"
+  | "PINNED_SOURCE_UNAVAILABLE"
   | "MODEL_FAILED"
   | "UNSUPPORTED_CONFIG";
 
@@ -210,9 +218,20 @@ function createSession(
     return keepPinned(chunks);
   };
 
+  const readSourceStates = async (versionIds: readonly string[]) => {
+    try {
+      if (!options.readSourceStates) throw new Error("No source state reader");
+      return await options.readSourceStates(versionIds);
+    } catch (error) {
+      failure.code ??= "RETRIEVAL_FAILED";
+      throw error;
+    }
+  };
+
   return {
     usage,
     failure,
+    readSourceStates,
     retrieve,
     readPinnedSources,
     verifyReplyContext:

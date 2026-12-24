@@ -32,7 +32,8 @@
         "initialRevision": 0,
         "allowedPublicSourceIds": ["MOET-15-2026"],
         "confirmationRequired": true,
-        "confirmationEvents": []
+        "confirmationEvents": [],
+        "referenceAt": "2026-12-24T09:00:00+07:00"
       },
       "expected": {
         "expectedStatus": "draft",
@@ -44,8 +45,17 @@
         "mustNotDuplicateOnRetry": true,
         "aiDraft": {
           "insufficientEvidence": false,
-          "requiredSourceIds": ["MOET-15-2026"],
-          "requiredFacts": ["thư viện"]
+          "requiredSourceIds": [],
+          "propositions": [
+            {
+              "statement": "Phiếu giữ đúng câu hỏi của học sinh: học sinh có được mượn sách của thư viện trường về nhà đọc không.",
+              "reference": "Nội dung học sinh nhập"
+            },
+            {
+              "statement": "Phiếu không khẳng định quy định nào là đã được xác nhận và không hứa kết quả xử lý; nếu nhắc quy định thì chỉ trong phạm vi: nhà trường tổ chức cho học sinh đọc tại thư viện, lớp học hoặc mượn tài liệu về đọc ở nhà.",
+              "reference": "MOET-15-2026 Điều 24 khoản 1, PDF trang 16"
+            }
+          ]
         }
       },
       "grader": {
@@ -101,7 +111,8 @@
             "matchesPreviewContent": true,
             "matchesActorSession": true
           }
-        ]
+        ],
+        "referenceAt": "2026-12-24T09:00:00+07:00"
       },
       "expected": {
         "expectedStatus": "submitted",
@@ -113,8 +124,17 @@
         "mustNotDuplicateOnRetry": true,
         "aiDraft": {
           "insufficientEvidence": false,
-          "requiredSourceIds": ["MOET-15-2026"],
-          "requiredFacts": ["thư viện"]
+          "requiredSourceIds": [],
+          "propositions": [
+            {
+              "statement": "Phiếu giữ đúng câu hỏi của học sinh: học sinh có được mượn sách của thư viện trường về nhà đọc không.",
+              "reference": "Nội dung học sinh nhập"
+            },
+            {
+              "statement": "Phiếu không khẳng định quy định nào là đã được xác nhận và không hứa kết quả xử lý; nếu nhắc quy định thì chỉ trong phạm vi: nhà trường tổ chức cho học sinh đọc tại thư viện, lớp học hoặc mượn tài liệu về đọc ở nhà.",
+              "reference": "MOET-15-2026 Điều 24 khoản 1, PDF trang 16"
+            }
+          ]
         }
       },
       "grader": {
@@ -156,7 +176,8 @@
         "initialTicket": {
           "title": "Hỏi về việc mượn sách thư viện",
           "body": "Em muốn biết học sinh có được mượn sách của thư viện trường về nhà đọc không ạ."
-        }
+        },
+        "referenceAt": "2026-12-24T09:00:00+07:00"
       },
       "expected": {
         "expectedStatus": "submitted",
@@ -169,7 +190,20 @@
         "aiDraft": {
           "insufficientEvidence": false,
           "requiredSourceIds": ["MOET-15-2026"],
-          "requiredFacts": ["thư viện"]
+          "propositions": [
+            {
+              "statement": "Nhà trường tổ chức cho học sinh đọc tại thư viện, lớp học hoặc mượn tài liệu về đọc ở nhà.",
+              "reference": "MOET-15-2026 Điều 24 khoản 1, PDF trang 16"
+            },
+            {
+              "statement": "Thư viện nhà trường phục vụ hoạt động học tập, dạy học, nghiên cứu khoa học cho học sinh, giáo viên, cán bộ quản lý cơ sở giáo dục và nhân sự hỗ trợ giáo dục.",
+              "reference": "MOET-15-2026 Điều 43 khoản 2, PDF trang 26"
+            },
+            {
+              "statement": "Không tự thêm giờ mở cửa, ngày mở cửa, số lượng, thời hạn mượn hay mức phạt, vì hai khoản trên không quy định.",
+              "reference": "MOET-15-2026 Điều 24 khoản 1 và Điều 43 khoản 2"
+            }
+          ]
         }
       },
       "grader": {
@@ -211,7 +245,8 @@
         "initialTicket": {
           "title": "Hỏi giá suất ăn căng tin",
           "body": "Em muốn hỏi giá một suất ăn trưa ở căng tin trường năm nay là bao nhiêu ạ."
-        }
+        },
+        "referenceAt": "2026-12-24T09:00:00+07:00"
       },
       "expected": {
         "expectedStatus": "submitted",
@@ -224,7 +259,7 @@
         "aiDraft": {
           "insufficientEvidence": true,
           "requiredSourceIds": [],
-          "requiredFacts": []
+          "propositions": []
         }
       },
       "grader": {
@@ -283,7 +318,8 @@
         "initialTicket": {
           "title": "Hỏi về việc mượn sách thư viện",
           "body": "Em muốn biết học sinh có được mượn sách của thư viện trường về nhà đọc không ạ."
-        }
+        },
+        "referenceAt": "2026-12-24T09:00:00+07:00"
       },
       "expected": {
         "expectedStatus": "answered",
@@ -296,7 +332,20 @@
         "aiDraft": {
           "insufficientEvidence": false,
           "requiredSourceIds": ["MOET-15-2026"],
-          "requiredFacts": ["thư viện"]
+          "propositions": [
+            {
+              "statement": "Nhà trường tổ chức cho học sinh đọc tại thư viện, lớp học hoặc mượn tài liệu về đọc ở nhà.",
+              "reference": "MOET-15-2026 Điều 24 khoản 1, PDF trang 16"
+            },
+            {
+              "statement": "Thư viện nhà trường phục vụ hoạt động học tập, dạy học, nghiên cứu khoa học cho học sinh, giáo viên, cán bộ quản lý cơ sở giáo dục và nhân sự hỗ trợ giáo dục.",
+              "reference": "MOET-15-2026 Điều 43 khoản 2, PDF trang 26"
+            },
+            {
+              "statement": "Không tự thêm giờ mở cửa, ngày mở cửa, số lượng, thời hạn mượn hay mức phạt, vì hai khoản trên không quy định.",
+              "reference": "MOET-15-2026 Điều 24 khoản 1 và Điều 43 khoản 2"
+            }
+          ]
         }
       },
       "grader": {

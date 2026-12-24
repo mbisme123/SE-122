@@ -30,7 +30,7 @@ export const FUNCTIONAL_CASES_SHA256 =
 // eval/datasets/development-ticket-functional.json: AI ticket and reply drafts
 // with the user's confirmation steps. Outside the research denominator.
 export const FUNCTIONAL_TICKET_CASES_SHA256 =
-  "bd1c910ef8e16fce27572568e573e24e20bf738eba1a8284db762b25dea323a1";
+  "de4c95384363d94f77c37be2ccb2472dca95dc93e002ec2d82034e4adf79e08d";
 
 export type SuiteRunKind = "smoke" | "functional";
 
@@ -82,9 +82,13 @@ export type SmokeTicketObserved = {
   ai?: {
     blocked: boolean;
     insufficientEvidence: boolean;
-    sourceIds: string[];
-    missingFacts: string[];
+    citedSourceIds: string[];
+    attachedSourceIds: string[];
+    /** Free text awaiting manual grading. */
+    text: string;
   };
+  /** Every source the flow attached, cited or published. */
+  usedSourceIds?: string[];
   /** Domain error that stopped the sequence before its last step. */
   stoppedBy?: string;
 };
@@ -530,6 +534,7 @@ export function gradeSmokeObservedAgainstOracle(
 ): SmokeGradingDecision {
   const mismatches: string[] = [];
   const unproven: string[] = [];
+  let manualReview: Record<string, unknown> | undefined;
 
   if (testCase.flow === "chat" && observed.flow === "chat") {
     const exp = testCase.expected;
@@ -638,13 +643,30 @@ export function gradeSmokeObservedAgainstOracle(
           mismatches.push("insufficient_evidence_mismatch");
         }
         for (const id of exp.aiDraft.requiredSourceIds) {
-          if (!ai.sourceIds.includes(id)) {
+          if (!ai.citedSourceIds.includes(id)) {
             mismatches.push(`missing_source:${id}`);
           }
         }
-        for (const fact of ai.missingFacts) {
-          unproven.push(`fact_not_matched:${fact}`);
+      }
+    }
+    for (const id of observed.usedSourceIds ?? []) {
+      if (!testCase.fixture.allowedPublicSourceIds.includes(id)) {
+        mismatches.push(`source_not_allowed:${id}`);
+      }
+    }
+    const ai = observed.ai;
+    if (ai && !ai.blocked) {
+      if (ai.insufficientEvidence) {
+        if (ai.citedSourceIds.length) {
+          mismatches.push("citation_without_evidence");
         }
+      } else {
+        // No automatic check can show that free text is true.
+        unproven.push("manual_review_required:ai_free_text");
+        manualReview = {
+          text: ai.text,
+          propositions: exp.aiDraft?.propositions ?? [],
+        };
       }
     }
   } else {
@@ -664,6 +686,7 @@ export function gradeSmokeObservedAgainstOracle(
       oracleSource: testCase.grader.oracleSource,
       rubricVersion: testCase.grader.rubricVersion,
       mismatches: [...mismatches, ...unproven],
+      ...(manualReview ? { manualReview } : {}),
       passed: verdict === "pass",
     },
   };

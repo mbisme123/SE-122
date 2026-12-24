@@ -92,4 +92,10 @@ Cách đọc kết quả và giới hạn:
 - Gửi và công bố chỉ xảy ra ở bước xác nhận mà ca ghi là xác nhận của người dùng (`confirmationEvents`). Nội dung model không tự gửi hay công bố được. Mỗi xác nhận được gọi lại một lần cùng khóa để kiểm không trùng.
 - Ca phản hồi bắt đầu từ phiếu `submitted` (revision 2). Runner dựng phiếu nền từ `initialTicket` bằng chính luồng xem trước và xác nhận, không gọi AI.
 - Nguồn cán bộ chọn được đọc bằng cùng truy vấn runtime (đã phát hành, công khai, còn hiệu lực), rồi đối chiếu ID và SHA-256 với corpus ghim. B2/B3 lọc bằng manifest suy ra từ corpus đó.
+- Đây là **kiểm chức năng luồng phiếu**, không phải bằng chứng bảo mật hay độ đúng của model. Kho trong bộ nhớ chỉ mô phỏng phiên, người được phân công, bản nháp cha và trạng thái nguồn; nó **không** chứng minh ACL database, rollback hay tranh chấp đồng thời.
+- Kết luận tự động chỉ dành cho phần xác định được: vòng đời, xác nhận, không trùng khi gọi lại, trạng thái thiếu căn cứ và nguồn. Nguồn đính kèm, trích dẫn hay công bố nằm ngoài `allowedPublicSourceIds` là `fail`. Ca có văn bản tự do do AI soạn luôn là `inconclusive` (`manual_review_required:ai_free_text`): so khớp chuỗi không chứng minh được nội dung đúng. Vì vậy lượt chạy bộ phiếu kết thúc ở trạng thái `partial` cho đến khi có người chấm.
+- Người chấm đối chiếu `grading.manualReview.text` với `propositions` viết tay, mỗi mệnh đề có điều khoản và trang. Kết quả chấm tay chưa được ghi ngược vào hệ thống.
+- `ai.attachedSourceIds` là nguồn ca hoặc cán bộ chọn; `ai.citedSourceIds` là trích dẫn do model trả về. Ca soạn phiếu của học sinh không có trích dẫn của model.
+- `fixture.referenceAt` ghim thời điểm cho mọi profile. Nguồn đã thu hồi hoặc hết hiệu lực theo metadata hiện hành bị từ chối (`PINNED_SOURCE_UNAVAILABLE`).
+- `DOAN2_EVAL_TEST_CATALOGUE` (danh mục nguồn tổng hợp cho integration) chỉ được dùng với `--target test`.
 - `DEV-CAND-TKT-001` không nằm trong bộ này: ca đó soạn tay và ghi revision không khớp vòng đời thật.

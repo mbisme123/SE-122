@@ -109,7 +109,28 @@ export function validateWorkerModelEndpoint(
   return endpoint;
 }
 
-async function createWorkerModelAdapter(pool: Pool, env: NodeJS.ProcessEnv, endpoint: string) {
+/**
+ * The integration fixture uses synthetic documents with their own catalogue.
+ * Only the test database may replace the reviewed source list.
+ */
+export function workerCataloguePath(
+  env: Record<string, string | undefined>,
+  target: EvalWorkerCliOptions["target"],
+): string {
+  const override = env.DOAN2_EVAL_TEST_CATALOGUE?.trim();
+  if (!override) return "data/corpus/manifest.json";
+  if (target !== "test") {
+    throw new Error("DOAN2_EVAL_TEST_CATALOGUE is only for --target test");
+  }
+  return override;
+}
+
+async function createWorkerModelAdapter(
+  pool: Pool,
+  env: NodeJS.ProcessEnv,
+  endpoint: string,
+  cataloguePath: string,
+) {
   const apiKey = env.OPENAI_API_KEY?.trim();
   if (!apiKey) throw new Error("OPENAI_API_KEY is required");
   const [{ createModelCaseAdapter }, knowledge] = await Promise.all([
@@ -144,8 +165,19 @@ async function createWorkerModelAdapter(pool: Pool, env: NodeJS.ProcessEnv, endp
       dimensions: embeddings.dimensions,
     },
     apiKey,
-    catalogue: read("data/corpus/manifest.json").items,
+    catalogue: read(cataloguePath).items,
     rules: read("eval/fixtures/lab.json").rules,
+    readSourceStates: async (versionIds) => {
+      try {
+        return await ticketReader.withWriteTransaction({}, (tx) =>
+          tx.lockDocumentVersions(versionIds),
+        );
+      } catch (error) {
+        // A missing version is reported to the store as unavailable.
+        if ((error as { code?: string }).code === "INVALID_INPUT") return [];
+        throw error;
+      }
+    },
     readPinnedSources: (versionIds, referenceAt) =>
       ticketReader.withWriteTransaction({}, (tx) =>
         tx.readSelectedSourceChunks(versionIds, referenceAt),
@@ -185,7 +217,12 @@ export async function runWorkerCli(
       store,
       smokeAdapter:
         endpoint
-          ? await createWorkerModelAdapter(pool, env, endpoint)
+          ? await createWorkerModelAdapter(
+            pool,
+            env,
+            endpoint,
+            workerCataloguePath(env, options.target),
+          )
           : createDeterministicSmokeAdapter(),
       now: () => new Date(),
       nodeVersion: process.version,

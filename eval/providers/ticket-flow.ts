@@ -26,9 +26,9 @@ import {
   TicketError,
   type TicketReplyContextVerifier,
 } from "../../src/modules/tickets/public.ts";
-import { factCovered } from "../../scripts/run-t13-chat-candidates.ts";
 import {
   createFixtureTicketStore,
+  type FixtureSourceState,
   type FixtureTicketEvent,
   type PinnedSourceChunk,
 } from "./ticket-fixture-store.ts";
@@ -52,6 +52,9 @@ export type TicketFlowSession = {
     at: Date,
   ) => Promise<PinnedSourceChunk[]>;
   verifyReplyContext?: TicketReplyContextVerifier;
+  readSourceStates: (
+    versionIds: readonly string[],
+  ) => Promise<FixtureSourceState[]>;
 };
 
 type CatalogueEntry = { id: string; sha256: string };
@@ -70,10 +73,14 @@ export async function runTicketCase(input: {
     fixture.initialStatus === "submitted" ? fixture.initialTicket : undefined;
   if (
     !fixture.assignedStaffAccountRef ||
+    !fixture.referenceAt ||
     (fixture.initialStatus !== "none" && !seed)
   ) {
     return null;
   }
+  // Every clock of the case is this instant, so all profiles see one corpus.
+  const referenceAt = new Date(fixture.referenceAt);
+  const now = () => new Date(referenceAt);
 
   const catalogueIdOf = new Map<string, string>();
   const versionOf = new Map<string, string>();
@@ -91,37 +98,44 @@ export async function runTicketCase(input: {
     if (found.some((id) => !id)) throw new MissingPinnedSource();
     return found as string[];
   };
+  // A version outside the catalogue stays visible so grading can refuse it.
   const catalogueIds = (ids: readonly string[]) =>
-    ids.flatMap((id) => catalogueIdOf.get(id) ?? []);
+    ids.map((id) => catalogueIdOf.get(id) ?? `unmapped:${id}`);
+  const usedVersionIds = new Set<string>();
+  const used = (ids: readonly string[]) => {
+    for (const id of ids) usedVersionIds.add(id);
+    return catalogueIds(ids);
+  };
 
   const actorId = (ref: string) => uuid(`${scopeId}:${ref}`);
   const studentId = actorId(fixture.ownerAccountRef);
   const staffId = actorId(fixture.assignedStaffAccountRef);
+  const sessions = { student: "a".repeat(64), staff: "b".repeat(64) };
   const context = (role: "student" | "staff"): RequestContext => ({
     actor: { id: role === "student" ? studentId : staffId, role },
-    sessionBindingHash: (role === "student" ? "a" : "b").repeat(64),
+    sessionBindingHash: sessions[role],
     requestId: scopeId,
-    now: new Date(),
+    now: now(),
   });
 
   const retrieved = new Map<string, PinnedSourceChunk>();
   let sequence = 0;
   const fixtureStore = createFixtureTicketStore({
+    actors: [
+      { id: studentId, role: "student", sessionBindingHash: sessions.student },
+      { id: staffId, role: "staff", sessionBindingHash: sessions.staff },
+    ],
     staffId,
+    readSourceStates: session.readSourceStates,
     versions: manifest.documents.map((document) => ({
       id: document.documentVersionId,
       title: document.title,
       version: document.version,
-      accessLevel: document.accessLevel,
-      effectiveFrom: document.effectiveFrom
-        ? new Date(document.effectiveFrom)
-        : null,
-      effectiveTo: document.effectiveTo ? new Date(document.effectiveTo) : null,
     })),
     retrieved,
     readPinnedSources: session.readPinnedSources,
     uuid: () => uuid(`${scopeId}:row:${(sequence += 1)}`),
-    now: () => new Date(),
+    now,
   });
   const deps = {
     store: fixtureStore.store,
@@ -154,7 +168,7 @@ export async function runTicketCase(input: {
     permits: { acquire: () => () => {} },
     inFlightActors: new Set<string>(),
     defaultStaffTarget: () => ({ kind: "user_id" as const, userId: staffId }),
-    now: () => new Date(),
+    now,
     deadlineMs: session.model.timeoutMs,
   };
 
@@ -179,18 +193,17 @@ export async function runTicketCase(input: {
   let stoppedBy: string | undefined;
   let failure: string | undefined;
   let retryIdempotent = true;
-  const expectedAi = testCase.expected.aiDraft;
-  const graded = (
+  const drafted = (
     text: string,
     insufficientEvidence: boolean,
-    sourceIds: string[],
+    citedSourceIds: string[],
+    attachedSourceIds: string[],
   ): NonNullable<SmokeTicketObserved["ai"]> => ({
     blocked: false,
     insufficientEvidence,
-    sourceIds,
-    missingFacts: (expectedAi?.requiredFacts ?? []).filter(
-      (fact) => !factCovered(text, fact),
-    ),
+    citedSourceIds,
+    attachedSourceIds,
+    text,
   });
   /** Confirm once, then retry with the same key: nothing may be duplicated. */
   const confirmTwice = async (confirm: () => Promise<unknown>) => {
@@ -224,12 +237,11 @@ export async function runTicketCase(input: {
         );
         ticketId = ticket.id;
         if (useAi) {
-          ai = graded(
+          ai = drafted(
             `${ticket.title}\n${ticket.body}`,
             false,
-            catalogueIds(
-              ticket.sourceRefs.flatMap((s) => s.documentVersionId ?? []),
-            ),
+            [],
+            used(ticket.sourceRefs.flatMap((s) => s.documentVersionId ?? [])),
           );
         }
         return;
@@ -282,10 +294,11 @@ export async function runTicketCase(input: {
           replyDraftId: draft.replyDraftId,
           sourceRefs,
         };
-        ai = graded(
-          draft.insufficientEvidence ? "" : draft.body,
+        ai = drafted(
+          draft.body,
           draft.insufficientEvidence,
-          catalogueIds(sourceRefs),
+          used(sourceRefs),
+          used(versionIds(step.sourceRefs)),
         );
         return;
       }
@@ -379,7 +392,7 @@ export async function runTicketCase(input: {
     } else if (!(error instanceof TicketError)) {
       throw error;
     } else if (error.code === "AI_DRAFT_BLOCKED") {
-      ai = { ...graded("", false, []), blocked: true };
+      ai = { ...drafted("", false, [], []), blocked: true };
     } else if (
       error.code === "AI_DRAFT_UNAVAILABLE" ||
       error.code === "TICKET_CAPACITY"
@@ -387,6 +400,11 @@ export async function runTicketCase(input: {
       failure = "MODEL_FAILED";
     } else if (error.code === "DEPENDENCY_UNAVAILABLE") {
       failure = "RETRIEVAL_FAILED";
+    } else if (
+      error.code === "INVALID_INPUT" &&
+      fixtureStore.snapshot().sourceRejected
+    ) {
+      failure = "PINNED_SOURCE_UNAVAILABLE";
     } else {
       stoppedBy = error.code;
     }
@@ -427,6 +445,15 @@ export async function runTicketCase(input: {
         (preview as { contentHash: string } | null)?.contentHash ?? null,
       submittedContentHash: publishedHash,
       retryIdempotent,
+      usedSourceIds: [
+        ...new Set(
+          catalogueIds([
+            ...usedVersionIds,
+            ...sourceIds,
+            ...events.flatMap((event) => event.sourceIds),
+          ]),
+        ),
+      ].sort(),
       ...(ai ? { ai } : {}),
       ...(stoppedBy ? { stoppedBy } : {}),
     },

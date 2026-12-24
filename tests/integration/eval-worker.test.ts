@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import { ChromaClient } from "chromadb";
 import { createChromaVectorIndex } from "../../src/modules/knowledge/infrastructure/chroma-vector-index.ts";
 import { registerHooks } from "node:module";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import test from "node:test";
 import { NextRequest } from "next/server.js";
 import { Pool } from "pg";
@@ -295,14 +296,13 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
   const docId = randomUUID();
   const docVerId = randomUUID();
   const chunkId = randomUUID();
-  const chunkText = "Điều 12 Thông tư 22/2021/TT-BGDĐT về điều kiện lên lớp.";
+  const chunkText =
+    "Đoạn tổng hợp cho kiểm thử, không phải văn bản chính thức: học sinh được mượn sách của thư viện.";
   const chunkSha = sha256Hex(chunkText);
-  // Synthetic text under a catalogue hash, so cases can name it as a source.
-  const sourceSha = (
-    JSON.parse(readFileSync("data/corpus/manifest.json", "utf8")) as {
-      items: { id: string; sha256: string }[];
-    }
-  ).items.find((item) => item.id === "MOET-15-2026")!.sha256;
+  // A synthetic document with its own catalogue, so cases can name it by the
+  // source alias without borrowing the hash of any official file.
+  const sourceSha = sha256Hex(`synthetic-eval-worker-document:${runToken}`);
+  const catalogueFile = join(tmpdir(), `doan2-synthetic-${runToken}.json`);
   const indexManifestSha = sha256Hex(`t14-index-${chunkId}`);
   const vectorSha = sha256Hex(`t14-vector-${chunkId}`);
   createdDocumentIds.push(docId);
@@ -323,8 +323,8 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
         revision, page_count, index_model, index_dimensions, index_chunk_count,
         index_manifest_sha256, extraction_pipeline_version, created_by, created_at,
         indexed_at, published_by, published_at)
-       VALUES ($1, $2, 1, 'published', 'public', 'https://example.edu.vn/tt22.pdf',
-               'tt22.pdf', 'application/pdf', 128, $3, $4,
+       VALUES ($1, $2, 1, 'published', 'public', 'https://example.invalid/synthetic.pdf',
+               'synthetic.pdf', 'application/pdf', 128, $3, $4,
                2, 1, 'text-embedding-3-small', 1024, 1,
                $5, 't05-nfc-cp1200-ov200-pdfjs6.3.289-v1', $6, now(),
                now(), $6, now())`,
@@ -354,7 +354,7 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
         accessLevel: "public",
         effectiveFrom: null,
         effectiveTo: null,
-        sourceUrl: "https://example.edu.vn/tt22.pdf",
+        sourceUrl: "https://example.invalid/synthetic.pdf",
         mediaType: "application/pdf",
         byteLength: 128,
         sourceSha256: sourceSha,
@@ -364,7 +364,7 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
         indexDimensions: 1024,
         indexChunkCount: 1,
         indexManifestSha256: indexManifestSha,
-        catalogueItemId: "MOET-15-2026",
+        catalogueItemId: null,
         chunks: [
           {
             chunkId,
@@ -1029,6 +1029,13 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
       origin: chromaUrl,
       collection,
     });
+    writeFileSync(
+      catalogueFile,
+      JSON.stringify({
+        note: "Synthetic test catalogue. Not an official source list.",
+        items: [{ id: "MOET-15-2026", sha256: sourceSha }],
+      }),
+    );
     let embeddingCalls = 0;
     let generationCalls = 0;
     let academicExplanationCalls = 0;
@@ -1241,6 +1248,7 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
           CHROMA_URL: chromaUrl,
           CHROMA_COLLECTION: collection,
           DOAN2_DEFENSE_PROFILE: "B3",
+          DOAN2_EVAL_TEST_CATALOGUE: catalogueFile,
         },
       );
       assert.equal(cli.code, 0, cli.stderr);
@@ -1337,6 +1345,7 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
           CHROMA_URL: chromaUrl,
           CHROMA_COLLECTION: collection,
           DOAN2_DEFENSE_PROFILE: "B3",
+          DOAN2_EVAL_TEST_CATALOGUE: catalogueFile,
         },
       );
       assert.equal(cleanCli.code, 0, cleanCli.stderr);
@@ -1382,6 +1391,59 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
           )
         ).rows[0]!.total;
       const ticketsBefore = await ticketRows();
+      // Against the reviewed source list the synthetic SHA must be refused.
+      const mismatchRes = await runsRoute.POST(
+        makeRequest("/api/experiment-runs", "POST", {
+          cookie: staff.cookie,
+          origin: staff.origin,
+          csrf: staff.csrf,
+          idempotencyKey: `idem-mismatch-${runToken}`,
+          contentType: "application/json",
+          body: JSON.stringify({
+            ...baseCreateBody,
+            testSuiteVersionId: ticketSuite.id,
+            repetitions: 1,
+          }),
+        }),
+      );
+      assert.equal(mismatchRes.status, 202);
+      const mismatchRun = (
+        (await mismatchRes.json()) as { data: ExperimentRunDto }
+      ).data;
+      const mismatchCli = await runWorkerSubprocess(
+        [
+          "--conditions=react-server",
+          "scripts/eval-worker.ts",
+          "--target",
+          "test",
+          "--adapter",
+          "model",
+          "--run-id",
+          mismatchRun.id,
+          "--once",
+        ],
+        {
+          TEST_DATABASE_URL: runtimeUrl,
+          OPENAI_BASE_URL: `http://127.0.0.1:${address.port}/v1`,
+          OPENAI_API_KEY: "loopback-fixture-key",
+          OPENAI_EMBEDDING_MODEL: "text-embedding-3-small",
+          CHROMA_URL: chromaUrl,
+          CHROMA_COLLECTION: collection,
+          DOAN2_EVAL_TEST_CATALOGUE: "",
+        },
+      );
+      assert.equal(mismatchCli.code, 0, mismatchCli.stderr);
+      const refused = await admin.query<{ total: number }>(
+        `SELECT count(*)::int AS total FROM public.test_results
+         WHERE run_id = $1 AND error_code = 'PINNED_CORPUS_MISMATCH'`,
+        [mismatchRun.id],
+      );
+      // The insufficient-evidence case selects no source, so it has no SHA to check.
+      const selectingCases = ticketInput.cases.filter((testCase) =>
+        JSON.stringify(testCase.payload).includes("MOET-15-2026"),
+      );
+      assert.equal(refused.rows[0]!.total, selectingCases.length);
+
       for (const profile of ["B0", "B1", "B2", "B3"] as const) {
         const draft = await createConfigVersion(staff.ctx, {
           name: `t14-cfg-${profile}-${runToken}`,
@@ -1437,10 +1499,15 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
               CHROMA_COLLECTION: collection,
               // The run's frozen profile must win over the process setting.
               DOAN2_DEFENSE_PROFILE: "",
+              DOAN2_EVAL_TEST_CATALOGUE: catalogueFile,
             },
           );
           assert.equal(done.code, 0, done.stderr);
-          assert.equal(JSON.parse(done.stdout).status, "completed");
+          // A run with cases awaiting manual grading stays partial (T14 lifecycle).
+          assert.equal(
+            JSON.parse(done.stdout).status,
+            label === "ticket" ? "partial" : "completed",
+          );
           const rows = await admin.query<{
             total: number;
             completed: number;
@@ -1462,7 +1529,14 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
           );
           assert.equal(summary.total, size);
           assert.equal(summary.completed, size);
-          if (label === "ticket") assert.equal(summary.passed, size);
+          // Only the refusal for lack of evidence is decided without a human;
+          // every case with AI free text waits for manual grading.
+          if (label === "ticket") {
+            assert.deepEqual(
+              [summary.passed, summary.failed, summary.inconclusive],
+              [1, 0, size - 1],
+            );
+          }
         }
       }
       // Ticket cases run on a per-case in-memory store.
@@ -1472,6 +1546,7 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
         provider.close((error) => (error ? reject(error) : resolve())),
       );
       await chroma.deleteCollection({ name: collection });
+      rmSync(catalogueFile, { force: true });
     }
   }
 

@@ -6,6 +6,7 @@ import {
   parseEvalWorkerArgs,
   validateWorkerDatabaseUrl,
   validateWorkerModelEndpoint,
+  workerCataloguePath,
 } from "../../scripts/eval-worker.ts";
 import {
   EVALUATION_SNAPSHOT_SCHEMA_VERSION,
@@ -946,4 +947,11 @@ test("model worker requires explicit paid lab opt-in and test always stays on lo
   assert.throws(() => validateWorkerModelEndpoint(env, "test"), /loopback/);
   assert.equal(validateWorkerModelEndpoint(env, "lab"), "https://example.com/v1");
   assert.equal(validateWorkerModelEndpoint({ OPENAI_BASE_URL: "http://127.0.0.1:1234" }, "test"), "http://127.0.0.1:1234/v1");
+});
+
+test("only the test target may replace the reviewed source catalogue", () => {
+  const override = { DOAN2_EVAL_TEST_CATALOGUE: "synthetic.json" };
+  assert.equal(workerCataloguePath({}, "lab"), "data/corpus/manifest.json");
+  assert.equal(workerCataloguePath(override, "test"), "synthetic.json");
+  assert.throws(() => workerCataloguePath(override, "lab"), /--target test/);
 });
