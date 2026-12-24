@@ -10,7 +10,7 @@ Cần Docker, Chroma lab đang chạy (`docker compose up -d chroma`) và `.env`
 npm run lab:eval -- create --embeddings fake
 ```
 
-Lệnh này tạo container, volume và collection có nhãn `doan2.eval-lab=<mã lab>`, chạy migration, nạp các PDF trong `data/corpus/originals` (đối chiếu SHA-256 với `data/corpus/manifest.json`), phát hành và đóng băng corpus. Kết quả ghi vào `.data/eval-lab/corpus.json`, gồm `corpusVersionId`, danh sách `missing` (kèm lý do) và `missingForDevelopmentSets`. SHA lệch thì lệnh dừng.
+Lệnh này tạo container, volume và collection có nhãn `doan2.eval-lab=<mã lab>`, chạy migration, nạp các PDF trong `data/corpus/originals` (đối chiếu SHA-256 với `data/corpus/manifest.json`; danh mục có mục khác `public` thì dừng trước khi tạo tài nguyên), phát hành và đóng băng corpus. Kết quả ghi vào `.data/eval-lab/corpus.json`, gồm `corpusVersionId`, danh sách `missing` (kèm lý do) và `missingForDevelopmentSets`. SHA lệch thì lệnh dừng.
 
 `--embeddings fake` dùng embedding giả loopback, chỉ để thử quy trình. Corpus dựng kiểu này không dùng được với nhà cung cấp thật: worker sẽ từ chối.
 
@@ -24,7 +24,7 @@ Nếu lệnh dừng giữa chừng, chạy `destroy` rồi dựng lại.
 node --conditions=react-server --env-file=.env --env-file=.data/eval-lab/lab.env scripts/eval-worker.ts --target lab --adapter model --run-id <uuid>
 ```
 
-Tệp sau ghi đè tệp trước; biến đã đặt sẵn trong shell thì ghi đè cả hai. Với `--adapter model --target lab`, worker chỉ nhận database loopback cổng `55440` tên `doan2_lab`, Chroma loopback và collection `doan2-eval-v1`. Mọi đích khác bị từ chối trước khi mở kết nối.
+Tệp sau ghi đè tệp trước; biến đã đặt sẵn trong shell thì ghi đè cả hai. Với `--adapter model --target lab`, worker chỉ nhận database loopback cổng `55440` tên `doan2_lab`, Chroma loopback và collection `doan2-eval-v1`. Mọi đích khác bị từ chối trước khi mở kết nối. `DOAN2_EVAL_LAB_EMBEDDINGS` phải đúng `fake` hoặc `gateway`; nhà cung cấp ngoài loopback bắt buộc `gateway`. Tác vụ có ghi còn phải gọi chốt chặn với `writes: true`, khi đó `MIGRATION_DATABASE_URL` cũng phải trỏ lab này và `DOCUMENT_STORAGE_ROOT` phải nằm trong `.data/eval-lab`.
 
 `lab.env` chứa mật khẩu lab, nằm trong `.data/` đã được Git bỏ qua. Không chép vào chỗ khác.
 
@@ -34,7 +34,7 @@ Tệp sau ghi đè tệp trước; biến đã đặt sẵn trong shell thì ghi
 npm run lab:eval -- destroy
 ```
 
-Lệnh đọc mã lab trong `.data/eval-lab/.doan2-eval-lab` và chỉ xóa khi container, volume, collection đang tồn tại đều mang đúng mã đó. Một thứ không khớp thì không xóa gì. Thiếu tệp đánh dấu cũng không xóa gì.
+Lệnh đọc mã lab và địa chỉ Chroma đã ghi lúc dựng trong `.data/eval-lab/.doan2-eval-lab`. Nếu `CHROMA_URL` hiện tại khác địa chỉ đó thì dừng, không xóa gì. Nó chỉ xóa khi container, volume, collection đang tồn tại đều mang đúng mã đó. Một thứ không khớp thì không xóa gì. Thiếu tệp đánh dấu cũng không xóa gì.
 
 ## Nguồn không vào corpus (24/12)
 

@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { runWorkerCli } from "../../scripts/eval-worker.ts";
 import {
   assertEvalLabOwnership,
   assertEvalLabTarget,
+  assertPublicCatalogue,
+  resolveEvalLabMarker,
 } from "../../scripts/setup-eval-lab.ts";
 
 const PASSWORD = "lab-only-runtime-password";
@@ -13,6 +18,7 @@ const env = {
   CHROMA_URL: "http://127.0.0.1:8000",
   CHROMA_COLLECTION: "doan2-eval-v1",
   OPENAI_BASE_URL: "http://127.0.0.1:11435/v1",
+  DOAN2_EVAL_LAB_EMBEDDINGS: "fake",
 };
 
 test("eval lab target accepts only the isolated lab", () => {
@@ -128,4 +134,115 @@ test("destroy deletes nothing when any resource is foreign or unlabelled", () =>
     () => assertEvalLabOwnership({ ...owned, labId: "" }),
     /marker/i,
   );
+});
+
+test("eval lab target requires a known embeddings flag", () => {
+  for (const flag of [undefined, "", "FAKE", "Gateway", "real", " fake"]) {
+    for (const endpoint of [
+      "http://127.0.0.1:11435/v1",
+      "https://gateway.example.com/v1",
+    ]) {
+      assert.throws(
+        () =>
+          assertEvalLabTarget(url("127.0.0.1:55440"), {
+            ...env,
+            DOAN2_EVAL_LAB_EMBEDDINGS: flag,
+            OPENAI_BASE_URL: endpoint,
+          }),
+        /eval lab/i,
+        `flag ${JSON.stringify(flag)} with ${endpoint}`,
+      );
+    }
+  }
+});
+
+test("a writing task also pins the admin URL and the document store", () => {
+  const root = mkdtempSync(join(tmpdir(), "doan2-eval-lab-test-"));
+  try {
+    const labDir = join(root, "eval-lab");
+    const documents = join(labDir, "documents");
+    const outside = join(root, "outside");
+    mkdirSync(documents, { recursive: true });
+    mkdirSync(outside);
+    symlinkSync(outside, join(labDir, "escape"), "junction");
+    const admin = (hostPort: string, database = "doan2_lab") =>
+      `postgresql://doan2_owner:${PASSWORD}@${hostPort}/${database}`;
+    const writing = {
+      ...env,
+      MIGRATION_DATABASE_URL: admin("127.0.0.1:55440"),
+      DOCUMENT_STORAGE_ROOT: documents,
+    };
+    const check = (override: Record<string, string | undefined>) => () =>
+      assertEvalLabTarget(
+        url("127.0.0.1:55440"),
+        { ...writing, ...override },
+        { writes: true, labDir },
+      );
+
+    assert.doesNotThrow(check({}));
+    for (const override of [
+      { MIGRATION_DATABASE_URL: undefined },
+      { MIGRATION_DATABASE_URL: admin("127.0.0.1:5432") },
+      { MIGRATION_DATABASE_URL: admin("127.0.0.1:55440", "postgres") },
+      { MIGRATION_DATABASE_URL: admin("db.example.com:55440") },
+      { DOCUMENT_STORAGE_ROOT: undefined },
+      { DOCUMENT_STORAGE_ROOT: outside },
+      { DOCUMENT_STORAGE_ROOT: labDir },
+      { DOCUMENT_STORAGE_ROOT: join(documents, "..", "..", "outside") },
+      { DOCUMENT_STORAGE_ROOT: join(labDir, "escape") },
+      { DOCUMENT_STORAGE_ROOT: join(labDir, "not-there") },
+    ]) {
+      assert.throws(check(override), /eval lab/i, Object.keys(override)[0]);
+    }
+    // A read-only caller does not need either of them.
+    assert.doesNotThrow(() => assertEvalLabTarget(url("127.0.0.1:55440"), env));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("destroy uses the Chroma server recorded when the lab was created", () => {
+  const marker = JSON.stringify({
+    labId: "lab-1",
+    chromaUrl: "http://127.0.0.1:8000",
+  });
+  for (const current of [{}, { CHROMA_URL: "http://127.0.0.1:8000/" }]) {
+    assert.deepEqual(resolveEvalLabMarker(marker, current), {
+      labId: "lab-1",
+      chromaUrl: "http://127.0.0.1:8000",
+    });
+  }
+  assert.throws(
+    () => resolveEvalLabMarker(marker, { CHROMA_URL: "http://127.0.0.1:8001" }),
+    /nothing was deleted/i,
+  );
+  for (const broken of [
+    "",
+    "lab-1",
+    "{}",
+    '{"labId":"lab-1"}',
+    '{"labId":"","chromaUrl":"http://127.0.0.1:8000"}',
+  ]) {
+    assert.throws(
+      () => resolveEvalLabMarker(broken, {}),
+      /nothing was deleted/i,
+      broken,
+    );
+  }
+});
+
+test("the eval corpus takes public catalogue entries only", () => {
+  assert.doesNotThrow(() =>
+    assertPublicCatalogue([{ id: "A", accessLevel: "public" }]),
+  );
+  for (const accessLevel of ["staff", undefined, "PUBLIC"]) {
+    assert.throws(
+      () =>
+        assertPublicCatalogue([
+          { id: "A", accessLevel: "public" },
+          { id: "B", accessLevel },
+        ]),
+      /B/,
+    );
+  }
 });

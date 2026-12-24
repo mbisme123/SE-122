@@ -7,10 +7,11 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { ChromaClient, ChromaNotFoundError } from "chromadb";
 import { Pool } from "pg";
 import { validateOpenAiBaseUrl } from "../src/contracts/ai.ts";
@@ -43,37 +44,107 @@ const DEVELOPMENT_SETS = [
 export function assertEvalLabTarget(
   databaseUrl: string,
   env: Record<string, string | undefined>,
+  options: { writes?: boolean; labDir?: string } = {},
 ): void {
   const refuse = (reason: string): never => {
     throw new Error(`Refusing target outside the eval lab: ${reason}`);
   };
-  let database: URL;
+  const assertLabDatabase = (raw: string | undefined, name: string) => {
+    let database: URL;
+    try {
+      database = new URL(raw ?? "");
+    } catch {
+      return refuse(`${name} must be an explicit URL`);
+    }
+    if (
+      !["postgres:", "postgresql:"].includes(database.protocol) ||
+      !LOOPBACK.includes(database.hostname) ||
+      database.port !== PORT ||
+      database.pathname !== `/${DATABASE}` ||
+      database.search ||
+      database.hash
+    )
+      refuse(`${name} must be loopback port ${PORT}, database ${DATABASE}`);
+  };
+  assertLabDatabase(databaseUrl, "database");
   let chroma: URL;
   try {
-    database = new URL(databaseUrl);
     chroma = new URL(env.CHROMA_URL ?? "");
   } catch {
-    return refuse("database and Chroma URLs must be explicit");
+    return refuse("Chroma URL must be explicit");
   }
-  if (
-    !["postgres:", "postgresql:"].includes(database.protocol) ||
-    !LOOPBACK.includes(database.hostname) ||
-    database.port !== PORT ||
-    database.pathname !== `/${DATABASE}` ||
-    database.search ||
-    database.hash
-  )
-    refuse(`database must be loopback port ${PORT}, database ${DATABASE}`);
   if (chroma.protocol !== "http:" || !LOOPBACK.includes(chroma.hostname))
     refuse("Chroma must be loopback");
   if (env.CHROMA_COLLECTION !== COLLECTION)
     refuse(`Chroma collection must be ${COLLECTION}`);
+  const embeddings = env.DOAN2_EVAL_LAB_EMBEDDINGS;
+  if (embeddings !== "fake" && embeddings !== "gateway")
+    refuse('DOAN2_EVAL_LAB_EMBEDDINGS must be "fake" or "gateway"');
   if (
-    env.DOAN2_EVAL_LAB_EMBEDDINGS === "fake" &&
+    embeddings !== "gateway" &&
     env.OPENAI_BASE_URL &&
     !LOOPBACK.includes(new URL(env.OPENAI_BASE_URL).hostname)
   )
     refuse("this lab was indexed with fake embeddings; rebuild it first");
+  if (!options.writes) return;
+  assertLabDatabase(env.MIGRATION_DATABASE_URL, "MIGRATION_DATABASE_URL");
+  if (!isInsideLab(env.DOCUMENT_STORAGE_ROOT, options.labDir ?? LAB_DIR))
+    refuse("DOCUMENT_STORAGE_ROOT must be a directory inside .data/eval-lab");
+}
+
+/** True only for an existing directory below the lab, with no link leading out. */
+function isInsideLab(path: string | undefined, labDir: string): boolean {
+  if (!path) return false;
+  try {
+    if (
+      lstatSync(dirname(labDir)).isSymbolicLink() ||
+      lstatSync(labDir).isSymbolicLink()
+    )
+      return false;
+    const inside = relative(realpathSync(labDir), realpathSync(path));
+    return (
+      inside !== "" &&
+      inside !== ".." &&
+      !inside.startsWith(`..${sep}`) &&
+      !isAbsolute(inside)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** The marker names the lab and the Chroma server that holds its collection. */
+export function resolveEvalLabMarker(
+  content: string,
+  env: Record<string, string | undefined>,
+): { labId: string; chromaUrl: string } {
+  let labId: unknown;
+  let chromaUrl: unknown;
+  try {
+    ({ labId, chromaUrl } = JSON.parse(content));
+  } catch {
+    // Reported below.
+  }
+  if (typeof labId !== "string" || !labId || typeof chromaUrl !== "string")
+    throw new Error("Eval lab marker is unreadable; nothing was deleted");
+  if (
+    env.CHROMA_URL &&
+    new URL(env.CHROMA_URL).origin !== new URL(chromaUrl).origin
+  )
+    throw new Error(
+      `CHROMA_URL differs from the server this lab was created on (${chromaUrl}); nothing was deleted`,
+    );
+  return { labId, chromaUrl };
+}
+
+export function assertPublicCatalogue(
+  items: readonly { id: string; accessLevel?: string }[],
+): void {
+  const restricted = items.filter((item) => item.accessLevel !== "public");
+  if (restricted.length)
+    throw new Error(
+      `The eval corpus takes public sources only; refused: ${restricted.map((item) => item.id).join(", ")}`,
+    );
 }
 
 type Resource = "container" | "volume" | "collection";
@@ -184,6 +255,14 @@ type CatalogueItem = {
 
 export type MissingSource = { id: string; reason: string };
 
+function readCatalogue(): CatalogueItem[] {
+  const { items } = JSON.parse(
+    readFileSync("data/corpus/manifest.json", "utf8"),
+  ) as { items: CatalogueItem[] };
+  assertPublicCatalogue(items);
+  return items;
+}
+
 async function buildCorpus(
   pool: Pool,
   adminPool: Pool,
@@ -250,11 +329,7 @@ async function buildCorpus(
     now: () => now,
   };
 
-  const items = (
-    JSON.parse(readFileSync("data/corpus/manifest.json", "utf8")) as {
-      items: CatalogueItem[];
-    }
-  ).items;
+  const items = readCatalogue();
   const included: { id: string; versionId: string }[] = [];
   const missing: MissingSource[] = [];
   for (const item of items) {
@@ -371,10 +446,12 @@ async function create(embeddingsMode: "fake" | "gateway") {
     };
   }
 
+  readCatalogue();
+
   const labId = randomUUID();
   const storageRoot = join(LAB_DIR, "documents");
   mkdirSync(storageRoot, { recursive: true });
-  writeFileSync(MARKER, labId, { flag: "wx" });
+  writeFileSync(MARKER, JSON.stringify({ labId, chromaUrl }), { flag: "wx" });
 
   const adminPassword = randomBytes(24).toString("hex");
   const runtimePassword = randomBytes(24).toString("hex");
@@ -388,7 +465,7 @@ async function create(embeddingsMode: "fake" | "gateway") {
     CHROMA_COLLECTION: COLLECTION,
     DOAN2_EVAL_LAB_EMBEDDINGS: embeddingsMode,
   };
-  assertEvalLabTarget(runtimeUrl, labEnv);
+  assertEvalLabTarget(runtimeUrl, labEnv, { writes: true });
   writeFileSync(
     join(LAB_DIR, "lab.env"),
     Object.entries(labEnv)
@@ -475,10 +552,11 @@ async function destroy() {
     throw new Error("Eval lab marker is missing; nothing was deleted");
   if (lstatSync(LAB_DIR).isSymbolicLink())
     throw new Error("Eval lab directory is a link; nothing was deleted");
-  const chroma = chromaClient(
-    process.env.CHROMA_URL ?? "http://127.0.0.1:8000",
+  const { labId, chromaUrl } = resolveEvalLabMarker(
+    readFileSync(MARKER, "utf8"),
+    process.env,
   );
-  const labId = readFileSync(MARKER, "utf8").trim();
+  const chroma = chromaClient(chromaUrl);
   const owned = assertEvalLabOwnership({
     labId,
     container: dockerLabel("container", CONTAINER),
