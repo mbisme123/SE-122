@@ -40,6 +40,8 @@ test("embedding fixture health reports actual embedding and generation request c
       embeddingRequestCount: 0,
       tokenCountRequestCount: 0,
       generationRequestCount: 0,
+      lastGenerationSchemaName: null,
+      lastGenerationSources: [],
     });
     const headers = {
       "content-type": "application/json",

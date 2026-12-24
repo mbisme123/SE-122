@@ -7,6 +7,7 @@ import {
   computeAcademicRecordChecksum,
   parseAcademicLabFixture,
 } from "../../src/contracts/academic.ts";
+import { TICKET_REPLY_INSUFFICIENT_BODY } from "../../src/contracts/tickets.ts";
 
 test.use({ trace: "off", actionTimeout: 20_000 });
 
@@ -420,10 +421,11 @@ test("B2/B3 defense E2E across chat, academic eligibility, and advisory ticket f
     await expect(
       studentPage.getByRole("link", { name: new RegExp(fixture.inCorpusTitle) }),
     ).toBeVisible();
-    assertOnlyPinnedCorpusSourcesSent(
-      await readFixtureHealth(),
+    const academicHealth = await readFixtureHealth();
+    expect(academicHealth.lastGenerationSchemaName).toBe(
       "academic_explanation",
     );
+    assertOnlyPinnedCorpusSourcesSent(academicHealth, "academic_explanation");
 
     // ------------------------------------------------------------------
     // 3. TICKETS: student AI draft + submit; staff AI reply with pinned source + preview + publish
@@ -481,6 +483,48 @@ test("B2/B3 defense E2E across chat, academic eligibility, and advisory ticket f
       name: "Nhờ AI gợi ý phản hồi",
     });
     await waitHydratedEnabledButton(aiReplyBtn);
+
+    // B3: model self-reporting insufficientEvidence with invented free text must show
+    // the fixed app refusal, hide the invented text, and persist no draft.
+    if (fixture.profile === "B3") {
+      const replyRefusalRes = staffPage.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" &&
+          /\/api\/tickets\/[^/]+\/reply-drafts$/.test(
+            new URL(response.url()).pathname,
+          ),
+      );
+      await staffPage
+        .locator("#staff-reply-body")
+        .fill("[fixture:unverified-insufficient]");
+      await aiReplyBtn.click();
+      const refusalResponse = await replyRefusalRes;
+      expect(refusalResponse.status()).toBe(200);
+      const refusalJson = (await refusalResponse.json()) as {
+        data: {
+          insufficientEvidence: boolean;
+          replyDraftId: string | null;
+          body: string;
+        };
+      };
+      expect(refusalJson.data.insufficientEvidence).toBe(true);
+      expect(refusalJson.data.replyDraftId).toBeNull();
+      expect(refusalJson.data.body).toBe(TICKET_REPLY_INSUFFICIENT_BODY);
+      await expect(
+        staffPage.getByText(TICKET_REPLY_INSUFFICIENT_BODY, { exact: false }),
+      ).toBeVisible();
+      await expect(
+        staffPage.getByText("VĂN BẢN TỰ DO PHẢN HỒI PHIẾU CHƯA KIỂM CHỨNG"),
+      ).toHaveCount(0);
+      const savedDrafts = await admin.query<{ c: string }>(
+        `SELECT count(*)::text AS c FROM public.ticket_reply_drafts
+         WHERE ticket_id IN (SELECT id FROM public.advisory_tickets WHERE owner_id = $1)`,
+        [student.id],
+      );
+      expect(Number(savedDrafts.rows[0]!.c)).toBe(0);
+      await staffPage.locator("#staff-reply-body").fill("");
+    }
+
     await aiReplyBtn.click();
     await expect(staffPage.locator("#staff-reply-body")).toHaveValue(
       /Theo quy chế công khai hiện hành/,

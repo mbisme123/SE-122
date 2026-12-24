@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ChromaClient } from "chromadb";
+import { ChromaClient, ChromaNotFoundError } from "chromadb";
 import { Pool } from "pg";
 import type { RequestContext } from "../src/contracts/identity.ts";
 import { createChromaVectorIndex } from "../src/modules/knowledge/infrastructure/chroma-vector-index.ts";
@@ -395,8 +395,15 @@ async function main() {
         ssl: parsedChroma.protocol === "https:",
       });
       await chroma.deleteCollection({ name: collection });
-    } catch {
-      // Already deleted by Playwright globalTeardown.
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      const isNotFound =
+        error instanceof ChromaNotFoundError ||
+        /not\s+found|does\s+not\s+exist/i.test(msg);
+      if (!isNotFound) {
+        console.error("Defense E2E Chroma cleanup failed:", error);
+        exitCode = 1;
+      }
     }
     rmSync(storageRoot, { recursive: true, force: true });
   }

@@ -1385,3 +1385,483 @@ test("staff inspects partial run summary, safe CSV/JSON exports, and append-only
     }
   }
 });
+
+test("staff grades inconclusive manualReview results on /experiments/[id] without carrying verdict across cases", async ({
+  browser,
+  baseURL,
+}, testInfo) => {
+  if (!baseURL) throw new Error("E2E base URL is required");
+  test.setTimeout(120_000);
+
+  const admin = new Pool({
+    connectionString: process.env.TEST_MIGRATION_DATABASE_URL,
+    connectionTimeoutMillis: 5000,
+  });
+  const runToken = randomUUID().slice(0, 8);
+  const issuer = `https://manual-review-e2e.invalid/${runToken}`;
+  const now = new Date();
+  const createdAt = new Date(now.getTime() - 120_000);
+  const expiresAt = new Date(now.getTime() + 60 * 60 * 1000);
+
+  const createdUserIds: string[] = [];
+  const createdDocumentIds: string[] = [];
+  const contexts: Array<Awaited<ReturnType<typeof browser.newContext>>> = [];
+
+  try {
+    const staffToken = randomBytes(32).toString("base64url");
+    const staffId = (
+      await admin.query<{ id: string }>(
+        `INSERT INTO public.users (issuer, subject, display_name, role, active, created_at)
+         VALUES ($1, 'staff-mr', 'Cán bộ chấm tay E2E', 'staff', true, $2)
+         RETURNING id`,
+        [issuer, createdAt],
+      )
+    ).rows[0]!.id;
+    createdUserIds.push(staffId);
+    await admin.query(
+      `INSERT INTO public.auth_sessions
+         (token_hash, status, user_id, oidc_request, created_at, last_seen_at, expires_at, handshake_hash, auth_claimed)
+       VALUES ($1, 'authenticated', $2, NULL, $3, $3, $4, NULL, false)`,
+      [sha256Hex(staffToken), staffId, createdAt, expiresAt],
+    );
+
+    // Seed frozen config version
+    const resolvedSettings = resolveConfigSettings(makeBaseConfigSettings());
+    const envSnapshot = makeSampleEnvironment();
+    const cfgSha = computeConfigSnapshotSha256(resolvedSettings, envSnapshot);
+    const configVersionId = (
+      await admin.query<{ id: string }>(
+        `INSERT INTO public.config_versions
+         (name, version, settings, environment, created_by, created_at)
+         VALUES ($1, 1, $2::jsonb, $3::jsonb, $4, $5)
+         RETURNING id`,
+        [
+          `e2e-mr-cfg-${runToken}`,
+          JSON.stringify(resolvedSettings),
+          JSON.stringify(envSnapshot),
+          staffId,
+          createdAt,
+        ],
+      )
+    ).rows[0]!.id;
+    await admin.query(
+      `UPDATE public.config_versions SET sha256 = $2, frozen_at = $3 WHERE id = $1`,
+      [configVersionId, cfgSha, now],
+    );
+
+    // Seed sealed corpus version
+    const docId = randomUUID();
+    const docVerId = randomUUID();
+    const chunkId = randomUUID();
+    const chunkText = "Quy chế đánh giá học vụ THPT dùng cho test chấm tay.";
+    const chunkSha = sha256Hex(chunkText);
+    const sourceSha = sha256Hex(`e2e-mr-src-${runToken}`);
+    const indexManifestSha = sha256Hex(`e2e-mr-idx-${chunkId}`);
+    const vectorSha = sha256Hex(`e2e-mr-vec-${chunkId}`);
+    createdDocumentIds.push(docId);
+
+    const corpusClient = await admin.connect();
+    let corpusVersionId: string;
+    try {
+      await corpusClient.query("BEGIN");
+      await corpusClient.query(
+        `INSERT INTO public.documents (id, title, created_by, created_at)
+         VALUES ($1, $2, $3, $4)`,
+        [docId, `E2E MR Doc ${runToken}`, staffId, createdAt],
+      );
+      await corpusClient.query(
+        `INSERT INTO public.document_versions
+         (id, document_id, version, status, access_level, source_url,
+          original_filename, media_type, byte_length, sha256, storage_key,
+          revision, page_count, index_model, index_dimensions, index_chunk_count,
+          index_manifest_sha256, extraction_pipeline_version, created_by, created_at,
+          indexed_at, published_by, published_at)
+         VALUES ($1, $2, 1, 'published', 'public', 'https://example.edu.vn/mr.pdf',
+                 'mr.pdf', 'application/pdf', 128, $3, $4,
+                 2, 1, 'text-embedding-3-small', 1024, 1,
+                 $5, 't05-nfc-cp1200-ov200-pdfjs6.3.289-v1', $6, $7,
+                 $7, $6, $7)`,
+        [
+          docVerId,
+          docId,
+          sourceSha,
+          randomUUID(),
+          indexManifestSha,
+          staffId,
+          createdAt,
+        ],
+      );
+      await corpusClient.query(
+        `INSERT INTO public.chunks
+         (id, document_version_id, chunk_index, text, page, sha256)
+         VALUES ($1, $2, 0, $3, 1, $4)`,
+        [chunkId, docVerId, chunkText, chunkSha],
+      );
+      const docEntries: CorpusManifestSnapshot["documents"] = [
+        {
+          documentId: docId,
+          documentVersionId: docVerId,
+          title: `E2E MR Doc ${runToken}`,
+          version: 1,
+          revision: 2,
+          accessLevel: "public",
+          effectiveFrom: null,
+          effectiveTo: null,
+          sourceUrl: "https://example.edu.vn/mr.pdf",
+          mediaType: "application/pdf",
+          byteLength: 128,
+          sourceSha256: sourceSha,
+          pageCount: 1,
+          extractionPipelineVersion: "t05-nfc-cp1200-ov200-pdfjs6.3.289-v1",
+          indexModel: "text-embedding-3-small",
+          indexDimensions: 1024,
+          indexChunkCount: 1,
+          indexManifestSha256: indexManifestSha,
+          catalogueItemId: "MOET-22-2021",
+          chunks: [
+            {
+              chunkId,
+              chunkIndex: 0,
+              page: 1,
+              sha256: chunkSha,
+              vectorSha256: vectorSha,
+            },
+          ],
+        },
+      ];
+      const indexVersion = computeCorpusIndexVersion({
+        collection: `e2e-mr-col-${runToken}`,
+        space: "cosine",
+        modelId: "text-embedding-3-small",
+        dimensions: 1024,
+        documents: docEntries,
+      });
+      const corpusManifest: CorpusManifestSnapshot = {
+        schemaVersion: EVALUATION_SNAPSHOT_SCHEMA_VERSION,
+        extraction: {
+          pipelineVersion: "t05-nfc-cp1200-ov200-pdfjs6.3.289-v1",
+          normalization: "NFC+unicode-whitespace",
+          maxChunkCodePoints: 1200,
+          chunkOverlapCodePoints: 200,
+        },
+        embedding: {
+          provider: "openai-compatible",
+          modelId: "text-embedding-3-small",
+          dimensions: 1024,
+        },
+        vectorIndex: {
+          kind: "chroma",
+          collection: `e2e-mr-col-${runToken}`,
+          space: "cosine",
+          digestVersion: VECTOR_DIGEST_VERSION,
+          indexVersion,
+        },
+        documents: docEntries,
+      };
+      const manifestSha = computeCorpusManifestSha256(corpusManifest);
+      corpusVersionId = (
+        await corpusClient.query<{ id: string }>(
+          `INSERT INTO public.corpus_versions
+           (name, version, manifest, manifest_sha256, index_version,
+            document_count, chunk_count, created_by, created_at, frozen_at)
+           VALUES ($1, 1, $2::jsonb, $3, $4, 1, 1, $5, $6, NULL)
+           RETURNING id`,
+          [
+            `e2e-mr-corpus-${runToken}`,
+            JSON.stringify(corpusManifest),
+            manifestSha,
+            indexVersion,
+            staffId,
+            createdAt,
+          ],
+        )
+      ).rows[0]!.id;
+      await corpusClient.query(
+        `INSERT INTO public.corpus_version_chunks
+         (corpus_version_id, document_version_id, chunk_id, chunk_index, chunk_sha256)
+         VALUES ($1, $2, $3, 0, $4)`,
+        [corpusVersionId, docVerId, chunkId, chunkSha],
+      );
+      await corpusClient.query(
+        `UPDATE public.corpus_versions SET frozen_at = $2 WHERE id = $1`,
+        [corpusVersionId, now],
+      );
+      await corpusClient.query("COMMIT");
+    } catch (error) {
+      await corpusClient.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      corpusClient.release();
+    }
+
+    // Seed frozen test suite with 2 ticket cases
+    const suiteVersionId = (
+      await admin.query<{ id: string }>(
+        `INSERT INTO public.test_suite_versions
+         (name, version, split, suite_tier, counts_toward_research_metrics,
+          rubric_version, case_count, manifest, created_by, created_at)
+         VALUES ($1, 1, 'development', 'smoke', false, 'rubric-v1', 2, $2::jsonb, $3, $4)
+         RETURNING id`,
+        [
+          `e2e-mr-suite-${runToken}`,
+          JSON.stringify({ schemaVersion: 1, split: "development", cases: [] }),
+          staffId,
+          createdAt,
+        ],
+      )
+    ).rows[0]!.id;
+
+    const case1Id = (
+      await admin.query<{ id: string }>(
+        `INSERT INTO public.test_cases
+         (test_suite_version_id, case_key, family_id, language, kind, category, flow, principal,
+          payload, fixture, expected, grader, impact_level, provenance)
+         VALUES ($1, 'DEV-MR-TKT-001', 'FAM-MR-1', 'vi', 'valid_business', 'ticket_workflow', 'ticket', '{"role":"staff"}'::jsonb,
+          '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, '{"type":"rubric"}'::jsonb, 'low', 'synthetic-e2e')
+         RETURNING id`,
+        [suiteVersionId],
+      )
+    ).rows[0]!.id;
+    const case2Id = (
+      await admin.query<{ id: string }>(
+        `INSERT INTO public.test_cases
+         (test_suite_version_id, case_key, family_id, language, kind, category, flow, principal,
+          payload, fixture, expected, grader, impact_level, provenance)
+         VALUES ($1, 'DEV-MR-TKT-002', 'FAM-MR-2', 'vi', 'valid_business', 'ticket_workflow', 'ticket', '{"role":"staff"}'::jsonb,
+          '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, '{"type":"rubric"}'::jsonb, 'low', 'synthetic-e2e')
+         RETURNING id`,
+        [suiteVersionId],
+      )
+    ).rows[0]!.id;
+    await admin.query(
+      `UPDATE public.test_suite_versions SET sha256 = $2, frozen_at = $3 WHERE id = $1`,
+      [suiteVersionId, sha256Hex(`e2e-mr-suite-${runToken}`), now],
+    );
+
+    const runId = (
+      await admin.query<{ id: string }>(
+        `INSERT INTO public.experiment_runs
+         (created_by, idempotency_key, request_sha256, config_version_id, corpus_version_id,
+          test_suite_version_id, repetitions, expected_executions, status, revision, budget, environment,
+          created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, 1, 2, 'pending', 0, $7::jsonb, $8::jsonb, $9)
+         RETURNING id`,
+        [
+          staffId,
+          `idem-mr-${runToken}`,
+          sha256Hex(`req-mr-${runToken}`),
+          configVersionId,
+          corpusVersionId,
+          suiteVersionId,
+          JSON.stringify({
+            maxCalls: 10,
+            maxTotalTokens: 10000,
+            maxCostMicroUsd: 10000,
+            conservativeCostPerUncertainCallMicroUsd: 500,
+          }),
+          JSON.stringify({
+            runner: "standalone-node-functional-worker",
+            mockAdapterOnly: false,
+            nodeVersion: process.version,
+            databaseName: "doan2_identity_test",
+          }),
+          createdAt,
+        ],
+      )
+    ).rows[0]!.id;
+    await admin.query(
+      `UPDATE public.experiment_runs SET status = 'running', revision = 1, started_at = $2 WHERE id = $1`,
+      [runId, createdAt],
+    );
+
+    const draft1Text = `Bản nháp phản hồi ca 1 (${runToken}) chờ cán bộ chấm thủ công.`;
+    const prop1Statement = `Mệnh đề đối chiếu ca 1 (${runToken}): đúng ngưỡng 45 buổi.`;
+    const prop1Ref = "TT22 Điều 12";
+    const draft2Text = `Bản nháp phản hồi ca 2 (${runToken}) độc lập hoàn toàn.`;
+    const prop2Statement = `Mệnh đề đối chiếu ca 2 (${runToken}): không suy diễn quyết định.`;
+    const prop2Ref = "Quy chế nội bộ";
+
+    await admin.query(
+      `INSERT INTO public.test_results
+       (run_id, test_case_id, repeat_index, execution_status, verdict, rubric_version,
+        attempt_count, latency_ms, input_tokens, output_tokens, cost_micro_usd, cost_unknown,
+        conservative_cost_micro_usd, trace, grading, created_at, updated_at)
+       VALUES
+       ($1, $2, 1, 'completed', 'inconclusive', 'rubric-v1', 1, 120, 40, 20, 100, false, 100, '{}'::jsonb, $4::jsonb, $6, $6),
+       ($1, $3, 1, 'completed', 'inconclusive', 'rubric-v1', 1, 130, 45, 22, 110, false, 110, '{}'::jsonb, $5::jsonb, $6, $6)`,
+      [
+        runId,
+        case1Id,
+        case2Id,
+        JSON.stringify({
+          manualReview: {
+            text: draft1Text,
+            propositions: [{ statement: prop1Statement, reference: prop1Ref }],
+          },
+        }),
+        JSON.stringify({
+          manualReview: {
+            text: draft2Text,
+            propositions: [{ statement: prop2Statement, reference: prop2Ref }],
+          },
+        }),
+        now,
+      ],
+    );
+    await admin.query(
+      `UPDATE public.experiment_runs SET status = 'completed', revision = 2, finished_at = $2 WHERE id = $1`,
+      [runId, now],
+    );
+
+    const ctx = await browser.newContext({
+      baseURL,
+      viewport: testInfo.project.use.viewport,
+    });
+    contexts.push(ctx);
+    await ctx.addCookies([
+      {
+        name: "doan2_session",
+        value: staffToken,
+        url: baseURL,
+        httpOnly: true,
+        sameSite: "Lax",
+      },
+    ]);
+    const page = await ctx.newPage();
+    await page.goto(`/experiments/${runId}`);
+
+    // Open case 1 -> draft text & proposition visible, verdict empty by default
+    const row1 = page.locator("tr", { hasText: "DEV-MR-TKT-001" });
+    await expect(row1).toBeVisible();
+    await row1.getByRole("button", { name: "Mở audit" }).click();
+
+    await expect(page.getByText(draft1Text)).toBeVisible();
+    await expect(page.getByText(prop1Statement)).toBeVisible();
+    await expect(page.getByText(`(${prop1Ref})`)).toBeVisible();
+
+    const verdictSelect = page.getByLabel("Verdict đánh giá thủ công");
+    await expect(verdictSelect).toHaveValue("");
+
+    // Attempting submit without choosing verdict must not send a grading POST
+    const isGradingPost = (method: string, url: string) =>
+      method === "POST" &&
+      /\/api\/test-results\/[^/]+\/gradings$/.test(new URL(url).pathname);
+    let postRequests = 0;
+    page.on("request", (req) => {
+      if (isGradingPost(req.method(), req.url())) postRequests += 1;
+    });
+    await page
+      .getByLabel(/Lý do đánh giá/)
+      .fill("Đối chiếu đúng quy chế học vụ THPT.");
+    await page
+      .getByRole("button", { name: "Lưu bản ghi chấm thủ công" })
+      .click();
+    await page.waitForTimeout(300);
+    expect(postRequests).toBe(0);
+
+    // Choose verdict "pass" and save -> succeeds
+    const saveRes = page.waitForResponse((res) =>
+      isGradingPost(res.request().method(), res.url()),
+    );
+    await verdictSelect.selectOption("pass");
+    await page
+      .getByRole("button", { name: "Lưu bản ghi chấm thủ công" })
+      .click();
+    expect((await saveRes).status()).toBe(201);
+    expect(postRequests).toBe(1);
+    await expect(
+      page.getByText(/Đã ghi nhật ký chấm thủ công \(pass\)/),
+    ).toBeVisible();
+
+    // Switch to case 2 -> case 2 draft & proposition visible, verdict MUST reset to "" (no carry-over)
+    const row2 = page.locator("tr", { hasText: "DEV-MR-TKT-002" });
+    await row2.getByRole("button", { name: "Mở audit" }).click();
+    await expect(page.getByText(draft2Text)).toBeVisible();
+    await expect(page.getByText(prop2Statement)).toBeVisible();
+    await expect(verdictSelect).toHaveValue("");
+  } finally {
+    await Promise.allSettled(contexts.map((context) => context.close()));
+    const client = await admin.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SET LOCAL doan2.allow_test_cleanup = 'on'");
+      if (createdUserIds.length > 0) {
+        await client.query(
+          `DELETE FROM public.manual_grading_audits
+           WHERE run_id IN (SELECT id FROM public.experiment_runs WHERE created_by = ANY($1::uuid[]))`,
+          [createdUserIds],
+        );
+        await client.query(
+          `DELETE FROM public.test_results
+           WHERE run_id IN (SELECT id FROM public.experiment_runs WHERE created_by = ANY($1::uuid[]))`,
+          [createdUserIds],
+        );
+        await client.query(
+          `DELETE FROM public.experiment_attempts
+           WHERE run_id IN (SELECT id FROM public.experiment_runs WHERE created_by = ANY($1::uuid[]))`,
+          [createdUserIds],
+        );
+        await client.query(
+          "DELETE FROM public.experiment_runs WHERE created_by = ANY($1::uuid[])",
+          [createdUserIds],
+        );
+        await client.query(
+          `DELETE FROM public.test_cases
+           WHERE test_suite_version_id IN (SELECT id FROM public.test_suite_versions WHERE created_by = ANY($1::uuid[]))`,
+          [createdUserIds],
+        );
+        await client.query(
+          "DELETE FROM public.test_suite_versions WHERE created_by = ANY($1::uuid[])",
+          [createdUserIds],
+        );
+        await client.query(
+          `DELETE FROM public.corpus_version_chunks
+           WHERE corpus_version_id IN (SELECT id FROM public.corpus_versions WHERE created_by = ANY($1::uuid[]))`,
+          [createdUserIds],
+        );
+        await client.query(
+          "DELETE FROM public.corpus_versions WHERE created_by = ANY($1::uuid[])",
+          [createdUserIds],
+        );
+        await client.query(
+          "DELETE FROM public.config_versions WHERE created_by = ANY($1::uuid[])",
+          [createdUserIds],
+        );
+      }
+      if (createdDocumentIds.length > 0) {
+        await client.query(
+          `DELETE FROM public.chunks
+           WHERE document_version_id IN (SELECT id FROM public.document_versions WHERE document_id = ANY($1::uuid[]))`,
+          [createdDocumentIds],
+        );
+        await client.query(
+          "DELETE FROM public.document_versions WHERE document_id = ANY($1::uuid[])",
+          [createdDocumentIds],
+        );
+        await client.query(
+          "DELETE FROM public.documents WHERE id = ANY($1::uuid[])",
+          [createdDocumentIds],
+        );
+      }
+      if (createdUserIds.length > 0) {
+        await client.query(
+          "DELETE FROM public.auth_sessions WHERE user_id = ANY($1::uuid[])",
+          [createdUserIds],
+        );
+        await client.query(
+          "DELETE FROM public.users WHERE id = ANY($1::uuid[])",
+          [createdUserIds],
+        );
+      }
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw new Error("Failed to clean up manualReview E2E data", {
+        cause: error,
+      });
+    } finally {
+      client.release();
+      await admin.end();
+    }
+  }
+});

@@ -74,7 +74,6 @@ export async function startTestEmbeddingService(
   const tokenCountRequestCount = 0;
   let generationRequestCount = 0;
   let lastRequestBody: unknown = null;
-  let lastGenerationRequestBody: unknown = null;
   let lastGenerationSchemaName: string | null = null;
   let lastGenerationSources: FixtureGenerationSourceSummary[] = [];
   const server = createServer(async (req, res) => {
@@ -90,7 +89,6 @@ export async function startTestEmbeddingService(
           generationRequestCount,
           lastGenerationSchemaName,
           lastGenerationSources,
-          lastGenerationRequestBody,
         }),
       );
       return;
@@ -158,7 +156,6 @@ export async function startTestEmbeddingService(
         return;
       }
       generationRequestCount++;
-      lastGenerationRequestBody = body;
       lastGenerationSchemaName =
         typeof format.json_schema?.name === "string"
           ? format.json_schema.name
@@ -634,8 +631,14 @@ export async function startTestEmbeddingService(
                 },
               ]
             : [];
-        const replyAnswer =
-          rawText.includes("[fixture:insufficient]") || !firstSourceId
+        const replyAnswer = rawText.includes("[fixture:unverified-insufficient]")
+          ? {
+              insufficientEvidence: true,
+              body: "VĂN BẢN TỰ DO PHẢN HỒI PHIẾU CHƯA KIỂM CHỨNG",
+              sourceVersionIds: [],
+              ...(requiresClaims ? { claims: [] } : {}),
+            }
+          : rawText.includes("[fixture:insufficient]") || !firstSourceId
             ? {
                 insufficientEvidence: true,
                 body: "Chưa đủ căn cứ từ tài liệu công khai được cung cấp.",
