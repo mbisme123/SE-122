@@ -9,6 +9,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -80,29 +81,37 @@ export function assertEvalLabTarget(
   const embeddings = env.DOAN2_EVAL_LAB_EMBEDDINGS;
   if (embeddings !== "fake" && embeddings !== "gateway")
     refuse('DOAN2_EVAL_LAB_EMBEDDINGS must be "fake" or "gateway"');
-  if (
-    embeddings !== "gateway" &&
-    env.OPENAI_BASE_URL &&
-    !LOOPBACK.includes(new URL(env.OPENAI_BASE_URL).hostname)
-  )
+  // An unset address would fall back to the paid gateway.
+  if (!env.OPENAI_BASE_URL?.trim()) refuse("OPENAI_BASE_URL must be explicit");
+  let provider: URL;
+  try {
+    provider = new URL(validateOpenAiBaseUrl(env.OPENAI_BASE_URL));
+  } catch {
+    return refuse("OPENAI_BASE_URL is invalid or unsafe");
+  }
+  if (embeddings !== "gateway" && !LOOPBACK.includes(provider.hostname))
     refuse("this lab was indexed with fake embeddings; rebuild it first");
   if (!options.writes) return;
   assertLabDatabase(env.MIGRATION_DATABASE_URL, "MIGRATION_DATABASE_URL");
   if (!isInsideLab(env.DOCUMENT_STORAGE_ROOT, options.labDir ?? LAB_DIR))
-    refuse("DOCUMENT_STORAGE_ROOT must be a directory inside .data/eval-lab");
+    refuse(
+      "DOCUMENT_STORAGE_ROOT must be an absolute directory inside .data/eval-lab",
+    );
 }
 
-/** True only for an existing directory below the lab, with no link leading out. */
+/** True only for an absolute, existing directory below the lab, links included. */
 function isInsideLab(path: string | undefined, labDir: string): boolean {
-  if (!path) return false;
+  if (!path || !isAbsolute(path)) return false;
   try {
     if (
       lstatSync(dirname(labDir)).isSymbolicLink() ||
       lstatSync(labDir).isSymbolicLink()
     )
       return false;
-    const inside = relative(realpathSync(labDir), realpathSync(path));
+    const target = realpathSync(path);
+    const inside = relative(realpathSync(labDir), target);
     return (
+      statSync(target).isDirectory() &&
       inside !== "" &&
       inside !== ".." &&
       !inside.startsWith(`..${sep}`) &&
@@ -448,6 +457,29 @@ async function create(embeddingsMode: "fake" | "gateway") {
 
   readCatalogue();
 
+  // Started first: the target check needs the address the lab will call.
+  const fake =
+    embeddingsMode === "fake"
+      ? await (
+          await import("../tests/fixtures/embedding-service.ts")
+        ).startTestEmbeddingService({ port: 0 })
+      : null;
+  try {
+    await provisionEvalLab(embeddingsMode, chromaUrl, chroma, {
+      ...(gateway ?? { endpoint: `${fake!.url}/v1`, apiKey: "fixture-key" }),
+      modelId: "text-embedding-3-small",
+    });
+  } finally {
+    await fake?.close();
+  }
+}
+
+async function provisionEvalLab(
+  embeddingsMode: "fake" | "gateway",
+  chromaUrl: string,
+  chroma: ChromaClient,
+  embedding: { endpoint: string; apiKey: string; modelId: string },
+) {
   const labId = randomUUID();
   const storageRoot = join(LAB_DIR, "documents");
   mkdirSync(storageRoot, { recursive: true });
@@ -465,7 +497,12 @@ async function create(embeddingsMode: "fake" | "gateway") {
     CHROMA_COLLECTION: COLLECTION,
     DOAN2_EVAL_LAB_EMBEDDINGS: embeddingsMode,
   };
-  assertEvalLabTarget(runtimeUrl, labEnv, { writes: true });
+  // The address is checked but not saved, so lab.env never overrides .env.
+  assertEvalLabTarget(
+    runtimeUrl,
+    { ...labEnv, OPENAI_BASE_URL: embedding.endpoint },
+    { writes: true },
+  );
   writeFileSync(
     join(LAB_DIR, "lab.env"),
     Object.entries(labEnv)
@@ -505,12 +542,6 @@ async function create(embeddingsMode: "fake" | "gateway") {
   await waitForDatabase(adminUrl);
   await provisionLab(adminUrl, runtimeUrl, DATABASE);
 
-  const fake =
-    embeddingsMode === "fake"
-      ? await (
-          await import("../tests/fixtures/embedding-service.ts")
-        ).startTestEmbeddingService({ port: 0 })
-      : null;
   const pool = new Pool({ connectionString: runtimeUrl });
   const adminPool = new Pool({ connectionString: adminUrl });
   try {
@@ -519,10 +550,7 @@ async function create(embeddingsMode: "fake" | "gateway") {
       adminPool,
       storageRoot,
       chromaUrl,
-      {
-        ...(gateway ?? { endpoint: `${fake!.url}/v1`, apiKey: "fixture-key" }),
-        modelId: "text-embedding-3-small",
-      },
+      embedding,
     );
     const report = {
       labId,
@@ -543,7 +571,6 @@ async function create(embeddingsMode: "fake" | "gateway") {
   } finally {
     await adminPool.end();
     await pool.end();
-    await fake?.close();
   }
 }
 

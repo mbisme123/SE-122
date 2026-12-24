@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import test from "node:test";
 import { runWorkerCli } from "../../scripts/eval-worker.ts";
 import {
@@ -77,6 +83,29 @@ test("a lab indexed with fake embeddings cannot be used with a paid provider", (
       DOAN2_EVAL_LAB_EMBEDDINGS: "gateway",
     }),
   );
+});
+
+test("eval lab target needs an explicit provider address for both flags", () => {
+  for (const DOAN2_EVAL_LAB_EMBEDDINGS of ["fake", "gateway"]) {
+    for (const OPENAI_BASE_URL of [
+      undefined,
+      "",
+      "   ",
+      "not-a-url",
+      "http://gateway.example.com/v1",
+    ]) {
+      assert.throws(
+        () =>
+          assertEvalLabTarget(url("127.0.0.1:55440"), {
+            ...env,
+            DOAN2_EVAL_LAB_EMBEDDINGS,
+            OPENAI_BASE_URL,
+          }),
+        /eval lab/i,
+        `${DOAN2_EVAL_LAB_EMBEDDINGS} with ${JSON.stringify(OPENAI_BASE_URL)}`,
+      );
+    }
+  }
 });
 
 test("model worker refuses the main lab database before connecting", async () => {
@@ -165,6 +194,7 @@ test("a writing task also pins the admin URL and the document store", () => {
     mkdirSync(documents, { recursive: true });
     mkdirSync(outside);
     symlinkSync(outside, join(labDir, "escape"), "junction");
+    writeFileSync(join(labDir, "a-file"), "");
     const admin = (hostPort: string, database = "doan2_lab") =>
       `postgresql://doan2_owner:${PASSWORD}@${hostPort}/${database}`;
     const writing = {
@@ -191,6 +221,8 @@ test("a writing task also pins the admin URL and the document store", () => {
       { DOCUMENT_STORAGE_ROOT: join(documents, "..", "..", "outside") },
       { DOCUMENT_STORAGE_ROOT: join(labDir, "escape") },
       { DOCUMENT_STORAGE_ROOT: join(labDir, "not-there") },
+      { DOCUMENT_STORAGE_ROOT: relative(process.cwd(), documents) },
+      { DOCUMENT_STORAGE_ROOT: join(labDir, "a-file") },
     ]) {
       assert.throws(check(override), /eval lab/i, Object.keys(override)[0]);
     }

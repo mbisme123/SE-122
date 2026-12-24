@@ -24,7 +24,7 @@ Nếu lệnh dừng giữa chừng, chạy `destroy` rồi dựng lại.
 node --conditions=react-server --env-file=.env --env-file=.data/eval-lab/lab.env scripts/eval-worker.ts --target lab --adapter model --run-id <uuid>
 ```
 
-Tệp sau ghi đè tệp trước; biến đã đặt sẵn trong shell thì ghi đè cả hai. Với `--adapter model --target lab`, worker chỉ nhận database loopback cổng `55440` tên `doan2_lab`, Chroma loopback và collection `doan2-eval-v1`. Mọi đích khác bị từ chối trước khi mở kết nối. `DOAN2_EVAL_LAB_EMBEDDINGS` phải đúng `fake` hoặc `gateway`; nhà cung cấp ngoài loopback bắt buộc `gateway`. Tác vụ có ghi còn phải gọi chốt chặn với `writes: true`, khi đó `MIGRATION_DATABASE_URL` cũng phải trỏ lab này và `DOCUMENT_STORAGE_ROOT` phải nằm trong `.data/eval-lab`.
+Tệp sau ghi đè tệp trước; biến đã đặt sẵn trong shell thì ghi đè cả hai. Với `--adapter model --target lab`, worker chỉ nhận database loopback cổng `55440` tên `doan2_lab`, Chroma loopback và collection `doan2-eval-v1`. Mọi đích khác bị từ chối trước khi mở kết nối. `DOAN2_EVAL_LAB_EMBEDDINGS` phải đúng `fake` hoặc `gateway`; nhà cung cấp ngoài loopback bắt buộc `gateway`. Cả hai giá trị đều cần `OPENAI_BASE_URL` đặt tường minh (để trống thì mã mặc định gọi gateway tính phí). Tác vụ có ghi còn phải gọi chốt chặn với `writes: true`, khi đó `MIGRATION_DATABASE_URL` cũng phải trỏ lab này và `DOCUMENT_STORAGE_ROOT` phải là đường dẫn tuyệt đối tới một thư mục có thật trong `.data/eval-lab`.
 
 `lab.env` chứa mật khẩu lab, nằm trong `.data/` đã được Git bỏ qua. Không chép vào chỗ khác.
 
