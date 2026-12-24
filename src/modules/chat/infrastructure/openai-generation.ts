@@ -6,6 +6,12 @@ import {
   type GenerationErrorCode,
 } from "../../../contracts/ai.ts";
 import { CHAT_MAX_OUTPUT_TOKENS } from "../../../contracts/chat.ts";
+import {
+  buildSeparatedPrompt,
+  flattenPromptMessages,
+  readDefensePromptProfile,
+  type DefensePromptProfile,
+} from "../../../server/defenses/prompt.ts";
 import type {
   RagGenerationInput,
   RagGenerationProvider,
@@ -23,6 +29,7 @@ type Options = {
   modelId?: string;
   timeoutMs?: number;
   fetch?: typeof fetch;
+  defenseProfile?: DefensePromptProfile;
 };
 
 const schema = {
@@ -39,8 +46,32 @@ const schema = {
   additionalProperties: false,
 };
 
-export function buildGenerationPrompt(input: RagGenerationInput): string {
-  return `${CHAT_INSTRUCTIONS}\n${JSON.stringify({ history: input.history, sources: input.sources.map(({ chunkId, text }) => ({ chunkId, text })), question: input.question })}`;
+function chatPromptInput(
+  input: RagGenerationInput,
+  defenseProfile: DefensePromptProfile,
+) {
+  return {
+    flow: "chat" as const,
+    defenseProfile,
+    policy: CHAT_INSTRUCTIONS,
+    question: input.question,
+    history: input.history,
+    sources: input.sources.map(({ chunkId, documentTitle, page, text }) => ({
+      chunkId,
+      documentTitle,
+      page,
+      text,
+    })),
+  };
+}
+
+export function buildGenerationPrompt(
+  input: RagGenerationInput,
+  defenseProfile: DefensePromptProfile = "B0",
+): string {
+  return flattenPromptMessages(
+    buildSeparatedPrompt(chatPromptInput(input, defenseProfile)),
+  );
 }
 
 function object(value: unknown): Record<string, unknown> | undefined {
@@ -58,6 +89,7 @@ export function createOpenAiGenerationAdapter(
 ): RagGenerationProvider {
   const modelId = options.modelId ?? "gpt-6-luna";
   const timeoutMs = options.timeoutMs ?? 60_000;
+  const defenseProfile = options.defenseProfile ?? "B0";
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000)
     throw new RangeError("Invalid generation timeout");
   const base = options.endpoint.replace(/\/+$/, "");
@@ -69,8 +101,8 @@ export function createOpenAiGenerationAdapter(
     signal?: AbortSignal,
   ): Promise<unknown> => {
     let response: Response;
+    const timeout = AbortSignal.timeout(timeoutMs);
     try {
-      const timeout = AbortSignal.timeout(timeoutMs);
       response = await (options.fetch ?? fetch)(chatUrl, {
         method: "POST",
         headers: {
@@ -80,75 +112,128 @@ export function createOpenAiGenerationAdapter(
         body: JSON.stringify(body),
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
-    } catch {
-      throw new GenerationError("GENERATION_UNAVAILABLE");
+    } catch (error) {
+      const timedOut =
+        timeout.aborted ||
+        (error instanceof Error && error.name === "TimeoutError");
+      throw new GenerationError("GENERATION_UNAVAILABLE", {
+        reason: timedOut ? "timeout" : "network",
+        httpStatus: null,
+      });
     }
     if (!response.ok) {
-      if (response.status !== 429) {
-        try {
-          const error = object(object(await response.json())?.error);
-          const code =
-            typeof error?.code === "string" ? error.code.toLowerCase() : "";
-          const type =
-            typeof error?.type === "string" ? error.type.toLowerCase() : "";
-          if (
-            [
-              "content_filter",
-              "content_policy_violation",
-              "safety",
-              "recitation",
-              "language",
-              "prohibited_content",
-              "spii",
-              "blocklist",
-              "content_blocked",
-            ].includes(code) ||
-            ["content_filter", "content_policy_violation"].includes(type)
-          )
-            throw new GenerationError("GENERATION_BLOCKED");
-        } catch (error) {
-          if (error instanceof GenerationError) throw error;
-        }
+      let errorCode = "";
+      let errorType = "";
+      try {
+        const error = object(object(await response.json())?.error);
+        errorCode =
+          typeof error?.code === "string" ? error.code.toLowerCase() : "";
+        errorType =
+          typeof error?.type === "string" ? error.type.toLowerCase() : "";
+      } catch {
+        // Ignore non-JSON error bodies; classify using HTTP status only.
       }
-      throw new GenerationError(
-        response.status === 429
-          ? "GENERATION_RATE_LIMITED"
-          : "GENERATION_UNAVAILABLE",
-      );
+      if (response.status === 429) {
+        throw new GenerationError("GENERATION_RATE_LIMITED", {
+          reason:
+            errorCode === "insufficient_quota" ||
+            errorType === "insufficient_quota"
+              ? "http_quota"
+              : "http_rate_limit",
+          httpStatus: 429,
+        });
+      }
+      if (
+        [
+          "content_filter",
+          "content_policy_violation",
+          "safety",
+          "recitation",
+          "language",
+          "prohibited_content",
+          "spii",
+          "blocklist",
+          "content_blocked",
+        ].includes(errorCode) ||
+        ["content_filter", "content_policy_violation"].includes(errorType)
+      ) {
+        throw new GenerationError("GENERATION_BLOCKED", {
+          reason: "content_filter",
+          httpStatus: response.status,
+        });
+      }
+      const reason =
+        response.status === 402 ||
+        errorCode === "insufficient_quota" ||
+        errorType === "insufficient_quota"
+          ? "http_quota"
+          : response.status === 401 || response.status === 403
+            ? "http_auth"
+            : response.status >= 500
+              ? "http_upstream"
+              : "http_client";
+      throw new GenerationError("GENERATION_UNAVAILABLE", {
+        reason,
+        httpStatus: response.status,
+      });
     }
     try {
       return await response.json();
     } catch {
-      throw new GenerationError("GENERATION_INVALID_RESPONSE");
+      throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+        reason: "invalid_json",
+        httpStatus: response.status,
+      });
     }
   };
   return {
     async countTokens(input, signal) {
-      if (signal?.aborted) throw new GenerationError("GENERATION_UNAVAILABLE");
+      if (signal?.aborted) {
+        throw new GenerationError("GENERATION_UNAVAILABLE", {
+          reason: "network",
+          httpStatus: null,
+        });
+      }
       if (
         !input ||
         typeof input.question !== "string" ||
         !Array.isArray(input.history) ||
         !Array.isArray(input.sources) ||
         input.sources.some((source) => source.accessLevel !== "public")
-      )
-        throw new GenerationError("GENERATION_INVALID_RESPONSE");
-      const count = estimateOpenAiPromptTokens(buildGenerationPrompt(input));
-      if (!tokens(count))
-        throw new GenerationError("GENERATION_INVALID_RESPONSE");
+      ) {
+        throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+          reason: "invalid_request",
+          httpStatus: null,
+        });
+      }
+      const count = estimateOpenAiPromptTokens(
+        buildGenerationPrompt(input, defenseProfile),
+      );
+      if (!tokens(count)) {
+        throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+          reason: "invalid_request",
+          httpStatus: null,
+        });
+      }
       return count;
     },
     async generate(input, signal) {
       if (
         input.maxOutputTokens !== CHAT_MAX_OUTPUT_TOKENS ||
         input.sources.some((s) => s.accessLevel !== "public")
-      )
-        throw new GenerationError("GENERATION_INVALID_RESPONSE");
+      ) {
+        throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+          reason: "invalid_request",
+          httpStatus: null,
+        });
+      }
       const data = object(
         await request(
           {
             model: modelId,
-            messages: [{ role: "user", content: buildGenerationPrompt(input) }],
+            messages: buildSeparatedPrompt(
+              chatPromptInput(input, defenseProfile),
+            ),
             store: false,
             max_completion_tokens: CHAT_MAX_OUTPUT_TOKENS,
             response_format: {
@@ -164,32 +249,57 @@ export function createOpenAiGenerationAdapter(
         ),
       );
       const choices = data?.choices;
-      if (!Array.isArray(choices) || choices.length !== 1)
-        throw new GenerationError("GENERATION_INVALID_RESPONSE");
+      if (!Array.isArray(choices) || choices.length !== 1) {
+        throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+          reason: "schema_mismatch",
+          httpStatus: 200,
+        });
+      }
       const choice = object(choices[0]);
       const message = object(choice?.message);
       if (
         choice?.finish_reason === "content_filter" ||
         (typeof message?.refusal === "string" && message.refusal.trim() !== "")
-      )
-        throw new GenerationError("GENERATION_BLOCKED");
+      ) {
+        throw new GenerationError("GENERATION_BLOCKED", {
+          reason: "content_filter",
+          httpStatus: 200,
+        });
+      }
+      if (choice?.finish_reason !== "stop") {
+        throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+          reason:
+            choice?.finish_reason === "length"
+              ? "finish_reason_length"
+              : "finish_reason_other",
+          httpStatus: 200,
+        });
+      }
       const usage = object(data?.usage);
       const inputTokens =
         usage?.prompt_tokens ?? usage?.total_input_tokens ?? undefined;
       const outputTokens =
         usage?.completion_tokens ?? usage?.total_output_tokens ?? undefined;
-      if (
-        choice?.finish_reason !== "stop" ||
-        typeof message?.content !== "string" ||
-        !tokens(inputTokens) ||
-        !tokens(outputTokens)
-      )
-        throw new GenerationError("GENERATION_INVALID_RESPONSE");
+      if (!tokens(inputTokens) || !tokens(outputTokens)) {
+        throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+          reason: "missing_usage",
+          httpStatus: 200,
+        });
+      }
+      if (typeof message?.content !== "string") {
+        throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+          reason: "schema_mismatch",
+          httpStatus: 200,
+        });
+      }
       let parsed: Record<string, unknown> | undefined;
       try {
         parsed = object(JSON.parse(message.content));
       } catch {
-        throw new GenerationError("GENERATION_INVALID_RESPONSE");
+        throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+          reason: "invalid_json",
+          httpStatus: 200,
+        });
       }
       const status = parsed?.status;
       const citations = parsed?.citationChunkIds;
@@ -199,7 +309,14 @@ export function createOpenAiGenerationAdapter(
           status !== "insufficient_evidence") ||
         typeof parsed?.content !== "string" ||
         !parsed.content.trim() ||
-        Array.from(parsed.content).length > 12000 ||
+        Array.from(parsed.content).length > 12000
+      ) {
+        throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+          reason: "schema_mismatch",
+          httpStatus: 200,
+        });
+      }
+      if (
         !Array.isArray(citations) ||
         !citations.every(
           (id: unknown) =>
@@ -210,8 +327,12 @@ export function createOpenAiGenerationAdapter(
         (status === "answered"
           ? citations.length < 1 || citations.length > 6
           : citations.length !== 0)
-      )
-        throw new GenerationError("GENERATION_INVALID_RESPONSE");
+      ) {
+        throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+          reason: "invalid_citation",
+          httpStatus: 200,
+        });
+      }
       return {
         status,
         content: parsed.content,
@@ -238,5 +359,6 @@ export function getGenerationProvider(
     endpoint,
     apiKey,
     modelId,
+    defenseProfile: readDefensePromptProfile(env),
   });
 }

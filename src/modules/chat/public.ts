@@ -1,5 +1,6 @@
 export {
   answerQuestion,
+  type ChatGenerationDiagnosticEvent,
   type ChatModuleServices,
 } from "./application/answer.ts";
 export {
@@ -35,4 +36,6 @@ export type {
 export {
   GenerationError,
   type GenerationErrorCode,
+  type GenerationErrorDetails,
+  type GenerationErrorReason,
 } from "../../contracts/ai.ts";

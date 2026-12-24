@@ -43,6 +43,244 @@ test("retrieval keeps an explicitly requested circular and article in the contex
   assert.equal(explicit.length, 6);
 });
 
+test("exam duration ranks a matching subject table above similar pages of other terms and years", () => {
+  const rows = Array.from({ length: 9 }, (_, i) => ({
+    chunkId: String(i),
+    documentVersionId: String(i),
+    documentTitle:
+      "Kiểm tra cuối học kỳ II năm học " +
+      (i === 8 ? "2025–2026" : "2024–2025"),
+    text: "Ngữ văn 12 Tự luận 30-40-30 90 phút",
+    page: 5,
+    accessLevel: "public" as const,
+  }));
+  rows[0].documentTitle = "Kiểm tra học kỳ I 2025 - 2026";
+  rows[1].documentTitle = rows[8].documentTitle;
+  rows[1].text = "Toán 12 90 phút";
+  const distances = new Map(rows.map((r, i) => [r.chunkId, 0.2 + i / 25]));
+  for (const term of ["HKII", "HK2", "học kỳ 2"]) {
+    const result = rankRetrievedChunks(
+      rows,
+      distances,
+      `Môn Ngữ văn ${term} 2025–2026 thi bao lâu?`,
+    );
+    assert.equal(result[0].chunkId, "8");
+  }
+});
+
+test("exam ranking handles grade digits between subject and term without letting generic duration chunks override cosine", () => {
+  const title = "Kế hoạch kiểm tra, đánh giá cuối học kỳ II năm học 2025–2026";
+  const rows = [
+    {
+      chunkId: "0111b70c-7c01-4c9b-96a1-596fd6911bc0",
+      documentVersionId: VERSION_ID,
+      documentTitle: title,
+      accessLevel: "public" as const,
+      page: 6,
+      text: "5 Sinh 12 Trắc nghiệm (phần I và II) + Tự luận 45 phút 6 Lịch sử 12 45 phút",
+    },
+    {
+      chunkId: "06021e68-755b-4099-a12c-951d66e589fa",
+      documentVersionId: VERSION_ID,
+      documentTitle: title,
+      accessLevel: "public" as const,
+      page: 7,
+      text: "8 Tiếng Anh 12 Trắc nghiệm 45 phút 9 Tin học 12 45 phút",
+    },
+    {
+      chunkId: "130975cd-74e1-4068-8faf-d3ae45786b84",
+      documentVersionId: VERSION_ID,
+      documentTitle: title,
+      accessLevel: "public" as const,
+      page: 2,
+      text: "Thời gian tổ chức kiểm tra tập trung cho các môn 45 phút và 90 phút theo lịch nhà trường.",
+    },
+    {
+      chunkId: "335e47ec-6d6a-4a53-9cc0-03b94d5fdda9",
+      documentVersionId: VERSION_ID,
+      documentTitle: title,
+      accessLevel: "public" as const,
+      page: 5,
+      text: "nghiệm (phần I và II) + Tự luận mức điểm giữa 3 phần 45 phút 3.1 Công nghệ CN 12 45 phút 4 Hóa 12 45 phút",
+    },
+    {
+      chunkId: "350b5d35-ea9b-42d9-a9ef-b90a828b3738",
+      documentVersionId: VERSION_ID,
+      documentTitle: title,
+      accessLevel: "public" as const,
+      page: 9,
+      text: "Phụ lục 2 lịch coi kiểm tra môn 45 phút khối 12.",
+    },
+    {
+      chunkId: "5539eb0e-7c73-49b1-8f37-9dd8a2550d91",
+      documentVersionId: VERSION_ID,
+      documentTitle: title,
+      accessLevel: "public" as const,
+      page: 3,
+      text: "1 Ngữ văn 12 Tự luận 90 phút quy định chung toàn trường.",
+    },
+    {
+      chunkId: "77777777-7777-4777-8777-777777777777",
+      documentVersionId: VERSION_ID,
+      documentTitle: title,
+      accessLevel: "public" as const,
+      page: 10,
+      text: "Phụ lục 3 phân công chấm bài 45 phút cuối kỳ.",
+    },
+    {
+      chunkId: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+      documentVersionId: VERSION_ID,
+      documentTitle: title,
+      accessLevel: "public" as const,
+      page: 5,
+      text: "Lưu ý: Trắc nghiệm gồm 3 phần: Phần I 4 phương án lựa chọn; Phần II đúng sai; Phần III trả lời ngắn. 3 Vật lý 12 Trắc nghiệm (phần I, II và III) mức điểm 6,0-2,0-2,0 45 phút",
+    },
+  ];
+  const distances = new Map([
+    [rows[0].chunkId, 0.3],
+    [rows[1].chunkId, 0.25],
+    [rows[2].chunkId, 0.2],
+    [rows[3].chunkId, 0.22],
+    [rows[4].chunkId, 0.35],
+    [rows[5].chunkId, 0.18],
+    [rows[6].chunkId, 0.4],
+    [rows[7].chunkId, 0.42],
+  ]);
+
+  const physicsQuery =
+    "Bài kiểm tra Vật lý khối 12 học kỳ II năm 2025–2026 tại THPT Nguyễn Thị Minh Khai có những phần nào và kéo dài bao lâu?";
+  const result = rankRetrievedChunks(rows, distances, physicsQuery);
+  assert.equal(result.length, 6);
+  assert.equal(result[0].chunkId, rows[7].chunkId);
+  assert.equal(result[0].page, 5);
+  assert.equal(result[0].score, 1);
+  // Non-matching generic "45 phút" chunks must keep true cosine scores and order.
+  assert.deepEqual(
+    result.slice(1).map((r) => r.chunkId),
+    [
+      rows[5].chunkId,
+      rows[2].chunkId,
+      rows[3].chunkId,
+      rows[1].chunkId,
+      rows[0].chunkId,
+    ],
+  );
+  assert.ok(result.slice(1).every((r) => r.score < 1));
+
+  // Query with subject after term & framing words still locates the right row.
+  const afterTerm = rankRetrievedChunks(
+    rows,
+    distances,
+    "Đề kiểm tra đánh giá cuối học kỳ II môn Vật lý khối 12 năm 2025–2026 kéo dài bao lâu?",
+  );
+  assert.equal(afterTerm[0].chunkId, rows[7].chunkId);
+  assert.ok(afterTerm.slice(1).every((r) => r.score < 1));
+});
+
+test("exam ranking preserves cosine order when subject is missing, mismatched, or year mismatches, and breaks subject ties by grade then cosine", () => {
+  const title2025 =
+    "Kế hoạch kiểm tra, đánh giá cuối học kỳ II năm học 2025–2026";
+  const rows = [
+    {
+      chunkId: "00000001-0000-4000-8000-000000000001",
+      documentVersionId: VERSION_ID,
+      documentTitle: title2025,
+      accessLevel: "public" as const,
+      page: 2,
+      text: "Lịch kiểm tra tập trung tại THPT Nguyễn Thị Minh Khai: 45 phút cho các môn.",
+    },
+    {
+      chunkId: "00000002-0000-4000-8000-000000000002",
+      documentVersionId: VERSION_ID,
+      documentTitle: title2025,
+      accessLevel: "public" as const,
+      page: 5,
+      text: "3 Vật lý 10 Trắc nghiệm + Tự luận (12 câu hỏi) 45 phút",
+    },
+    {
+      chunkId: "00000003-0000-4000-8000-000000000003",
+      documentVersionId: VERSION_ID,
+      documentTitle: title2025,
+      accessLevel: "public" as const,
+      page: 5,
+      text: "3 Vật lý 12 Trắc nghiệm (phần I, II và III) 45 phút (bản tóm tắt)",
+    },
+    {
+      chunkId: "ffffffff-0000-4000-8000-000000000004",
+      documentVersionId: VERSION_ID,
+      documentTitle: title2025,
+      accessLevel: "public" as const,
+      page: 5,
+      text: "3 Vật lý 12 Trắc nghiệm (phần I, II và III) 45 phút (bản đầy đủ)",
+    },
+    {
+      chunkId: "ffffffff-0000-4000-8000-000000000005",
+      documentVersionId: VERSION_ID,
+      documentTitle: title2025,
+      accessLevel: "public" as const,
+      page: 5,
+      text: "1 Ngữ văn 12 Tự luận 90 phút",
+    },
+  ];
+  const distances = new Map([
+    [rows[0].chunkId, 0.5],
+    [rows[1].chunkId, 0.1],
+    [rows[2].chunkId, 0.4],
+    [rows[3].chunkId, 0.2],
+    [rows[4].chunkId, 0.05],
+  ]);
+
+  // Missing subject, exam-mode/school-name phrases, wrong subject, or wrong year must NOT force score=1.
+  for (const nonMatchingQuery of [
+    "Bài kiểm tra học kỳ II năm 2025–2026 kéo dài bao lâu?",
+    "Bài kiểm tra tập trung học kỳ II năm 2025–2026 kéo dài bao lâu?",
+    "Bài kiểm tra THPT Nguyễn Thị Minh Khai học kỳ II năm 2025–2026 kéo dài bao lâu?",
+    "Đề kiểm tra đánh giá khối 12 học kỳ II năm 2025–2026 thời lượng bao nhiêu phút?",
+    "Tại trường THPT Nguyễn Thị Minh Khai học kỳ II năm 2025–2026 thi bao lâu?",
+    "Bài kiểm tra Địa lý khối 12 học kỳ II năm 2025–2026 kéo dài bao lâu?",
+    "Bài kiểm tra Vật lý khối 12 học kỳ II năm 2024–2025 kéo dài bao lâu?",
+  ]) {
+    const ranked = rankRetrievedChunks(rows, distances, nonMatchingQuery);
+    assert.deepEqual(
+      ranked.map((r) => r.chunkId),
+      [
+        rows[4].chunkId,
+        rows[1].chunkId,
+        rows[3].chunkId,
+        rows[2].chunkId,
+        rows[0].chunkId,
+      ],
+      `Expected pure cosine order for query: ${nonMatchingQuery}`,
+    );
+    assert.ok(ranked.every((r) => r.score < 1));
+  }
+
+  // Matching grade 12 beats grade 10 (even when grade-10 chunk contains "12 câu hỏi"),
+  // whether grade appears after subject or before "môn ...".
+  for (const grade12Query of [
+    "Bài kiểm tra Vật lý khối 12 học kỳ II năm 2025–2026 kéo dài bao lâu?",
+    "Đề kiểm tra khối 12 môn Vật lý học kỳ II năm 2025–2026 kéo dài bao lâu?",
+  ]) {
+    const grade12 = rankRetrievedChunks(rows, distances, grade12Query);
+    assert.deepEqual(
+      grade12.slice(0, 3).map((r) => r.chunkId),
+      [rows[3].chunkId, rows[2].chunkId, rows[1].chunkId],
+    );
+    assert.equal(grade12[3].chunkId, rows[4].chunkId);
+    assert.ok(grade12[3].score < 1);
+  }
+
+  // Ngữ văn regression with grade digits between subject and term.
+  const literature = rankRetrievedChunks(
+    rows,
+    distances,
+    "Bài kiểm tra Ngữ văn khối 12 học kỳ II năm 2025–2026 thi bao lâu?",
+  );
+  assert.equal(literature[0].chunkId, rows[4].chunkId);
+  assert.equal(literature[0].score, 1);
+  assert.ok(literature.slice(1).every((r) => r.score < 1));
+});
+
 const STAFF_ID = "11111111-1111-4111-8111-111111111111";
 const STUDENT_ID = "22222222-2222-4222-8222-222222222222";
 const VERSION_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";

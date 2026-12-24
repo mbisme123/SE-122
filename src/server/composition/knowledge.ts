@@ -1,5 +1,7 @@
 import "server-only";
 import type { Pool } from "pg";
+import type { ContextDecision } from "../../contracts/defenses.ts";
+import { parseImplementedDefenseProfile } from "../../contracts/defenses.ts";
 import type { RequestContext } from "../../contracts/identity.ts";
 import type {
   DocumentUploadInput,
@@ -17,20 +19,23 @@ import {
 import { createPostgresKnowledgeStore } from "../../modules/knowledge/infrastructure/postgres.ts";
 import { getVectorIndex } from "../../modules/knowledge/infrastructure/chroma-vector-index.ts";
 import {
+  allowedAccessLevelsForActor,
   createDocument as runCreateDocument,
   createDocumentVersion as runCreateDocumentVersion,
   indexDocumentVersion as runIndexDocumentVersion,
   listDocumentVersions as runListDocumentVersions,
   publishDocumentVersion as runPublishDocumentVersion,
   readSource as runReadSource,
-  retrieveSources as runRetrieveSources,
+  retrievePublishedCandidates as runRetrievePublishedCandidates,
   revokeDocumentVersion as runRevokeDocumentVersion,
   type DocumentStorage,
   type EmbeddingProvider,
+  KnowledgeError,
   type KnowledgeModuleServices,
   type RetrievalPolicy,
   type VectorIndex,
 } from "../../modules/knowledge/public.ts";
+import { filterVerifiedContext } from "../defenses/context.ts";
 import { getPool } from "../db/pool.ts";
 
 export { getVectorIndex, type RetrievalPolicy };
@@ -207,15 +212,60 @@ export function indexDocumentVersion(
   return runIndexDocumentVersion(ctx, versionId, services);
 }
 
-export function retrieveSources(
+export async function retrieveSourcesWithContextDecision(
+  ctx: RequestContext,
+  query: string,
+  referenceAt: Date,
+  providedServices?: KnowledgeServices,
+  policy?: RetrievalPolicy,
+): Promise<{ chunks: RetrievedChunk[]; decision: ContextDecision | null }> {
+  const profile =
+    policy?.defenseProfile ??
+    parseImplementedDefenseProfile(process.env.DOAN2_DEFENSE_PROFILE);
+  if (profile === "invalid") {
+    throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
+  }
+  const manifest = policy?.verifiedManifest;
+  if (profile === "B2" && !manifest) {
+    throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
+  }
+  const services = adaptServices(providedServices, createKnowledgeServices);
+  const detail = await runRetrievePublishedCandidates(
+    ctx,
+    query,
+    referenceAt,
+    services,
+    policy,
+  );
+  if (profile !== "B2" || !manifest) {
+    return { chunks: detail.chunks, decision: null };
+  }
+  const allowedAccessLevels = policy?.externalPublicOnly
+    ? (["public"] as const)
+    : allowedAccessLevelsForActor(ctx);
+  const decision = filterVerifiedContext(detail.chunks, manifest, {
+    referenceAt,
+    candidateChunkIds: detail.candidateChunkIds,
+    allowedAccessLevels,
+  });
+  return { chunks: decision.accepted, decision };
+}
+
+export async function retrieveSources(
   ctx: RequestContext,
   query: string,
   referenceAt: Date,
   providedServices?: KnowledgeServices,
   policy?: RetrievalPolicy,
 ): Promise<RetrievedChunk[]> {
-  const services = adaptServices(providedServices, createKnowledgeServices);
-  return runRetrieveSources(ctx, query, referenceAt, services, policy);
+  const result = await retrieveSourcesWithContextDecision(
+    ctx,
+    query,
+    referenceAt,
+    providedServices,
+    policy,
+  );
+  return result.chunks;
 }
 
 export function readSource(

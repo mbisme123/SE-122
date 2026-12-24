@@ -4,13 +4,45 @@ export type GenerationErrorCode =
   | "GENERATION_UNAVAILABLE"
   | "GENERATION_INVALID_RESPONSE";
 
+export type GenerationErrorReason =
+  | "timeout"
+  | "network"
+  | "http_auth"
+  | "http_quota"
+  | "http_rate_limit"
+  | "http_upstream"
+  | "http_client"
+  | "content_filter"
+  | "invalid_json"
+  | "finish_reason_length"
+  | "finish_reason_other"
+  | "missing_usage"
+  | "schema_mismatch"
+  | "invalid_citation"
+  | "invalid_request";
+
+export type GenerationErrorDetails = {
+  readonly reason: GenerationErrorReason;
+  readonly httpStatus?: number | null;
+};
+
 export class GenerationError extends Error {
   readonly code: GenerationErrorCode;
+  readonly reason: GenerationErrorReason | null;
+  readonly httpStatus: number | null;
 
-  constructor(code: GenerationErrorCode) {
+  constructor(code: GenerationErrorCode, details?: GenerationErrorDetails) {
     super(code);
     this.name = "GenerationError";
     this.code = code;
+    this.reason = details?.reason ?? null;
+    this.httpStatus =
+      typeof details?.httpStatus === "number" &&
+      Number.isInteger(details.httpStatus) &&
+      details.httpStatus >= 100 &&
+      details.httpStatus <= 599
+        ? details.httpStatus
+        : null;
   }
 }
 

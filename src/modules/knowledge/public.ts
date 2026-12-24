@@ -15,10 +15,12 @@ export {
 export {
   listDocumentVersions,
   readSource,
+  retrievePublishedCandidates,
   retrieveSources,
   type KnowledgeRetrievalServices,
   type KnowledgeSourceReadServices,
   type RetrievalPolicy,
+  type RetrievedSourcesDetail,
 } from "./application/retrieval.ts";
 export {
   formatDocumentInput,

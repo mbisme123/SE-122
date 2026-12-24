@@ -1,4 +1,8 @@
-import { GenerationError } from "../../../contracts/ai.ts";
+import {
+  GenerationError,
+  type GenerationErrorCode,
+  type GenerationErrorReason,
+} from "../../../contracts/ai.ts";
 import type {
   ChatAnswerStatus,
   ChatMessageDto,
@@ -14,6 +18,7 @@ import {
   CHAT_MAX_OUTPUT_TOKENS,
   isValidChatUuid,
   normalizeQuestionContent,
+  retrievalContext,
   selectSafeHistoryPairs,
   selectTopPromptSources,
   validateGenerationResult,
@@ -26,12 +31,25 @@ import type {
 } from "../ports/retrieval.ts";
 import type { ChatStore } from "../ports/store.ts";
 
+export type ChatGenerationDiagnosticEvent = {
+  readonly event: "chat_generation_error";
+  readonly requestId: string;
+  readonly conversationId: string;
+  readonly turnId: string;
+  readonly stage: "retrieval" | "token_count" | "generation" | "validation";
+  readonly code: GenerationErrorCode | "GENERATION_FAILED";
+  readonly reason: GenerationErrorReason | "unexpected";
+  readonly httpStatus: number | null;
+  readonly latencyMs: number;
+};
+
 export type ChatModuleServices = {
   store: ChatStore;
   generator: RagGenerationProvider;
   retrieve: ChatSourceRetriever;
   permits: ChatPermitPort;
   now: () => Date;
+  onDiagnostic?: (event: ChatGenerationDiagnosticEvent) => void;
 };
 
 export async function answerQuestion(
@@ -61,6 +79,7 @@ export async function answerQuestion(
         });
 
         const startedAt = performance.now();
+        let stage: ChatGenerationDiagnosticEvent["stage"] = "retrieval";
         let status: ChatAnswerStatus = "insufficient_evidence";
         let content = "Không tìm thấy đủ căn cứ để trả lời.";
         let result: RagGenerationResult | undefined;
@@ -68,27 +87,34 @@ export async function answerQuestion(
         let reportedBudgetExceeded = false;
 
         try {
-          let sources = await services.retrieve(ctx, question, now, {
+          const snapshot = await session.getConversationSnapshot(
+            ownerId,
+            conversationId,
+            now,
+          );
+          if (!snapshot) throw new ChatError("NOT_FOUND");
+          const pairs = await session.listCompletedTurnPairs(
+            ownerId,
+            conversationId,
+          );
+          const messages = buildConversationMessages(
+            snapshot.messages,
+            snapshot.citations,
+          );
+          const { query, priorChunkIds } = retrievalContext(
+            question,
+            messages,
+            pairs[0],
+          );
+          let sources = await services.retrieve(ctx, query, now, {
             externalPublicOnly: true,
+            ...(priorChunkIds?.length ? { priorChunkIds } : {}),
           });
           if (sources.some((source) => source.accessLevel !== "public")) {
             throw new Error("unsafe source");
           }
           if (sources.length) {
-            const snapshot = await session.getConversationSnapshot(
-              ownerId,
-              conversationId,
-              ctx.now,
-            );
-            if (!snapshot) throw new ChatError("NOT_FOUND");
-            const pairs = await session.listCompletedTurnPairs(
-              ownerId,
-              conversationId,
-            );
-            let history = selectSafeHistoryPairs(
-              buildConversationMessages(snapshot.messages, snapshot.citations),
-              pairs,
-            );
+            let history = selectSafeHistoryPairs(messages, pairs);
             sources = selectTopPromptSources(sources);
             const data = () => ({
               question,
@@ -96,6 +122,7 @@ export async function answerQuestion(
               sources,
               maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS,
             });
+            stage = "token_count";
             for (;;) {
               const count = await generator.countTokens(data());
               if (!Number.isSafeInteger(count) || count < 0) {
@@ -109,10 +136,10 @@ export async function answerQuestion(
                 throw new Error("token budget");
               }
             }
-            result = validateGenerationResult(
-              await generator.generate(data()),
-              sources,
-            );
+            stage = "generation";
+            const generated = await generator.generate(data());
+            stage = "validation";
+            result = validateGenerationResult(generated, sources);
             reportedBudgetExceeded =
               result.inputTokens > CHAT_MAX_INPUT_TOKENS ||
               result.outputTokens > CHAT_MAX_OUTPUT_TOKENS;
@@ -132,6 +159,33 @@ export async function answerQuestion(
               ? "Yêu cầu đã bị bộ lọc an toàn từ chối."
               : "Không thể tạo câu trả lời lúc này.";
           result = undefined;
+          if (!budgetExceeded && services.onDiagnostic) {
+            try {
+              services.onDiagnostic({
+                event: "chat_generation_error",
+                requestId: ctx.requestId,
+                conversationId,
+                turnId,
+                stage,
+                code:
+                  error instanceof GenerationError
+                    ? error.code
+                    : "GENERATION_FAILED",
+                reason:
+                  error instanceof GenerationError && error.reason
+                    ? error.reason
+                    : "unexpected",
+                httpStatus:
+                  error instanceof GenerationError ? error.httpStatus : null,
+                latencyMs: Math.min(
+                  2147483647,
+                  Math.max(0, Math.round(performance.now() - startedAt)),
+                ),
+              });
+            } catch {
+              // Diagnostic hooks must never interrupt turn persistence.
+            }
+          }
         }
 
         const finishedAt = services.now();

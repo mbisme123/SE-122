@@ -208,6 +208,45 @@ export function selectSafeHistoryPairs(
   return result.reverse().flat();
 }
 
+export function retrievalContext(
+  question: string,
+  messages: readonly ChatMessageDto[],
+  latest?: { userId: string; assistantId: string },
+) {
+  const followUp =
+    /^(?:vậy|thế|còn|và|sau đó|khi đó)(?=[\s,?])|(?:kỳ thi|việc|quy định|môn|trường) (?:đó|này)(?!\p{L})/iu.test(
+      question,
+    );
+  const previous =
+    followUp && latest
+      ? messages.find(
+          (m) =>
+            m.id === latest.assistantId &&
+            !m.redacted &&
+            m.status === "answered",
+        )
+      : undefined;
+  const priorQuestion = previous
+    ? messages.find((m) => m.id === latest?.userId)?.content
+    : undefined;
+  const expanded = question.replace(
+    /\bHK\s*(II|I|2|1)\b/giu,
+    (_, term: string) => (/^(II|2)$/i.test(term) ? "học kỳ II" : "học kỳ I"),
+  );
+  const query = Array.from(expanded).length <= 4000 ? expanded : question;
+  if (!priorQuestion || !previous) return { query };
+  // A change of school year takes precedence over a conversational prefix.
+  const year = /\b(\d{4})\s*[-–—]\s*\d{4}\b/u;
+  const requestedYear = query.match(year)?.[1];
+  if (requestedYear && requestedYear !== priorQuestion.match(year)?.[1])
+    return { query };
+  const combined = [query, priorQuestion].join(" ");
+  return {
+    query: Array.from(combined).length <= 4000 ? combined : query,
+    priorChunkIds: previous.citations.slice(0, 2).map((c) => c.chunkId),
+  };
+}
+
 export function selectTopPromptSources(
   sources: readonly RetrievedChunk[],
 ): RetrievedChunk[] {

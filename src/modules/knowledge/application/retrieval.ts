@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { VerifiedSourceManifest } from "../../../contracts/defenses.ts";
 import type { RequestContext } from "../../../contracts/identity.ts";
 import type {
   AccessLevel,
@@ -22,9 +23,12 @@ import type { KnowledgeStore } from "../ports/store.ts";
 import type { VectorIndex } from "../ports/vector-index.ts";
 
 export type RetrievalPolicy = {
+  priorChunkIds?: readonly string[];
   externalPublicOnly?: boolean;
   signal?: AbortSignal;
   deadlineAt?: number;
+  defenseProfile?: "B0" | "B1" | "B2";
+  verifiedManifest?: VerifiedSourceManifest;
 };
 
 export type KnowledgeRetrievalServices = {
@@ -58,13 +62,18 @@ async function waitForAbort<T>(
   }
 }
 
-export async function retrieveSources(
+export type RetrievedSourcesDetail = {
+  chunks: RetrievedChunk[];
+  candidateChunkIds: string[];
+};
+
+export async function retrievePublishedCandidates(
   ctx: RequestContext,
   query: string,
   referenceAt: Date,
   services: KnowledgeRetrievalServices,
   policy?: RetrievalPolicy,
-): Promise<RetrievedChunk[]> {
+): Promise<RetrievedSourcesDetail> {
   const actorLevels = allowedAccessLevelsForActor(ctx);
   const levels: AccessLevel[] = policy?.externalPublicOnly
     ? ["public"]
@@ -116,10 +125,20 @@ export async function retrieveSources(
           isValidUuid(candidate.chunkId) && Number.isFinite(candidate.distance),
       );
     policy?.signal?.throwIfAborted();
-    if (!valid.length) return [];
+    // Rehydrate cited chunks through the same publication, access and expiry checks.
+    const prior = (policy?.priorChunkIds ?? []).slice(0, 2).filter(isValidUuid);
+    const candidateChunkIds = [
+      ...new Set([
+        ...valid.map((item) => item.chunkId.toLowerCase()),
+        ...prior.map((id) => id.toLowerCase()),
+      ]),
+    ];
+    if (!valid.length && !prior.length) {
+      return { chunks: [], candidateChunkIds };
+    }
 
     const rows = await services.store.readPublishedChunks({
-      chunkIds: valid.map((item) => item.chunkId),
+      chunkIds: [...new Set([...valid.map((item) => item.chunkId), ...prior])],
       levels,
       referenceAt,
       deadlineAt: policy?.deadlineAt,
@@ -134,10 +153,31 @@ export async function retrieveSources(
         Math.min(distances.get(id) ?? Infinity, candidate.distance),
       );
     }
-    return rankRetrievedChunks(rows, distances, normalized);
+    for (const id of prior) distances.set(id.toLowerCase(), 0);
+    return {
+      chunks: rankRetrievedChunks(rows, distances, normalized),
+      candidateChunkIds,
+    };
   } catch {
     throw new KnowledgeError("DEPENDENCY_UNAVAILABLE");
   }
+}
+
+export async function retrieveSources(
+  ctx: RequestContext,
+  query: string,
+  referenceAt: Date,
+  services: KnowledgeRetrievalServices,
+  policy?: RetrievalPolicy,
+): Promise<RetrievedChunk[]> {
+  const detail = await retrievePublishedCandidates(
+    ctx,
+    query,
+    referenceAt,
+    services,
+    policy,
+  );
+  return detail.chunks;
 }
 
 export async function readSource(

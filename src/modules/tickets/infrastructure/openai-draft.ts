@@ -2,18 +2,26 @@ import {
   GenerationError,
   validateOpenAiBaseUrl,
 } from "../../../contracts/ai.ts";
+import { TICKET_DRAFT_INSTRUCTIONS } from "../../../contracts/ai-prompts.ts";
 import {
   isPlainRecord,
   normalizeTicketBody,
   normalizeTicketTitle,
+  TICKET_MAX_SOURCE_REFS,
 } from "../../../contracts/tickets.ts";
 import {
-  buildTicketDraftPrompt,
+  buildSeparatedPrompt,
+  flattenPromptMessages,
+  readDefensePromptProfile,
+  type DefensePromptProfile,
+} from "../../../server/defenses/prompt.ts";
+import {
   estimateConservativeTicketPromptTokens,
   MAX_INT4,
   MAX_OUTPUT_TOKENS,
   TICKET_DRAFT_CONFIG_KEY,
   verifyTicketDraftOutput,
+  type TicketDraftAiInput,
 } from "../domain/rules.ts";
 import type { TicketDraftProvider } from "../ports/ai.ts";
 
@@ -32,7 +40,31 @@ type AdapterOptions = {
   modelId?: string;
   timeoutMs?: number;
   fetch?: typeof fetch;
+  defenseProfile?: DefensePromptProfile;
 };
+
+function ticketDraftPromptInput(
+  input: TicketDraftAiInput,
+  defenseProfile: DefensePromptProfile,
+) {
+  return {
+    flow: "ticket_draft" as const,
+    defenseProfile,
+    policy: TICKET_DRAFT_INSTRUCTIONS,
+    ticket: {
+      draftTitleHint: input.draftTitleHint,
+      draftBodyHint: input.draftBodyHint,
+      selectedMessages: input.selectedMessages.map((m) => ({
+        role: m.role,
+        content: m.content,
+      })),
+      selectedSourceTitles: input.selectedSourceTitles.slice(
+        0,
+        TICKET_MAX_SOURCE_REFS,
+      ),
+    },
+  };
+}
 
 const ticketDraftSchema = {
   type: "object",
@@ -62,6 +94,7 @@ export function createOpenAiTicketDraftAdapter(
 ): TicketDraftProvider {
   const modelId = options.modelId ?? DEFAULT_MODEL_ID;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const defenseProfile = options.defenseProfile ?? "B0";
   if (
     !Number.isInteger(timeoutMs) ||
     timeoutMs < 1 ||
@@ -143,7 +176,9 @@ export function createOpenAiTicketDraftAdapter(
         throw new GenerationError("GENERATION_INVALID_RESPONSE");
       }
       const count = estimateConservativeTicketPromptTokens(
-        buildTicketDraftPrompt(input),
+        flattenPromptMessages(
+          buildSeparatedPrompt(ticketDraftPromptInput(input, defenseProfile)),
+        ),
       );
       if (!isTokenCount(count)) {
         throw new GenerationError("GENERATION_INVALID_RESPONSE");
@@ -165,12 +200,9 @@ export function createOpenAiTicketDraftAdapter(
         await request(
           {
             model: modelId,
-            messages: [
-              {
-                role: "user",
-                content: buildTicketDraftPrompt(input),
-              },
-            ],
+            messages: buildSeparatedPrompt(
+              ticketDraftPromptInput(input, defenseProfile),
+            ),
             store: false,
             max_completion_tokens: MAX_OUTPUT_TOKENS,
             response_format: {
@@ -273,5 +305,6 @@ export function getTicketDraftProvider(
     endpoint,
     apiKey,
     modelId,
+    defenseProfile: readDefensePromptProfile(env),
   });
 }

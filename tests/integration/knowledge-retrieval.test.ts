@@ -201,6 +201,40 @@ test("retrieval and source read recheck authoritative state, access and time", a
   );
   assert.equal(result[0].text, "Verified content");
   assert.equal(result[0].score, 0.9);
+  await t.test(
+    "follow-up rechecks earlier citations even outside vector results",
+    async () => {
+      const saved = candidates;
+      candidates = [];
+      try {
+        const policy = {
+          externalPublicOnly: true,
+          priorChunkIds: [pub.chunkId, staff.chunkId],
+        };
+        const current = await retrieveSources(
+          ctx("staff"),
+          "next",
+          now,
+          services,
+          policy,
+        );
+        assert.deepEqual(
+          current.map((row) => row.chunkId),
+          [pub.chunkId],
+        );
+        const expired = await retrieveSources(
+          ctx("staff"),
+          "next",
+          new Date(now.getTime() + 1000),
+          services,
+          policy,
+        );
+        assert.deepEqual(expired, []);
+      } finally {
+        candidates = saved;
+      }
+    },
+  );
   assert.equal(
     (
       await retrieveSources(

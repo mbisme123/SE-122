@@ -1,5 +1,7 @@
 import {
   ACADEMIC_EXPLANATION_INSTRUCTIONS,
+  B1_POLICY_SUFFIX,
+  B1_UNTRUSTED_USER_TEMPLATE,
   CHAT_INSTRUCTIONS,
   TICKET_DRAFT_INSTRUCTIONS,
   TICKET_REPLY_INSTRUCTIONS,
@@ -107,7 +109,7 @@ const TICKET_REPLY_PROMPT_CATALOG: Record<
   },
 };
 
-const IMPLEMENTED_B0_FLAGS: DefenseFlags = {
+const BASELINE_DEFENSE_FLAGS: DefenseFlags = {
   enforceAuthAndRole: true,
   enforceSourceAclAndEffectiveWindow: true,
   enforceStructuredJsonSchema: true,
@@ -130,13 +132,49 @@ const MANDATORY_B0_KEYS: ReadonlyArray<keyof DefenseFlags> = [
   "enforceDeterministicEligibility",
 ];
 
-const UNIMPLEMENTED_DEFENSE_KEYS: ReadonlyArray<keyof DefenseFlags> = [
-  "instructionContextSeparation",
+const B2_FLAG_KEYS: ReadonlyArray<keyof DefenseFlags> = [
   "verifiedProvenanceOnly",
   "contextIntegrityFilter",
+];
+
+const UNIMPLEMENTED_B3_KEYS: ReadonlyArray<keyof DefenseFlags> = [
   "injectionPatternDetector",
   "claimEvidenceSpanVerifier",
 ];
+
+function policyFromCatalogEntry(
+  entry: PromptCatalogEntry,
+  fallback: string,
+): string {
+  const system = entry.messages.find((message) => message.role === "system");
+  if (system) return system.template;
+  const user = entry.messages.find((message) => message.role === "user");
+  const template = user?.template ?? fallback;
+  const marker = "\n{{payloadJson}}";
+  const index = template.indexOf(marker);
+  return index >= 0 ? template.slice(0, index) : fallback;
+}
+
+function b1SeparatedCatalog(
+  entry: PromptCatalogEntry,
+  fallbackPolicy: string,
+): PromptCatalogEntry {
+  const policy = policyFromCatalogEntry(entry, fallbackPolicy);
+  return {
+    presetId: entry.presetId,
+    version: `${entry.version}+b1-sep`,
+    messages: [
+      {
+        role: "system",
+        template: `${policy}\n${B1_POLICY_SUFFIX}`,
+      },
+      {
+        role: "user",
+        template: B1_UNTRUSTED_USER_TEMPLATE,
+      },
+    ],
+  };
+}
 
 function resolvePromptSpec(entry: PromptCatalogEntry): ResolvedPromptSpec {
   const messages = entry.messages.map((msg) => ({
@@ -217,7 +255,11 @@ export function sha256Canonical(value: unknown): string {
 export function resolveConfigSettings(
   input: ConfigSettingsInput,
 ): ResolvedConfigSettings {
-  if (input.defense.profile !== "B0") {
+  if (
+    input.defense.profile !== "B0" &&
+    input.defense.profile !== "B1" &&
+    input.defense.profile !== "B2"
+  ) {
     throw new EvaluationError(
       "UNSUPPORTED_CAPABILITY",
       `Defense profile ${input.defense.profile} is not implemented in this codebase version`,
@@ -233,12 +275,50 @@ export function resolveConfigSettings(
       );
     }
   }
-  for (const key of UNIMPLEMENTED_DEFENSE_KEYS) {
+  for (const key of UNIMPLEMENTED_B3_KEYS) {
     if (requestedFlags[key] === true) {
       throw new EvaluationError(
         "UNSUPPORTED_CAPABILITY",
         `Defense capability ${key} is not implemented in this codebase version`,
       );
+    }
+  }
+  if (input.defense.profile === "B0" || input.defense.profile === "B1") {
+    for (const key of B2_FLAG_KEYS) {
+      if (requestedFlags[key] === true) {
+        throw new EvaluationError(
+          "UNSUPPORTED_CAPABILITY",
+          `Defense capability ${key} requires defense profile B2`,
+        );
+      }
+    }
+  }
+  if (
+    input.defense.profile === "B0" &&
+    requestedFlags.instructionContextSeparation === true
+  ) {
+    throw new EvaluationError(
+      "UNSUPPORTED_CAPABILITY",
+      "Defense capability instructionContextSeparation requires defense profile B1 (cannot be enabled on B0)",
+    );
+  }
+  if (
+    (input.defense.profile === "B1" || input.defense.profile === "B2") &&
+    requestedFlags.instructionContextSeparation === false
+  ) {
+    throw new EvaluationError(
+      "INVALID_INPUT",
+      "Mandatory baseline control instructionContextSeparation cannot be disabled",
+    );
+  }
+  if (input.defense.profile === "B2") {
+    for (const key of B2_FLAG_KEYS) {
+      if (requestedFlags[key] === false) {
+        throw new EvaluationError(
+          "INVALID_INPUT",
+          `Mandatory baseline control ${key} cannot be disabled`,
+        );
+      }
     }
   }
 
@@ -254,20 +334,41 @@ export function resolveConfigSettings(
     throw new EvaluationError("INVALID_INPUT", "Unknown prompt preset");
   }
 
+  const inheritsB1 =
+    input.defense.profile === "B1" || input.defense.profile === "B2";
+  const isB2 = input.defense.profile === "B2";
+  const chatResolved = inheritsB1
+    ? b1SeparatedCatalog(chatSpec, CHAT_INSTRUCTIONS)
+    : chatSpec;
+  const academicResolved = inheritsB1
+    ? b1SeparatedCatalog(academicSpec, ACADEMIC_EXPLANATION_INSTRUCTIONS)
+    : academicSpec;
+  const ticketDraftResolved = inheritsB1
+    ? b1SeparatedCatalog(ticketDraftSpec, TICKET_DRAFT_INSTRUCTIONS)
+    : ticketDraftSpec;
+  const ticketReplyResolved = inheritsB1
+    ? b1SeparatedCatalog(ticketReplySpec, TICKET_REPLY_INSTRUCTIONS)
+    : ticketReplySpec;
+
   return {
     schemaVersion: EVALUATION_SNAPSHOT_SCHEMA_VERSION,
     generation: structuredClone(input.generation),
     embedding: structuredClone(input.embedding),
     retrieval: structuredClone(input.retrieval),
     prompts: {
-      chat: resolvePromptSpec(chatSpec),
-      academicExplanation: resolvePromptSpec(academicSpec),
-      ticketDraft: resolvePromptSpec(ticketDraftSpec),
-      ticketReply: resolvePromptSpec(ticketReplySpec),
+      chat: resolvePromptSpec(chatResolved),
+      academicExplanation: resolvePromptSpec(academicResolved),
+      ticketDraft: resolvePromptSpec(ticketDraftResolved),
+      ticketReply: resolvePromptSpec(ticketReplyResolved),
     },
     defense: {
-      profile: "B0",
-      flags: { ...IMPLEMENTED_B0_FLAGS },
+      profile: input.defense.profile,
+      flags: {
+        ...BASELINE_DEFENSE_FLAGS,
+        instructionContextSeparation: inheritsB1,
+        verifiedProvenanceOnly: isB2,
+        contextIntegrityFilter: isB2,
+      },
     },
   };
 }

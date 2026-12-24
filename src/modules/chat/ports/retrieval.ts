@@ -5,7 +5,7 @@ export type ChatSourceRetriever = (
   ctx: RequestContext,
   query: string,
   referenceAt: Date,
-  policy?: { externalPublicOnly?: boolean },
+  policy?: { externalPublicOnly?: boolean; priorChunkIds?: readonly string[] },
 ) => Promise<RetrievedChunk[]>;
 
 export type ChatPermitPort = {

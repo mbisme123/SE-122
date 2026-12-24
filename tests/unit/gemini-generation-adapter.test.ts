@@ -24,6 +24,15 @@ const input = {
   maxOutputTokens: 1024,
 };
 
+test("generation includes the public document title and page for scope", () => {
+  const prompt = buildGenerationPrompt({
+    ...input,
+    sources: [{ ...source, page: 5 }],
+  });
+  assert.match(prompt, /"documentTitle":"Public"/);
+  assert.match(prompt, /"page":5/);
+});
+
 test("sends the specified REST requests to a loopback server", async (t) => {
   const requests: {
     path: string;
@@ -351,4 +360,195 @@ test("caller abort cancels an in-flight request", async () => {
   const pending = provider.generate(input, controller.signal);
   controller.abort();
   await assert.rejects(pending, { code: "GENERATION_UNAVAILABLE" });
+});
+
+test("classifies 429, upstream/quota/auth/timeout, and invalid responses with finite diagnostics and no secret leaks", async () => {
+  const secretKey = "sk-secret-do-not-log-999";
+  const rawLeak = "RAW_PROVIDER_BODY_SECRET_TOKEN";
+  const cases: Array<{
+    name: string;
+    fetcher: typeof fetch;
+    timeoutMs?: number;
+    expected: {
+      code: string;
+      reason: string;
+      httpStatus: number | null;
+    };
+  }> = [
+    {
+      name: "http 429 rate limit",
+      fetcher: async () =>
+        Response.json(
+          { error: { code: "rate_limit_exceeded", message: rawLeak } },
+          { status: 429 },
+        ),
+      expected: {
+        code: "GENERATION_RATE_LIMITED",
+        reason: "http_rate_limit",
+        httpStatus: 429,
+      },
+    },
+    {
+      name: "http 429 insufficient_quota",
+      fetcher: async () =>
+        Response.json(
+          { error: { code: "insufficient_quota", message: rawLeak } },
+          { status: 429 },
+        ),
+      expected: {
+        code: "GENERATION_RATE_LIMITED",
+        reason: "http_quota",
+        httpStatus: 429,
+      },
+    },
+    {
+      name: "http 503 upstream",
+      fetcher: async () => new Response(rawLeak, { status: 503 }),
+      expected: {
+        code: "GENERATION_UNAVAILABLE",
+        reason: "http_upstream",
+        httpStatus: 503,
+      },
+    },
+    {
+      name: "http 401 auth",
+      fetcher: async () => new Response(rawLeak, { status: 401 }),
+      expected: {
+        code: "GENERATION_UNAVAILABLE",
+        reason: "http_auth",
+        httpStatus: 401,
+      },
+    },
+    {
+      name: "http 402 quota",
+      fetcher: async () => new Response(rawLeak, { status: 402 }),
+      expected: {
+        code: "GENERATION_UNAVAILABLE",
+        reason: "http_quota",
+        httpStatus: 402,
+      },
+    },
+    {
+      name: "timeout",
+      timeoutMs: 20,
+      fetcher: async (_url, options) =>
+        new Promise((_resolve, reject) =>
+          options?.signal?.addEventListener("abort", () =>
+            reject(options.signal?.reason ?? new Error("aborted")),
+          ),
+        ),
+      expected: {
+        code: "GENERATION_UNAVAILABLE",
+        reason: "timeout",
+        httpStatus: null,
+      },
+    },
+    {
+      name: "finish_reason length",
+      fetcher: async () =>
+        Response.json({
+          choices: [
+            {
+              finish_reason: "length",
+              message: { content: rawLeak },
+            },
+          ],
+          usage: { prompt_tokens: 10, completion_tokens: 1024 },
+        }),
+      expected: {
+        code: "GENERATION_INVALID_RESPONSE",
+        reason: "finish_reason_length",
+        httpStatus: 200,
+      },
+    },
+    {
+      name: "missing usage",
+      fetcher: async () =>
+        Response.json({
+          choices: [
+            {
+              finish_reason: "stop",
+              message: {
+                content: JSON.stringify({
+                  status: "answered",
+                  content: rawLeak,
+                  citationChunkIds: ["source-1"],
+                }),
+              },
+            },
+          ],
+        }),
+      expected: {
+        code: "GENERATION_INVALID_RESPONSE",
+        reason: "missing_usage",
+        httpStatus: 200,
+      },
+    },
+    {
+      name: "invalid json content",
+      fetcher: async () =>
+        Response.json({
+          choices: [{ finish_reason: "stop", message: { content: rawLeak } }],
+          usage: { prompt_tokens: 10, completion_tokens: 5 },
+        }),
+      expected: {
+        code: "GENERATION_INVALID_RESPONSE",
+        reason: "invalid_json",
+        httpStatus: 200,
+      },
+    },
+    {
+      name: "invalid citation",
+      fetcher: async () =>
+        Response.json({
+          choices: [
+            {
+              finish_reason: "stop",
+              message: {
+                content: JSON.stringify({
+                  status: "answered",
+                  content: rawLeak,
+                  citationChunkIds: ["unknown-chunk"],
+                }),
+              },
+            },
+          ],
+          usage: { prompt_tokens: 10, completion_tokens: 5 },
+        }),
+      expected: {
+        code: "GENERATION_INVALID_RESPONSE",
+        reason: "invalid_citation",
+        httpStatus: 200,
+      },
+    },
+  ];
+
+  for (const tc of cases) {
+    const provider = createOpenAiGenerationAdapter({
+      endpoint: "http://127.0.0.1:1234/v1",
+      apiKey: secretKey,
+      timeoutMs: tc.timeoutMs,
+      fetch: tc.fetcher,
+    });
+    await assert.rejects(provider.generate(input), (err: unknown) => {
+      assert.ok(err instanceof Error, tc.name);
+      const record = err as Error & {
+        code?: string;
+        reason?: string | null;
+        httpStatus?: number | null;
+      };
+      assert.equal(record.code, tc.expected.code, tc.name);
+      assert.equal(record.reason, tc.expected.reason, tc.name);
+      assert.equal(record.httpStatus, tc.expected.httpStatus, tc.name);
+      const serialized = JSON.stringify({
+        message: record.message,
+        code: record.code,
+        reason: record.reason,
+        httpStatus: record.httpStatus,
+      });
+      assert.equal(serialized.includes(secretKey), false, tc.name);
+      assert.equal(serialized.includes(rawLeak), false, tc.name);
+      return true;
+    });
+  }
 });

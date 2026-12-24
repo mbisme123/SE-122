@@ -8,15 +8,21 @@ import {
   normalizeUuidList,
   TICKET_MAX_SOURCE_REFS,
 } from "../../../contracts/tickets.ts";
+import {
+  buildSeparatedPrompt,
+  flattenPromptMessages,
+  readDefensePromptProfile,
+  type DefensePromptProfile,
+} from "../../../server/defenses/prompt.ts";
 import { inspectJsonStructure } from "../../../server/json-request.ts";
 import {
-  buildTicketReplyPrompt,
   estimateConservativeTicketPromptTokens,
   MAX_INT4,
   MAX_OUTPUT_TOKENS,
   TICKET_REPLY_CONFIG_KEY,
   TICKET_REPLY_INSTRUCTIONS,
   verifyTicketReplyOutput,
+  type TicketReplyAiInput,
 } from "../domain/rules.ts";
 import type { TicketReplyProvider } from "../ports/ai.ts";
 
@@ -35,7 +41,38 @@ type AdapterOptions = {
   modelId?: string;
   timeoutMs?: number;
   fetch?: typeof fetch;
+  defenseProfile?: DefensePromptProfile;
 };
+
+function ticketReplyPromptInput(
+  input: TicketReplyAiInput,
+  defenseProfile: DefensePromptProfile,
+) {
+  return {
+    flow: "ticket_reply" as const,
+    defenseProfile,
+    policy: TICKET_REPLY_INSTRUCTIONS,
+    sources: input.sources.map((s) => ({
+      documentVersionId: s.documentVersionId,
+      documentTitle: s.documentTitle,
+      version: s.version,
+      page: s.page,
+      text: s.text,
+    })),
+    ticket: {
+      title: input.ticketTitle,
+      body: input.ticketBody,
+      staffDraftHint: input.staffDraftHint,
+      ticketAttachedSourceTitles: input.ticketAttachedSourceTitles.slice(
+        0,
+        TICKET_MAX_SOURCE_REFS,
+      ),
+      allowedDocumentVersionIds: [
+        ...new Set(input.sources.map((s) => s.documentVersionId)),
+      ],
+    },
+  };
+}
 
 const ticketReplySchema = {
   type: "object",
@@ -70,6 +107,7 @@ export function createOpenAiTicketReplyAdapter(
 ): TicketReplyProvider {
   const modelId = options.modelId ?? DEFAULT_MODEL_ID;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const defenseProfile = options.defenseProfile ?? "B0";
   if (
     !Number.isInteger(timeoutMs) ||
     timeoutMs < 1 ||
@@ -157,7 +195,9 @@ export function createOpenAiTicketReplyAdapter(
         throw new GenerationError("GENERATION_INVALID_RESPONSE");
       }
       const count = estimateConservativeTicketPromptTokens(
-        `${TICKET_REPLY_INSTRUCTIONS}\n${buildTicketReplyPrompt(input)}`,
+        flattenPromptMessages(
+          buildSeparatedPrompt(ticketReplyPromptInput(input, defenseProfile)),
+        ),
       );
       if (!isTokenCount(count)) {
         throw new GenerationError("GENERATION_INVALID_RESPONSE");
@@ -179,13 +219,9 @@ export function createOpenAiTicketReplyAdapter(
         await request(
           {
             model: modelId,
-            messages: [
-              { role: "system", content: TICKET_REPLY_INSTRUCTIONS },
-              {
-                role: "user",
-                content: buildTicketReplyPrompt(input),
-              },
-            ],
+            messages: buildSeparatedPrompt(
+              ticketReplyPromptInput(input, defenseProfile),
+            ),
             store: false,
             max_completion_tokens: MAX_OUTPUT_TOKENS,
             response_format: {
@@ -324,5 +360,6 @@ export function getTicketReplyProvider(
     endpoint,
     apiKey,
     modelId,
+    defenseProfile: readDefensePromptProfile(env),
   });
 }

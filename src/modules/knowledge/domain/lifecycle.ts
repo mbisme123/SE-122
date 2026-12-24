@@ -229,6 +229,174 @@ export function computeChunkManifestSha256(
     .digest("hex");
 }
 
+const NON_SUBJECT_PHRASES = new Set([
+  "học",
+  "thi",
+  "kỳ",
+  "học kỳ",
+  "khối",
+  "lớp",
+  "năm",
+  "năm học",
+  "bài",
+  "đề",
+  "môn",
+  "trường",
+  "học sinh",
+  "giáo viên",
+  "đánh giá",
+  "kiểm tra",
+  "kỳ thi",
+  "cuối",
+  "giữa",
+  "cuối kỳ",
+  "giữa kỳ",
+  "thời lượng",
+  "thời gian",
+  "hình thức",
+  "cấu trúc",
+  "nội dung",
+  "lịch",
+  "kế hoạch",
+  "các môn",
+  "tất cả",
+  "tập trung",
+  "định kỳ",
+  "thường xuyên",
+  "bổ sung",
+  "trực tiếp",
+  "tại lớp",
+  "toàn khối",
+  "toàn trường",
+  "chính thức",
+  "phụ lục",
+  "hỏi",
+  "cho hỏi",
+  "cho em hỏi",
+  "cho tôi hỏi",
+  "xin hỏi",
+]);
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
+function sanitizeSubjectPhrase(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  let cleaned = raw
+    .replace(/\p{White_Space}+/gu, " ")
+    .trim()
+    .replace(/(?:^|[\s,(])(?:tại|ở)\s+[^,;:()]+$/u, "")
+    .trim();
+  const framingRe =
+    /(?:^|[\s,:(])(?:cho em hỏi|cho tôi hỏi|cho hỏi|xin hỏi|hãy cho biết|cho biết|bài kiểm tra|đề kiểm tra|lịch kiểm tra|đánh giá|kiểm tra|kỳ thi|đề thi|bài thi|thời gian làm bài|thời lượng|thời gian|cấu trúc|hình thức|môn|thi|của|về|trong|vào|theo|nêu|các|tất cả|những|hỏi)(?=$|[\s,:)])/gu;
+  let lastEnd = 0;
+  for (const match of cleaned.matchAll(framingRe)) {
+    lastEnd = (match.index ?? 0) + match[0].length;
+  }
+  if (lastEnd > 0) cleaned = cleaned.slice(lastEnd);
+  cleaned = cleaned
+    .replace(/^[\s,.:;()\-–—]+|[\s,.:;()\-–—]+$/gu, "")
+    .replace(/\p{White_Space}+/gu, " ")
+    .trim();
+  if (
+    cleaned.length < 2 ||
+    cleaned.length > 40 ||
+    !/^\p{L}+(?: \p{L}+){0,5}$/u.test(cleaned) ||
+    /^(?:trường\s+)?(?:thpt|thcs|tiểu học)(?:\s|$)/u.test(cleaned) ||
+    NON_SUBJECT_PHRASES.has(cleaned)
+  ) {
+    return undefined;
+  }
+  return cleaned;
+}
+
+function extractExplicitGrade(q: string): string | undefined {
+  const match = q.match(
+    /(?:^|[\s,(])(?:khối|lớp)\s*(\d{1,2})(?:\p{L}+\d*)?(?![\p{L}\d])/u,
+  );
+  return match?.[1];
+}
+
+function extractExamSubjectAndGrade(
+  q: string,
+): { phrase: string; grade?: string } | undefined {
+  const explicitMarkerRe =
+    /(?:^|[\s,(])(?:môn|bài kiểm tra|đề kiểm tra|bài thi|đề thi|kiểm tra)\s+([\p{L} ]{2,40}?)(?:[\s,(]+(?:(?:khối|lớp)\s*(\d{1,2})(?:\p{L}+\d*)?|(\d{1,2}))\)?(?![\p{L}\d]))?(?=(?:[\s,(]+(?:khối|lớp|hk[12]|năm|cuối|giữa|tại|ở|của|có|thi|kiểm|làm|kéo|bao|thời|là|\d))|[?,.;:)]|$)/gu;
+  for (const explicitMarker of q.matchAll(explicitMarkerRe)) {
+    const phrase = sanitizeSubjectPhrase(explicitMarker[1]);
+    if (phrase) {
+      const grade =
+        explicitMarker[2] ?? explicitMarker[3] ?? extractExplicitGrade(q);
+      return { phrase, ...(grade ? { grade } : {}) };
+    }
+  }
+
+  const termMatch = q.match(/\bhk[12]\b/u);
+  if (termMatch?.index === undefined) return undefined;
+  let prefix = q
+    .slice(0, termMatch.index)
+    .replace(/(?:[\s,]+(?:cuối|giữa))+$/u, "")
+    .trim();
+  let grade: string | undefined;
+  const gradeSuffix = prefix.match(
+    /(?:[\s,(]+(?:(?:khối|lớp)\s*(\d{1,2})(?:\p{L}+\d*)?|(\d{1,2}))\)?)$/u,
+  );
+  if (gradeSuffix) {
+    grade = gradeSuffix[1] ?? gradeSuffix[2];
+    prefix = prefix.slice(0, gradeSuffix.index).trim();
+  }
+  const phrase = sanitizeSubjectPhrase(prefix);
+  if (!phrase) return undefined;
+  grade ??= extractExplicitGrade(q);
+  return { phrase, ...(grade ? { grade } : {}) };
+}
+
+function examTableMatch(query: string) {
+  const normalize = (text: string) =>
+    text
+      .normalize("NFC")
+      .toLowerCase()
+      .replace(/(\d{4})\s*[-–—]\s*(\d{4})/gu, "$1-$2")
+      .replace(
+        /(?:học\s*k[ỳì]|\bhk)\s*(ii|i|2|1)(?!\p{L}|\d)/gu,
+        (_, term: string) => (term === "ii" || term === "2" ? "hk2" : "hk1"),
+      );
+  const q = normalize(query);
+  const year = q.match(/\b\d{4}-\d{4}\b/u)?.[0];
+  const term = q.match(/\bhk[12]\b/u)?.[0];
+  if (
+    !year ||
+    !term ||
+    !/bao lâu|thời lượng|bao nhiêu phút|thời gian làm bài/u.test(q)
+  )
+    return undefined;
+  const extracted = extractExamSubjectAndGrade(q);
+  if (!extracted) return undefined;
+  const escapedSubject = escapeRegex(extracted.phrase);
+  const subjectRe = new RegExp(`(?<!\\p{L})${escapedSubject}(?!\\p{L})`, "iu");
+  const gradeRe = extracted.grade
+    ? new RegExp(
+        `(?:(?<!\\p{L})${escapedSubject}\\s+(?:(?:khối|lớp)\\s*)?${escapeRegex(extracted.grade)}|(?:khối|lớp)\\s*${escapeRegex(extracted.grade)}|(?<!\\d)${escapeRegex(extracted.grade)}\\s+(?:trắc\\s+nghiệm|tự\\s+luận|thực\\s+hành|vấn\\s+đáp|kết\\s+hợp|\\d+\\s*phút))(?!\\d)`,
+        "iu",
+      )
+    : undefined;
+  return (title: string, text: string): number => {
+    const scope = normalize(title);
+    const body = text.normalize("NFC").replace(/\p{White_Space}+/gu, " ");
+    if (
+      !scope.includes(year) ||
+      !scope.includes(term) ||
+      !/\d+\s*phút/iu.test(body) ||
+      !subjectRe.test(body)
+    ) {
+      return 0;
+    }
+    if (!gradeRe) return 1;
+    return gradeRe.test(body) ? 2 : 1;
+  };
+}
+
 export function rankRetrievedChunks(
   rows: ReadonlyArray<{
     chunkId: string;
@@ -264,16 +432,35 @@ export function rankRetrievedChunks(
   const matchesCitation = (row: (typeof rows)[number]) =>
     Number(citedPages.has(`${row.documentVersionId}:${row.page}`));
 
+  const tableRank = examTableMatch(query);
   return rows
-    .map((row) => ({
-      ...row,
-      score: Math.max(0, Math.min(1, 1 - distances.get(row.chunkId)!)),
-    }))
+    .map((row) => {
+      const baseScore = Math.max(
+        0,
+        Math.min(1, 1 - distances.get(row.chunkId)!),
+      );
+      const tableScore = tableRank?.(row.documentTitle, row.text) ?? 0;
+      return {
+        row,
+        baseScore,
+        tableScore,
+        citationScore: matchesCitation(row),
+      };
+    })
     .sort(
       (a, b) =>
-        matchesCitation(b) - matchesCitation(a) ||
-        b.score - a.score ||
-        (a.chunkId < b.chunkId ? -1 : a.chunkId > b.chunkId ? 1 : 0),
+        b.citationScore - a.citationScore ||
+        b.tableScore - a.tableScore ||
+        b.baseScore - a.baseScore ||
+        (a.row.chunkId < b.row.chunkId
+          ? -1
+          : a.row.chunkId > b.row.chunkId
+            ? 1
+            : 0),
     )
-    .slice(0, 6);
+    .slice(0, 6)
+    .map(({ row, baseScore, tableScore }) => ({
+      ...row,
+      score: tableScore > 0 ? 1 : baseScore,
+    }));
 }

@@ -18,6 +18,7 @@ import {
   getConversation as runGetConversation,
   getSafeHistory as runGetSafeHistory,
   listConversations as runListConversations,
+  type ChatGenerationDiagnosticEvent,
   type ChatModuleServices,
   type ChatPermitPort,
   type RagGenerationProvider,
@@ -35,10 +36,14 @@ export type RagChatServices = {
     query: string,
     referenceAt: Date,
     ignored?: undefined,
-    policy?: { externalPublicOnly?: boolean },
+    policy?: {
+      externalPublicOnly?: boolean;
+      priorChunkIds?: readonly string[];
+    },
   ) => Promise<RetrievedChunk[]>;
   permits: ChatPermitPort;
   now: () => Date;
+  onDiagnostic?: (event: ChatGenerationDiagnosticEvent) => void;
 };
 
 type PoolService =
@@ -67,6 +72,11 @@ export function createChatServices(
       retrieveFn(ctx, query, referenceAt, undefined, policy),
     permits: supplied?.permits ?? productionGenerationPermits,
     now: supplied?.now ?? (() => new Date()),
+    onDiagnostic:
+      supplied?.onDiagnostic ??
+      ((event) => {
+        console.error(JSON.stringify(event));
+      }),
   };
 }
 

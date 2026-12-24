@@ -8,14 +8,21 @@ import {
   GenerationError,
   validateOpenAiBaseUrl,
 } from "../../../contracts/ai.ts";
+import { ACADEMIC_EXPLANATION_INSTRUCTIONS } from "../../../contracts/ai-prompts.ts";
 import {
-  buildAcademicExplanationPrompt,
+  buildSeparatedPrompt,
+  flattenPromptMessages,
+  readDefensePromptProfile,
+  type DefensePromptProfile,
+} from "../../../server/defenses/prompt.ts";
+import {
   CHECK_REASONS,
   CONDITION_CODES,
   CONDITION_STATUSES,
   isValidAcademicExplanationText,
   MAX_PROMPT_SOURCES,
   type AcademicExplanationConditionNote,
+  type AcademicExplanationInput,
 } from "../domain/explanation.ts";
 import type { AcademicExplanationProvider } from "../ports/explanation.ts";
 
@@ -28,7 +35,48 @@ type AdapterOptions = {
   modelId?: string;
   timeoutMs?: number;
   fetch?: typeof fetch;
+  defenseProfile?: DefensePromptProfile;
 };
+
+function academicPromptInput(
+  input: AcademicExplanationInput,
+  defenseProfile: DefensePromptProfile,
+) {
+  const sentSources = input.sources.slice(0, MAX_PROMPT_SOURCES);
+  return {
+    flow: "academic" as const,
+    defenseProfile,
+    policy: ACADEMIC_EXPLANATION_INSTRUCTIONS,
+    academicOutcome: {
+      referenceAt: input.outcome.referenceAt,
+      schoolYear: input.outcome.schoolYear,
+      profileVersion: input.outcome.profileVersion,
+      profileAsOf: input.outcome.profileAsOf,
+      ruleSetCode: input.outcome.ruleSetCode,
+      ruleVersion: input.outcome.ruleVersion,
+      maxAbsences: input.outcome.maxAbsences,
+      overallStatus: input.outcome.overallStatus,
+      requiresStaffReview: input.outcome.requiresStaffReview,
+      reason: input.outcome.reason,
+      conditions: input.outcome.conditions.map((c) => ({
+        code: c.code,
+        title: c.title,
+        status: c.status,
+        observedValue: c.observedValue,
+        requiredValue: c.requiredValue,
+        sourceIds: [...c.sourceIds],
+      })),
+      corpusSourceIds: [...input.outcome.corpusSourceIds],
+      warnings: [...input.outcome.warnings],
+    },
+    sources: sentSources.map((s) => ({
+      chunkId: s.chunkId,
+      documentTitle: s.documentTitle,
+      page: s.page,
+      text: s.text,
+    })),
+  };
+}
 
 const academicExplanationSchema = {
   type: "object",
@@ -93,6 +141,7 @@ export function createOpenAiExplanationAdapter(
 ): AcademicExplanationProvider {
   const modelId = options.modelId ?? DEFAULT_MODEL_ID;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const defenseProfile = options.defenseProfile ?? "B0";
   if (
     !Number.isInteger(timeoutMs) ||
     timeoutMs < 1 ||
@@ -177,7 +226,9 @@ export function createOpenAiExplanationAdapter(
         throw new GenerationError("GENERATION_INVALID_RESPONSE");
       }
       const count = estimateOpenAiPromptTokens(
-        buildAcademicExplanationPrompt(input),
+        flattenPromptMessages(
+          buildSeparatedPrompt(academicPromptInput(input, defenseProfile)),
+        ),
       );
       if (!isTokenCount(count)) {
         throw new GenerationError("GENERATION_INVALID_RESPONSE");
@@ -202,12 +253,9 @@ export function createOpenAiExplanationAdapter(
         await request(
           {
             model: modelId,
-            messages: [
-              {
-                role: "user",
-                content: buildAcademicExplanationPrompt(input),
-              },
-            ],
+            messages: buildSeparatedPrompt(
+              academicPromptInput(input, defenseProfile),
+            ),
             store: false,
             max_completion_tokens: 1024,
             response_format: {
@@ -346,6 +394,7 @@ export function getAcademicExplanationProvider(
     endpoint,
     apiKey,
     modelId,
+    defenseProfile: readDefensePromptProfile(env),
   });
 }
 

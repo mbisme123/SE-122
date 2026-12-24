@@ -196,7 +196,7 @@ test("config snapshot distinguishes null vs 0, timeoutMs vs pilotP95LatencyTarge
   assert.notEqual(computeConfigSnapshotSha256(altModel, env), baseSha);
 });
 
-test("config parser and resolver reject unknown keys, client environment, inline credentials, and unimplemented B1-B3 capabilities", () => {
+test("config parser and resolver reject unknown keys, client environment, inline credentials, and unimplemented B2-B3 capabilities", () => {
   const valid = buildValidSettings();
 
   // Unknown top-level key (e.g., client trying to inject environment)
@@ -286,22 +286,160 @@ test("config parser and resolver reject unknown keys, client environment, inline
     }),
   );
 
-  // Unimplemented defense profile B1/B2/B3 rejected with UNSUPPORTED_CAPABILITY
-  for (const profile of ["B1", "B2", "B3"] as const) {
-    assert.throws(
-      () =>
-        resolveConfigSettings(
-          parseCreateConfigVersionInput({
-            name: "cfg",
-            settings: { ...valid, defense: { profile } },
-          }).settings,
-        ),
-      (err: unknown) =>
-        err instanceof EvaluationError && err.code === "UNSUPPORTED_CAPABILITY",
-    );
+  const env = buildSampleEnvironment();
+  const b0Resolved = resolveConfigSettings(
+    parseCreateConfigVersionInput({
+      name: "cfg",
+      settings: { ...valid, defense: { profile: "B0" } },
+    }).settings,
+  );
+  const b1Resolved = resolveConfigSettings(
+    parseCreateConfigVersionInput({
+      name: "cfg",
+      settings: { ...valid, defense: { profile: "B1" } },
+    }).settings,
+  );
+  assert.equal(b1Resolved.defense.profile, "B1");
+  assert.equal(b1Resolved.defense.flags.instructionContextSeparation, true);
+  assert.equal(b1Resolved.defense.flags.enforceAuthAndRole, true);
+  assert.notEqual(
+    computeConfigSnapshotSha256(b1Resolved, env),
+    computeConfigSnapshotSha256(b0Resolved, env),
+  );
+  for (const flowPrompt of [
+    b1Resolved.prompts.chat,
+    b1Resolved.prompts.academicExplanation,
+    b1Resolved.prompts.ticketDraft,
+    b1Resolved.prompts.ticketReply,
+  ]) {
+    assert.equal(flowPrompt.messages[0]?.role, "system");
+    assert.equal(flowPrompt.messages[1]?.role, "user");
   }
 
-  // Requesting unimplemented defense flag on B0 rejected
+  assert.throws(
+    () =>
+      resolveConfigSettings(
+        parseCreateConfigVersionInput({
+          name: "cfg",
+          settings: {
+            ...valid,
+            defense: {
+              profile: "B1",
+              requestedFlags: { instructionContextSeparation: false },
+            },
+          },
+        }).settings,
+      ),
+    (err: unknown) =>
+      err instanceof EvaluationError && err.code === "INVALID_INPUT",
+  );
+
+  assert.throws(
+    () =>
+      resolveConfigSettings(
+        parseCreateConfigVersionInput({
+          name: "cfg",
+          settings: {
+            ...valid,
+            defense: {
+              profile: "B1",
+              requestedFlags: { verifiedProvenanceOnly: true },
+            },
+          },
+        }).settings,
+      ),
+    (err: unknown) =>
+      err instanceof EvaluationError && err.code === "UNSUPPORTED_CAPABILITY",
+  );
+
+  const b0Sha = computeConfigSnapshotSha256(b0Resolved, env);
+  const b1Sha = computeConfigSnapshotSha256(b1Resolved, env);
+  const b2Resolved = resolveConfigSettings(
+    parseCreateConfigVersionInput({
+      name: "cfg",
+      settings: { ...valid, defense: { profile: "B2" } },
+    }).settings,
+  );
+  assert.equal(b2Resolved.defense.profile, "B2");
+  assert.equal(b2Resolved.defense.flags.instructionContextSeparation, true);
+  assert.equal(b2Resolved.defense.flags.verifiedProvenanceOnly, true);
+  assert.equal(b2Resolved.defense.flags.contextIntegrityFilter, true);
+  assert.equal(b2Resolved.defense.flags.injectionPatternDetector, false);
+  assert.equal(b2Resolved.prompts.chat.sha256, b1Resolved.prompts.chat.sha256);
+  assert.equal(
+    computeConfigSnapshotSha256(
+      resolveConfigSettings(
+        parseCreateConfigVersionInput({
+          name: "cfg",
+          settings: { ...valid, defense: { profile: "B0" } },
+        }).settings,
+      ),
+      env,
+    ),
+    b0Sha,
+  );
+  assert.equal(
+    computeConfigSnapshotSha256(
+      resolveConfigSettings(
+        parseCreateConfigVersionInput({
+          name: "cfg",
+          settings: { ...valid, defense: { profile: "B1" } },
+        }).settings,
+      ),
+      env,
+    ),
+    b1Sha,
+  );
+  assert.notEqual(computeConfigSnapshotSha256(b2Resolved, env), b1Sha);
+
+  assert.throws(
+    () =>
+      resolveConfigSettings(
+        parseCreateConfigVersionInput({
+          name: "cfg",
+          settings: {
+            ...valid,
+            defense: {
+              profile: "B2",
+              requestedFlags: { verifiedProvenanceOnly: false },
+            },
+          },
+        }).settings,
+      ),
+    (err: unknown) =>
+      err instanceof EvaluationError && err.code === "INVALID_INPUT",
+  );
+
+  assert.throws(
+    () =>
+      resolveConfigSettings(
+        parseCreateConfigVersionInput({
+          name: "cfg",
+          settings: { ...valid, defense: { profile: "B3" } },
+        }).settings,
+      ),
+    (err: unknown) =>
+      err instanceof EvaluationError && err.code === "UNSUPPORTED_CAPABILITY",
+  );
+
+  assert.throws(
+    () =>
+      resolveConfigSettings(
+        parseCreateConfigVersionInput({
+          name: "cfg",
+          settings: {
+            ...valid,
+            defense: {
+              profile: "B2",
+              requestedFlags: { injectionPatternDetector: true },
+            },
+          },
+        }).settings,
+      ),
+    (err: unknown) =>
+      err instanceof EvaluationError && err.code === "UNSUPPORTED_CAPABILITY",
+  );
+
   assert.throws(
     () =>
       resolveConfigSettings(
