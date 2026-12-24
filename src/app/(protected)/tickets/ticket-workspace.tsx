@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import SubmissionPreview from "../../../components/SubmissionPreview.tsx";
 import type {
   ConversationDto,
@@ -200,6 +200,15 @@ export default function TicketWorkspace({
   const conflictRef = useRef<HTMLDivElement>(null);
   const editorTitleRef = useRef<HTMLInputElement>(null);
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
+  const focusNewDraftRef = useRef(false);
+
+  // Focus in the same commit that shows a new draft. A deferred frame can run
+  // after the user is already typing elsewhere and send that text to the title.
+  useLayoutEffect(() => {
+    if (!focusNewDraftRef.current) return;
+    focusNewDraftRef.current = false;
+    editorTitleRef.current?.focus();
+  }, [selectedTicket]);
 
   const titleCp = countCp(titleInput);
   const bodyCp = countCp(bodyInput);
@@ -629,7 +638,7 @@ export default function TicketWorkspace({
           "Đã tạo bản nháp (trạng thái draft). Chỉ mình bạn xem được cho tới khi xác nhận gửi.",
         );
         openedCreatedDraft = true;
-        requestAnimationFrame(() => editorTitleRef.current?.focus());
+        focusNewDraftRef.current = true;
       } else {
         setCreateStatus("Đã tạo bản nháp mới trong danh sách.");
       }
