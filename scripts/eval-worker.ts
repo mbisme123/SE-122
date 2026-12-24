@@ -94,7 +94,13 @@ export function validateWorkerDatabaseUrl(
 
 // Loaded lazily: the composition root is server-only and needs
 // `node --conditions=react-server`.
-export function validateWorkerModelEndpoint(env: NodeJS.ProcessEnv, target: EvalWorkerCliOptions["target"]) {
+export function validateWorkerModelEndpoint(
+  env: Record<string, string | undefined>,
+  target: EvalWorkerCliOptions["target"],
+) {
+  if (!env.OPENAI_BASE_URL?.trim()) {
+    throw new Error("Model worker requires an explicit OPENAI_BASE_URL (loopback for tests)");
+  }
   const endpoint = validateOpenAiBaseUrl(env.OPENAI_BASE_URL);
   const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(new URL(endpoint).hostname);
   if (!loopback && (target === "test" || env.DOAN2_EVAL_ALLOW_PAID_PROVIDER !== "1")) {

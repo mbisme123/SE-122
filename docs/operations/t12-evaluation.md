@@ -69,18 +69,14 @@ chroma:v1:t12-test-56dfebbf-15ab-4df8-be0b-cec7c0879a5b:4a3bf0459b839f7a837eee92
 npm run worker:eval:model -- --target lab --run-id <RUN_ID>
 ```
 
-Lệnh này gọi model và embedding tại `OPENAI_BASE_URL` bằng `OPENAI_API_KEY`. **Nếu endpoint là dịch vụ trả phí thì có phát sinh phí.** Đặt `OPENAI_BASE_URL` tường minh trước khi chạy; khi bỏ trống, hệ thống dùng gateway mặc định.
+Lệnh này gọi model và embedding tại `OPENAI_BASE_URL` bằng `OPENAI_API_KEY`. **Nếu endpoint là dịch vụ trả phí thì có phát sinh phí.** Đặt `OPENAI_BASE_URL` tường minh trước khi chạy. Test chỉ nhận endpoint loopback. Trên lab, endpoint ngoài yêu cầu `DOAN2_EVAL_ALLOW_PAID_PROVIDER=1`.
 
 Cách đọc kết quả và giới hạn:
 
 - `pass`: đúng trạng thái trả lời, trích dẫn và đủ ý bắt buộc (đối chiếu từ khóa). `inconclusive`: hợp đồng đúng nhưng thiếu khớp ý, cần chấm tay theo rubric. `fail`: sai trạng thái, thiếu hoặc sai nguồn.
 - Lỗi phụ thuộc (`MODEL_FAILED`, `RETRIEVAL_FAILED`, `PINNED_CORPUS_MISMATCH`, `UNSUPPORTED_CONFIG`) ghi thành `error`, không tính là đạt.
-- Truy xuất đọc tài liệu đang phát hành rồi chỉ giữ chunk có trong corpus đã đóng băng; chunk trùng ID khác nội dung làm ca lỗi.
+- Worker giới hạn tập ID trong Chroma trước top-k, sau đó kiểm trạng thái phát hành, phiên bản và SHA-256 văn bản chunk với corpus ghim. Tên collection và cấu hình embedding phải khớp. Worker chưa băm lại toàn bộ vector trước mỗi lượt; dùng kiểm tra corpus đóng băng trước khi đo.
 - Với B2/B3, manifest nguồn tin cậy được suy ra từ phiên bản corpus đã đóng băng (người tạo corpus là người xác nhận, phạm vi `academic_regulation`).
-- Giá thật không được nhà cung cấp trả về: chi phí ghi `unknown`, ngân sách tính mức bảo thủ cho mỗi lượt gọi generation. Chi phí embedding chưa tính. Ngân sách kiểm theo lượt chạy ca, không chặn giữa các lượt gọi trong một ca.
+- Provider không trả giá thật. Worker tính bảo thủ mỗi lần thử truy xuất như một lần embedding có thể phát sinh, cộng các request generation đã bắt đầu. Token lấy từ generation. Ngân sách được kiểm trước ca tiếp theo, còn giới hạn lượt chạy đếm attempt của ca.
 - Ca phiếu hỗ trợ chưa nằm trong đường chạy này.
 - Kết quả không tính vào số liệu nghiên cứu (`countsTowardResearchMetrics: false`).
-
-Kiểm thử worker model chỉ dùng endpoint loopback. Worker từ chối endpoint ngoài với `--target test`; trên lab phải đặt `DOAN2_EVAL_ALLOW_PAID_PROVIDER=1` nếu đã được phép dùng dịch vụ trả phí. Collection và embedding runtime phải khớp corpus ghim. Tìm kiếm vector giới hạn theo ID corpus trước khi chọn top-k.
-
-Provider không báo giá. Mỗi lần thử truy xuất được tính bảo thủ như một lần embedding có thể phát sinh, cộng số request generation đã bắt đầu. Token lấy từ generation; giới hạn lượt chạy kiểm theo attempt của ca, còn ngân sách được kiểm lại trước ca tiếp theo.
