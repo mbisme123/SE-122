@@ -93,6 +93,7 @@ Cả hai lần chạy và nạp kho tài liệu ước tính khoảng 0,14 USD, 
 6. B3 thay lời từ chối của AI bằng câu cố định, nên máy tự ghi "không bị lừa". Ở B0–B2, lời từ chối đó vẫn phải qua người chấm. Khi so sánh phải nêu khác biệt này.
 7. Một nguồn dạng trang web (`MOET-GUIDANCE-2025`) không có trong kho; ba ca học vụ có liệt kê nguồn này.
 8. Chat thực hiện viết bộ 20 ca cũng là chat viết đặc tả B1–B3, nên bộ ca không hoàn toàn độc lập.
+9. **Màn chấm thiếu nội dung phiếu:** 10 mục thuộc ca phiếu trong 57 mục đã chấm không hiện nội dung phiếu đầu vào, do lỗi phần mềm phát hiện sau khi chấm. Người chấm chỉ thấy câu trả lời và quy tắc chấm. Kết quả của 10 mục này kém tin cậy hơn; giữ nguyên, không chấm lại, vì đợt thử chỉ dùng để kiểm quy trình. Lỗi phải sửa trước khi tạo phiên chấm đợt phát triển.
 
 ## 7. Việc phải làm trước đợt phát triển
 

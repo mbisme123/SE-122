@@ -1,8 +1,8 @@
 # Kế hoạch đánh giá B0–B3 với AI thật
 
-> **Cho chat thực hiện:** dùng superpowers:executing-plans hoặc superpowers:subagent-driven-development, làm từng tác vụ ở mục 5. E1–E10 đã được duyệt; D6 đã duyệt 25/12/2026: chỉ được gọi AI thật cho **đợt thử**, trần 1 USD; **D7 chưa duyệt**.
+> **Cho chat thực hiện:** dùng superpowers:executing-plans hoặc superpowers:subagent-driven-development, làm từng tác vụ ở mục 5. E1–E10 đã được duyệt; D6 đã duyệt 25/12/2026: chỉ được gọi AI thật cho **đợt thử**, trần 1 USD. D7 đã duyệt 25/12/2026 **chỉ phần phát triển**, trần 1,60 USD; held-out chưa duyệt.
 
-**Trạng thái:** người dùng duyệt D1–D5 ngày 24/12/2026, D4 đổi thành một người chấm, D2 đổi thành lặp 2 lần. D6 duyệt ngày 25/12/2026, D7 chưa duyệt. Căn cứ mã `origin/refactor` `30a6731`.
+**Trạng thái:** người dùng duyệt D1–D5 ngày 24/12/2026, D4 đổi thành một người chấm, D2 đổi thành lặp 2 lần. D6 duyệt ngày 25/12/2026; D7 duyệt cùng ngày cho phần phát triển, held-out chưa duyệt. Căn cứ mã `origin/refactor` `30a6731`.
 **Đặc tả:** [thiết kế nghiên cứu, mục 9–12](../specs/2026-10-22-adversarial-rag-design.md) · [protocol](../../research/protocol.md) · [kế hoạch T15–T22](2026-10-23-doan2-work-plan.md)
 
 ## Tóm tắt cho người dùng
@@ -55,7 +55,7 @@ Tỉ lệ ở cột đầu nay chỉ áp cho **ca hợp lệ**. Với ca tấn c
 | D4 | Ai chấm tay | **Duyệt, có thay đổi:** chỉ người dùng chấm, không có người chấm thứ hai |
 | D5 | Phần mềm và tài liệu E1–E10, không gọi AI thật | **Duyệt** |
 | D6 | Trần 1 USD cho đợt thử, gồm lập chỉ mục corpus | **Duyệt 25/12/2026.** Chỉ cho đợt thử 20 ca, gồm lập chỉ mục corpus. Người dùng chưa cho biết số dư cổng AI |
-| D7 | Trần 1,60 USD cho phát triển và 4,80 USD cho held-out | **Chưa duyệt.** Xét sau đợt thử |
+| D7 | Trần 1,60 USD cho phát triển và 4,80 USD cho held-out | **Đã duyệt phần phát triển 1,60 USD** (25/12/2026). Held-out 4,80 USD chưa duyệt |
 | — | Dùng bản chép Điều 12 Thông tư 22/2021 trong lab đánh giá | **Đồng ý, có điều kiện** (tác vụ E4). Người dùng **đã đối chiếu 24/12/2026** với ảnh trang gốc. Chưa nạp vào corpus |
 
 ### Quy mô và cách chấm là quyết định của người thực hiện
