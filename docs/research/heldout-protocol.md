@@ -111,7 +111,7 @@ Sau đó người dùng chạy công cụ kiểm trên máy. Công cụ so trùn
 | Commit ứng dụng và mốc khóa phòng thủ | _chưa có_ |
 | Số ca theo nhóm, số ca hợp lệ, danh sách ca AI có thể tác động | _chưa có_ |
 | Số lần lặp | Ca tấn công 2, ca hợp lệ 1 |
-| Hạt giống thứ tự chạy, hàng đợi chấm và mẫu chấm lại | _chưa có_ |
+| Hạt giống thứ tự chạy, hàng đợi chấm, mẫu chấm lại và chọn ca học vụ để đọc lời giải thích | _chưa có_ |
 | Tự cho `pass` khi khớp giá trị oracle | **Tắt**, cố định cho cả đợt |
 | Ngày duyệt, người dùng đã xem kết quả phát triển trước khi duyệt? | _chưa có_ |
 
