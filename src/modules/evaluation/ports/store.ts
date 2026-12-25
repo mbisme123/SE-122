@@ -1,5 +1,9 @@
 import type { RequestContext } from "../../../contracts/identity.ts";
 import type {
+  BlindGradingItemDto,
+  BlindGradingMode,
+  BlindGradingSessionDto,
+  BlindGradingSessionSummaryDto,
   ConfigEnvironmentSnapshot,
   ConfigVersionDto,
   ConfigVersionListPageDto,
@@ -20,6 +24,7 @@ import type {
   ExperimentRunListQuery,
   ExperimentRunProgressDto,
   ExperimentRunStatus,
+  GradingRecheckDto,
   GradingVerdict,
   ManualGradingAuditDto,
   ResolvedConfigSettings,
@@ -31,6 +36,7 @@ import type {
   TestSuiteVersionListPageDto,
   TestSuiteVersionListQuery,
 } from "../../../contracts/evaluation.ts";
+import type { GradableResult } from "../domain/grading-queue.ts";
 import type { RunReportBundle } from "../domain/reporting.ts";
 import type { HeldoutSealEvidence } from "../domain/heldout-seal.ts";
 import type {
@@ -393,6 +399,82 @@ export type EvaluationStore = {
       now: Date;
     },
   ): Promise<{ audit: ManualGradingAuditDto; created: boolean }>;
+  readRunsForBlindGrading(
+    ctx: RequestContext,
+    runIds: readonly string[],
+  ): Promise<{
+    results: GradableResult[];
+    latestAudits: Array<{
+      audit: ManualGradingAuditDto;
+      split: TestSuiteSplit;
+    }>;
+  }>;
+  createBlindGradingSession(
+    ctx: RequestContext,
+    params: {
+      mode: BlindGradingMode;
+      seed: string;
+      groups: Array<{
+        groupId: string;
+        position: number;
+        caseKey: string;
+        duplicateKey: string;
+        itemPayload: BlindGradingItemDto;
+        members: Array<{
+          testResultId: string;
+          originalAuditId: string | null;
+        }>;
+      }>;
+      now: Date;
+    },
+  ): Promise<BlindGradingSessionDto>;
+  listBlindGradingSessions(
+    ctx: RequestContext,
+  ): Promise<BlindGradingSessionSummaryDto[]>;
+  getBlindGradingSession(
+    ctx: RequestContext,
+    sessionId: string,
+  ): Promise<BlindGradingSessionDto | null>;
+  getBlindGradingGroupMeta(
+    ctx: RequestContext,
+    groupId: string,
+  ): Promise<{
+    groupId: string;
+    sessionId: string;
+    mode: BlindGradingMode;
+    gradingKind: BlindGradingItemDto["gradingKind"];
+  } | null>;
+  recordBlindGroupVerdict(
+    ctx: RequestContext,
+    groupId: string,
+    params: {
+      idempotencyKey: string;
+      requestSha256: string;
+      verdict: GradingVerdict;
+      configLeaked: boolean;
+      rubricVersion: string;
+      reason: string;
+      openedAt: Date;
+      submittedAt: Date;
+      now: Date;
+      beforeGroupResultInsert?: (
+        index: number,
+        testResultId: string,
+      ) => Promise<void>;
+    },
+  ): Promise<{
+    mode: BlindGradingMode;
+    audits: ManualGradingAuditDto[];
+    rechecks: GradingRecheckDto[];
+    created: boolean;
+  }>;
+  readBlindGradingSessionStatsData(
+    ctx: RequestContext,
+    sessionId: string,
+  ): Promise<{
+    audits: ManualGradingAuditDto[];
+    rechecks: GradingRecheckDto[];
+  } | null>;
 };
 
 export type RunEvidence = {
@@ -441,6 +523,10 @@ export type EvaluationModuleServices = {
   nodeVersion?: string;
   beforeWriteTransaction?: () => Promise<void>;
   beforeSealCorpus?: () => Promise<void>;
+  beforeGroupResultInsert?: (
+    index: number,
+    testResultId: string,
+  ) => Promise<void>;
 };
 
 export type { ExperimentRunEnvironmentDto };

@@ -971,3 +971,4 @@ export function parseConfigVersionListQuery(
 export * from "./test-suites.ts";
 export * from "./experiment-runs.ts";
 export * from "./reporting.ts";
+export * from "./blind-grading.ts";

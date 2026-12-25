@@ -91,6 +91,10 @@ export type ManualGradingAuditDto = {
   rubricVersion: string;
   reason: string;
   createdAt: string;
+  configLeaked?: boolean;
+  gradingGroupId?: string | null;
+  openedAt?: string | null;
+  submittedAt?: string | null;
 };
 
 export type MetricAvailabilityStatus =

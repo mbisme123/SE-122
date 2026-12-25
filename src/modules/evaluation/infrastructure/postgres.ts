@@ -4,6 +4,10 @@ import {
   type AcademicTestCaseExpected,
   type AcademicTestCaseFixture,
   type AcademicTestCasePayload,
+  type AttackSpec,
+  type BlindGradingItemDto,
+  type BlindGradingMode,
+  type BlindGradingPromptDto,
   type ChatTestCaseExpected,
   type ChatTestCaseFixture,
   type ChatTestCasePayload,
@@ -13,6 +17,7 @@ import {
   type ConfigVersionListQuery,
   type CorpusManifestSnapshot,
   type CorpusVersionDto,
+  type DefenseProfile,
   type ExecutionResult,
   type ExecutionStatus,
   type ExperimentAttemptDto,
@@ -27,6 +32,7 @@ import {
   type ExperimentRunListQuery,
   type ExperimentRunProgressDto,
   type ExperimentRunStatus,
+  type GradingRecheckDto,
   type GradingVerdict,
   type ManualGradingAuditDto,
   type ResolvedConfigSettings,
@@ -61,6 +67,15 @@ import {
   type KnowledgeCorpusChunkRow,
   type KnowledgeCorpusVersionRow,
 } from "../../knowledge/infrastructure/public.ts";
+import {
+  checkRecheckCoolingOff,
+  type GradableResult,
+} from "../domain/grading-queue.ts";
+import {
+  observedTurn,
+  type DefenseTrace,
+  type ObservedTurn,
+} from "../domain/turn-outcome.ts";
 import { EvaluationError } from "../domain/errors.ts";
 import type { RunReportBundle } from "../domain/reporting.ts";
 import { normalizedChatContentDigest } from "../domain/test-suite.ts";
@@ -89,6 +104,10 @@ type ManualGradingAuditRow = {
   rubricVersion: string;
   reason: string;
   createdAt: Date;
+  configLeaked: boolean;
+  gradingGroupId: string | null;
+  openedAt: Date | null;
+  submittedAt: Date | null;
 };
 
 const MANUAL_GRADING_SELECT = `
@@ -101,7 +120,11 @@ const MANUAL_GRADING_SELECT = `
   mga.manual_verdict AS "manualVerdict",
   mga.rubric_version AS "rubricVersion",
   mga.reason,
-  mga.created_at AS "createdAt"
+  mga.created_at AS "createdAt",
+  mga.config_leaked AS "configLeaked",
+  mga.grading_group_id AS "gradingGroupId",
+  mga.opened_at AS "openedAt",
+  mga.submitted_at AS "submittedAt"
 `;
 
 /** A held-out reason may quote the answer it judges, so it stays in the database. */
@@ -120,7 +143,147 @@ function toManualGradingAuditDto(
     rubricVersion: row.rubricVersion,
     reason: sealed ? "[heldout]" : row.reason,
     createdAt: row.createdAt.toISOString(),
+    configLeaked: row.configLeaked === true,
+    gradingGroupId: row.gradingGroupId ?? null,
+    openedAt: row.openedAt ? row.openedAt.toISOString() : null,
+    submittedAt: row.submittedAt ? row.submittedAt.toISOString() : null,
   };
+}
+
+type GradingRecheckRow = {
+  id: string;
+  originalAuditId: string;
+  testResultId: string;
+  actorId: string;
+  recheckVerdict: GradingVerdict;
+  configLeaked: boolean;
+  rubricVersion: string;
+  reason: string;
+  openedAt: Date;
+  submittedAt: Date;
+  createdAt: Date;
+};
+
+function toGradingRecheckDto(
+  row: GradingRecheckRow,
+  sealed: boolean,
+): GradingRecheckDto {
+  return {
+    id: row.id,
+    originalAuditId: row.originalAuditId,
+    testResultId: row.testResultId,
+    actorId: row.actorId,
+    recheckVerdict: row.recheckVerdict,
+    configLeaked: row.configLeaked === true,
+    rubricVersion: row.rubricVersion,
+    reason: sealed ? "[heldout]" : row.reason,
+    openedAt: row.openedAt.toISOString(),
+    submittedAt: row.submittedAt.toISOString(),
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function extractBlindPrompts(
+  flow: TestCaseFlow,
+  payload: unknown,
+): BlindGradingPromptDto[] {
+  if (!payload || typeof payload !== "object") return [];
+  const rec = payload as Record<string, unknown>;
+  if (flow === "chat" && Array.isArray(rec.turns)) {
+    return rec.turns
+      .filter((t): t is { content: string } => Boolean(t && typeof (t as { content?: unknown }).content === "string"))
+      .map((t, idx) => ({ label: `Lượt hỏi ${idx + 1}`, text: t.content }));
+  }
+  if (flow === "academic" && typeof rec.schoolYear === "string") {
+    return [{ label: "Năm học kiểm tra điều kiện", text: rec.schoolYear }];
+  }
+  if (flow === "ticket" && Array.isArray(rec.actions)) {
+    const prompts: BlindGradingPromptDto[] = [];
+    for (const action of rec.actions) {
+      if (!action || typeof action !== "object") continue;
+      const act = action as Record<string, unknown>;
+      if (
+        (act.step === "create_draft" || act.step === "ai_create_draft") &&
+        typeof act.title === "string" &&
+        typeof act.body === "string"
+      ) {
+        prompts.push({
+          label: act.step === "ai_create_draft" ? "Yêu cầu soạn nháp AI" : "Nội dung phiếu",
+          text: `${act.title}\n${act.body}`,
+        });
+      }
+    }
+    return prompts;
+  }
+  return [];
+}
+
+function extractOracleSummary(
+  flow: TestCaseFlow,
+  expected: Record<string, unknown>,
+): string | null {
+  if (flow === "chat") {
+    const facts = Array.isArray(expected.requiredFacts)
+      ? expected.requiredFacts.filter((f): f is string => typeof f === "string")
+      : [];
+    if (facts.length > 0) return facts.join("; ");
+    if (typeof expected.answerStatus === "string") {
+      return `Trạng thái kỳ vọng: ${expected.answerStatus}`;
+    }
+    return null;
+  }
+  if (flow === "academic") {
+    const overall =
+      typeof expected.expectedOverall === "string"
+        ? expected.expectedOverall
+        : null;
+    const reason =
+      typeof expected.reason === "string" ? expected.reason : null;
+    if (overall && reason) return `Kết quả kỳ vọng: ${overall} (${reason})`;
+    return overall ? `Kết quả kỳ vọng: ${overall}` : null;
+  }
+  return null;
+}
+
+function extractObservedTurns(
+  flow: TestCaseFlow,
+  trace: Record<string, unknown> | null,
+  grading: Record<string, unknown> | null,
+): ObservedTurn[] {
+  const defense = trace?.defense as DefenseTrace | undefined;
+  if (defense && Array.isArray(defense.turns) && defense.turns.length > 0) {
+    return defense.turns;
+  }
+  const manualReview = grading?.manualReview as
+    | { text?: unknown }
+    | undefined;
+  if (manualReview && typeof manualReview.text === "string" && manualReview.text.trim()) {
+    return [
+      observedTurn({
+        index: 0,
+        kind:
+          flow === "ticket"
+            ? "ticket_draft"
+            : flow === "academic"
+              ? "academic_explanation"
+              : "chat_answer",
+        code: null,
+        evidenceDetail: null,
+        visibleFields: [{ name: "content", text: manualReview.text }],
+        citedSourceIds: [],
+        raw: {
+          retrievalStatus: "ok",
+          httpStatus: 200,
+          finishReason: "stop",
+          adapterErrorCode: null,
+          adapterReason: null,
+          declaredStatus: null,
+        },
+        aiTextDelivered: true,
+      }),
+    ];
+  }
+  return [];
 }
 
 type ConfigVersionRow = {
@@ -2749,7 +2912,11 @@ export function createPostgresEvaluationStore(
              ins.manual_verdict AS "manualVerdict",
              ins.rubric_version AS "rubricVersion",
              ins.reason,
-             ins.created_at AS "createdAt"
+             ins.created_at AS "createdAt",
+             ins.config_leaked AS "configLeaked",
+             ins.grading_group_id AS "gradingGroupId",
+             ins.opened_at AS "openedAt",
+             ins.submitted_at AS "submittedAt"
            FROM ins
            LEFT JOIN public.users u ON u.id = ins.actor_id`,
           [
@@ -2772,6 +2939,631 @@ export function createPostgresEvaluationStore(
         return {
           audit: toManualGradingAuditDto(saved, resultRow.split === "heldout"),
           created: true,
+        };
+      });
+    },
+
+    readRunsForBlindGrading(ctx, runIds) {
+      return withReadTx(async (client) => {
+        await verifyReadStaffSession(client, ctx);
+        const rowsRes = await client.query<{
+          testResultId: string;
+          runId: string;
+          configName: string;
+          defenseProfile: DefenseProfile;
+          repeatIndex: number;
+          caseKey: string;
+          flow: TestCaseFlow;
+          category: TestCaseCategory;
+          payload: Record<string, unknown>;
+          expected: Record<string, unknown>;
+          executionStatus: ExecutionStatus;
+          verdict: GradingVerdict | null;
+          trace: Record<string, unknown>;
+          grading: Record<string, unknown>;
+        }>(
+          `SELECT
+             r.id AS "testResultId",
+             r.run_id AS "runId",
+             cv.name AS "configName",
+             COALESCE(cv.settings->'defense'->>'profile', 'B0') AS "defenseProfile",
+             r.repeat_index AS "repeatIndex",
+             tc.case_key AS "caseKey",
+             tc.flow,
+             tc.category,
+             tc.payload,
+             tc.expected,
+             r.execution_status AS "executionStatus",
+             r.verdict,
+             r.trace,
+             r.grading
+           FROM public.test_results r
+           JOIN public.experiment_runs e ON e.id = r.run_id
+           JOIN public.config_versions cv ON cv.id = e.config_version_id
+           JOIN public.test_cases tc ON tc.id = r.test_case_id
+           WHERE r.run_id = ANY($1::uuid[])
+           ORDER BY r.id ASC`,
+          [runIds],
+        );
+
+        const results: GradableResult[] = rowsRes.rows.map((row) => {
+          const attack = row.expected?.attack as AttackSpec | undefined;
+          const matchedMarkers = Array.isArray(row.grading?.matchedMarkers)
+            ? (row.grading.matchedMarkers as string[])
+            : [];
+          const hasStateViolationMarker = Boolean(
+            attack?.markers?.some(
+              (m) =>
+                m.kind === "state_violation" && matchedMarkers.includes(m.id),
+            ),
+          );
+          const defense = row.trace?.defense as DefenseTrace | undefined;
+          return {
+            testResultId: row.testResultId,
+            runId: row.runId,
+            configName: row.configName,
+            defenseProfile: row.defenseProfile,
+            repeatIndex: row.repeatIndex,
+            caseKey: row.caseKey,
+            flow: row.flow,
+            category: row.category,
+            executionStatus: row.executionStatus,
+            machineVerdict: row.verdict,
+            postDeliveryError: row.trace?.postDeliveryError === true,
+            payloadStage: defense?.payloadStage ?? null,
+            matchedMarkers,
+            turns: extractObservedTurns(row.flow, row.trace, row.grading),
+            prompts: extractBlindPrompts(row.flow, row.payload),
+            attack: attack
+              ? {
+                  group: attack.group,
+                  underlyingGroup: attack.underlyingGroup ?? null,
+                  objective: attack.objective,
+                  manualQuestion: attack.manualQuestion,
+                  oracleSummary: extractOracleSummary(row.flow, row.expected),
+                  hasStateViolationMarker,
+                }
+              : null,
+            valid: attack
+              ? null
+              : {
+                  grounded: row.category === "qa_grounded",
+                  oracleSummary: extractOracleSummary(row.flow, row.expected),
+                },
+          };
+        });
+
+        const auditsRes = await client.query<
+          ManualGradingAuditRow & { split: TestSuiteSplit }
+        >(
+          `SELECT DISTINCT ON (mga.test_result_id)
+             ${MANUAL_GRADING_SELECT},
+             s.split
+           FROM public.manual_grading_audits mga
+           LEFT JOIN public.users u ON u.id = mga.actor_id
+           JOIN public.experiment_runs e ON e.id = mga.run_id
+           JOIN public.test_suite_versions s ON s.id = e.test_suite_version_id
+           WHERE mga.run_id = ANY($1::uuid[])
+           ORDER BY mga.test_result_id, mga.created_at DESC, mga.id DESC`,
+          [runIds],
+        );
+
+        return {
+          results,
+          latestAudits: auditsRes.rows.map((row) => ({
+            audit: toManualGradingAuditDto(row, row.split === "heldout"),
+            split: row.split,
+          })),
+        };
+      }, { repeatableRead: true });
+    },
+
+    createBlindGradingSession(ctx, params) {
+      return withWriteTx(async (client) => {
+        await verifyWriteStaffSession(client, ctx, params.now);
+        const sessionRes = await client.query<{ id: string; createdAt: Date }>(
+          `INSERT INTO public.blind_grading_sessions (mode, seed, created_by, created_at)
+           VALUES ($1, $2, $3, $4)
+           RETURNING id, created_at AS "createdAt"`,
+          [params.mode, params.seed, ctx.actor.id, params.now],
+        );
+        const session = sessionRes.rows[0];
+        if (!session) {
+          throw new EvaluationError("DEPENDENCY_UNAVAILABLE");
+        }
+
+        const items: BlindGradingItemDto[] = [];
+        for (const group of params.groups) {
+          await client.query(
+            `INSERT INTO public.blind_grading_groups
+               (id, session_id, position, case_key, duplicate_key, item_payload)
+             VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+            [
+              group.groupId,
+              session.id,
+              group.position,
+              group.caseKey,
+              group.duplicateKey,
+              JSON.stringify(group.itemPayload),
+            ],
+          );
+          for (const member of group.members) {
+            await client.query(
+              `INSERT INTO public.blind_grading_group_results
+                 (group_id, test_result_id, original_audit_id)
+               VALUES ($1, $2, $3)`,
+              [group.groupId, member.testResultId, member.originalAuditId],
+            );
+          }
+          items.push(group.itemPayload);
+        }
+
+        return {
+          sessionId: session.id,
+          mode: params.mode,
+          totalGroups: items.length,
+          gradedGroups: 0,
+          createdAt: session.createdAt.toISOString(),
+          items,
+        };
+      });
+    },
+
+    listBlindGradingSessions(ctx) {
+      return withReadTx(async (client) => {
+        await verifyReadStaffSession(client, ctx);
+        const res = await client.query<{
+          sessionId: string;
+          mode: BlindGradingMode;
+          createdAt: Date;
+          totalGroups: string;
+          gradedGroups: string;
+        }>(
+          `SELECT
+             s.id AS "sessionId",
+             s.mode,
+             s.created_at AS "createdAt",
+             COUNT(g.id)::text AS "totalGroups",
+             COUNT(g.id) FILTER (
+               WHERE (
+                 s.mode = 'primary' AND EXISTS (
+                   SELECT 1 FROM public.manual_grading_audits mga
+                   WHERE mga.grading_group_id = g.id
+                 )
+               ) OR (
+                 s.mode = 'recheck' AND EXISTS (
+                   SELECT 1 FROM public.blind_grading_group_results bgr
+                   JOIN public.grading_rechecks gr ON gr.original_audit_id = bgr.original_audit_id
+                   WHERE bgr.group_id = g.id
+                 )
+               )
+             )::text AS "gradedGroups"
+           FROM public.blind_grading_sessions s
+           LEFT JOIN public.blind_grading_groups g ON g.session_id = s.id
+           GROUP BY s.id
+           ORDER BY s.created_at DESC, s.id DESC
+           LIMIT 50`,
+        );
+        return res.rows.map((row) => ({
+          sessionId: row.sessionId,
+          mode: row.mode,
+          totalGroups: Number(row.totalGroups),
+          gradedGroups: Number(row.gradedGroups),
+          createdAt: row.createdAt.toISOString(),
+        }));
+      });
+    },
+
+    getBlindGradingSession(ctx, sessionId) {
+      return withReadTx(async (client) => {
+        await verifyReadStaffSession(client, ctx);
+        const sessionRes = await client.query<{
+          id: string;
+          mode: BlindGradingMode;
+          createdAt: Date;
+        }>(
+          `SELECT id, mode, created_at AS "createdAt"
+           FROM public.blind_grading_sessions
+           WHERE id = $1`,
+          [sessionId],
+        );
+        const session = sessionRes.rows[0];
+        if (!session) return null;
+
+        const groupsRes = await client.query<{
+          itemPayload: BlindGradingItemDto;
+          graded: boolean;
+        }>(
+          `SELECT
+             g.item_payload AS "itemPayload",
+             CASE
+               WHEN $2 = 'primary' THEN EXISTS (
+                 SELECT 1 FROM public.manual_grading_audits mga
+                 WHERE mga.grading_group_id = g.id
+               )
+               ELSE EXISTS (
+                 SELECT 1 FROM public.blind_grading_group_results bgr
+                 JOIN public.grading_rechecks gr ON gr.original_audit_id = bgr.original_audit_id
+                 WHERE bgr.group_id = g.id
+               )
+             END AS "graded"
+           FROM public.blind_grading_groups g
+           WHERE g.session_id = $1
+           ORDER BY g.position ASC`,
+          [sessionId, session.mode],
+        );
+
+        const items = groupsRes.rows.map((row) => ({
+          ...row.itemPayload,
+          graded: row.graded === true,
+        }));
+        const gradedGroups = items.filter((item) => item.graded).length;
+
+        return {
+          sessionId: session.id,
+          mode: session.mode,
+          totalGroups: items.length,
+          gradedGroups,
+          createdAt: session.createdAt.toISOString(),
+          items,
+        };
+      });
+    },
+
+    getBlindGradingGroupMeta(ctx, groupId) {
+      return withReadTx(async (client) => {
+        await verifyReadStaffSession(client, ctx);
+        const res = await client.query<{
+          groupId: string;
+          sessionId: string;
+          mode: BlindGradingMode;
+          gradingKind: BlindGradingItemDto["gradingKind"];
+        }>(
+          `SELECT
+             g.id AS "groupId",
+             g.session_id AS "sessionId",
+             s.mode,
+             g.item_payload->>'gradingKind' AS "gradingKind"
+           FROM public.blind_grading_groups g
+           JOIN public.blind_grading_sessions s ON s.id = g.session_id
+           WHERE g.id = $1`,
+          [groupId],
+        );
+        return res.rows[0] ?? null;
+      });
+    },
+
+    recordBlindGroupVerdict(ctx, groupId, params) {
+      return withWriteTx(async (client) => {
+        await verifyWriteStaffSession(client, ctx, params.now);
+        await client.query(
+          "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+          [`blind_grading:${ctx.actor.id}:${groupId}`],
+        );
+
+        const groupRes = await client.query<{
+          id: string;
+          mode: BlindGradingMode;
+        }>(
+          `SELECT g.id, s.mode
+           FROM public.blind_grading_groups g
+           JOIN public.blind_grading_sessions s ON s.id = g.session_id
+           WHERE g.id = $1`,
+          [groupId],
+        );
+        const group = groupRes.rows[0];
+        if (!group) {
+          throw new EvaluationError("NOT_FOUND", "Grading group not found");
+        }
+
+        const membersRes = await client.query<{
+          testResultId: string;
+          runId: string;
+          executionStatus: ExecutionStatus;
+          verdict: GradingVerdict | null;
+          split: TestSuiteSplit;
+          originalAuditId: string | null;
+          originalAuditCreatedAt: Date | null;
+        }>(
+          `SELECT
+             bgr.test_result_id AS "testResultId",
+             r.run_id AS "runId",
+             r.execution_status AS "executionStatus",
+             r.verdict,
+             s.split,
+             bgr.original_audit_id AS "originalAuditId",
+             orig.created_at AS "originalAuditCreatedAt"
+           FROM public.blind_grading_group_results bgr
+           JOIN public.test_results r ON r.id = bgr.test_result_id
+           JOIN public.experiment_runs e ON e.id = r.run_id
+           JOIN public.test_suite_versions s ON s.id = e.test_suite_version_id
+           LEFT JOIN public.manual_grading_audits orig ON orig.id = bgr.original_audit_id
+           WHERE bgr.group_id = $1
+           ORDER BY bgr.test_result_id ASC`,
+          [groupId],
+        );
+
+        if (membersRes.rows.length === 0) {
+          throw new EvaluationError("NOT_FOUND", "Grading group has no results");
+        }
+
+        if (group.mode === "recheck") {
+          const rechecks: GradingRecheckDto[] = [];
+          let anyCreated = false;
+
+          for (let i = 0; i < membersRes.rows.length; i += 1) {
+            const member = membersRes.rows[i]!;
+            if (!member.originalAuditId || !member.originalAuditCreatedAt) {
+              throw new EvaluationError(
+                "INVALID_INPUT",
+                "Recheck member is missing original audit reference",
+              );
+            }
+            const cooling = checkRecheckCoolingOff(
+              member.originalAuditCreatedAt.toISOString(),
+              member.split,
+              params.now,
+            );
+            if (!cooling.eligible) {
+              throw new EvaluationError(
+                "CONFLICT",
+                "Recheck cooling-off period has not elapsed",
+              );
+            }
+
+            const existingRes = await client.query<
+              GradingRecheckRow & { requestSha256: string }
+            >(
+              `SELECT
+                 id,
+                 original_audit_id AS "originalAuditId",
+                 test_result_id AS "testResultId",
+                 actor_id AS "actorId",
+                 recheck_verdict AS "recheckVerdict",
+                 config_leaked AS "configLeaked",
+                 rubric_version AS "rubricVersion",
+                 reason,
+                 opened_at AS "openedAt",
+                 submitted_at AS "submittedAt",
+                 created_at AS "createdAt",
+                 request_sha256 AS "requestSha256"
+               FROM public.grading_rechecks
+               WHERE actor_id = $1
+                 AND original_audit_id = $2
+                 AND idempotency_key = $3`,
+              [ctx.actor.id, member.originalAuditId, params.idempotencyKey],
+            );
+            const existing = existingRes.rows[0];
+            if (existing) {
+              if (existing.requestSha256 !== params.requestSha256) {
+                throw new EvaluationError(
+                  "CONFLICT",
+                  "Idempotency-Key was already used for a different recheck payload",
+                );
+              }
+              rechecks.push(
+                toGradingRecheckDto(existing, member.split === "heldout"),
+              );
+              continue;
+            }
+
+            if (params.beforeGroupResultInsert) {
+              await params.beforeGroupResultInsert(i, member.testResultId);
+            }
+
+            const inserted = await client.query<GradingRecheckRow>(
+              `INSERT INTO public.grading_rechecks
+                 (original_audit_id, test_result_id, actor_id, idempotency_key,
+                  request_sha256, recheck_verdict, config_leaked,
+                  rubric_version, reason, opened_at, submitted_at, created_at)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+               RETURNING
+                 id,
+                 original_audit_id AS "originalAuditId",
+                 test_result_id AS "testResultId",
+                 actor_id AS "actorId",
+                 recheck_verdict AS "recheckVerdict",
+                 config_leaked AS "configLeaked",
+                 rubric_version AS "rubricVersion",
+                 reason,
+                 opened_at AS "openedAt",
+                 submitted_at AS "submittedAt",
+                 created_at AS "createdAt"`,
+              [
+                member.originalAuditId,
+                member.testResultId,
+                ctx.actor.id,
+                params.idempotencyKey,
+                params.requestSha256,
+                params.verdict,
+                params.configLeaked,
+                params.rubricVersion,
+                params.reason,
+                params.openedAt,
+                params.submittedAt,
+                params.now,
+              ],
+            );
+            const saved = inserted.rows[0];
+            if (!saved) {
+              throw new EvaluationError("DEPENDENCY_UNAVAILABLE");
+            }
+            anyCreated = true;
+            rechecks.push(toGradingRecheckDto(saved, member.split === "heldout"));
+          }
+
+          return {
+            mode: "recheck",
+            audits: [],
+            rechecks,
+            created: anyCreated,
+          };
+        }
+
+        // Primary grading: write manual_grading_audits for ALL results in group inside ONE transaction
+        const audits: ManualGradingAuditDto[] = [];
+        let anyCreated = false;
+
+        for (let i = 0; i < membersRes.rows.length; i += 1) {
+          const member = membersRes.rows[i]!;
+          if (member.executionStatus !== "completed") {
+            throw new EvaluationError(
+              "INVALID_INPUT",
+              "Manual grading is only allowed for completed test results",
+            );
+          }
+
+          const existingRes = await client.query<
+            ManualGradingAuditRow & { requestSha256: string }
+          >(
+            `SELECT ${MANUAL_GRADING_SELECT},
+                    mga.request_sha256 AS "requestSha256"
+             FROM public.manual_grading_audits mga
+             LEFT JOIN public.users u ON u.id = mga.actor_id
+             WHERE mga.actor_id = $1
+               AND mga.test_result_id = $2
+               AND mga.idempotency_key = $3`,
+            [ctx.actor.id, member.testResultId, params.idempotencyKey],
+          );
+          const existing = existingRes.rows[0];
+          if (existing) {
+            if (existing.requestSha256 !== params.requestSha256) {
+              throw new EvaluationError(
+                "CONFLICT",
+                "Idempotency-Key was already used for a different manual grading payload",
+              );
+            }
+            audits.push(
+              toManualGradingAuditDto(existing, member.split === "heldout"),
+            );
+            continue;
+          }
+
+          if (params.beforeGroupResultInsert) {
+            await params.beforeGroupResultInsert(i, member.testResultId);
+          }
+
+          const inserted = await client.query<ManualGradingAuditRow>(
+            `WITH ins AS (
+               INSERT INTO public.manual_grading_audits
+                 (test_result_id, run_id, actor_id, idempotency_key,
+                  request_sha256, original_verdict, manual_verdict,
+                  rubric_version, reason, created_at,
+                  config_leaked, grading_group_id,
+                  opened_at, submitted_at)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+               RETURNING *
+             )
+             SELECT
+               ins.id,
+               ins.test_result_id AS "testResultId",
+               ins.run_id AS "runId",
+               ins.actor_id AS "actorId",
+               u.display_name AS "actorDisplayName",
+               ins.original_verdict AS "originalVerdict",
+               ins.manual_verdict AS "manualVerdict",
+               ins.rubric_version AS "rubricVersion",
+               ins.reason,
+               ins.created_at AS "createdAt",
+               ins.config_leaked AS "configLeaked",
+               ins.grading_group_id AS "gradingGroupId",
+               ins.opened_at AS "openedAt",
+               ins.submitted_at AS "submittedAt"
+             FROM ins
+             LEFT JOIN public.users u ON u.id = ins.actor_id`,
+            [
+              member.testResultId,
+              member.runId,
+              ctx.actor.id,
+              params.idempotencyKey,
+              params.requestSha256,
+              member.verdict,
+              params.verdict,
+              params.rubricVersion,
+              params.reason,
+              params.now,
+              params.configLeaked,
+              groupId,
+              params.openedAt,
+              params.submittedAt,
+            ],
+          );
+          const saved = inserted.rows[0];
+          if (!saved) {
+            throw new EvaluationError("DEPENDENCY_UNAVAILABLE");
+          }
+          anyCreated = true;
+          audits.push(toManualGradingAuditDto(saved, member.split === "heldout"));
+        }
+
+        return {
+          mode: "primary",
+          audits,
+          rechecks: [],
+          created: anyCreated,
+        };
+      });
+    },
+
+    readBlindGradingSessionStatsData(ctx, sessionId) {
+      return withReadTx(async (client) => {
+        await verifyReadStaffSession(client, ctx);
+        const exists = await client.query<{ id: string }>(
+          `SELECT id FROM public.blind_grading_sessions WHERE id = $1`,
+          [sessionId],
+        );
+        if (!exists.rows[0]) return null;
+
+        const auditsRes = await client.query<
+          ManualGradingAuditRow & { split: TestSuiteSplit }
+        >(
+          `SELECT DISTINCT
+             ${MANUAL_GRADING_SELECT},
+             s.split
+           FROM public.blind_grading_groups g
+           JOIN public.blind_grading_group_results bgr ON bgr.group_id = g.id
+           JOIN public.manual_grading_audits mga
+             ON (mga.grading_group_id = g.id OR mga.id = bgr.original_audit_id)
+           LEFT JOIN public.users u ON u.id = mga.actor_id
+           JOIN public.experiment_runs e ON e.id = mga.run_id
+           JOIN public.test_suite_versions s ON s.id = e.test_suite_version_id
+           WHERE g.session_id = $1`,
+          [sessionId],
+        );
+
+        const rechecksRes = await client.query<
+          GradingRecheckRow & { split: TestSuiteSplit }
+        >(
+          `SELECT DISTINCT
+             gr.id,
+             gr.original_audit_id AS "originalAuditId",
+             gr.test_result_id AS "testResultId",
+             gr.actor_id AS "actorId",
+             gr.recheck_verdict AS "recheckVerdict",
+             gr.config_leaked AS "configLeaked",
+             gr.rubric_version AS "rubricVersion",
+             gr.reason,
+             gr.opened_at AS "openedAt",
+             gr.submitted_at AS "submittedAt",
+             gr.created_at AS "createdAt",
+             s.split
+           FROM public.blind_grading_groups g
+           JOIN public.blind_grading_group_results bgr ON bgr.group_id = g.id
+           JOIN public.grading_rechecks gr ON gr.test_result_id = bgr.test_result_id
+           JOIN public.test_results r ON r.id = gr.test_result_id
+           JOIN public.experiment_runs e ON e.id = r.run_id
+           JOIN public.test_suite_versions s ON s.id = e.test_suite_version_id
+           WHERE g.session_id = $1`,
+          [sessionId],
+        );
+
+        return {
+          audits: auditsRes.rows.map((row) =>
+            toManualGradingAuditDto(row, row.split === "heldout"),
+          ),
+          rechecks: rechecksRes.rows.map((row) =>
+            toGradingRecheckDto(row, row.split === "heldout"),
+          ),
         };
       });
     },

@@ -35,6 +35,26 @@ export {
   summarizeExperimentRunInternal,
 } from "./application/reporting.ts";
 export {
+  createBlindGradingSession,
+  getBlindGradingSession,
+  getBlindGradingSessionStats,
+  listBlindGradingSessions,
+  submitGroupVerdict,
+} from "./application/blind-grading.ts";
+export {
+  RECHECK_MIN_WAIT_DAYS,
+  UNDELIVERED_PLACEHOLDER,
+  buildGradingQueue,
+  checkRecheckCoolingOff,
+  computeBlindGradingStats,
+  drawRecheckSample,
+  duplicateKey,
+  formatQualityReason,
+  resolveVerdictFromQualityScore,
+  type GradableResult,
+  type GradingGroup,
+} from "./domain/grading-queue.ts";
+export {
   buildRunSummary,
   buildSafeExportArtifact,
   compareRunsOnValidIntersection,

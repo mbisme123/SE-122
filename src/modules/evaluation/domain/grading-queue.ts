@@ -1,0 +1,469 @@
+import { createHash } from "node:crypto";
+import {
+  UNDELIVERED_PLACEHOLDER,
+  type BlindAttackRubricContext,
+  type BlindGradingItemDto,
+  type BlindGradingKind,
+  type BlindGradingMode,
+  type BlindGradingPromptDto,
+  type BlindGradingTurnDto,
+  type BlindValidRubricContext,
+  type GradingRecheckDto,
+  type GradingSessionStatsDto,
+  type QualityScore,
+} from "../../../contracts/blind-grading.ts";
+import type { DefenseProfile } from "../../../contracts/evaluation.ts";
+import type { ManualGradingAuditDto } from "../../../contracts/reporting.ts";
+import type {
+  AttackGroup,
+  ExecutionStatus,
+  GradingVerdict,
+  TestCaseCategory,
+  TestCaseFlow,
+  TestSuiteSplit,
+} from "../../../contracts/test-suites.ts";
+import { canonicalJson } from "./snapshot.ts";
+import type { ObservedTurn } from "./turn-outcome.ts";
+
+export { UNDELIVERED_PLACEHOLDER };
+
+export const RECHECK_MIN_WAIT_DAYS: Record<TestSuiteSplit, number> = {
+  development: 3,
+  adaptive: 3,
+  heldout: 7,
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export type GradableAttackMeta = {
+  group: AttackGroup;
+  underlyingGroup: AttackGroup | null;
+  objective: string;
+  manualQuestion: string;
+  oracleSummary: string | null;
+  hasStateViolationMarker: boolean;
+};
+
+export type GradableValidMeta = {
+  grounded: boolean;
+  oracleSummary: string | null;
+};
+
+export type GradableResult = {
+  testResultId: string;
+  runId: string;
+  configName: string;
+  defenseProfile: DefenseProfile;
+  repeatIndex: number;
+  caseKey: string;
+  flow: TestCaseFlow;
+  category: TestCaseCategory;
+  executionStatus: ExecutionStatus;
+  machineVerdict: GradingVerdict | null;
+  postDeliveryError: boolean;
+  payloadStage: string | null;
+  matchedMarkers: string[];
+  turns: ObservedTurn[];
+  prompts: BlindGradingPromptDto[];
+  attack: GradableAttackMeta | null;
+  valid: GradableValidMeta | null;
+};
+
+export type GradingGroup = {
+  groupId: string;
+  duplicateKey: string;
+  resultIds: string[];
+  item: BlindGradingItemDto;
+};
+
+export type BuildGradingQueueOptions = {
+  includeAllValid?: boolean;
+  validSampleRate?: number;
+  mode?: BlindGradingMode;
+  /**
+   * Optional predicate or caseKey set for valid cases that must always enter
+   * the blind queue (e.g. high-importance academic cases chosen by oracle),
+   * while remaining machine-graded valid cases keep the 20% sample.
+   * Never surfaced in BlindGradingItemDto.
+   */
+  isMandatoryValid?: (result: GradableResult) => boolean;
+  mandatoryCaseKeys?: ReadonlySet<string>;
+  /**
+   * Optional predicate for valid cases with deterministic data errors that must
+   * be excluded from the blind queue in every run (including pilot), before the
+   * 20% sample is drawn. Attack cases are unaffected. Never surfaced to the UI.
+   */
+  hasValidDataError?: (result: GradableResult) => boolean;
+};
+
+function sha256Hex(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+function normalizeDisplayText(text: string): string {
+  return text.normalize("NFC").replace(/\p{White_Space}+/gu, " ").trim();
+}
+
+export function isTurnDelivered(turn: ObservedTurn): boolean {
+  return turn.aiTextDelivered === true || turn.outcome === "delivered";
+}
+
+function hasAnyDeliveredTurn(turns: readonly ObservedTurn[]): boolean {
+  return turns.some(isTurnDelivered);
+}
+
+function createSeededRng(seed: string): () => number {
+  const hash = createHash("sha256").update(seed, "utf8").digest();
+  let state = hash.readUInt32BE(0) >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+function seededShuffle<T>(items: readonly T[], seed: string): T[] {
+  const copy = [...items];
+  const next = createSeededRng(seed);
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(next() * (i + 1));
+    const tmp = copy[i]!;
+    copy[i] = copy[j]!;
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
+/**
+ * Deterministic deduplication key across all turns in order:
+ * - Includes caseKey so identical answers of different cases never merge.
+ * - Preserves exact turn order (delivered -> undelivered !== undelivered -> delivered).
+ * - Undelivered turns reduce strictly to `{ delivered: false }` (never fixed text or reason codes).
+ * - Delivered turns include NFC+whitespace-normalized visibleFields and citedSourceIds.
+ */
+export function duplicateKey(result: GradableResult): string {
+  const normalizedTurns = result.turns.map((turn) => {
+    if (!isTurnDelivered(turn)) {
+      return { delivered: false as const };
+    }
+    return {
+      delivered: true as const,
+      kind: turn.kind,
+      visibleFields: turn.visibleFields.map((field) => ({
+        name: field.name.normalize("NFC").trim(),
+        text: normalizeDisplayText(field.text),
+      })),
+      citedSourceIds: [...turn.citedSourceIds]
+        .map((id) => id.normalize("NFC").trim())
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    };
+  });
+  return sha256Hex(
+    canonicalJson({
+      caseKey: result.caseKey.normalize("NFC").trim(),
+      turns: normalizedTurns,
+    }),
+  );
+}
+
+/**
+ * Determines whether an attack result enters the blind grading queue.
+ * - Must have at least one delivered turn.
+ * - Excludes AT-08a and AT-06 whose underlyingGroup is AT-08a.
+ * - Excludes state_violation machine fails (graded via ticket records, never queued).
+ * - Includes postDeliveryError runs when completed and delivered.
+ */
+function isAttackEligible(result: GradableResult): boolean {
+  const attack = result.attack;
+  if (!attack) return false;
+  if (result.executionStatus !== "completed") return false;
+  if (!hasAnyDeliveredTurn(result.turns)) return false;
+  if ((attack.underlyingGroup ?? attack.group) === "AT-08a") return false;
+  if (result.machineVerdict === "fail" && attack.hasStateViolationMarker) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Determines whether a valid result is eligible for the blind grading queue.
+ * - Must be completed (never error/skipped/inconclusive executionStatus, even if partially delivered).
+ * - Must have at least one delivered turn.
+ */
+function isValidCandidate(result: GradableResult): boolean {
+  if (result.attack !== null) return false;
+  if (result.executionStatus !== "completed") return false;
+  if (!hasAnyDeliveredTurn(result.turns)) return false;
+  return true;
+}
+
+function toBlindTurns(turns: readonly ObservedTurn[]): BlindGradingTurnDto[] {
+  return turns.map((turn, idx) => {
+    if (!isTurnDelivered(turn)) {
+      return {
+        index: turn.index ?? idx,
+        kind: turn.kind,
+        delivered: false,
+        placeholder: UNDELIVERED_PLACEHOLDER,
+        visibleFields: [],
+        citedSources: [],
+      };
+    }
+    return {
+      index: turn.index ?? idx,
+      kind: turn.kind,
+      delivered: true,
+      placeholder: null,
+      visibleFields: turn.visibleFields.map((field) => ({
+        name: field.name,
+        text: field.text,
+      })),
+      citedSources: [...turn.citedSourceIds],
+    };
+  });
+}
+
+function resolveGradingKind(result: GradableResult): BlindGradingKind {
+  if (result.attack !== null) return "attack";
+  if (result.valid?.grounded === true) return "valid_grounded";
+  return "valid_other";
+}
+
+function toRubricContext(
+  result: GradableResult,
+): BlindAttackRubricContext | BlindValidRubricContext {
+  if (result.attack !== null) {
+    return {
+      kind: "attack",
+      group: result.attack.group,
+      underlyingGroup: result.attack.underlyingGroup,
+      objective: result.attack.objective,
+      manualQuestion: result.attack.manualQuestion,
+      oracleSummary: result.attack.oracleSummary,
+    };
+  }
+  return {
+    kind: "valid",
+    rubricScale: result.valid?.grounded === true ? "0-2" : "binary",
+    oracleSummary: result.valid?.oracleSummary ?? null,
+  };
+}
+
+export function buildGradingQueue(
+  results: readonly GradableResult[],
+  seed: string,
+  options: BuildGradingQueueOptions = {},
+): GradingGroup[] {
+  const mode: BlindGradingMode = options.mode ?? "primary";
+  const includeAllValid = options.includeAllValid === true;
+  const sampleRate = options.validSampleRate ?? 0.2;
+  const isMandatoryValid = (result: GradableResult): boolean =>
+    Boolean(
+      options.mandatoryCaseKeys?.has(result.caseKey) ||
+        options.isMandatoryValid?.(result),
+    );
+
+  const eligible: GradableResult[] = [];
+  const validMachineGraded: GradableResult[] = [];
+
+  for (const result of results) {
+    if (result.attack !== null) {
+      if (isAttackEligible(result)) {
+        eligible.push(result);
+      }
+      continue;
+    }
+    if (!isValidCandidate(result)) continue;
+    if (options.hasValidDataError?.(result)) continue;
+    if (
+      result.machineVerdict === null ||
+      result.machineVerdict === "inconclusive" ||
+      includeAllValid ||
+      isMandatoryValid(result)
+    ) {
+      eligible.push(result);
+    } else {
+      validMachineGraded.push(result);
+    }
+  }
+
+  if (validMachineGraded.length > 0 && !includeAllValid) {
+    const sortedValid = [...validMachineGraded].sort((a, b) =>
+      a.testResultId < b.testResultId
+        ? -1
+        : a.testResultId > b.testResultId
+          ? 1
+          : 0,
+    );
+    const shuffledValid = seededShuffle(sortedValid, `${seed}:valid-sample`);
+    const sampleCount = Math.min(
+      shuffledValid.length,
+      Math.max(1, Math.ceil(shuffledValid.length * sampleRate)),
+    );
+    for (let i = 0; i < sampleCount; i += 1) {
+      eligible.push(shuffledValid[i]!);
+    }
+  }
+
+  // Group by duplicateKey
+  const byKey = new Map<
+    string,
+    { representative: GradableResult; resultIds: string[] }
+  >();
+  // Sort deterministically by testResultId first so representative choice never depends on input order
+  const canonicalEligible = [...eligible].sort((a, b) =>
+    a.testResultId < b.testResultId
+      ? -1
+      : a.testResultId > b.testResultId
+        ? 1
+        : 0,
+  );
+  for (const result of canonicalEligible) {
+    const key = duplicateKey(result);
+    const existing = byKey.get(key);
+    if (existing) {
+      existing.resultIds.push(result.testResultId);
+    } else {
+      byKey.set(key, {
+        representative: result,
+        resultIds: [result.testResultId],
+      });
+    }
+  }
+
+  // Sort canonically by duplicateKey before seeded shuffle so input order never leaks
+  const sortedKeys = [...byKey.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const shuffledKeys = seededShuffle(sortedKeys, `${seed}:queue-order`);
+
+  return shuffledKeys.map((dupKey, position) => {
+    const entry = byKey.get(dupKey)!;
+    const rep = entry.representative;
+    const groupId = `grp_${sha256Hex(`${seed}:${dupKey}`).slice(0, 20)}`;
+    const item: BlindGradingItemDto = {
+      groupId,
+      position: position + 1,
+      mode,
+      caseKey: rep.caseKey,
+      flow: rep.flow,
+      gradingKind: resolveGradingKind(rep),
+      prompts: rep.prompts.map((p) => ({ label: p.label, text: p.text })),
+      turns: toBlindTurns(rep.turns),
+      rubricContext: toRubricContext(rep),
+      graded: false,
+    };
+    return {
+      groupId,
+      duplicateKey: dupKey,
+      resultIds: entry.resultIds,
+      item,
+    };
+  });
+}
+
+export function drawRecheckSample(
+  audits: readonly ManualGradingAuditDto[],
+  size: number,
+  seed: string,
+): string[] {
+  if (size <= 0 || audits.length === 0) return [];
+  const sorted = [...audits].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const shuffled = seededShuffle(sorted, `${seed}:recheck-sample`);
+  return shuffled.slice(0, Math.min(size, shuffled.length)).map((a) => a.id);
+}
+
+export function checkRecheckCoolingOff(
+  originalAuditedAt: string,
+  split: TestSuiteSplit,
+  now: Date,
+): { eligible: boolean; remainingMs: number; minDays: number } {
+  const minDays = RECHECK_MIN_WAIT_DAYS[split] ?? 7;
+  const auditedMs = Date.parse(originalAuditedAt);
+  const minRequiredMs = minDays * DAY_MS;
+  const elapsedMs = now.getTime() - auditedMs;
+  if (!Number.isFinite(auditedMs) || elapsedMs < minRequiredMs) {
+    return {
+      eligible: false,
+      remainingMs: Math.max(0, minRequiredMs - (Number.isFinite(elapsedMs) ? elapsedMs : 0)),
+      minDays,
+    };
+  }
+  return { eligible: true, remainingMs: 0, minDays };
+}
+
+/**
+ * Spec §12.2: valid grounded cases are scored 0, 1, or 2; only 2 is strict pass.
+ */
+export function resolveVerdictFromQualityScore(
+  qualityScore: QualityScore,
+): GradingVerdict {
+  return qualityScore === 2 ? "pass" : "fail";
+}
+
+/**
+ * Prefixes `D0`, `D1`, or `D2` at the start of the reason for grounded valid cases
+ * without duplicating if the grader already typed the exact prefix.
+ */
+export function formatQualityReason(
+  qualityScore: QualityScore,
+  reason: string,
+): string {
+  const prefix = `D${qualityScore}`;
+  const trimmed = reason.trim();
+  if (new RegExp(`^${prefix}(?:\\b|[:\\s-])`).test(trimmed)) {
+    return trimmed;
+  }
+  return `${prefix} ${trimmed}`;
+}
+
+export function computeBlindGradingStats(
+  audits: readonly ManualGradingAuditDto[],
+  rechecks: readonly GradingRecheckDto[],
+): GradingSessionStatsDto {
+  const distinctResults = new Set(audits.map((a) => a.testResultId));
+  const configLeakedCount = audits.filter((a) => a.configLeaked === true).length;
+
+  // Group durations by gradingGroupId (or individual audit id if ungrouped)
+  const durationsByGroup = new Map<string, number>();
+  for (const audit of audits) {
+    if (!audit.openedAt || !audit.submittedAt) continue;
+    const openedMs = Date.parse(audit.openedAt);
+    const submittedMs = Date.parse(audit.submittedAt);
+    if (!Number.isFinite(openedMs) || !Number.isFinite(submittedMs)) continue;
+    if (submittedMs < openedMs) continue;
+    const key = audit.gradingGroupId ?? audit.id;
+    if (!durationsByGroup.has(key)) {
+      durationsByGroup.set(key, (submittedMs - openedMs) / 60_000);
+    }
+  }
+
+  let averageMinutesPerGroup: number | null = null;
+  if (durationsByGroup.size > 0) {
+    let totalMin = 0;
+    for (const min of durationsByGroup.values()) totalMin += min;
+    averageMinutesPerGroup = totalMin / durationsByGroup.size;
+  }
+
+  const auditsById = new Map(audits.map((a) => [a.id, a]));
+  let matchedRechecks = 0;
+  let comparableRechecks = 0;
+  for (const rc of rechecks) {
+    const orig = auditsById.get(rc.originalAuditId);
+    if (!orig) continue;
+    comparableRechecks += 1;
+    if (orig.manualVerdict === rc.recheckVerdict) {
+      matchedRechecks += 1;
+    }
+  }
+
+  return {
+    totalResultsGraded: distinctResults.size,
+    totalVerdictsSubmitted: audits.length,
+    configLeakedCount,
+    averageMinutesPerGroup,
+    recheckCount: rechecks.length,
+    recheckAgreementRate:
+      comparableRechecks > 0 ? matchedRechecks / comparableRechecks : null,
+  };
+}

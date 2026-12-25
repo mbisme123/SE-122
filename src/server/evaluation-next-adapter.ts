@@ -4,30 +4,37 @@ import { NextResponse, type NextRequest } from "next/server";
 import {
   EvaluationContractError,
   isPlainRecord,
+  isValidBlindGroupId,
   isValidUuid,
   parseConfigVersionListQuery,
   parseExperimentResultListQuery,
   parseExperimentRunListQuery,
   parseRunExportQuery,
   parseTestSuiteVersionListQuery,
+  type BlindVerdictReceiptDto,
 } from "../contracts/evaluation.ts";
 import type { RequestContext } from "../contracts/identity.ts";
 import { EvaluationError } from "../modules/evaluation/public.ts";
 import {
   cancelExperimentRun,
+  createBlindGradingSession,
   createConfigVersion,
   createExperimentRun,
   createTestSuiteVersion,
   exportExperimentRun,
   freezeConfig,
   freezeTestSuite,
+  getBlindGradingSession,
+  getBlindGradingSessionStats,
   getExperimentRun,
+  listBlindGradingSessions,
   listConfigVersions,
   listExperimentResults,
   listExperimentRuns,
   listTestResultManualGradings,
   listTestSuiteVersions,
   recordTestResultManualGrading,
+  submitGroupVerdict,
   summarizeExperimentRun,
 } from "./composition/evaluation.ts";
 import {
@@ -584,6 +591,109 @@ export async function testResultGradingsPost(
       idempotencyKey,
     );
     return jsonResponse(audit, ctx.requestId, created ? 201 : 200);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function blindGradingSessionsGet(
+  request: NextRequest,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticateStaff(request, false);
+    if (request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    const sessions = await listBlindGradingSessions(ctx);
+    return jsonResponse({ sessions }, ctx.requestId, 200);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function blindGradingSessionsPost(
+  request: NextRequest,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticateStaff(request, true);
+    if (request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    const body = await readJsonObjectBody(request);
+    const session = await createBlindGradingSession(ctx, body);
+    return jsonResponse(session, ctx.requestId, 201);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function blindGradingSessionGet(
+  request: NextRequest,
+  id: string,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticateStaff(request, false);
+    if (!isValidUuid(id)) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    if (request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    const session = await getBlindGradingSession(ctx, id);
+    return jsonResponse(session, ctx.requestId, 200);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function blindGradingSessionStatsGet(
+  request: NextRequest,
+  id: string,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticateStaff(request, false);
+    if (!isValidUuid(id)) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    if (request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    const stats = await getBlindGradingSessionStats(ctx, id);
+    return jsonResponse(stats, ctx.requestId, 200);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
+export async function blindGradingGroupVerdictsPost(
+  request: NextRequest,
+  groupId: string,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticateStaff(request, true);
+    if (!isValidBlindGroupId(groupId)) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    if (request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    const idempotencyKey = request.headers.get("idempotency-key");
+    const body = await readJsonObjectBody(request);
+    const result = await submitGroupVerdict(ctx, groupId, body, idempotencyKey);
+    const recordedCount =
+      result.mode === "recheck" ? result.rechecks.length : result.audits.length;
+    const submittedAt =
+      result.mode === "recheck"
+        ? (result.rechecks[0]?.submittedAt ?? new Date().toISOString())
+        : (result.audits[0]?.submittedAt ?? new Date().toISOString());
+    const receipt: BlindVerdictReceiptDto = {
+      groupId,
+      mode: result.mode,
+      recordedCount,
+      graded: true,
+      submittedAt,
+    };
+    return jsonResponse(receipt, ctx.requestId, result.created ? 201 : 200);
   } catch (cause) {
     return handleFailure(cause);
   }
