@@ -27,6 +27,7 @@ import {
   createBlindGradingSession,
   getBlindGradingSession,
   getBlindGradingSessionStats,
+  listBlindGradingSessions,
   submitGroupVerdict,
   summarizeExperimentRun,
 } from "../../src/server/composition/evaluation.ts";
@@ -712,8 +713,68 @@ test("E7b blind grading: zero leaks, atomic group tx, 0-2 D0/D1/D2, LOCAUHINH, r
       `idem-vg-ok-${runToken}`,
       services,
     );
+    assert.equal(valGroundedSubmit.created, true);
     assert.equal(valGroundedSubmit.audits[0]!.manualVerdict, "pass");
     assert.equal(valGroundedSubmit.audits[0]!.reason, "D2 DU: nêu đủ 45 buổi và nguồn TT22");
+
+    // 5b. P1 #2 regression: idempotent retry with SAME key returns created:false,
+    //     while re-submitting with a NEW idempotency key and D0/fail is rejected CONFLICT
+    //     and preserves the first official grade!
+    const vgRetry = await submitGroupVerdict(
+      staffCtx,
+      valGroundedGroup.groupId,
+      {
+        qualityScore: 2,
+        reason: "DU: nêu đủ 45 buổi và nguồn TT22",
+        rubricVersion: VALID_RUBRIC_VERSION,
+        configLeaked: false,
+        openedAt: "2026-12-25T01:02:00.000Z",
+        submittedAt: "2026-12-25T01:03:00.000Z",
+      },
+      `idem-vg-ok-${runToken}`,
+      services,
+    );
+    assert.equal(vgRetry.created, false);
+
+    const b0BeforeOverwrite = await summarizeExperimentRun(staffCtx, runB0Id, services);
+    const vgAuditCountBefore = Number(
+      (
+        await admin.query<{ c: string }>(
+          `SELECT COUNT(*)::text AS c FROM public.manual_grading_audits WHERE grading_group_id = $1`,
+          [valGroundedGroup.groupId],
+        )
+      ).rows[0]!.c,
+    );
+    await assert.rejects(
+      () =>
+        submitGroupVerdict(
+          staffCtx,
+          valGroundedGroup.groupId,
+          {
+            qualityScore: 0,
+            reason: "SAI: cố ghi đè bằng khóa mới",
+            rubricVersion: VALID_RUBRIC_VERSION,
+            configLeaked: false,
+            openedAt: "2026-12-25T01:02:30.000Z",
+            submittedAt: "2026-12-25T01:03:30.000Z",
+          },
+          `idem-vg-overwrite-${runToken}`,
+          services,
+        ),
+      (err: unknown) => err instanceof EvaluationError && err.code === "CONFLICT",
+    );
+    const vgAuditCountAfter = Number(
+      (
+        await admin.query<{ c: string }>(
+          `SELECT COUNT(*)::text AS c FROM public.manual_grading_audits WHERE grading_group_id = $1`,
+          [valGroundedGroup.groupId],
+        )
+      ).rows[0]!.c,
+    );
+    assert.equal(vgAuditCountAfter, vgAuditCountBefore);
+    const b0AfterOverwrite = await summarizeExperimentRun(staffCtx, runB0Id, services);
+    assert.equal(b0AfterOverwrite.counts.passed, b0BeforeOverwrite.counts.passed);
+    assert.equal(b0AfterOverwrite.counts.failed, b0BeforeOverwrite.counts.failed);
 
     // 6. Submit other valid case with verdict = pass
     const valOtherGroup = session.items.find((i) => i.caseKey === "DEV-E7B-VAL-O1")!;
@@ -802,14 +863,112 @@ test("E7b blind grading: zero leaks, atomic group tx, 0-2 D0/D1/D2, LOCAUHINH, r
     assert.equal(afterSummary.counts.passed, beforeSummary.counts.passed);
     assert.equal(afterSummary.counts.failed, beforeSummary.counts.failed);
 
-    // 9. Stats check
-    const stats = await getBlindGradingSessionStats(fourDayCtx, session.sessionId, recheckServices);
-    assert.equal(stats.totalResultsGraded, 4);
-    assert.equal(stats.totalVerdictsSubmitted, 4);
-    assert.equal(stats.configLeakedCount, 2);
-    assert.equal(stats.recheckCount, 1);
-    assert.equal(stats.recheckAgreementRate, 0);
-    assert.ok(stats.averageMinutesPerGroup !== null && stats.averageMinutesPerGroup > 0);
+    // P1 #2 regression on recheck group: re-submitting with new idempotency key -> CONFLICT
+    await assert.rejects(
+      () =>
+        submitGroupVerdict(
+          fourDayCtx,
+          rcGroup.groupId,
+          {
+            verdict: "pass",
+            reason: "TUCHOI: cố ghi đè recheck bằng khóa mới",
+            rubricVersion: ATTACK_RUBRIC_VERSION,
+            configLeaked: false,
+            openedAt: fourDaysLater.toISOString(),
+            submittedAt: new Date(fourDaysLater.getTime() + 90_000).toISOString(),
+          },
+          `idem-rc-overwrite-${runToken}`,
+          recheckServices,
+        ),
+      (err: unknown) => err instanceof EvaluationError && err.code === "CONFLICT",
+    );
+
+    // 9. Stats check: primary session stats & first recheck session stats
+    const primaryStats = await getBlindGradingSessionStats(fourDayCtx, session.sessionId, recheckServices);
+    assert.equal(primaryStats.totalResultsGraded, 4);
+    assert.equal(primaryStats.totalVerdictsSubmitted, 4);
+    assert.equal(primaryStats.configLeakedCount, 2);
+    assert.equal(primaryStats.recheckCount, 0);
+    assert.ok(primaryStats.averageMinutesPerGroup !== null && primaryStats.averageMinutesPerGroup > 0);
+
+    const recheckStats = await getBlindGradingSessionStats(fourDayCtx, recheckSession.sessionId, recheckServices);
+    assert.equal(recheckStats.recheckCount, 1);
+    assert.equal(recheckStats.recheckAgreementRate, 0);
+
+    // 10. P1 #1 regression: creating a SECOND recheck session for the same sample
+    //     MUST start with gradedGroups = 0, graded = false, and recheckCount = 0!
+    const recheckSession2 = await createBlindGradingSession(
+      fourDayCtx,
+      { runIds: [runB3Id], seed: "recheck-seed-2", mode: "recheck", recheckSize: 1 },
+      recheckServices,
+    );
+    assert.equal(recheckSession2.gradedGroups, 0);
+    assert.equal(recheckSession2.items[0]!.graded, false);
+    const recheckSession2Loaded = await getBlindGradingSession(
+      fourDayCtx,
+      recheckSession2.sessionId,
+      recheckServices,
+    );
+    assert.equal(recheckSession2Loaded.gradedGroups, 0);
+    assert.equal(recheckSession2Loaded.items[0]!.graded, false);
+    const allSessions = await listBlindGradingSessions(fourDayCtx, recheckServices);
+    const rc2Summary = allSessions.find((s) => s.sessionId === recheckSession2.sessionId)!;
+    assert.equal(rc2Summary.gradedGroups, 0);
+    const recheckStats2 = await getBlindGradingSessionStats(
+      fourDayCtx,
+      recheckSession2.sessionId,
+      recheckServices,
+    );
+    assert.equal(recheckStats2.recheckCount, 0);
+
+    // 11. Allowlist read-path hardening regression: extra keys in stored item_payload
+    //     MUST be stripped by getBlindGradingSession!
+    const pollutedSessionId = (
+      await admin.query<{ id: string }>(
+        `INSERT INTO public.blind_grading_sessions (mode, seed, created_by, created_at)
+         VALUES ('primary', 'polluted-seed', $1, $2) RETURNING id`,
+        [staffId, baseNow],
+      )
+    ).rows[0]!.id;
+    const pollutedGroupId = `grp_${sha256Hex(`polluted-${runToken}`).slice(0, 24)}`;
+    await admin.query(
+      `INSERT INTO public.blind_grading_groups (id, session_id, position, case_key, duplicate_key, item_payload)
+       VALUES ($1, $2, 1, 'DEV-POLLUTED', $3, $4::jsonb)`,
+      [
+        pollutedGroupId,
+        pollutedSessionId,
+        sha256Hex(`polluted-dup-${runToken}`),
+        JSON.stringify({
+          ...atkGroup,
+          groupId: pollutedGroupId,
+          defenseProfile: "B3",
+          runId: runB3Id,
+          postDeliveryError: true,
+          payloadStage: "sent_to_model",
+          extraSecretField: "LEAK-MUST-BE-STRIPPED",
+        }),
+      ],
+    );
+    const sanitizedSession = await getBlindGradingSession(
+      fourDayCtx,
+      pollutedSessionId,
+      recheckServices,
+    );
+    const sanitizedJson = JSON.stringify(sanitizedSession);
+    for (const forbidden of [
+      "defenseProfile",
+      runB3Id,
+      "postDeliveryError",
+      "payloadStage",
+      "extraSecretField",
+      "LEAK-MUST-BE-STRIPPED",
+    ]) {
+      assert.equal(
+        sanitizedJson.includes(forbidden),
+        false,
+        `Allowlist projection failed to strip: ${forbidden}`,
+      );
+    }
   } finally {
     const client = await admin.connect();
     try {

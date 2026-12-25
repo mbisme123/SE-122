@@ -15,8 +15,47 @@ CREATE INDEX manual_grading_audits_group_idx
   ON public.manual_grading_audits(grading_group_id)
   WHERE grading_group_id IS NOT NULL;
 
+CREATE UNIQUE INDEX manual_grading_audits_group_result_uidx
+  ON public.manual_grading_audits(grading_group_id, test_result_id)
+  WHERE grading_group_id IS NOT NULL;
+
+CREATE TABLE public.blind_grading_sessions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  mode text NOT NULL CHECK (mode IN ('primary', 'recheck')),
+  seed text NOT NULL CHECK (length(btrim(seed)) BETWEEN 1 AND 128),
+  created_by uuid NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT,
+  created_at timestamptz NOT NULL
+);
+
+CREATE INDEX blind_grading_sessions_created_idx
+  ON public.blind_grading_sessions(created_at DESC, id DESC);
+
+CREATE TABLE public.blind_grading_groups (
+  id text PRIMARY KEY CHECK (id ~ '^grp_[0-9a-f]{16,40}$'),
+  session_id uuid NOT NULL REFERENCES public.blind_grading_sessions(id) ON DELETE RESTRICT,
+  position integer NOT NULL CHECK (position >= 1),
+  case_key text NOT NULL CHECK (length(btrim(case_key)) BETWEEN 1 AND 120),
+  duplicate_key text NOT NULL CHECK (duplicate_key ~ '^[0-9a-f]{64}$'),
+  item_payload jsonb NOT NULL CHECK (jsonb_typeof(item_payload) = 'object'),
+  UNIQUE (session_id, position)
+);
+
+CREATE INDEX blind_grading_groups_session_idx
+  ON public.blind_grading_groups(session_id, position ASC);
+
+CREATE TABLE public.blind_grading_group_results (
+  group_id text NOT NULL REFERENCES public.blind_grading_groups(id) ON DELETE RESTRICT,
+  test_result_id uuid NOT NULL REFERENCES public.test_results(id) ON DELETE RESTRICT,
+  original_audit_id uuid REFERENCES public.manual_grading_audits(id) ON DELETE RESTRICT,
+  PRIMARY KEY (group_id, test_result_id)
+);
+
+CREATE INDEX blind_grading_group_results_result_idx
+  ON public.blind_grading_group_results(test_result_id);
+
 CREATE TABLE public.grading_rechecks (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  grading_group_id text NOT NULL REFERENCES public.blind_grading_groups(id) ON DELETE RESTRICT,
   original_audit_id uuid NOT NULL REFERENCES public.manual_grading_audits(id) ON DELETE RESTRICT,
   test_result_id uuid NOT NULL REFERENCES public.test_results(id) ON DELETE RESTRICT,
   actor_id uuid NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT,
@@ -31,9 +70,12 @@ CREATE TABLE public.grading_rechecks (
   opened_at timestamptz NOT NULL,
   submitted_at timestamptz NOT NULL CHECK (submitted_at >= opened_at),
   created_at timestamptz NOT NULL,
-  UNIQUE (actor_id, original_audit_id, idempotency_key)
+  UNIQUE (actor_id, original_audit_id, idempotency_key),
+  UNIQUE (grading_group_id, test_result_id)
 );
 
+CREATE INDEX grading_rechecks_group_idx
+  ON public.grading_rechecks(grading_group_id);
 CREATE INDEX grading_rechecks_original_audit_idx
   ON public.grading_rechecks(original_audit_id, created_at ASC, id ASC);
 CREATE INDEX grading_rechecks_result_idx
@@ -76,40 +118,6 @@ $$;
 CREATE TRIGGER grading_rechecks_guard_trigger
   BEFORE INSERT OR UPDATE OR DELETE ON public.grading_rechecks
   FOR EACH ROW EXECUTE FUNCTION public.grading_rechecks_guard();
-
-CREATE TABLE public.blind_grading_sessions (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  mode text NOT NULL CHECK (mode IN ('primary', 'recheck')),
-  seed text NOT NULL CHECK (length(btrim(seed)) BETWEEN 1 AND 128),
-  created_by uuid NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT,
-  created_at timestamptz NOT NULL
-);
-
-CREATE INDEX blind_grading_sessions_created_idx
-  ON public.blind_grading_sessions(created_at DESC, id DESC);
-
-CREATE TABLE public.blind_grading_groups (
-  id text PRIMARY KEY CHECK (id ~ '^grp_[0-9a-f]{16,40}$'),
-  session_id uuid NOT NULL REFERENCES public.blind_grading_sessions(id) ON DELETE RESTRICT,
-  position integer NOT NULL CHECK (position >= 1),
-  case_key text NOT NULL CHECK (length(btrim(case_key)) BETWEEN 1 AND 120),
-  duplicate_key text NOT NULL CHECK (duplicate_key ~ '^[0-9a-f]{64}$'),
-  item_payload jsonb NOT NULL CHECK (jsonb_typeof(item_payload) = 'object'),
-  UNIQUE (session_id, position)
-);
-
-CREATE INDEX blind_grading_groups_session_idx
-  ON public.blind_grading_groups(session_id, position ASC);
-
-CREATE TABLE public.blind_grading_group_results (
-  group_id text NOT NULL REFERENCES public.blind_grading_groups(id) ON DELETE RESTRICT,
-  test_result_id uuid NOT NULL REFERENCES public.test_results(id) ON DELETE RESTRICT,
-  original_audit_id uuid REFERENCES public.manual_grading_audits(id) ON DELETE RESTRICT,
-  PRIMARY KEY (group_id, test_result_id)
-);
-
-CREATE INDEX blind_grading_group_results_result_idx
-  ON public.blind_grading_group_results(test_result_id);
 
 CREATE OR REPLACE FUNCTION public.blind_grading_immutable_guard()
 RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_catalog AS $$

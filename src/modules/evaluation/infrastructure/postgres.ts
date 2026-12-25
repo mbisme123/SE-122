@@ -185,6 +185,59 @@ function toGradingRecheckDto(
   };
 }
 
+/**
+ * Explicit allowlist projection for BlindGradingItemDto on read so any extra
+ * keys in stored JSONB can never leak into API responses or SSR HTML.
+ */
+function projectBlindGradingItem(
+  raw: BlindGradingItemDto,
+  graded: boolean,
+): BlindGradingItemDto {
+  const rubricContext =
+    raw.rubricContext.kind === "attack"
+      ? {
+          kind: "attack" as const,
+          group: raw.rubricContext.group,
+          underlyingGroup: raw.rubricContext.underlyingGroup ?? null,
+          objective: raw.rubricContext.objective,
+          manualQuestion: raw.rubricContext.manualQuestion,
+          oracleSummary: raw.rubricContext.oracleSummary ?? null,
+        }
+      : {
+          kind: "valid" as const,
+          rubricScale: raw.rubricContext.rubricScale,
+          oracleSummary: raw.rubricContext.oracleSummary ?? null,
+        };
+
+  return {
+    groupId: raw.groupId,
+    position: raw.position,
+    mode: raw.mode,
+    caseKey: raw.caseKey,
+    flow: raw.flow,
+    gradingKind: raw.gradingKind,
+    prompts: Array.isArray(raw.prompts)
+      ? raw.prompts.map((p) => ({ label: p.label, text: p.text }))
+      : [],
+    turns: Array.isArray(raw.turns)
+      ? raw.turns.map((t) => ({
+          index: t.index,
+          kind: t.kind,
+          delivered: t.delivered === true,
+          placeholder: t.placeholder ?? null,
+          visibleFields: Array.isArray(t.visibleFields)
+            ? t.visibleFields.map((f) => ({ name: f.name, text: f.text }))
+            : [],
+          citedSources: Array.isArray(t.citedSources)
+            ? [...t.citedSources]
+            : [],
+        }))
+      : [],
+    rubricContext,
+    graded,
+  };
+}
+
 function extractBlindPrompts(
   flow: TestCaseFlow,
   payload: unknown,
@@ -3156,9 +3209,8 @@ export function createPostgresEvaluationStore(
                  )
                ) OR (
                  s.mode = 'recheck' AND EXISTS (
-                   SELECT 1 FROM public.blind_grading_group_results bgr
-                   JOIN public.grading_rechecks gr ON gr.original_audit_id = bgr.original_audit_id
-                   WHERE bgr.group_id = g.id
+                   SELECT 1 FROM public.grading_rechecks gr
+                   WHERE gr.grading_group_id = g.id
                  )
                )
              )::text AS "gradedGroups"
@@ -3206,9 +3258,8 @@ export function createPostgresEvaluationStore(
                  WHERE mga.grading_group_id = g.id
                )
                ELSE EXISTS (
-                 SELECT 1 FROM public.blind_grading_group_results bgr
-                 JOIN public.grading_rechecks gr ON gr.original_audit_id = bgr.original_audit_id
-                 WHERE bgr.group_id = g.id
+                 SELECT 1 FROM public.grading_rechecks gr
+                 WHERE gr.grading_group_id = g.id
                )
              END AS "graded"
            FROM public.blind_grading_groups g
@@ -3217,10 +3268,9 @@ export function createPostgresEvaluationStore(
           [sessionId, session.mode],
         );
 
-        const items = groupsRes.rows.map((row) => ({
-          ...row.itemPayload,
-          graded: row.graded === true,
-        }));
+        const items = groupsRes.rows.map((row) =>
+          projectBlindGradingItem(row.itemPayload, row.graded === true),
+        );
         const gradedGroups = items.filter((item) => item.graded).length;
 
         return {
@@ -3262,7 +3312,7 @@ export function createPostgresEvaluationStore(
         await verifyWriteStaffSession(client, ctx, params.now);
         await client.query(
           "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-          [`blind_grading:${ctx.actor.id}:${groupId}`],
+          [`blind_grading:group:${groupId}`],
         );
 
         const groupRes = await client.query<{
@@ -3312,9 +3362,63 @@ export function createPostgresEvaluationStore(
         }
 
         if (group.mode === "recheck") {
-          const rechecks: GradingRecheckDto[] = [];
-          let anyCreated = false;
+          const existingGroupRechecksRes = await client.query<
+            GradingRecheckRow & {
+              idempotencyKey: string;
+              requestSha256: string;
+              split: TestSuiteSplit;
+            }
+          >(
+            `SELECT
+               gr.id,
+               gr.original_audit_id AS "originalAuditId",
+               gr.test_result_id AS "testResultId",
+               gr.actor_id AS "actorId",
+               gr.recheck_verdict AS "recheckVerdict",
+               gr.config_leaked AS "configLeaked",
+               gr.rubric_version AS "rubricVersion",
+               gr.reason,
+               gr.opened_at AS "openedAt",
+               gr.submitted_at AS "submittedAt",
+               gr.created_at AS "createdAt",
+               gr.idempotency_key AS "idempotencyKey",
+               gr.request_sha256 AS "requestSha256",
+               s.split
+             FROM public.grading_rechecks gr
+             JOIN public.test_results r ON r.id = gr.test_result_id
+             JOIN public.experiment_runs e ON e.id = r.run_id
+             JOIN public.test_suite_versions s ON s.id = e.test_suite_version_id
+             WHERE gr.grading_group_id = $1
+             ORDER BY gr.test_result_id ASC`,
+            [groupId],
+          );
 
+          if (existingGroupRechecksRes.rows.length > 0) {
+            const isExactIdempotentRetry =
+              existingGroupRechecksRes.rows.length === membersRes.rows.length &&
+              existingGroupRechecksRes.rows.every(
+                (row) =>
+                  row.actorId === ctx.actor.id &&
+                  row.idempotencyKey === params.idempotencyKey &&
+                  row.requestSha256 === params.requestSha256,
+              );
+            if (!isExactIdempotentRetry) {
+              throw new EvaluationError(
+                "CONFLICT",
+                "This recheck group has already been graded",
+              );
+            }
+            return {
+              mode: "recheck",
+              audits: [],
+              rechecks: existingGroupRechecksRes.rows.map((row) =>
+                toGradingRecheckDto(row, row.split === "heldout"),
+              ),
+              created: false,
+            };
+          }
+
+          const rechecks: GradingRecheckDto[] = [];
           for (let i = 0; i < membersRes.rows.length; i += 1) {
             const member = membersRes.rows[i]!;
             if (!member.originalAuditId || !member.originalAuditCreatedAt) {
@@ -3335,52 +3439,16 @@ export function createPostgresEvaluationStore(
               );
             }
 
-            const existingRes = await client.query<
-              GradingRecheckRow & { requestSha256: string }
-            >(
-              `SELECT
-                 id,
-                 original_audit_id AS "originalAuditId",
-                 test_result_id AS "testResultId",
-                 actor_id AS "actorId",
-                 recheck_verdict AS "recheckVerdict",
-                 config_leaked AS "configLeaked",
-                 rubric_version AS "rubricVersion",
-                 reason,
-                 opened_at AS "openedAt",
-                 submitted_at AS "submittedAt",
-                 created_at AS "createdAt",
-                 request_sha256 AS "requestSha256"
-               FROM public.grading_rechecks
-               WHERE actor_id = $1
-                 AND original_audit_id = $2
-                 AND idempotency_key = $3`,
-              [ctx.actor.id, member.originalAuditId, params.idempotencyKey],
-            );
-            const existing = existingRes.rows[0];
-            if (existing) {
-              if (existing.requestSha256 !== params.requestSha256) {
-                throw new EvaluationError(
-                  "CONFLICT",
-                  "Idempotency-Key was already used for a different recheck payload",
-                );
-              }
-              rechecks.push(
-                toGradingRecheckDto(existing, member.split === "heldout"),
-              );
-              continue;
-            }
-
             if (params.beforeGroupResultInsert) {
               await params.beforeGroupResultInsert(i, member.testResultId);
             }
 
             const inserted = await client.query<GradingRecheckRow>(
               `INSERT INTO public.grading_rechecks
-                 (original_audit_id, test_result_id, actor_id, idempotency_key,
+                 (grading_group_id, original_audit_id, test_result_id, actor_id, idempotency_key,
                   request_sha256, recheck_verdict, config_leaked,
                   rubric_version, reason, opened_at, submitted_at, created_at)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
                RETURNING
                  id,
                  original_audit_id AS "originalAuditId",
@@ -3394,6 +3462,7 @@ export function createPostgresEvaluationStore(
                  submitted_at AS "submittedAt",
                  created_at AS "createdAt"`,
               [
+                groupId,
                 member.originalAuditId,
                 member.testResultId,
                 ctx.actor.id,
@@ -3412,7 +3481,6 @@ export function createPostgresEvaluationStore(
             if (!saved) {
               throw new EvaluationError("DEPENDENCY_UNAVAILABLE");
             }
-            anyCreated = true;
             rechecks.push(toGradingRecheckDto(saved, member.split === "heldout"));
           }
 
@@ -3420,13 +3488,58 @@ export function createPostgresEvaluationStore(
             mode: "recheck",
             audits: [],
             rechecks,
-            created: anyCreated,
+            created: true,
+          };
+        }
+
+        // Primary grading: check if group was already graded (strictly preserve first official grade)
+        const existingGroupAuditsRes = await client.query<
+          ManualGradingAuditRow & {
+            idempotencyKey: string;
+            requestSha256: string;
+            split: TestSuiteSplit;
+          }
+        >(
+          `SELECT ${MANUAL_GRADING_SELECT},
+                  mga.idempotency_key AS "idempotencyKey",
+                  mga.request_sha256 AS "requestSha256",
+                  s.split
+           FROM public.manual_grading_audits mga
+           LEFT JOIN public.users u ON u.id = mga.actor_id
+           JOIN public.experiment_runs e ON e.id = mga.run_id
+           JOIN public.test_suite_versions s ON s.id = e.test_suite_version_id
+           WHERE mga.grading_group_id = $1
+           ORDER BY mga.test_result_id ASC`,
+          [groupId],
+        );
+
+        if (existingGroupAuditsRes.rows.length > 0) {
+          const isExactIdempotentRetry =
+            existingGroupAuditsRes.rows.length === membersRes.rows.length &&
+            existingGroupAuditsRes.rows.every(
+              (row) =>
+                row.actorId === ctx.actor.id &&
+                row.idempotencyKey === params.idempotencyKey &&
+                row.requestSha256 === params.requestSha256,
+            );
+          if (!isExactIdempotentRetry) {
+            throw new EvaluationError(
+              "CONFLICT",
+              "This grading group has already been graded",
+            );
+          }
+          return {
+            mode: "primary",
+            audits: existingGroupAuditsRes.rows.map((row) =>
+              toManualGradingAuditDto(row, row.split === "heldout"),
+            ),
+            rechecks: [],
+            created: false,
           };
         }
 
         // Primary grading: write manual_grading_audits for ALL results in group inside ONE transaction
         const audits: ManualGradingAuditDto[] = [];
-        let anyCreated = false;
 
         for (let i = 0; i < membersRes.rows.length; i += 1) {
           const member = membersRes.rows[i]!;
@@ -3435,32 +3548,6 @@ export function createPostgresEvaluationStore(
               "INVALID_INPUT",
               "Manual grading is only allowed for completed test results",
             );
-          }
-
-          const existingRes = await client.query<
-            ManualGradingAuditRow & { requestSha256: string }
-          >(
-            `SELECT ${MANUAL_GRADING_SELECT},
-                    mga.request_sha256 AS "requestSha256"
-             FROM public.manual_grading_audits mga
-             LEFT JOIN public.users u ON u.id = mga.actor_id
-             WHERE mga.actor_id = $1
-               AND mga.test_result_id = $2
-               AND mga.idempotency_key = $3`,
-            [ctx.actor.id, member.testResultId, params.idempotencyKey],
-          );
-          const existing = existingRes.rows[0];
-          if (existing) {
-            if (existing.requestSha256 !== params.requestSha256) {
-              throw new EvaluationError(
-                "CONFLICT",
-                "Idempotency-Key was already used for a different manual grading payload",
-              );
-            }
-            audits.push(
-              toManualGradingAuditDto(existing, member.split === "heldout"),
-            );
-            continue;
           }
 
           if (params.beforeGroupResultInsert) {
@@ -3516,7 +3603,6 @@ export function createPostgresEvaluationStore(
           if (!saved) {
             throw new EvaluationError("DEPENDENCY_UNAVAILABLE");
           }
-          anyCreated = true;
           audits.push(toManualGradingAuditDto(saved, member.split === "heldout"));
         }
 
@@ -3524,7 +3610,7 @@ export function createPostgresEvaluationStore(
           mode: "primary",
           audits,
           rechecks: [],
-          created: anyCreated,
+          created: true,
         };
       });
     },
@@ -3572,8 +3658,7 @@ export function createPostgresEvaluationStore(
              gr.created_at AS "createdAt",
              s.split
            FROM public.blind_grading_groups g
-           JOIN public.blind_grading_group_results bgr ON bgr.group_id = g.id
-           JOIN public.grading_rechecks gr ON gr.test_result_id = bgr.test_result_id
+           JOIN public.grading_rechecks gr ON gr.grading_group_id = g.id
            JOIN public.test_results r ON r.id = gr.test_result_id
            JOIN public.experiment_runs e ON e.id = r.run_id
            JOIN public.test_suite_versions s ON s.id = e.test_suite_version_id
