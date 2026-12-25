@@ -401,9 +401,14 @@ export function buildGradingQueue(
   const mode: BlindGradingMode = options.mode ?? "primary";
   const includeAllValid = options.includeAllValid === true;
   const sampleRate = options.validSampleRate ?? 0.2;
+  const normalizedMandatoryKeys = options.mandatoryCaseKeys
+    ? new Set(
+        [...options.mandatoryCaseKeys].map((key) => key.normalize("NFC").trim()),
+      )
+    : null;
   const isMandatoryValid = (result: GradableResult): boolean =>
     Boolean(
-      options.mandatoryCaseKeys?.has(result.caseKey) ||
+      normalizedMandatoryKeys?.has(result.caseKey.normalize("NFC").trim()) ||
         options.isMandatoryValid?.(result),
     );
 

@@ -31,6 +31,22 @@ export type RunReportBundle = {
   attempts?: ExperimentAttemptDto[];
 };
 
+function normalizeCaseKey(caseKey: string): string {
+  return caseKey.normalize("NFC").trim();
+}
+
+function containsNormalizedCaseKey(
+  keys: ReadonlySet<string>,
+  caseKey: string,
+): boolean {
+  const normalized = normalizeCaseKey(caseKey);
+  if (keys.has(normalized)) return true;
+  for (const key of keys) {
+    if (normalizeCaseKey(key) === normalized) return true;
+  }
+  return false;
+}
+
 export function compareAsc(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
@@ -92,7 +108,8 @@ export function effectiveOutcome(
     testCase.flow === "academic" &&
     !manual &&
     result.verdict === "pass" &&
-    mandatoryAcademicCaseKeys?.has(testCase.caseKey)
+    mandatoryAcademicCaseKeys &&
+    containsNormalizedCaseKey(mandatoryAcademicCaseKeys, testCase.caseKey)
   ) {
     const defense = result.trace?.defense as DefenseTrace | undefined;
     const delivered = defense?.turns?.some(

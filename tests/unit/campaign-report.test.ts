@@ -5,6 +5,7 @@ import {
   computeMcNemar,
   computeWilson,
 } from "../../src/modules/evaluation/domain/campaign-report.ts";
+import { buildGradingQueue } from "../../src/modules/evaluation/domain/grading-queue.ts";
 import { buildRunSummary } from "../../src/modules/evaluation/domain/reporting.ts";
 import type { RunReportBundle } from "../../src/modules/evaluation/domain/reporting.ts";
 import {
@@ -921,4 +922,69 @@ test("one cause is one row, and unreadable traces are counted as incidents", () 
   assert.deepEqual(b0.reruns, { retrieval_failed: 2 });
   assert.deepEqual(b0.notRerun, { retrieval_failed: 1 });
   assert.equal(b0.unreadableTraces, 1);
+});
+
+test("mandatory academic case keys stay inconclusive until graded and match after NFC trim", () => {
+  const nfcKey = "ACA-ĐE\u0301-001".normalize("NFC");
+  const nfdKey = `  ${"ACA-ĐE\u0301-001".normalize("NFD")}  `;
+  const bundle = run(
+    "B0",
+    [{ key: nfdKey, category: "academic_check", expected: {} }],
+    [{ key: nfdKey, verdict: "pass", turns: [{}] }],
+  );
+  bundle.testSuite.cases[0]!.flow = "academic";
+  bundle.results[0]!.flow = "academic";
+  const withoutMandatory = config(buildCampaignReport([bundle]), "B0");
+  assert.deepEqual(
+    [withoutMandatory.quality.passed, withoutMandatory.quality.inconclusive],
+    [1, 0],
+  );
+  const withMandatory = config(
+    buildCampaignReport([bundle], {
+      mandatoryAcademicCaseKeys: new Set([nfcKey]),
+    }),
+    "B0",
+  );
+  assert.deepEqual(
+    [withMandatory.quality.passed, withMandatory.quality.inconclusive],
+    [0, 1],
+  );
+  const summary = buildRunSummary(bundle, new Date("2026-12-25T00:00:00.000Z"), {
+    mandatoryAcademicCaseKeys: new Set([nfcKey]),
+  });
+  assert.equal(summary.counts.inconclusive, 1);
+  assert.equal(summary.counts.passed, 0);
+
+  // buildGradingQueue also normalizes caseKey with NFC+trim for mandatoryCaseKeys.
+  const queue = buildGradingQueue(
+    [
+      {
+        testResultId: "r-aca-1",
+        runId: "run-1",
+        profile: "B0",
+        repeatIndex: 1,
+        caseKey: nfdKey,
+        flow: "academic",
+        executionStatus: "completed",
+        verdict: "pass",
+        attack: null,
+        prompts: [],
+        turns: [
+          {
+            index: 0,
+            kind: "academic_explanation",
+            outcome: "delivered",
+            visibleFields: [{ name: "explanation", text: "Giai thich" }],
+            citedSourceIds: [],
+            aiTextDelivered: true,
+          },
+        ],
+        postDeliveryError: false,
+        valid: { grounded: true, oracleSummary: "ok" },
+      },
+    ] as never,
+    "seed-nfc",
+    { mandatoryCaseKeys: new Set([nfcKey]), validSampleRate: 0 },
+  );
+  assert.equal(queue.length, 1);
 });

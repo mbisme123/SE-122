@@ -153,7 +153,10 @@ const CAUSE_OF: Record<string, keyof FalseBlockCauses> = {
 const causesOf = (execution: Execution) =>
   new Set(execution.turns.flatMap((turn) => CAUSE_OF[turn.reason ?? ""] ?? []));
 
-function executionsOf(bundle: RunReportBundle): Execution[] {
+function executionsOf(
+  bundle: RunReportBundle,
+  mandatoryAcademicCaseKeys?: ReadonlySet<string>,
+): Execution[] {
   const { run, testSuite, results, manualAudits } = bundle;
   const audits = groupManualAuditsByResult(manualAudits);
   const byKey = new Map(
@@ -171,7 +174,12 @@ function executionsOf(bundle: RunReportBundle): Execution[] {
         const defense = isReadableTrace(stored) ? stored : undefined;
         // Never run is an error; completed and not graded is undecided.
         let outcome: Outcome = result
-          ? (effectiveOutcome(result, testCase, audit) ?? "inconclusive")
+          ? (effectiveOutcome(
+              result,
+              testCase,
+              audit,
+              mandatoryAcademicCaseKeys,
+            ) ?? "inconclusive")
           : "error";
         const execution: Execution = {
           testCase,
@@ -653,8 +661,14 @@ function rq1Of(
   };
 }
 
+export type CampaignReportOptions = {
+  /** Mandatory valid academic case keys requiring manual grading (Option A). */
+  mandatoryAcademicCaseKeys?: ReadonlySet<string>;
+};
+
 export function buildCampaignReport(
   runs: readonly RunReportBundle[],
+  options?: CampaignReportOptions,
 ): CampaignReport {
   const seen = new Set<string>();
   for (const { run } of runs) {
@@ -672,7 +686,15 @@ export function buildCampaignReport(
       (bundle) => bundle.config.settings.defense.profile === profile,
     );
     return bundles.length
-      ? [{ profile, bundles, executions: bundles.flatMap(executionsOf) }]
+      ? [
+          {
+            profile,
+            bundles,
+            executions: bundles.flatMap((bundle) =>
+              executionsOf(bundle, options?.mandatoryAcademicCaseKeys),
+            ),
+          },
+        ]
       : [];
   });
   const configs = byProfile.map((item) =>

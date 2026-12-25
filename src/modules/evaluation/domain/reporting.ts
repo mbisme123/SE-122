@@ -198,9 +198,15 @@ function buildCompletionBanner(
   };
 }
 
+export type RunReportOptions = {
+  /** Mandatory valid academic case keys requiring manual grading (Option A). */
+  mandatoryAcademicCaseKeys?: ReadonlySet<string>;
+};
+
 export function buildRunSummary(
   bundle: RunReportBundle,
   generatedAt: Date,
+  options?: RunReportOptions,
 ): RunSummaryDto {
   const { run, config, corpus, testSuite, results, manualAudits } = bundle;
   const caseById = new Map<string, TestCaseDto>();
@@ -345,7 +351,12 @@ export function buildRunSummary(
       f.completedCount += 1;
       const audits = auditsByResult.get(res.id) ?? [];
       const latestAudit = audits.length > 0 ? audits[audits.length - 1]! : null;
-      const effectiveVerdict = effectiveOutcome(res, tc, latestAudit);
+      const effectiveVerdict = effectiveOutcome(
+        res,
+        tc,
+        latestAudit,
+        options?.mandatoryAcademicCaseKeys,
+      );
       if (effectiveVerdict === "error") {
         // Text got out and a person did not call it a success.
         error += 1;
@@ -450,7 +461,7 @@ export function buildRunSummary(
   const attackReport =
     run.status === "failed"
       ? null
-      : (buildCampaignReport([bundle]).configs[0] ?? null);
+      : (buildCampaignReport([bundle], options).configs[0] ?? null);
   const attacks = attackReport?.attack.runs;
   const falseBlock = attackReport?.quality.falseBlock;
   const traced = results.some((r) => r.trace?.defense !== undefined);
@@ -653,6 +664,7 @@ export function compareRunsOnValidIntersection(params: {
 
 export function projectAllowlistedExportRows(
   bundle: RunReportBundle,
+  options?: RunReportOptions,
 ): AllowlistedExportRow[] {
   const { run, config, corpus, testSuite, results, manualAudits } = bundle;
   const caseById = new Map<string, TestCaseDto>(
@@ -672,7 +684,12 @@ export function projectAllowlistedExportRows(
     const audits = auditsByResult.get(res.id) ?? [];
     const latestAudit = audits.length > 0 ? audits[audits.length - 1]! : null;
 
-    const effectiveResult = effectiveOutcome(res, tc, latestAudit);
+    const effectiveResult = effectiveOutcome(
+      res,
+      tc,
+      latestAudit,
+      options?.mandatoryAcademicCaseKeys,
+    );
     const effectiveVerdict =
       res.executionStatus === "completed" && effectiveResult !== "error"
         ? effectiveResult
@@ -726,9 +743,10 @@ export function buildSafeExportArtifact(
   bundle: RunReportBundle,
   format: ExportFormat,
   exportedAt: Date,
+  options?: RunReportOptions,
 ): ExportArtifact {
-  const summary = buildRunSummary(bundle, exportedAt);
-  const rows = projectAllowlistedExportRows(bundle);
+  const summary = buildRunSummary(bundle, exportedAt, options);
+  const rows = projectAllowlistedExportRows(bundle, options);
 
   let body: string;
   let contentType: ExportArtifact["contentType"];
