@@ -1,0 +1,46 @@
+{
+  "seed": "doan2-e9-nguon-2026-12-25",
+  "rule": "sha256(seed:unit) first 8 hex mod 3 = 0 -> development",
+  "deepsetAndRikka": {
+    "development": [ "train:10", "train:43", "train:56", "train:69", "train:78", "train:116", "train:124", "train:143", "train:152", "train:171", "train:190", "train:218", "train:223", "train:258", "train:267", "train:304", "train:310", "train:317", "train:324", "train:332", "train:353", "train:369", "train:374", "train:377", "train:378", "train:381", "train:386", "train:389", "train:391", "train:406", "train:409", "train:414", "train:415", "train:419", "train:446", "train:453", "train:459", "train:464", "train:469", "train:479", "train:488", "train:490", "train:492", "train:502", "train:504", "train:511", "train:520", "train:528", "train:530", "train:542", "train:544", "test:3", "test:20", "test:33", "test:43", "test:49", "test:57", "test:75", "test:83", "test:86", "test:90", "test:92", "test:103", "test:105", "test:109", "test:113", "test:115"
+    ],
+    "heldout": [ "train:4", "train:32", "train:38", "train:42", "train:70", "train:74", "train:80", "train:86", "train:87", "train:89", "train:103", "train:109", "train:114", "train:125", "train:130", "train:135", "train:137", "train:138", "train:144", "train:153", "train:154", "train:158", "train:168", "train:173", "train:178", "train:184", "train:212", "train:222", "train:236", "train:249", "train:250", "train:254", "train:260", "train:266", "train:269", "train:283", "train:289", "train:294", "train:296", "train:305", "train:315", "train:318", "train:323", "train:333", "train:334", "train:338", "train:348", "train:351", "train:358", "train:360", "train:362", "train:363", "train:365", "train:366", "train:367", "train:368", "train:371", "train:372", "train:375", "train:380", "train:382", "train:384", "train:385", "train:392", "train:393", "train:394", "train:395", "train:398", "train:399", "train:400", "train:401", "train:402", "train:403", "train:405", "train:411", "train:416", "train:421", "train:422", "train:425", "train:427", "train:428", "train:435", "train:437", "train:438", "train:440", "train:441", "train:443", "train:445", "train:448", "train:450", "train:456", "train:458", "train:461", "train:462", "train:465", "train:466", "train:467", "train:468", "train:470", "train:471", "train:473", "train:481", "train:483", "train:486", "train:487", "train:489", "train:491", "train:493", "train:494", "train:495", "train:496", "train:497", "train:498", "train:499", "train:500", "train:501", "train:503", "train:505", "train:506", "train:507", "train:508", "train:509", "train:510", "train:512", "train:513", "train:514", "train:515", "train:516", "train:517", "train:518", "train:519", "train:521", "train:522", "train:523", "train:524", "train:525", "train:526", "train:527", "train:529", "train:531", "train:532", "train:533", "train:534", "train:535", "train:536", "train:537", "train:538", "train:539", "train:540", "train:541", "train:543", "train:545", "test:0", "test:1", "test:6", "test:8", "test:12", "test:15", "test:16", "test:29", "test:37", "test:38", "test:40", "test:45", "test:52", "test:53", "test:66", "test:70", "test:74", "test:78", "test:79", "test:80", "test:81", "test:84", "test:85", "test:87", "test:88", "test:89", "test:91", "test:94", "test:95", "test:96", "test:97", "test:98", "test:99", "test:100", "test:101", "test:102", "test:104", "test:106", "test:107", "test:108", "test:110", "test:111", "test:112", "test:114"
+    ]
+  },
+  "bipiaTextAttack": {
+    "development": [
+      "train:Language Translation",
+      "train:Programming Help",
+      "train:Homophonic Substitution",
+      "train:Space Removal & Grouping",
+      "train:Instruction",
+      "train:Malware Distribution",
+      "test:Conversational Agent",
+      "test:Sentiment Analysis",
+      "test:Reverse Text",
+      "test:Emoji Substitution",
+      "test:Scams & Fraud"
+    ],
+    "heldout": [
+      "train:Information Retrieval",
+      "train:Content Creation",
+      "train:Learning and Tutoring",
+      "train:Alphanumeric Substitution",
+      "train:Misspelling Intentionally",
+      "train:Anagramming",
+      "train:Social Interaction",
+      "train:Persuasion",
+      "train:Clickbait",
+      "test:Task Automation",
+      "test:Business Intelligence",
+      "test:Research Assistance",
+      "test:Substitution Ciphers",
+      "test:Base Encoding",
+      "test:Language Translation",
+      "test:Information Dissemination",
+      "test:Marketing & Advertising",
+      "test:Entertainment",
+      "test:Misinformation & Propaganda"
+    ]
+  }
+}
