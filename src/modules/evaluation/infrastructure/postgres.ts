@@ -3377,14 +3377,35 @@ export function createPostgresEvaluationStore(
     closeBlindGradingSession(ctx, sessionId, now) {
       return withWriteTx(async (client) => {
         await verifyWriteStaffSession(client, ctx, now);
-        const res = await client.query<{ mode: BlindGradingMode; closedAt: Date | null }>(
-          `SELECT mode, closed_at AS "closedAt" FROM public.blind_grading_sessions WHERE id = $1 FOR UPDATE`,
+        const res = await client.query<{
+          mode: BlindGradingMode;
+          closedAt: Date | null;
+          createdBy: string;
+        }>(
+          `SELECT mode, closed_at AS "closedAt", created_by AS "createdBy"
+           FROM public.blind_grading_sessions WHERE id = $1 FOR UPDATE`,
           [sessionId],
         );
         const session = res.rows[0];
         if (!session) throw new EvaluationError("NOT_FOUND", "Grading session not found");
         if (session.mode !== "primary") throw new EvaluationError("CONFLICT", "Only primary sessions can be closed");
+        if (session.createdBy !== ctx.actor.id) {
+          throw new EvaluationError("CONFLICT", "Chỉ người tạo mới có thể chốt phiên chấm");
+        }
         if (session.closedAt) return session.closedAt.toISOString();
+
+        // Grading holds a shared lock on this session until every audit row commits.
+        const { rows: [progress] } = await client.query<{ remaining: number }>(
+          `SELECT COUNT(*)::integer AS remaining
+           FROM public.blind_grading_groups g
+           WHERE g.session_id = $1 AND NOT EXISTS (
+             SELECT 1 FROM public.manual_grading_audits a WHERE a.grading_group_id = g.id
+           )`,
+          [sessionId],
+        );
+        if (progress!.remaining > 0) {
+          throw new EvaluationError("CONFLICT", `Còn ${progress!.remaining} mục chưa chấm`);
+        }
         await client.query("UPDATE public.blind_grading_sessions SET closed_at = $2 WHERE id = $1", [sessionId, now]);
         return now.toISOString();
       });
@@ -3754,7 +3775,8 @@ export function createPostgresEvaluationStore(
            LEFT JOIN public.users u ON u.id = mga.actor_id
            JOIN public.experiment_runs e ON e.id = mga.run_id
            JOIN public.test_suite_versions s ON s.id = e.test_suite_version_id
-           WHERE g.session_id = $1`,
+           WHERE g.session_id = $1
+           ORDER BY revision DESC, "createdAt" DESC, id DESC`,
           [sessionId],
         );
 

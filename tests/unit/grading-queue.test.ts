@@ -776,3 +776,18 @@ test("drawRecheckSample is deterministic and checkRecheckCoolingOff enforces 3d 
   assert.equal(stats.recheckCount, 2);
   assert.equal(stats.recheckAgreementRate, 0.5);
 });
+
+test("stats use the latest group revision for leakage and duration in either row order", () => {
+  const grouped = [
+    { id:"a", gradingGroupId:"g", revision:0, testResultId:"a", configLeaked:true, openedAt:"2026-12-25T00:00:00Z", submittedAt:"2026-12-25T00:02:00Z", createdAt:"2026-12-25T00:02:00Z" },
+    { id:"b", gradingGroupId:"g", revision:1, testResultId:"a", configLeaked:true, openedAt:"2026-12-25T00:03:00Z", submittedAt:"2026-12-25T00:08:00Z", createdAt:"2026-12-25T00:08:00Z" },
+    { id:"c", gradingGroupId:"g", revision:1, testResultId:"b", configLeaked:true, openedAt:"2026-12-25T00:03:00Z", submittedAt:"2026-12-25T00:08:00Z", createdAt:"2026-12-25T00:08:00Z" },
+  ] as ManualGradingAuditDto[];
+  for (const rows of [grouped, [...grouped].reverse()]) {
+    const stats = computeBlindGradingStats(rows, []);
+    assert.equal(stats.totalResultsGraded, 2);
+    assert.equal(stats.totalVerdictsSubmitted, 3);
+    assert.equal(stats.configLeakedCount, 1);
+    assert.equal(stats.averageMinutesPerGroup, 5);
+  }
+});

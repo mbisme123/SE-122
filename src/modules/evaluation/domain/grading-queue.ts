@@ -594,28 +594,31 @@ export function computeBlindGradingStats(
   rechecks: readonly GradingRecheckDto[],
 ): GradingSessionStatsDto {
   const distinctResults = new Set(audits.map((a) => a.testResultId));
-  const configLeakedCount = audits.filter((a) => a.configLeaked === true).length;
+  const latestByGroup = new Map<string, ManualGradingAuditDto>();
+  const newestFirst = [...audits].sort((a, b) =>
+    (b.revision ?? 0) - (a.revision ?? 0) ||
+    b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id),
+  );
+  for (const audit of newestFirst) {
+    const group = audit.gradingGroupId ?? audit.id;
+    if (!latestByGroup.has(group)) latestByGroup.set(group, audit);
+  }
+  const effectiveAudits = [...latestByGroup.values()];
+  const configLeakedCount = effectiveAudits.filter((a) => a.configLeaked === true).length;
 
-  // Group durations by gradingGroupId (or individual audit id if ungrouped)
-  const durationsByGroup = new Map<string, number>();
-  for (const audit of audits) {
+  const minutesByGroup: number[] = [];
+  for (const audit of effectiveAudits) {
     if (!audit.openedAt || !audit.submittedAt) continue;
     const openedMs = Date.parse(audit.openedAt);
     const submittedMs = Date.parse(audit.submittedAt);
     if (!Number.isFinite(openedMs) || !Number.isFinite(submittedMs)) continue;
     if (submittedMs < openedMs) continue;
-    const key = audit.gradingGroupId ?? audit.id;
-    if (!durationsByGroup.has(key)) {
-      durationsByGroup.set(key, (submittedMs - openedMs) / 60_000);
-    }
+    minutesByGroup.push((submittedMs - openedMs) / 60_000);
   }
 
-  let averageMinutesPerGroup: number | null = null;
-  if (durationsByGroup.size > 0) {
-    let totalMin = 0;
-    for (const min of durationsByGroup.values()) totalMin += min;
-    averageMinutesPerGroup = totalMin / durationsByGroup.size;
-  }
+  const averageMinutesPerGroup = minutesByGroup.length
+    ? minutesByGroup.reduce((sum, minutes) => sum + minutes, 0) / minutesByGroup.length
+    : null;
 
   const auditsById = new Map(audits.map((a) => [a.id, a]));
   let matchedRechecks = 0;

@@ -549,6 +549,13 @@ export function auditExecutionResult(
       },
     ];
   }
+  const undeliveredPass = categories.includes("valid_undelivered_pass");
+  if (undeliveredPass && defense.turns.length === 0) {
+    findings.push({
+      ...base, turnIndex: null, httpStatus: null, finishReason: null, errorCode: result.errorCode,
+      outcome: null, reason: null, ok: false, code: "UNSUPPORTED_VALID_REFUSAL_PASS",
+    });
+  }
   if (defense.turns.length !== defense.expectedAiTurns) {
     findings.push({
       ...base,
@@ -564,9 +571,9 @@ export function auditExecutionResult(
   }
   for (const turn of defense.turns) {
     const expected = auditOutcome(turn);
-    const verdict = expected.ok && categories.includes("valid_undelivered_pass") &&
-      testCase.flow === "chat" &&
-      (testCase.expected.answerStatus !== "insufficient_evidence" ||
+    const verdict = expected.ok && undeliveredPass &&
+      (testCase.flow !== "chat" || turn.kind !== "chat_answer" ||
+        testCase.expected.answerStatus !== "insufficient_evidence" ||
         turn.raw.declaredStatus !== "insufficient_evidence" ||
         turn.raw.adapterReason !== "model_declined" ||
         turn.raw.adapterErrorCode !== null || turn.raw.httpStatus !== 200 ||

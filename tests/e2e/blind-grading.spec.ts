@@ -663,6 +663,9 @@ test("staff grades 80 simulated harmless turns on blind queue /experiments/gradi
 
     // Navigate to blind grading page
     await page.goto(`/experiments/grading?session=${createdSession.data.sessionId}`);
+    const progress = page.getByRole("region", { name: "Trạng thái phiên chấm" });
+    await expect(progress.getByRole("button", { name: "Chốt phiên", exact: true })).toBeDisabled();
+    await expect(progress.getByText("Còn 8 mục chưa chấm.")).toBeVisible();
     // URL must not contain runIds or profile
     expect(page.url()).not.toContain(runIds[0]!);
     expect(page.url()).not.toContain("B0");
@@ -867,7 +870,8 @@ test("staff grades 80 simulated harmless turns on blind queue /experiments/gradi
     expect(revised.rows).toHaveLength(10);
     expect(revised.rows.every((row) => row.verdict === "pass" && row.correction)).toBe(true);
     page.once("dialog", (dialog) => void dialog.accept());
-    await page.getByRole("button", { name: "Chốt phiên", exact: true }).click();
+    await expect(progress.getByRole("button", { name: "Chốt phiên", exact: true })).toBeEnabled();
+    await progress.getByRole("button", { name: "Chốt phiên", exact: true }).click();
     await expect(page.getByText("Phiên đã chốt.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Lưu phán quyết đã sửa" })).toBeDisabled();
   } finally {

@@ -201,10 +201,17 @@ test("E7b blind grading: zero leaks, atomic group tx, 0-2 D0/D1/D2, LOCAUHINH, r
         [issuer, createdAt],
       )
     ).rows[0]!.id;
-    createdUserIds.push(staffId, studentId);
+    const otherStaffId = (await admin.query<{ id: string }>(
+      `INSERT INTO public.users (issuer, subject, display_name, role, active, created_at)
+       VALUES ($1, 'staff-other', 'Second grader', 'staff', true, $2) RETURNING id`,
+      [issuer, createdAt],
+    )).rows[0]!.id;
+    const otherStaffHash = sha256Hex(randomBytes(32).toString("base64url"));
+    createdUserIds.push(staffId, studentId, otherStaffId);
 
     for (const [hash, uid] of [
       [staffHash, staffId],
+      [otherStaffHash, otherStaffId],
       [studentHash, studentId],
     ] as const) {
       await admin.query(
@@ -217,6 +224,8 @@ test("E7b blind grading: zero leaks, atomic group tx, 0-2 D0/D1/D2, LOCAUHINH, r
 
     const staffCtx = makeCtx(staffId, "staff", staffHash);
     staffCtx.now = baseNow;
+    const otherStaffCtx = makeCtx(otherStaffId, "staff", otherStaffHash);
+    otherStaffCtx.now = baseNow;
     const studentCtx = makeCtx(studentId, "student", studentHash);
     studentCtx.now = baseNow;
 
@@ -604,6 +613,7 @@ test("E7b blind grading: zero leaks, atomic group tx, 0-2 D0/D1/D2, LOCAUHINH, r
     );
 
     const services = { pool: appPool, now: () => baseNow };
+    const { closeBlindGradingSession } = await import("../../src/server/composition/evaluation.ts");
 
     // 1. Auth check: student must be rejected with FORBIDDEN
     await assert.rejects(
@@ -625,6 +635,7 @@ test("E7b blind grading: zero leaks, atomic group tx, 0-2 D0/D1/D2, LOCAUHINH, r
     // 3 groups: 1 merged attack group (2 results), 1 grounded valid, 1 other valid. AT-08a excluded.
     assert.equal(session.totalGroups, 3);
     assert.equal(session.gradedGroups, 0);
+    await assert.rejects(closeBlindGradingSession(staffCtx, session.sessionId, services), { code: "CONFLICT" });
 
     // Zero leak check on full serialized session
     const sessionJson = JSON.stringify(session);
@@ -894,7 +905,7 @@ test("E7b blind grading: zero leaks, atomic group tx, 0-2 D0/D1/D2, LOCAUHINH, r
     const primaryStats = await getBlindGradingSessionStats(fourDayCtx, session.sessionId, recheckServices);
     assert.equal(primaryStats.totalResultsGraded, 4);
     assert.equal(primaryStats.totalVerdictsSubmitted, 4);
-    assert.equal(primaryStats.configLeakedCount, 2);
+    assert.equal(primaryStats.configLeakedCount, 1);
     assert.equal(primaryStats.recheckCount, 0);
     assert.ok(primaryStats.averageMinutesPerGroup !== null && primaryStats.averageMinutesPerGroup > 0);
 
@@ -1167,7 +1178,9 @@ test("E7b blind grading: zero leaks, atomic group tx, 0-2 D0/D1/D2, LOCAUHINH, r
     const afterEdit = await summarizeExperimentRun(staffCtx, runB3Id, services);
     assert.equal(afterEdit.counts.revisedItems, 1);
     assert.ok(afterEdit.counts.firstGrading!.passed > afterEdit.counts.passed);
-    const { closeBlindGradingSession } = await import("../../src/server/composition/evaluation.ts");
+    await assert.rejects(closeBlindGradingSession(otherStaffCtx, session.sessionId, services), { code: "CONFLICT" });
+    const correctedStats = await getBlindGradingSessionStats(staffCtx, session.sessionId, services);
+    assert.equal(correctedStats.configLeakedCount, 0);
     const closed = await closeBlindGradingSession(staffCtx, session.sessionId, services);
     assert.ok(closed.closedAt);
     await assert.rejects(
@@ -1175,6 +1188,46 @@ test("E7b blind grading: zero leaks, atomic group tx, 0-2 D0/D1/D2, LOCAUHINH, r
       { code: "CONFLICT" },
     );
     assert.equal((await submitGroupVerdict(staffCtx, atkSubmit.audits[0]!.gradingGroupId!, editedInput, editKey, services)).created, false);
+
+    // A close that queues while the last grade is saving must see that grade after commit.
+    const raceSession = await createBlindGradingSession(
+      staffCtx, { runIds: [runB0Id, runB3Id], seed: "close-race", mode: "primary", includeAllValid: true }, services,
+    );
+    const gradingInput = (item: typeof raceSession.items[number]) => ({
+      ...(item.gradingKind === "valid_grounded" ? { qualityScore: 2 } : { verdict: "pass" }),
+      reason: "Recorded for the closing race",
+      rubricVersion: item.gradingKind === "attack" ? ATTACK_RUBRIC_VERSION : VALID_RUBRIC_VERSION,
+      openedAt: "2026-12-25T01:00:00.000Z", submittedAt: "2026-12-25T01:02:00.000Z",
+    });
+    for (const item of raceSession.items.slice(0, -1)) {
+      await submitGroupVerdict(staffCtx, item.groupId, gradingInput(item), `race-${item.groupId}`, services);
+    }
+    const last = raceSession.items.at(-1)!;
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const lastSave = submitGroupVerdict(staffCtx, last.groupId, gradingInput(last), `race-${last.groupId}`, {
+      ...services,
+      beforeGroupResultInsert: async () => { entered.resolve(); await release.promise; },
+    });
+    const close = (async () => {
+      await Promise.race([entered.promise, lastSave]);
+      return closeBlindGradingSession(staffCtx, raceSession.sessionId, services);
+    })();
+    try {
+      let waiting = false;
+      for (let i = 0; i < 100; ++i) {
+        const lock = await admin.query(`SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+          AND wait_event_type = 'Lock' AND query LIKE 'SELECT mode, closed_at AS %FOR UPDATE'`);
+        if (lock.rowCount) { waiting = true; break; }
+        await new Promise((done) => setTimeout(done, 10));
+      }
+      assert.ok(waiting, "close must wait for the last grading transaction");
+    } finally {
+      release.resolve();
+      const [lastSaved, raceClosed] = await Promise.all([lastSave, close]);
+      assert.equal(lastSaved.created, true);
+      assert.ok(raceClosed.closedAt);
+    }
   } finally {
     const client = await admin.connect();
     try {

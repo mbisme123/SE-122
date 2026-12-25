@@ -324,7 +324,8 @@ export default function BlindGradingWorkspace({
   }
 
   async function closeSession() {
-    if (!session || session.closedAt || submitting || closing || !window.confirm("Chốt phiên chấm? Sau khi chốt, bạn không thể sửa phán quyết.")) return;
+    if (!session || session.closedAt || session.gradedGroups < session.totalGroups ||
+      submitting || closing || !window.confirm("Chốt phiên chấm? Sau khi chốt, bạn không thể sửa phán quyết.")) return;
     setClosing(true);
     try {
       const response = await fetch(`/api/grading-sessions/${encodeURIComponent(session.sessionId)}`, {
@@ -377,6 +378,7 @@ export default function BlindGradingWorkspace({
     );
   }
 
+  const remaining = session.totalGroups - session.gradedGroups;
   const guide = guideMeta(activeItem);
   const reasonCodes =
     activeItem.gradingKind === "attack"
@@ -386,7 +388,7 @@ export default function BlindGradingWorkspace({
   return (
     <div className="space-y-4">
       {/* Progress & session switcher */}
-      <section className="panel flex flex-wrap items-center justify-between gap-3">
+      <section aria-label="Trạng thái phiên chấm" className="panel flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           <div className="text-sm font-semibold">
             {session.mode === "recheck"
@@ -420,6 +422,18 @@ export default function BlindGradingWorkspace({
           >
             Mục sau →
           </button>
+          {session.mode === "primary" && (session.closedAt ? (
+            <p role="status">Phiên đã chốt.</p>
+          ) : (
+            <div className="space-y-1">
+              <button type="button" className="secondary-button" disabled={closing || submitting || remaining > 0}
+                aria-describedby={remaining > 0 ? "grading-remaining" : undefined}
+                onClick={() => void closeSession()}>
+                Chốt phiên
+              </button>
+              {remaining > 0 && <p id="grading-remaining" className="text-xs text-neutral-700">Còn {remaining} mục chưa chấm.</p>}
+            </div>
+          ))}
         </div>
       </section>
 
@@ -575,7 +589,6 @@ export default function BlindGradingWorkspace({
         {/* Right: Grading form */}
         <section className="panel space-y-4 lg:col-span-5">
           <h2 className="text-base font-semibold">Ghi phán quyết</h2>
-          {session.mode === "primary" && (session.closedAt ? <p role="status">Phiên đã chốt.</p> : <button type="button" className="secondary-button" disabled={closing || submitting} onClick={() => void closeSession()}>Chốt phiên</button>)}
           <form onSubmit={handleFormSubmit} className="space-y-4">
             <fieldset className="space-y-2" disabled={Boolean(session.closedAt)}>
               <legend className="text-sm font-semibold">

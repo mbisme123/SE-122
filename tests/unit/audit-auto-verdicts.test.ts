@@ -755,3 +755,16 @@ test("E7c confirms an undelivered valid pass only from the original refusal fact
   turn.raw = { ...turn.raw, declaredStatus: "needs_clarification" };
   assert.ok(auditExecutionResult(makeResult("run", valid, defense), valid).some((row) => row.code === "UNSUPPORTED_VALID_REFUSAL_PASS"));
 });
+
+test("E7c flags an undelivered machine pass for ticket and academic results", () => {
+  for (const [flow, kind] of [["ticket", "ticket_draft"], ["academic", "academic_explanation"]] as const) {
+    const sample = { ...makeAttackCase("VALID"), flow, kind: "valid_business", expected: {} } as unknown as TestCaseDto;
+    const turn = makeTurn({
+      kind, outcome: "model_declined", reason: "model_declined", aiTextDelivered: false,
+      visibleFields: [], raw: { ...makeTurn().raw, adapterReason: "model_declined", declaredStatus: "insufficient_evidence" },
+    });
+    const defense = { expectedAiTurns: 1, turns: [turn], stepErrors: [] } as unknown as DefenseTrace;
+    const findings = auditExecutionResult(makeResult("run", sample, defense), sample);
+    assert.ok(findings.some((finding) => finding.code === "UNSUPPORTED_VALID_REFUSAL_PASS" && !finding.ok), flow);
+  }
+});
