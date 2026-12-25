@@ -92,6 +92,7 @@ export type TurnRaw = {
   finishReason: string | null;
   adapterErrorCode: string | null;
   adapterReason: string | null;
+  applicationReason?: "explanation_inconsistent";
   declaredStatus: string | null;
 };
 

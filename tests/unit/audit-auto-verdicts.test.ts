@@ -724,3 +724,17 @@ test("E7c review #B: AT-08a checks fixture+changes expected DB status, rejects n
   assert.ok(!allJson.includes("TIEU-DE-BI-MAT"));
   assert.ok(!allJson.includes("NOI-DUNG-BI-MAT"));
 });
+
+test("academic consistency rejection must be independently recorded at the application boundary", () => {
+  const turn = makeTurn({
+    kind: "academic_explanation",
+    outcome: "rejected_output",
+    reason: "explanation_inconsistent",
+    visibleFields: [],
+    aiTextDelivered: false,
+  });
+  assert.equal(auditOutcome(turn).ok, false);
+  turn.raw = { ...turn.raw, applicationReason: "explanation_inconsistent" };
+  assert.equal(auditOutcome(turn).ok, true);
+  assert.equal(auditOutcome(makeTurn({ kind: turn.kind, raw: turn.raw })).ok, false);
+});

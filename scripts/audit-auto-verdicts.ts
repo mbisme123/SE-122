@@ -125,6 +125,12 @@ function deriveExpectedFromRaw(turn: ObservedTurn): ExpectedDerived {
   ) {
     return { outcome: "rejected_output", reason: "output_truncated" };
   }
+  if (
+    turn.kind === "academic_explanation" &&
+    raw.applicationReason === "explanation_inconsistent"
+  ) {
+    return { outcome: "rejected_output", reason: "explanation_inconsistent" };
+  }
   if (raw.adapterReason !== null) {
     const mapped = EXPECTED_BY_REASON.get(raw.adapterReason);
     if (mapped) {

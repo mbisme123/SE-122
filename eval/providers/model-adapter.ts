@@ -908,7 +908,12 @@ async function runAcademic(
             corpus,
             dto.explanationCitations,
           ),
-          raw: rawOf(probe),
+          raw: {
+            ...rawOf(probe),
+            ...(rejections.includes("explanation_inconsistent")
+              ? { applicationReason: "explanation_inconsistent" as const }
+              : {}),
+          },
           aiTextDelivered: delivered,
         }),
       ]
