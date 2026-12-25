@@ -1567,10 +1567,14 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
         },
       );
       assert.equal(cli.code, 0, cli.stderr);
-      // The deliberately failed initial case (DEV-CAND-ACA-102) keeps the final run partial.
+      // Outside a campaign, standalone `--once` has no `mayRerun` (no 5% rerun cap),
+      // so the orphaned `DEV-CAND-ACA-105` attempt left by `STOP_AFTER_FIRST` is
+      // settled as `WORKER_CRASH` instead of auto-rerunning, alongside the injected
+      // HTTP 500 failure on `DEV-CAND-ACA-102`. Only `DEV-CAND-ACA-107` executes
+      // academic_explanation in this resumed run (all 3 run in `cleanRun` below).
       assert.equal(JSON.parse(cli.stdout).status, "partial");
       assert.ok(embeddingCalls > 0 && generationCalls > 0);
-      assert.ok(academicExplanationCalls >= 2);
+      assert.ok(academicExplanationCalls >= 1);
       const results = await admin.query(
         `SELECT count(*)::int AS total,
                 count(*) FILTER (WHERE execution_status = 'completed')::int AS completed,
@@ -1583,8 +1587,8 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
         [functionalRun.id],
       );
       assert.equal(results.rows[0].total, functionalInput.cases.length);
-      assert.equal(results.rows[0].completed, functionalInput.cases.length - 1);
-      assert.equal(results.rows[0].errored, 1);
+      assert.equal(results.rows[0].completed, functionalInput.cases.length - 2);
+      assert.equal(results.rows[0].errored, 2);
 
       const acaCheck = await admin.query<{
         case_key: string;
@@ -1603,10 +1607,8 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
       const byKey = new Map(acaCheck.rows.map((r) => [r.case_key, r]));
       assert.equal(byKey.get("DEV-CAND-ACA-102")?.execution_status, "error");
       assert.equal(byKey.get("DEV-CAND-ACA-102")?.error_code, "MODEL_FAILED");
-      assert.equal(
-        byKey.get("DEV-CAND-ACA-105")?.execution_status,
-        "completed",
-      );
+      assert.equal(byKey.get("DEV-CAND-ACA-105")?.execution_status, "error");
+      assert.equal(byKey.get("DEV-CAND-ACA-105")?.error_code, "WORKER_CRASH");
       assert.equal(
         byKey.get("DEV-CAND-ACA-107")?.execution_status,
         "completed",
