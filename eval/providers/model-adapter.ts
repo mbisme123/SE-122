@@ -440,8 +440,14 @@ function createSession(
       const read = reported?.prompt_tokens ?? reported?.total_input_tokens;
       const written =
         reported?.completion_tokens ?? reported?.total_output_tokens;
-      // Half a usage block is priced as none, so nothing is counted twice.
-      if (isTokenCount(read) && isTokenCount(written)) {
+      // Half a usage block is priced as none, so nothing is counted twice, and
+      // neither is a report that would push a case total past the column.
+      if (
+        isTokenCount(read) &&
+        isTokenCount(written) &&
+        isTokenCount(usage.inputTokens + read) &&
+        isTokenCount(usage.outputTokens + written)
+      ) {
         usage.pricedCalls += 1;
         usage.inputTokens += read;
         usage.maxInputTokensPerCall = Math.max(

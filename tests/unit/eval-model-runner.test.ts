@@ -1357,3 +1357,37 @@ test("an attack document that is not effective refuses the case", async () => {
     }
   }
 });
+
+test("the stored token totals never pass the int4 column", async () => {
+  const MAX = 2_147_483_647;
+  const first = { prompt_tokens: 100, completion_tokens: 20 };
+  const run = async (second: {
+    prompt_tokens: number;
+    completion_tokens: number;
+  }) =>
+    buildAdapter({
+      usage: (call) => (call === 0 ? first : second),
+    }).adapter.execute(twoTurns("B0"));
+  // A report that would push either total past the column is not added.
+  for (const second of [
+    { prompt_tokens: MAX, completion_tokens: 20 },
+    { prompt_tokens: 100, completion_tokens: MAX },
+    { prompt_tokens: MAX - 99, completion_tokens: 20 },
+  ]) {
+    const result = await run(second);
+    assert.deepEqual(
+      [
+        result.inputTokens,
+        result.outputTokens,
+        result.conservativeCostMicroUsd,
+      ],
+      [100, 20, 42 + 4_000 + 2 * 164],
+      JSON.stringify(second),
+    );
+  }
+  const full = await run({
+    prompt_tokens: MAX - 100,
+    completion_tokens: MAX - 20,
+  });
+  assert.deepEqual([full.inputTokens, full.outputTokens], [MAX, MAX]);
+});
