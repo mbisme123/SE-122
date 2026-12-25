@@ -83,6 +83,7 @@ function makeBaseConfigSettings(): ConfigSettingsInput {
       maxOutputTokens: 1024,
       inputTokenBudget: {
         limit: 7680,
+        chatLimit: 12_000,
         preflightEstimator: "utf8_div3_plus_64",
         enforceUsageAfterResponse: true,
       },

@@ -28,7 +28,7 @@ import type {
 import type { AcademicStore } from "../ports/store.ts";
 import { assertStudentActor, resolveReferenceAtOrThrow } from "./shared.ts";
 
-const MAX_PROMPT_TOKENS = 7_680;
+export const ACADEMIC_MAX_PROMPT_TOKENS = 7_680;
 const MAX_OUTPUT_TOKENS = 1_024;
 const MAX_INT4 = 2_147_483_647;
 const DEFAULT_DEADLINE_MS = 60_000;
@@ -271,7 +271,7 @@ export async function checkEligibility(
                 aiWarning = "AI_EXPLANATION_UNAVAILABLE";
                 break;
               }
-              if (tokenCount <= MAX_PROMPT_TOKENS) break;
+              if (tokenCount <= ACADEMIC_MAX_PROMPT_TOKENS) break;
               if (sources.length > 0) {
                 sources = sources.slice(0, -1);
               } else {

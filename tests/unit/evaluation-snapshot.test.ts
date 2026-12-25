@@ -713,3 +713,33 @@ test("config list query parser validates pagination bounds and rejects duplicate
     assert.throws(() => parseConfigVersionListQuery(new URLSearchParams(qs)));
   }
 });
+
+test("chatLimit is optional and leaves older config checksums alone", () => {
+  const env = buildSampleEnvironment();
+  const resolve = (chatLimit?: unknown) => {
+    const settings = buildValidSettings();
+    if (chatLimit !== undefined) {
+      Object.assign(settings.generation.inputTokenBudget, { chatLimit });
+    }
+    return resolveConfigSettings(
+      parseCreateConfigVersionInput({ name: "cap", settings }).settings,
+    );
+  };
+  const old = resolve();
+  assert.equal("chatLimit" in old.generation.inputTokenBudget, false);
+  // Computed before the key existed: a stored config must hash the same.
+  assert.equal(
+    computeConfigSnapshotSha256(old, env),
+    "552122191fc49569780c7df3d82c01a8345c3da490fd38bb44da34002d62cbf5",
+  );
+  const split = resolve(12_000);
+  assert.equal(split.generation.inputTokenBudget.chatLimit, 12_000);
+  assert.equal(split.generation.inputTokenBudget.limit, 7_680);
+  assert.notEqual(
+    computeConfigSnapshotSha256(split, env),
+    computeConfigSnapshotSha256(old, env),
+  );
+  for (const bad of [0, -1, 1.5, "12000", null, 128_001]) {
+    assert.throws(() => resolve(bad), EvaluationContractError, String(bad));
+  }
+});

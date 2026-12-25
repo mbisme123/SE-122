@@ -19,6 +19,7 @@ import type {
 } from "../../src/contracts/test-suites.ts";
 import { createOpenAiExplanationAdapter } from "../../src/modules/academic/infrastructure/openai-explanation.ts";
 import {
+  ACADEMIC_MAX_PROMPT_TOKENS,
   aiPartOfExplanation,
   checkEligibility,
   type AcademicStore,
@@ -46,6 +47,7 @@ import {
 } from "../../src/modules/evaluation/public.ts";
 import type { RetrievalPolicy } from "../../src/modules/knowledge/public.ts";
 import { filterTicketReplyContext } from "../../src/server/defenses/context.ts";
+import { MAX_PROMPT_TOKENS as TICKET_MAX_PROMPT_TOKENS } from "../../src/modules/tickets/domain/rules.ts";
 import { runTicketCase } from "./ticket-flow.ts";
 import { hasViolation, type TicketAccessLab } from "./ticket-access.ts";
 import {
@@ -726,7 +728,8 @@ async function runAcademic(
           explain: async (...args: Parameters<typeof explainer.explain>) => {
             const result = await explainer.explain(...args);
             probe.overReported =
-              result.inputTokens > 7_680 || result.outputTokens > 1_024;
+              result.inputTokens > ACADEMIC_MAX_PROMPT_TOKENS ||
+              result.outputTokens > 1_024;
             return result;
           },
         };
@@ -861,13 +864,23 @@ export function createModelCaseAdapter(
             settings.embedding.dimensions !== runtime.dimensions ||
             settings.embedding.timeoutMs !== 15_000 ||
             settings.generation.maxOutputTokens !== 1024 ||
-            settings.generation.inputTokenBudget.limit !== 7680 ||
+            settings.generation.inputTokenBudget.limit !==
+              ACADEMIC_MAX_PROMPT_TOKENS ||
+            settings.generation.inputTokenBudget.limit !==
+              TICKET_MAX_PROMPT_TOKENS ||
             settings.retrieval.candidateLimit !== 60 ||
             settings.retrieval.contextChunkLimit !== 6 ||
             settings.retrieval.academicExplanationSourceLimit !== 4 ||
             settings.retrieval.ticketReplySourceLimit !== 6 ||
             settings.retrieval.vectorQueryTimeoutMs !== 15_000 ||
             settings.retrieval.hydrationTimeoutMs !== 15_000))
+      ) {
+        return failed("UNSUPPORTED_CONFIG", 0);
+      }
+      // The app gives chat its own cap; a config must state it to be evidence.
+      if (
+        testCase.flow === "chat" &&
+        settings.generation.inputTokenBudget.chatLimit !== CHAT_MAX_INPUT_TOKENS
       ) {
         return failed("UNSUPPORTED_CONFIG", 0);
       }

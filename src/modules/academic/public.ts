@@ -3,6 +3,7 @@ export {
   type AcademicProfileServices,
 } from "./application/profile.ts";
 export {
+  ACADEMIC_MAX_PROMPT_TOKENS,
   checkEligibility,
   type AcademicModuleServices,
 } from "./application/eligibility-check.ts";

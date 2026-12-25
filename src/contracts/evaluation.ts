@@ -69,7 +69,10 @@ export type GenerationSettingsInput = {
   temperature: number | null;
   maxOutputTokens: number;
   inputTokenBudget: {
+    /** Cap of academic and ticket calls. */
     limit: number;
+    /** Cap of chat calls. Absent in configs made before chat had its own. */
+    chatLimit?: number;
     preflightEstimator: InputTokenEstimator;
     enforceUsageAfterResponse: boolean;
   };
@@ -379,6 +382,7 @@ const INPUT_BUDGET_KEYS = new Set([
   "preflightEstimator",
   "enforceUsageAfterResponse",
 ]);
+const INPUT_BUDGET_ALLOWED_KEYS = new Set([...INPUT_BUDGET_KEYS, "chatLimit"]);
 const EMBEDDING_KEYS = new Set([
   "provider",
   "requestedModelId",
@@ -619,7 +623,7 @@ export function parseCreateConfigVersionInput(
   }
   assertClosedKeys(
     genRaw.inputTokenBudget,
-    INPUT_BUDGET_KEYS,
+    INPUT_BUDGET_ALLOWED_KEYS,
     INPUT_BUDGET_KEYS,
     "generation.inputTokenBudget",
   );
@@ -629,6 +633,17 @@ export function parseCreateConfigVersionInput(
     128_000,
     "generation.inputTokenBudget.limit",
   );
+  // Written only when given, so the checksum of an older config is unchanged.
+  const chatLimit = Object.hasOwn(genRaw.inputTokenBudget, "chatLimit")
+    ? {
+        chatLimit: parsePositiveInt(
+          genRaw.inputTokenBudget.chatLimit,
+          1,
+          128_000,
+          "generation.inputTokenBudget.chatLimit",
+        ),
+      }
+    : {};
   if (
     typeof genRaw.inputTokenBudget.preflightEstimator !== "string" ||
     !INPUT_TOKEN_ESTIMATORS.includes(
@@ -831,6 +846,7 @@ export function parseCreateConfigVersionInput(
         maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS,
         inputTokenBudget: {
           limit: inputLimit,
+          ...chatLimit,
           preflightEstimator: genRaw.inputTokenBudget
             .preflightEstimator as InputTokenEstimator,
           enforceUsageAfterResponse:

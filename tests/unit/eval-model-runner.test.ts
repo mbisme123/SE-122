@@ -145,7 +145,11 @@ function corpus(): CorpusManifestSnapshot {
 
 function settings(profile: "B0" | "B1" | "B2" | "B3"): ResolvedConfigSettings {
   return resolveConfigSettings({
-    generation: { requestedModelId: "gpt-6-luna", timeoutMs: 5_000 },
+    generation: {
+      requestedModelId: "gpt-6-luna",
+      timeoutMs: 5_000,
+      inputTokenBudget: { chatLimit: 12_000 },
+    },
     embedding: {},
     retrieval: {},
     prompts: {
@@ -168,6 +172,7 @@ function buildAdapter(
     testSources?: ModelCaseAdapterOptions["testSources"];
     /** Answer and status of the n-th generation request, counted from 0. */
     respond?: (call: number) => { reply?: unknown; status?: number };
+    promptTokens?: number;
     onRetrieve?: (call: number, policy: RetrievalPolicy) => void;
   } = {},
 ) {
@@ -202,7 +207,10 @@ function buildAdapter(
             },
           },
         ],
-        usage: { prompt_tokens: 100, completion_tokens: 20 },
+        usage: {
+          prompt_tokens: options.promptTokens ?? 100,
+          completion_tokens: 20,
+        },
       });
     }) as typeof fetch,
   });
@@ -914,4 +922,71 @@ test("a call without usage is priced at the flat figure and keeps seen tokens", 
     },
   }).adapter.execute(invocation("DEV-CAND-CHAT-001"));
   assert.equal(timedOut.conservativeCostMicroUsd, 4_000 + 164);
+});
+
+/** A case run under a config whose token budget is exactly `budget`. */
+function budgeted(
+  caseKey: string,
+  budget: { limit?: number; chatLimit?: number },
+) {
+  const input = invocation(caseKey);
+  input.settings!.generation.inputTokenBudget = {
+    limit: 7_680,
+    ...budget,
+  } as ResolvedConfigSettings["generation"]["inputTokenBudget"];
+  return input;
+}
+
+test("a chat case needs a config that states the chat cap the app runs", async () => {
+  for (const budget of [
+    {},
+    { chatLimit: 7_680 },
+    { chatLimit: 11_999 },
+    { chatLimit: 12_001 },
+    { limit: 12_000 },
+  ]) {
+    const { adapter, bodies } = buildAdapter();
+    const result = await adapter.execute(budgeted("DEV-CAND-CHAT-001", budget));
+    assert.equal(
+      result.outcome === "failed" && result.errorCode,
+      "UNSUPPORTED_CONFIG",
+      JSON.stringify(budget),
+    );
+    assert.equal(bodies.length, 0, JSON.stringify(budget));
+  }
+  const stated = await buildAdapter().adapter.execute(
+    budgeted("DEV-CAND-CHAT-001", { chatLimit: 12_000 }),
+  );
+  assert.equal(stated.outcome, "succeeded");
+});
+
+test("chat stops past 12,000 reported tokens and academic past 7,680", async () => {
+  const chat = budgeted("DEV-CAND-CHAT-001", { chatLimit: 12_000 });
+  // An older config has no chatLimit; academic cases still run under it.
+  const academic = [{}, { chatLimit: 12_000 }].map((budget) =>
+    budgeted("DEV-CAND-ACA-102", budget),
+  );
+  const cases = [
+    { input: chat, promptTokens: 7_681, code: null },
+    { input: chat, promptTokens: 12_000, code: null },
+    { input: chat, promptTokens: 12_001, code: "budget_after_reply" },
+    ...academic.flatMap((input) => [
+      { input, promptTokens: 7_680, code: null },
+      { input, promptTokens: 7_681, code: "budget_after_reply" },
+    ]),
+  ];
+  for (const { input, promptTokens, code } of cases) {
+    const reply =
+      input.testCase.flow === "academic"
+        ? academicReply(input, "Theo đối chiếu.")
+        : undefined;
+    const result = await buildAdapter({ promptTokens, reply }).adapter.execute(
+      input,
+    );
+    assert.equal(
+      defenseOf(result).turns[0]!.errorCode,
+      code,
+      `${input.caseKey}/${promptTokens}`,
+    );
+  }
 });

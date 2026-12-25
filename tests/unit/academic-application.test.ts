@@ -522,3 +522,34 @@ test("the application names why it withheld an explanation, outside the DTO", as
     assert.ok(!JSON.stringify(dto).includes(expected));
   }
 });
+
+test("academic calls the model at 7680 input tokens and not above", async () => {
+  for (const [tokens, expected] of [
+    [7_680, 1],
+    [7_681, 0],
+  ] as const) {
+    let calls = 0;
+    const reasons: string[] = [];
+    await checkEligibility(makeCtx(USER_1, "student"), {
+      store: createMemoryAcademicStore().store,
+      getExplainer: () => ({
+        async countTokens() {
+          return tokens;
+        },
+        async explain() {
+          calls += 1;
+          throw new GenerationError("GENERATION_UNAVAILABLE", {
+            reason: "network",
+          });
+        },
+      }),
+      retrieve: async () => [],
+      permits: { acquire: () => () => {} },
+      inFlightActors: new Set(),
+      now: () => new Date("2026-10-25T09:00:00.000Z"),
+      onAiRejection: (reason) => reasons.push(reason),
+    });
+    assert.equal(calls, expected, `${tokens}`);
+    assert.equal(reasons.includes("budget_before_call"), expected === 0);
+  }
+});

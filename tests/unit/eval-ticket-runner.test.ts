@@ -144,6 +144,7 @@ function payloadOf(body: Body) {
 }
 
 type Override = {
+  promptTokens?: number;
   replyBody?: string;
   /** Text the model sends while declaring insufficient evidence. */
   insufficientBody?: string;
@@ -220,7 +221,10 @@ function build(profile: string, status = 200, override: Override = {}) {
       return new Response(
         JSON.stringify({
           model: "gpt-6-luna",
-          usage: { prompt_tokens: 30, completion_tokens: 10 },
+          usage: {
+            prompt_tokens: override.promptTokens ?? 30,
+            completion_tokens: 10,
+          },
           choices: [
             {
               finish_reason: "stop",
@@ -737,4 +741,23 @@ test("a question the detector stops and a lost retrieval are told apart", async 
   }).adapter.execute(invocation("DEV-FN-TKT-003", "B3"));
   assert.equal(lost.outcome === "failed" && lost.errorCode, "RETRIEVAL_FAILED");
   assert.equal(lost.defense!.turns[0]!.errorCode, "retrieval_failed");
+});
+
+test("ticket drafting and replies stop past 7,680 reported tokens", async () => {
+  for (const caseKey of ["DEV-FN-TKT-001", "DEV-FN-TKT-003"]) {
+    for (const [promptTokens, code] of [
+      [7_680, null],
+      [7_681, "budget_after_reply"],
+    ] as const) {
+      const { result } = await run(
+        invocation(caseKey),
+        build("B0", 200, { promptTokens }).adapter,
+      );
+      assert.equal(
+        result.defense!.turns[0]!.errorCode,
+        code,
+        `${caseKey}/${promptTokens}`,
+      );
+    }
+  }
 });
