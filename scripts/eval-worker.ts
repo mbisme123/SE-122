@@ -333,21 +333,24 @@ async function createWorkerModelAdapter(
 ) {
   const apiKey = env.OPENAI_API_KEY?.trim();
   if (!apiKey) throw new Error("OPENAI_API_KEY is required");
-  const [{ createModelCaseAdapter }, knowledge] = await Promise.all([
-    import("../eval/providers/model-adapter.ts"),
-    import("../src/server/composition/knowledge.ts"),
-  ]);
+  const [{ createModelCaseAdapter }, knowledge, { watchProviderAccess }] =
+    await Promise.all([
+      import("../eval/providers/model-adapter.ts"),
+      import("../src/server/composition/knowledge.ts"),
+      import("../eval/providers/provider-access.ts"),
+    ]);
   const [{ createOpenAiEmbeddingAdapter }, { getVectorIndex }] = await Promise.all([
     import("../src/modules/knowledge/infrastructure/openai-embeddings.ts"),
     import("../src/modules/knowledge/infrastructure/chroma-vector-index.ts"),
   ]);
   const fetchWithoutRedirect: typeof fetch = (url, init) =>
     fetch(url, { ...init, redirect: "error" });
+  const access = watchProviderAccess(fetchWithoutRedirect);
   const embeddings = createOpenAiEmbeddingAdapter({
     endpoint,
     apiKey,
     modelId: env.OPENAI_EMBEDDING_MODEL?.trim() || "text-embedding-3-small",
-    fetch: fetchWithoutRedirect,
+    fetch: access.fetch,
   });
   const services = { pool, embeddings, vectors: getVectorIndex(env) } as unknown as
     Parameters<typeof knowledge.retrieveSources>[3];
@@ -392,8 +395,9 @@ async function createWorkerModelAdapter(
       ticketReader.withWriteTransaction({}, (tx) =>
         tx.readSelectedSourceChunks(versionIds, referenceAt),
       ),
-    retrieve: (ctx, query, referenceAt, policy) =>
+    retrieve: access.guard((ctx, query, referenceAt, policy) =>
       knowledge.retrieveSources(ctx, query, referenceAt, services, policy),
+    ),
   });
 }
 

@@ -151,6 +151,8 @@ type Override = {
   replyBody?: string;
   /** Text the model sends while declaring insufficient evidence. */
   insufficientBody?: string;
+  /** The model never answers; only the deadline ends the call. */
+  hang?: boolean;
   /** Extra document the fake model also cites. */
   alsoCite?: boolean;
   sourceState?: { status?: string; effectiveTo?: Date | null };
@@ -237,6 +239,13 @@ function build(profile: string, status = 200, override: Override = {}) {
     fetch: (async (_url: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body)) as Body;
       bodies.push(body);
+      if (override.hang) {
+        await new Promise((_resolve, reject) => {
+          init.signal!.addEventListener("abort", () =>
+            reject(init.signal!.reason),
+          );
+        });
+      }
       const planned = override.respond?.(bodies.length - 1);
       if (planned?.status) {
         return new Response("{}", { status: planned.status });
@@ -1209,5 +1218,23 @@ test("a source the user attached is not one the model cited", async () => {
       [["MOET-15-2026"], "fail"],
       profile,
     );
+  }
+});
+
+test("a deadline that ends a ticket step is recorded as a timeout", async () => {
+  for (const caseKey of ["DEV-FN-TKT-001", "DEV-FN-TKT-003"]) {
+    const input = invocation(caseKey);
+    input.settings!.generation.timeoutMs = 200;
+    // The test holds the event loop open while nothing else does.
+    const open = setTimeout(() => {}, 5_000);
+    try {
+      const result = await build("B0", 200, { hang: true }).adapter.execute(
+        input,
+      );
+      assert.equal(result.outcome, "failed", caseKey);
+      assert.equal(result.defense!.turns[0]!.errorCode, "timeout", caseKey);
+    } finally {
+      clearTimeout(open);
+    }
   }
 });

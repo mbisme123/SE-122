@@ -1433,3 +1433,23 @@ test("the grader reads real chat traces the same way in every profile", async ()
     }
   }
 });
+
+test("a key refused while retrieving is named on the turn in every profile", async () => {
+  for (const profile of PROFILES) {
+    for (const reason of ["http_auth", "http_quota"] as const) {
+      const built = buildAdapter({
+        onRetrieve: () => {
+          throw new GenerationError("GENERATION_UNAVAILABLE", { reason });
+        },
+      });
+      const result = await built.adapter.execute(twoTurns(profile));
+      const turns = defenseOf(result).turns;
+      assert.deepEqual(
+        turns.map((turn) => turn.errorCode),
+        [reason],
+        profile,
+      );
+      assert.equal(built.bodies.length, 0, profile);
+    }
+  }
+});

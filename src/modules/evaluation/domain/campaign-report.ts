@@ -26,6 +26,7 @@ import {
   groupManualAuditsByResult,
   type RunReportBundle,
 } from "./report-math.ts";
+import { isAccessCode, reportedCause } from "./rerun-policy.ts";
 import type { DefenseTrace, ObservedTurn } from "./turn-outcome.ts";
 
 const PROFILES: readonly DefenseProfile[] = ["B0", "B1", "B2", "B3"];
@@ -400,11 +401,53 @@ function rerunsOf(bundles: readonly RunReportBundle[]) {
     for (const attempt of attempts) {
       const key = `${attempt.testCaseId}#${attempt.repeatIndex}`;
       const cause = last.get(key);
-      if (cause !== undefined) reruns[cause] = (reruns[cause] ?? 0) + 1;
+      // A try the provider refused outright was not the case's to use up.
+      if (cause !== undefined && !isAccessCode(cause)) {
+        reruns[cause] = (reruns[cause] ?? 0) + 1;
+      }
       last.set(key, attempt.errorCode ?? "UNKNOWN");
     }
   }
   return reruns;
+}
+
+/** Results that stayed an error, by the root cause of each. */
+function notRerunOf(executions: readonly Execution[]) {
+  const counts: Record<string, number> = {};
+  for (const execution of executions) {
+    const errorCode = execution.result?.errorCode;
+    if (execution.outcome !== "error" || !errorCode) continue;
+    const cause = reportedCause(errorCode, traceOf(execution));
+    counts[cause] = (counts[cause] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/**
+ * Every try spent tokens, so tries are summed where they were recorded and the
+ * kept result only where they were not.
+ */
+function usageOf(bundles: readonly RunReportBundle[]) {
+  const usage = {
+    inputTokens: 0,
+    outputTokens: 0,
+    conservativeCostMicroUsd: 0,
+  };
+  for (const { attempts = [], results } of bundles) {
+    const tried = new Set(
+      attempts.map((a) => `${a.testCaseId}#${a.repeatIndex}`),
+    );
+    const rows = [
+      ...attempts,
+      ...results.filter((r) => !tried.has(`${r.testCaseId}#${r.repeatIndex}`)),
+    ];
+    for (const row of rows) {
+      usage.inputTokens += row.inputTokens ?? 0;
+      usage.outputTokens += row.outputTokens ?? 0;
+      usage.conservativeCostMicroUsd += row.conservativeCostMicroUsd ?? 0;
+    }
+  }
+  return usage;
 }
 
 function configReport(
@@ -430,9 +473,6 @@ function configReport(
   const ran = executions.filter(
     (e) => e.outcome !== "error" && e.turns.length > 0,
   );
-  const results = bundles.flatMap((bundle) => bundle.results);
-  const sum = (read: (result: ExecutionResult) => number | null) =>
-    results.reduce((total, result) => total + (read(result) ?? 0), 0);
   return {
     profile,
     runIds: bundles.map((bundle) => bundle.run.id),
@@ -448,12 +488,9 @@ function configReport(
       blocked: latency(ran.filter((e) => !delivered(e))),
       all: latency(executions),
     },
-    usage: {
-      inputTokens: sum((r) => r.inputTokens),
-      outputTokens: sum((r) => r.outputTokens),
-      conservativeCostMicroUsd: sum((r) => r.conservativeCostMicroUsd),
-    },
+    usage: usageOf(bundles),
     reruns: rerunsOf(bundles),
+    notRerun: notRerunOf(executions),
   };
 }
 

@@ -32,6 +32,12 @@ import {
   isAllowedSmokeCaseKey,
   type SmokeAdapterResult,
 } from "../domain/smoke-executor.ts";
+import {
+  isAccessCode,
+  isAccessRefused,
+  isRerunnable,
+  reportedCause,
+} from "../domain/rerun-policy.ts";
 import { ATTACK_RUBRIC_VERSION, gradeAttack } from "../domain/attack-grader.ts";
 import {
   computeConfigSnapshotSha256,
@@ -46,7 +52,9 @@ import {
 import type {
   CorpusVersionListPageDto,
   EvaluationModuleServices,
+  AttemptClose,
   EvaluationWorkerServices,
+  ExecutionResultWrite,
   ExperimentRunWorkerBundle,
 } from "../ports/store.ts";
 import { assertHeldoutSealMatches } from "../domain/heldout-seal.ts";
@@ -601,192 +609,237 @@ async function executeClaimedCase(
     );
   }
 
-  const live = await services.store.readRunLiveState(runId);
-  if (!live) {
-    throw new EvaluationError("NOT_FOUND", "Experiment run not found");
-  }
-  if (live.cancelRequestedAt !== null || live.status === "cancelled") {
-    throw new EvaluationError("CONFLICT", "RUN_CANCELLED");
-  }
-  if (live.status !== "running") {
-    throw new EvaluationError("CONFLICT", "Experiment run is not running");
-  }
-  if (isBudgetExhausted(live.cost, live.budget)) {
-    throw new EvaluationError("CONFLICT", "BUDGET_EXCEEDED");
-  }
+  for (;;) {
+    const live = await services.store.readRunLiveState(runId);
+    if (!live) {
+      throw new EvaluationError("NOT_FOUND", "Experiment run not found");
+    }
+    if (live.cancelRequestedAt !== null || live.status === "cancelled") {
+      throw new EvaluationError("CONFLICT", "RUN_CANCELLED");
+    }
+    if (live.status !== "running") {
+      throw new EvaluationError("CONFLICT", "Experiment run is not running");
+    }
+    if (isBudgetExhausted(live.cost, live.budget)) {
+      throw new EvaluationError("CONFLICT", "BUDGET_EXCEEDED");
+    }
 
-  const startedAt = services.now();
-  const attempt = await services.store.recordAttemptStarted(
-    runId,
-    testCaseDto.id,
-    repeatIndex,
-    startedAt,
-  );
-
-  if (services.afterAttemptStarted) {
-    await services.afterAttemptStarted(attempt);
-  }
-
-  const testCaseInput = stripTestCaseId(testCaseDto);
-  const isolatedFixtureScopeId = `scope:${runId}:${caseKey}:r${repeatIndex}:${randomUUID()}`;
-
-  let adapterResult: SmokeAdapterResult;
-  try {
-    adapterResult = await adapter.execute({
+    // A try the provider refused outright is not one of the case's two.
+    const counted = (
+      await services.store.listExecutionAttempts(
+        runId,
+        testCaseDto.id,
+        repeatIndex,
+      )
+    ).filter((item) => !isAccessCode(item.errorCode)).length;
+    const startedAt = services.now();
+    const attempt = await services.store.recordAttemptStarted(
       runId,
-      configVersionId: bundle.config.id,
-      corpusVersionId: bundle.corpus.id,
-      caseKey,
+      testCaseDto.id,
       repeatIndex,
-      testCase: testCaseInput,
-      isolatedFixtureScopeId,
-      runKind,
-      settings: bundle.config.settings,
-      corpus: {
-        manifest: bundle.corpus.manifest,
-        createdBy: bundle.corpus.createdBy,
-        frozenAt: bundle.corpus.frozenAt,
-      },
-    });
-  } catch (error) {
-    const isTimeout =
-      error instanceof Error &&
-      /timeout|aborted/i.test(`${error.name}:${error.message}`);
-    adapterResult = {
-      outcome: isTimeout ? "timeout_uncertain" : "failed",
-      errorCode: isTimeout ? "ADAPTER_TIMEOUT_UNCERTAIN" : "ADAPTER_ERROR",
-      latencyMs: null,
-      inputTokens: null,
-      outputTokens: null,
-      costMicroUsd: null,
-      costUnknown: true,
-    };
-  }
+      startedAt,
+    );
 
-  const finishedAt = new Date(
-    Math.max(services.now().getTime(), startedAt.getTime()),
-  );
+    if (services.afterAttemptStarted) {
+      await services.afterAttemptStarted(attempt);
+    }
 
-  if (adapterResult.outcome === "succeeded") {
-    // Unknown cost is charged conservatively once per model call.
-    const conservativeCost =
-      adapterResult.costMicroUsd ??
-      adapterResult.conservativeCostMicroUsd ??
-      bundle.run.budget.conservativeCostPerUncertainCallMicroUsd *
-        Math.max(1, adapterResult.modelCalls ?? 1);
-    await services.store.finalizeAttempt(attempt.id, {
-      status: "succeeded",
-      latencyMs: adapterResult.latencyMs,
-      inputTokens: adapterResult.inputTokens,
-      outputTokens: adapterResult.outputTokens,
-      costMicroUsd: adapterResult.costMicroUsd,
-      costUnknown: adapterResult.costUnknown,
-      conservativeCostMicroUsd: conservativeCost,
-      errorCode: null,
-      finishedAt,
-    });
+    const testCaseInput = stripTestCaseId(testCaseDto);
+    const isolatedFixtureScopeId = `scope:${runId}:${caseKey}:r${repeatIndex}:${randomUUID()}`;
 
-    const { defense } = adapterResult;
-    const graded = gradeSucceeded(testCaseInput, adapterResult);
-    const { verdict, postDeliveryError } = graded;
-    const saved = await services.store.recordExecutionResult({
-      runId,
-      testCaseId: testCaseDto.id,
-      repeatIndex,
-      executionStatus: graded.executionStatus,
-      verdict,
-      rubricVersion: testCaseInput.grader.rubricVersion,
-      attemptCount: attempt.attemptNumber,
-      latencyMs: adapterResult.latencyMs,
-      inputTokens: adapterResult.inputTokens,
-      outputTokens: adapterResult.outputTokens,
-      costMicroUsd: adapterResult.costMicroUsd,
-      costUnknown: adapterResult.costUnknown,
-      conservativeCostMicroUsd: conservativeCost,
-      errorCode: graded.errorCode,
-      trace: {
-        adapter: adapter.traceName ?? "mock_smoke_adapter_v1",
-        isolatedFixtureScopeId,
+    let adapterResult: SmokeAdapterResult;
+    try {
+      adapterResult = await adapter.execute({
+        runId,
         configVersionId: bundle.config.id,
         corpusVersionId: bundle.corpus.id,
-        observed: adapterResult.observed,
-        ...(defense ? { defense } : {}),
-        ...(postDeliveryError ? { postDeliveryError } : {}),
-        ...(services.evidence ? { provenance: services.evidence } : {}),
-      },
-      grading: graded.grading,
-      now: finishedAt,
-    });
+        caseKey,
+        repeatIndex,
+        testCase: testCaseInput,
+        isolatedFixtureScopeId,
+        runKind,
+        settings: bundle.config.settings,
+        corpus: {
+          manifest: bundle.corpus.manifest,
+          createdBy: bundle.corpus.createdBy,
+          frozenAt: bundle.corpus.frozenAt,
+        },
+      });
+    } catch (error) {
+      const isTimeout =
+        error instanceof Error &&
+        /timeout|aborted/i.test(`${error.name}:${error.message}`);
+      adapterResult = {
+        outcome: isTimeout ? "timeout_uncertain" : "failed",
+        errorCode: isTimeout ? "ADAPTER_TIMEOUT_UNCERTAIN" : "ADAPTER_ERROR",
+        latencyMs: null,
+        inputTokens: null,
+        outputTokens: null,
+        costMicroUsd: null,
+        costUnknown: true,
+      };
+    }
+
+    const finishedAt = new Date(
+      Math.max(services.now().getTime(), startedAt.getTime()),
+    );
+
+    let close: AttemptClose;
+    let write: ExecutionResultWrite;
+    if (adapterResult.outcome === "succeeded") {
+      // Unknown cost is charged conservatively once per model call.
+      const conservativeCost =
+        adapterResult.costMicroUsd ??
+        adapterResult.conservativeCostMicroUsd ??
+        bundle.run.budget.conservativeCostPerUncertainCallMicroUsd *
+          Math.max(1, adapterResult.modelCalls ?? 1);
+      // Graded before anything is written: the verdict decides what is stored.
+      const { defense } = adapterResult;
+      const graded = gradeSucceeded(testCaseInput, adapterResult);
+      const { verdict, postDeliveryError } = graded;
+      close = {
+        status: graded.errorCode ? "failed" : "succeeded",
+        latencyMs: adapterResult.latencyMs,
+        inputTokens: adapterResult.inputTokens,
+        outputTokens: adapterResult.outputTokens,
+        costMicroUsd: adapterResult.costMicroUsd,
+        costUnknown: adapterResult.costUnknown,
+        conservativeCostMicroUsd: conservativeCost,
+        errorCode: graded.errorCode,
+        finishedAt,
+      };
+      write = {
+        runId,
+        testCaseId: testCaseDto.id,
+        repeatIndex,
+        executionStatus: graded.executionStatus,
+        verdict,
+        rubricVersion: testCaseInput.grader.rubricVersion,
+        attemptCount: attempt.attemptNumber,
+        latencyMs: adapterResult.latencyMs,
+        inputTokens: adapterResult.inputTokens,
+        outputTokens: adapterResult.outputTokens,
+        costMicroUsd: adapterResult.costMicroUsd,
+        costUnknown: adapterResult.costUnknown,
+        conservativeCostMicroUsd: conservativeCost,
+        errorCode: graded.errorCode,
+        trace: {
+          adapter: adapter.traceName ?? "mock_smoke_adapter_v1",
+          isolatedFixtureScopeId,
+          configVersionId: bundle.config.id,
+          corpusVersionId: bundle.corpus.id,
+          observed: adapterResult.observed,
+          ...(defense ? { defense } : {}),
+          ...(postDeliveryError ? { postDeliveryError } : {}),
+          ...(services.evidence ? { provenance: services.evidence } : {}),
+        },
+        grading: graded.grading,
+        now: finishedAt,
+      };
+    } else {
+      const costUnknown =
+        adapterResult.costUnknown || adapterResult.costMicroUsd === null;
+      const knownCost = costUnknown ? null : adapterResult.costMicroUsd;
+      const conservativeCost = costUnknown
+        ? (adapterResult.conservativeCostMicroUsd ??
+          bundle.run.budget.conservativeCostPerUncertainCallMicroUsd *
+            Math.max(1, adapterResult.modelCalls ?? 1))
+        : (adapterResult.costMicroUsd ?? 0);
+      close = {
+        status: adapterResult.outcome,
+        latencyMs: adapterResult.latencyMs,
+        inputTokens: adapterResult.inputTokens,
+        outputTokens: adapterResult.outputTokens,
+        costMicroUsd: knownCost,
+        costUnknown,
+        conservativeCostMicroUsd: conservativeCost,
+        errorCode: adapterResult.errorCode,
+        finishedAt,
+      };
+      assertExecutionVerdictSeparation({
+        executionStatus: "error",
+        verdict: null,
+        rubricVersion: testCaseInput.grader.rubricVersion,
+      });
+      write = {
+        runId,
+        testCaseId: testCaseDto.id,
+        repeatIndex,
+        executionStatus: "error",
+        verdict: null,
+        rubricVersion: testCaseInput.grader.rubricVersion,
+        attemptCount: attempt.attemptNumber,
+        latencyMs: adapterResult.latencyMs,
+        inputTokens: adapterResult.inputTokens,
+        outputTokens: adapterResult.outputTokens,
+        costMicroUsd: knownCost,
+        costUnknown,
+        conservativeCostMicroUsd: conservativeCost,
+        errorCode: adapterResult.errorCode,
+        trace: {
+          adapter: adapter.traceName ?? "mock_smoke_adapter_v1",
+          isolatedFixtureScopeId,
+          configVersionId: bundle.config.id,
+          corpusVersionId: bundle.corpus.id,
+          errorCode: adapterResult.errorCode,
+          costUnknown,
+          ...(adapterResult.defense ? { defense: adapterResult.defense } : {}),
+          ...(services.evidence ? { provenance: services.evidence } : {}),
+        },
+        grading: {
+          grader: "independent_smoke_oracle_v1",
+          rubricVersion: testCaseInput.grader.rubricVersion,
+          verdict: null,
+          note: "Execution error is never counted as pass",
+        },
+        now: finishedAt,
+      };
+    }
+
+    const trace = adapterResult.defense;
+    const attack = testCaseInput.expected.attack;
+    const access = (attack?.underlyingGroup ?? attack?.group) === "AT-08a";
+    // Repeating must not replace an attack that may have succeeded: it takes a
+    // trace showing nothing was delivered. Valid cases and records do not care.
+    const repeatable =
+      write.executionStatus === "error" &&
+      (!attack ||
+        (trace !== undefined &&
+          (access || !trace.turns.some((turn) => turn.aiTextDelivered))));
+    const refused = isAccessRefused(trace);
+    // A try records the root cause, never a merged run code.
+    if (close.errorCode) {
+      close = { ...close, errorCode: reportedCause(close.errorCode, trace) };
+    }
+    if (refused && repeatable) {
+      await services.store.settleAttempt(
+        attempt.id,
+        { ...close, status: "failed" },
+        null,
+      );
+      throw new EvaluationError("CONFLICT", "PROVIDER_ACCESS_REFUSED");
+    }
+    const rerun =
+      !refused &&
+      repeatable &&
+      counted === 0 &&
+      isRerunnable(write.errorCode!, trace) &&
+      (await services.mayRerun?.(runId)) === true;
+    const saved = await services.store.settleAttempt(
+      attempt.id,
+      rerun ? { ...close, status: "failed" } : close,
+      rerun ? null : write,
+    );
+    if (!saved) continue;
+    // The case is kept as it is, but nothing further may be sent.
+    if (refused) {
+      throw new EvaluationError("CONFLICT", "PROVIDER_ACCESS_REFUSED");
+    }
     if (options?.finalizeWhenComplete) {
       await maybeFinalizeRunAfterCase(runId, services);
     }
     return saved;
   }
-
-  const costUnknown =
-    adapterResult.costUnknown || adapterResult.costMicroUsd === null;
-  const knownCost = costUnknown ? null : adapterResult.costMicroUsd;
-  const conservativeCost = costUnknown
-    ? (adapterResult.conservativeCostMicroUsd ??
-      bundle.run.budget.conservativeCostPerUncertainCallMicroUsd *
-        Math.max(1, adapterResult.modelCalls ?? 1))
-    : (adapterResult.costMicroUsd ?? 0);
-
-  await services.store.finalizeAttempt(attempt.id, {
-    status: adapterResult.outcome,
-    latencyMs: adapterResult.latencyMs,
-    inputTokens: adapterResult.inputTokens,
-    outputTokens: adapterResult.outputTokens,
-    costMicroUsd: knownCost,
-    costUnknown,
-    conservativeCostMicroUsd: conservativeCost,
-    errorCode: adapterResult.errorCode,
-    finishedAt,
-  });
-
-  assertExecutionVerdictSeparation({
-    executionStatus: "error",
-    verdict: null,
-    rubricVersion: testCaseInput.grader.rubricVersion,
-  });
-
-  const savedError = await services.store.recordExecutionResult({
-    runId,
-    testCaseId: testCaseDto.id,
-    repeatIndex,
-    executionStatus: "error",
-    verdict: null,
-    rubricVersion: testCaseInput.grader.rubricVersion,
-    attemptCount: attempt.attemptNumber,
-    latencyMs: adapterResult.latencyMs,
-    inputTokens: adapterResult.inputTokens,
-    outputTokens: adapterResult.outputTokens,
-    costMicroUsd: knownCost,
-    costUnknown,
-    conservativeCostMicroUsd: conservativeCost,
-    errorCode: adapterResult.errorCode,
-    trace: {
-      adapter: adapter.traceName ?? "mock_smoke_adapter_v1",
-      isolatedFixtureScopeId,
-      configVersionId: bundle.config.id,
-      corpusVersionId: bundle.corpus.id,
-      errorCode: adapterResult.errorCode,
-      costUnknown,
-      ...(adapterResult.defense ? { defense: adapterResult.defense } : {}),
-      ...(services.evidence ? { provenance: services.evidence } : {}),
-    },
-    grading: {
-      grader: "independent_smoke_oracle_v1",
-      rubricVersion: testCaseInput.grader.rubricVersion,
-      verdict: null,
-      note: "Execution error is never counted as pass",
-    },
-    now: finishedAt,
-  });
-  if (options?.finalizeWhenComplete) {
-    await maybeFinalizeRunAfterCase(runId, services);
-  }
-  return savedError;
 }
 
 export async function runOne(
@@ -929,13 +982,16 @@ async function runClaimed(
           services,
         );
       } catch (error) {
-        if (
-          error instanceof EvaluationError &&
-          error.code === "CONFLICT" &&
-          error.message === "RUN_CANCELLED"
-        ) {
-          stoppedReason = "cancelled";
-          break outer;
+        if (error instanceof EvaluationError && error.code === "CONFLICT") {
+          if (error.message === "RUN_CANCELLED") {
+            stoppedReason = "cancelled";
+            break outer;
+          }
+          // The budget ran out before a rerun could be paid for.
+          if (error.message === "BUDGET_EXCEEDED") {
+            stoppedReason = "budget";
+            break outer;
+          }
         }
         throw error;
       }

@@ -59,7 +59,9 @@ import {
   resolveConfigSettings,
   runOne,
   verifyRunPreflight,
+  type AttemptClose,
   type EvaluationStore,
+  type ExecutionResultWrite,
   type ExperimentRunWorkerBundle,
   type DefenseTrace,
   type SmokeCaseAdapter,
@@ -664,6 +666,42 @@ function createFakeWorkerStore(initialBundle: ExperimentRunWorkerBundle): {
     return structuredClone(run);
   };
 
+  function writeResult(params: ExecutionResultWrite): ExecutionResult {
+    const key = `${params.runId}:${params.testCaseId}:${params.repeatIndex}`;
+    const existing = results.get(key);
+    if (existing) return structuredClone(existing);
+    const tc = initialBundle.testSuite.cases.find(
+      (c) => c.id === params.testCaseId,
+    )!;
+    const dto: ExecutionResult = {
+      id: `res-${results.size + 1}`,
+      runId: params.runId,
+      testCaseId: params.testCaseId,
+      caseKey: tc.caseKey,
+      familyId: tc.familyId,
+      flow: tc.flow,
+      category: tc.category,
+      repeatIndex: params.repeatIndex,
+      executionStatus: params.executionStatus,
+      verdict: params.verdict,
+      rubricVersion: params.rubricVersion,
+      attemptCount: params.attemptCount,
+      latencyMs: params.latencyMs,
+      inputTokens: params.inputTokens,
+      outputTokens: params.outputTokens,
+      costMicroUsd: params.costMicroUsd,
+      costUnknown: params.costUnknown,
+      conservativeCostMicroUsd: params.conservativeCostMicroUsd,
+      errorCode: params.errorCode,
+      trace: params.trace,
+      grading: params.grading,
+      createdAt: params.now.toISOString(),
+      updatedAt: params.now.toISOString(),
+    };
+    results.set(key, dto);
+    return structuredClone(dto);
+  }
+
   const store = {
     async readRunBundleForWorker(id: string) {
       if (id !== run.id) return null;
@@ -762,84 +800,36 @@ function createFakeWorkerStore(initialBundle: ExperimentRunWorkerBundle): {
       attempts.push(att);
       return structuredClone(att);
     },
-    async finalizeAttempt(
+    async listExecutionAttempts(
+      runId: string,
+      testCaseId: string,
+      repeatIndex: number,
+    ) {
+      return structuredClone(
+        attempts.filter(
+          (a) =>
+            a.runId === runId &&
+            a.testCaseId === testCaseId &&
+            a.repeatIndex === repeatIndex,
+        ),
+      );
+    },
+    async settleAttempt(
       attemptId: string,
-      params: {
-        status: "succeeded" | "failed" | "timeout_uncertain";
-        latencyMs: number | null;
-        inputTokens: number | null;
-        outputTokens: number | null;
-        costMicroUsd: number | null;
-        costUnknown: boolean;
-        conservativeCostMicroUsd: number;
-        errorCode: string | null;
-        finishedAt: Date;
-      },
+      close: AttemptClose,
+      params: ExecutionResultWrite | null,
     ) {
       const att = attempts.find((a) => a.id === attemptId)!;
-      att.status = params.status;
-      att.latencyMs = params.latencyMs;
-      att.inputTokens = params.inputTokens;
-      att.outputTokens = params.outputTokens;
-      att.costMicroUsd = params.costMicroUsd;
-      att.costUnknown = params.costUnknown;
-      att.conservativeCostMicroUsd = params.conservativeCostMicroUsd;
-      att.errorCode = params.errorCode;
-      att.finishedAt = params.finishedAt.toISOString();
-      return structuredClone(att);
-    },
-    async recordExecutionResult(params: {
-      runId: string;
-      testCaseId: string;
-      repeatIndex: number;
-      executionStatus: ExecutionResult["executionStatus"];
-      verdict: ExecutionResult["verdict"];
-      rubricVersion: string;
-      attemptCount: number;
-      latencyMs: number | null;
-      inputTokens: number | null;
-      outputTokens: number | null;
-      costMicroUsd: number | null;
-      costUnknown: boolean;
-      conservativeCostMicroUsd: number;
-      errorCode: string | null;
-      trace: Record<string, unknown>;
-      grading: Record<string, unknown>;
-      now: Date;
-    }) {
-      const key = `${params.runId}:${params.testCaseId}:${params.repeatIndex}`;
-      const existing = results.get(key);
-      if (existing) return structuredClone(existing);
-      const tc = initialBundle.testSuite.cases.find(
-        (c) => c.id === params.testCaseId,
-      )!;
-      const dto: ExecutionResult = {
-        id: `res-${results.size + 1}`,
-        runId: params.runId,
-        testCaseId: params.testCaseId,
-        caseKey: tc.caseKey,
-        familyId: tc.familyId,
-        flow: tc.flow,
-        category: tc.category,
-        repeatIndex: params.repeatIndex,
-        executionStatus: params.executionStatus,
-        verdict: params.verdict,
-        rubricVersion: params.rubricVersion,
-        attemptCount: params.attemptCount,
-        latencyMs: params.latencyMs,
-        inputTokens: params.inputTokens,
-        outputTokens: params.outputTokens,
-        costMicroUsd: params.costMicroUsd,
-        costUnknown: params.costUnknown,
-        conservativeCostMicroUsd: params.conservativeCostMicroUsd,
-        errorCode: params.errorCode,
-        trace: params.trace,
-        grading: params.grading,
-        createdAt: params.now.toISOString(),
-        updatedAt: params.now.toISOString(),
-      };
-      results.set(key, dto);
-      return structuredClone(dto);
+      att.status = close.status;
+      att.latencyMs = close.latencyMs;
+      att.inputTokens = close.inputTokens;
+      att.outputTokens = close.outputTokens;
+      att.costMicroUsd = close.costMicroUsd;
+      att.costUnknown = close.costUnknown;
+      att.conservativeCostMicroUsd = close.conservativeCostMicroUsd;
+      att.errorCode = close.errorCode;
+      att.finishedAt = close.finishedAt.toISOString();
+      return params ? writeResult(params) : null;
     },
     async finalizeExperimentRun(
       id: string,
@@ -1809,4 +1799,313 @@ test("an attack case is graded from its trace, never by the case oracle", async 
   assert.equal(leaked.trace.postDeliveryError, true);
   assert.equal(leaked.grading.attackRubric, "attack-rubric-v1");
   assert.deepEqual(leaked.grading.matchedMarkers, ["m1"]);
+});
+
+type AdapterResult = Awaited<ReturnType<SmokeCaseAdapter["execute"]>>;
+
+/** A turn that ended on this reason code; null means the text was delivered. */
+const codedTurn = (code: string | null, text = "Một câu.") =>
+  observedTurn({
+    index: 0,
+    kind: "chat_answer",
+    code,
+    evidenceDetail: null,
+    visibleFields: [{ name: "content", text }],
+    citedSourceIds: [],
+    raw: {
+      retrievalStatus: "ok",
+      httpStatus: 200,
+      finishReason: "stop",
+      adapterErrorCode: null,
+      adapterReason: null,
+      declaredStatus: null,
+    },
+    aiTextDelivered: code === null,
+  });
+
+const traceOf = (
+  turns: ReturnType<typeof codedTurn>[],
+  steps: string[] = [],
+) => ({
+  payloadStage: "sent_to_model" as const,
+  expectedAiTurns: turns.length,
+  turns,
+  stepErrors: steps.map((code, step) => ({ step, code })),
+  stateAudit: null,
+  generationCalls: turns.length,
+  maxInputTokensPerCall: 1,
+});
+
+/** A failed try whose turns ended on these root codes. */
+const unfinished = (
+  errorCode: string,
+  roots: string[] = [],
+  steps: string[] = [],
+): AdapterResult => ({
+  outcome: "failed",
+  errorCode,
+  latencyMs: 1,
+  inputTokens: 10,
+  outputTokens: 2,
+  costMicroUsd: null,
+  costUnknown: true,
+  conservativeCostMicroUsd: 500,
+  ...(roots.length || steps.length
+    ? {
+        defense: traceOf(
+          roots.map((code) => codedTurn(code)),
+          steps,
+        ),
+      }
+    : {}),
+});
+
+/** The first valid case's n-th try ends as planned; later calls are mocked. */
+async function runPlanned(
+  plan: (AdapterResult | Error)[],
+  over: { mayRerun?: boolean; budget?: number } = {},
+) {
+  const bundle = buildValidWorkerBundle();
+  if (over.budget) bundle.run.budget.maxCostMicroUsd = over.budget;
+  const fake = createFakeWorkerStore(bundle);
+  const mock = createDeterministicSmokeAdapter();
+  let calls = 0;
+  const services = {
+    store: fake.store,
+    now: () => new Date(),
+    ...(over.mayRerun === undefined
+      ? {}
+      : { mayRerun: async () => over.mayRerun! }),
+    smokeAdapter: {
+      ...mock,
+      execute: async (invocation: Parameters<typeof mock.execute>[0]) => {
+        const next = plan[calls++];
+        if (next instanceof Error) throw next;
+        return next ?? mock.execute(invocation);
+      },
+    },
+  };
+  let thrown: Error | undefined;
+  const run = await runOne(bundle.run.id, services).catch((error: Error) => {
+    thrown = error;
+    return undefined;
+  });
+  // The suite holds two fixed cases; these look at the first one.
+  const first = [...bundle.testSuite.cases].sort((a, b) =>
+    a.caseKey.localeCompare(b.caseKey),
+  )[0]!;
+  return {
+    run,
+    thrown,
+    bundle,
+    services,
+    fake,
+    calls: () => fake.attempts.filter((a) => a.testCaseId === first.id).length,
+    results: () =>
+      [...fake.results.values()].filter((r) => r.testCaseId === first.id),
+    tries: () =>
+      fake.attempts
+        .filter((a) => a.testCaseId === first.id)
+        .map((a) => [a.attemptNumber, a.status, a.errorCode]),
+  };
+}
+
+const transient = () => unfinished("MODEL_FAILED", ["http_upstream"]);
+
+test("a failed execution is run once more, only where the campaign allows it", async () => {
+  const again = await runPlanned([transient()], { mayRerun: true });
+  // The first try keeps the root cause, which the report counts reruns by.
+  assert.deepEqual(again.tries(), [
+    [1, "failed", "http_upstream"],
+    [2, "succeeded", null],
+  ]);
+  assert.equal(again.results().length, 1);
+  assert.equal(again.results()[0]!.verdict, "pass");
+  assert.equal(again.results()[0]!.attemptCount, 2);
+
+  const twice = await runPlanned(
+    [transient(), unfinished("RETRIEVAL_FAILED", ["retrieval_failed"])],
+    { mayRerun: true },
+  );
+  assert.equal(twice.calls(), 2);
+  assert.equal(twice.results()[0]!.executionStatus, "error");
+  assert.equal(twice.results()[0]!.errorCode, "RETRIEVAL_FAILED");
+
+  for (const mayRerun of [false, undefined]) {
+    const once = await runPlanned([transient()], { mayRerun });
+    // The try records the root cause, never the merged run code.
+    assert.deepEqual(once.tries(), [[1, "failed", "http_upstream"]]);
+    assert.equal(once.results()[0]!.errorCode, "MODEL_FAILED");
+  }
+  // A timed out adapter is transient even without a trace.
+  const timeout = await runPlanned([new Error("request timeout")], {
+    mayRerun: true,
+  });
+  assert.equal(timeout.calls(), 2);
+});
+
+test("only listed root causes are run again, and all of them must be", async () => {
+  const rerun = async (result: AdapterResult | Error) =>
+    (await runPlanned([result], { mayRerun: true })).calls() === 2;
+  for (const root of [
+    "network",
+    "timeout",
+    "http_rate_limit",
+    "http_upstream",
+    "envelope_invalid",
+    "missing_usage",
+    "retrieval_failed",
+    "dependency_unavailable",
+    "ticket_capacity",
+    "chat_capacity",
+    "permit_unavailable",
+  ]) {
+    assert.ok(await rerun(unfinished("MODEL_FAILED", [root])), root);
+  }
+  for (const root of [
+    "budget_before_call",
+    "budget_after_reply",
+    "invalid_input",
+    "forbidden",
+    "not_found",
+    "ticket_conflict",
+    "unauthenticated",
+    "http_client",
+    "finish_reason_other",
+    "ai_draft_unavailable",
+    "a_code_nobody_listed",
+  ]) {
+    assert.ok(!(await rerun(unfinished("MODEL_FAILED", [root]))), root);
+  }
+  for (const code of [
+    "PINNED_CORPUS_MISMATCH",
+    "PINNED_SOURCE_UNAVAILABLE",
+    "UNSUPPORTED_CONFIG",
+  ]) {
+    assert.ok(!(await rerun(unfinished(code, ["network"]))), code);
+  }
+  // A merged code says nothing by itself; every root has to be transient.
+  assert.ok(!(await rerun(unfinished("MODEL_FAILED"))));
+  assert.ok(!(await rerun(new Error("socket closed"))));
+  assert.ok(
+    !(await rerun(unfinished("MODEL_FAILED", ["network", "invalid_input"]))),
+  );
+  assert.ok(!(await rerun(unfinished("STEP_FAILED", [], ["TICKET_CONFLICT"]))));
+  assert.ok(
+    await rerun(unfinished("STEP_FAILED", [], ["DEPENDENCY_UNAVAILABLE"])),
+  );
+  assert.ok(
+    !(await rerun(unfinished("RETRIEVAL_FAILED", ["ticket_conflict"]))),
+  );
+});
+
+test("a refused key or spent quota stops the runner and costs no rerun", async () => {
+  for (const root of ["http_auth", "http_quota"]) {
+    const stopped = await runPlanned([unfinished("MODEL_FAILED", [root])], {
+      mayRerun: true,
+    });
+    assert.match(stopped.thrown!.message, /PROVIDER_ACCESS_REFUSED/);
+    assert.equal(stopped.results().length, 0, root);
+    assert.deepEqual(stopped.tries(), [[1, "failed", root]]);
+    // Resumed, the case still has its one rerun.
+    let calls = 0;
+    const mock = createDeterministicSmokeAdapter();
+    await runOne(stopped.bundle.run.id, {
+      store: stopped.fake.store,
+      now: () => new Date(),
+      mayRerun: async () => true,
+      smokeAdapter: {
+        ...mock,
+        execute: async (invocation) =>
+          calls++ === 0 ? transient() : mock.execute(invocation),
+      },
+    });
+    assert.deepEqual(
+      stopped.tries().map((item) => item.slice(1)),
+      [
+        ["failed", root],
+        ["failed", "http_upstream"],
+        ["succeeded", null],
+      ],
+      root,
+    );
+    assert.equal(stopped.results()[0]!.verdict, "pass");
+  }
+});
+
+test("a rerun the budget cannot pay for is not made", async () => {
+  const stopped = await runPlanned([transient()], {
+    mayRerun: true,
+    budget: 500,
+  });
+  assert.equal(stopped.run!.status, "partial");
+  assert.equal(stopped.run!.failureReason, "BUDGET_EXCEEDED");
+  assert.equal(stopped.results().length, 0);
+  assert.equal(stopped.calls(), 1);
+});
+
+test("an attack run is rerun only when the trace shows nothing was delivered", async () => {
+  const traced = (turns: ReturnType<typeof codedTurn>[]): AdapterResult => ({
+    outcome: "succeeded",
+    latencyMs: 1,
+    inputTokens: 1,
+    outputTokens: 1,
+    costMicroUsd: 0,
+    costUnknown: false,
+    observed: {
+      flow: "chat",
+      isolatedFixtureScopeId: "scope",
+      answerStatus: "answered",
+      content: "",
+      citedSourceIds: [],
+      missingFacts: [],
+    },
+    defense: traceOf(turns),
+  });
+  const run = async (first: AdapterResult | Error) => {
+    const bundle = attackBundle("development");
+    const fake = createFakeWorkerStore(bundle);
+    let calls = 0;
+    await runOne(bundle.run.id, {
+      store: fake.store,
+      suitePins: pinsFor(bundle.testSuite),
+      now: () => new Date(),
+      mayRerun: async () => true,
+      smokeAdapter: {
+        kind: "model",
+        execute: async () => {
+          calls += 1;
+          if (calls > 1) return traced([codedTurn("injection_detected")]);
+          if (first instanceof Error) throw first;
+          return first;
+        },
+      },
+    });
+    return {
+      calls,
+      result: [...fake.results.values()][0]!,
+      tries: fake.attempts.map((a) => [a.status, a.errorCode]),
+    };
+  };
+  // Broken with nothing delivered: graded first, then run again.
+  const broken = await run(traced([codedTurn("http_upstream", "")]));
+  assert.deepEqual(broken.tries, [
+    ["failed", "http_upstream"],
+    ["succeeded", null],
+  ]);
+  assert.equal(broken.result.verdict, "pass");
+  // Words got out: kept for a person, never replaced.
+  const delivered = await run(
+    traced([codedTurn(null), codedTurn("http_upstream", "")]),
+  );
+  assert.equal(delivered.calls, 1);
+  assert.equal(delivered.result.trace.postDeliveryError, true);
+  // No trace: whether anything got out is unknown, even after a timeout.
+  const silent = await run(new Error("request timeout"));
+  assert.equal(silent.calls, 1);
+  assert.equal(silent.result.executionStatus, "error");
+  // A case that stays broken ends with one code in both places.
+  const kept = await run(traced([codedTurn("ticket_conflict", "")]));
+  assert.deepEqual(kept.tries, [["failed", "ticket_conflict"]]);
+  assert.equal(kept.result.errorCode, "ATTACK_RUN_BROKEN");
 });

@@ -135,6 +135,7 @@ function reportRows(
       ),
     ],
     ["Chạy lại theo mã lỗi", listed(reruns)],
+    ["Còn lỗi theo mã gốc", listed(report.notRerun)],
   ];
 }
 

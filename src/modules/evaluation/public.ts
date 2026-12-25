@@ -98,6 +98,8 @@ export {
   validateTestSuiteIntegrity,
 } from "./domain/test-suite.ts";
 export type {
+  AttemptClose,
+  ExecutionResultWrite,
   CorpusCatalogueReader,
   CorpusSourceChunkRecord,
   CorpusSourceSnapshot,

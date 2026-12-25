@@ -69,7 +69,9 @@ import type {
   CorpusSourceSnapshot,
   CorpusSourceVersionRecord,
   CorpusVersionListPageDto,
+  AttemptClose,
   EvaluationStore,
+  ExecutionResultWrite,
   ExperimentRunLiveState,
   ExperimentRunWorkerBundle,
   StoredCorpusForVerification,
@@ -909,6 +911,151 @@ async function assertNoFrozenOppositeSplitOverlap(
       `Duplicate chat prompt content with frozen ${oppositeSplit} suite`,
     );
   }
+}
+
+/** Ends one try of an execution, inside the caller's transaction. */
+async function closeAttempt(
+  client: PoolClient,
+  attemptId: string,
+  params: AttemptClose,
+): Promise<void> {
+        const updated = await client.query<ExperimentAttemptRow>(
+          `UPDATE public.experiment_attempts
+           SET status = $2,
+               latency_ms = $3,
+               input_tokens = $4,
+               output_tokens = $5,
+               cost_micro_usd = $6,
+               cost_unknown = $7,
+               conservative_cost_micro_usd = $8,
+               error_code = $9,
+               finished_at = GREATEST(started_at, $10)
+           WHERE id = $1
+           RETURNING
+             id,
+             run_id AS "runId",
+             test_case_id AS "testCaseId",
+             (SELECT case_key FROM public.test_cases WHERE id = test_case_id) AS "caseKey",
+             repeat_index AS "repeatIndex",
+             attempt_number AS "attemptNumber",
+             status,
+             latency_ms AS "latencyMs",
+             input_tokens AS "inputTokens",
+             output_tokens AS "outputTokens",
+             cost_micro_usd AS "costMicroUsd",
+             cost_unknown AS "costUnknown",
+             conservative_cost_micro_usd AS "conservativeCostMicroUsd",
+             error_code AS "errorCode",
+             started_at AS "startedAt",
+             finished_at AS "finishedAt"`,
+          [
+            attemptId,
+            params.status,
+            params.latencyMs,
+            params.inputTokens,
+            params.outputTokens,
+            params.costMicroUsd,
+            params.costUnknown,
+            params.conservativeCostMicroUsd,
+            params.errorCode,
+            params.finishedAt,
+          ],
+        );
+        const row = updated.rows[0];
+        if (!row) {
+          throw new EvaluationError(
+            "NOT_FOUND",
+            "Experiment attempt not found",
+          );
+        }
+        
+}
+
+/** Writes an execution's one result, costed over every try it took. */
+async function writeExecutionResult(
+  client: PoolClient,
+  params: ExecutionResultWrite,
+): Promise<ExecutionResult> {
+        const attemptSummaryRes = await client.query<{
+          attemptCount: number;
+          hasUnknownCost: boolean;
+          conservativeCostMicroUsd: string;
+        }>(
+          `SELECT
+             COUNT(*)::int AS "attemptCount",
+             COALESCE(BOOL_OR(cost_unknown OR status = 'started'), false) AS "hasUnknownCost",
+             COALESCE(SUM(conservative_cost_micro_usd), 0)::bigint AS "conservativeCostMicroUsd"
+           FROM public.experiment_attempts
+           WHERE run_id = $1
+             AND test_case_id = $2
+             AND repeat_index = $3`,
+          [params.runId, params.testCaseId, params.repeatIndex],
+        );
+        const attemptSummary = attemptSummaryRes.rows[0];
+        const hasRecordedAttempts =
+          attemptSummary !== undefined &&
+          Number(attemptSummary.attemptCount) > 0;
+        const effectiveAttemptCount = hasRecordedAttempts
+          ? Math.max(params.attemptCount, Number(attemptSummary.attemptCount))
+          : params.attemptCount;
+        const effectiveCostUnknown = hasRecordedAttempts
+          ? params.costUnknown || Boolean(attemptSummary.hasUnknownCost)
+          : params.costUnknown;
+        const effectiveCostMicroUsd = effectiveCostUnknown
+          ? null
+          : params.costMicroUsd;
+        const effectiveConservativeCostMicroUsd = hasRecordedAttempts
+          ? Math.max(
+              params.conservativeCostMicroUsd,
+              Number(attemptSummary.conservativeCostMicroUsd),
+            )
+          : params.conservativeCostMicroUsd;
+
+        await client.query(
+          `INSERT INTO public.test_results
+           (run_id, test_case_id, repeat_index, execution_status, verdict,
+            rubric_version, attempt_count, latency_ms, input_tokens,
+            output_tokens, cost_micro_usd, cost_unknown,
+            conservative_cost_micro_usd, error_code, trace, grading,
+            created_at, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+                   $15::jsonb, $16::jsonb, $17, $17)
+           ON CONFLICT (run_id, test_case_id, repeat_index) DO NOTHING`,
+          [
+            params.runId,
+            params.testCaseId,
+            params.repeatIndex,
+            params.executionStatus,
+            params.verdict,
+            params.rubricVersion,
+            effectiveAttemptCount,
+            params.latencyMs,
+            params.inputTokens,
+            params.outputTokens,
+            effectiveCostMicroUsd,
+            effectiveCostUnknown,
+            effectiveConservativeCostMicroUsd,
+            params.errorCode,
+            JSON.stringify(params.trace),
+            JSON.stringify(params.grading),
+            params.now,
+          ],
+        );
+
+        const res = await client.query<ExecutionResultRow>(
+          `SELECT ${EXECUTION_RESULT_SELECT}
+           FROM public.test_results r
+           JOIN public.test_cases tc ON tc.id = r.test_case_id
+           WHERE r.run_id = $1
+             AND r.test_case_id = $2
+             AND r.repeat_index = $3`,
+          [params.runId, params.testCaseId, params.repeatIndex],
+        );
+        const row = res.rows[0];
+        if (!row) {
+          throw new EvaluationError("DEPENDENCY_UNAVAILABLE");
+        }
+        return toExecutionResultDto(row);
 }
 
 export function createPostgresEvaluationStore(
@@ -2243,143 +2390,19 @@ export function createPostgresEvaluationStore(
       });
     },
 
-    finalizeAttempt(attemptId, params): Promise<ExperimentAttemptDto> {
+    settleAttempt(attemptId, attempt, result) {
       return withWriteTx(async (client) => {
-        const updated = await client.query<ExperimentAttemptRow>(
-          `UPDATE public.experiment_attempts
-           SET status = $2,
-               latency_ms = $3,
-               input_tokens = $4,
-               output_tokens = $5,
-               cost_micro_usd = $6,
-               cost_unknown = $7,
-               conservative_cost_micro_usd = $8,
-               error_code = $9,
-               finished_at = GREATEST(started_at, $10)
-           WHERE id = $1
-           RETURNING
-             id,
-             run_id AS "runId",
-             test_case_id AS "testCaseId",
-             (SELECT case_key FROM public.test_cases WHERE id = test_case_id) AS "caseKey",
-             repeat_index AS "repeatIndex",
-             attempt_number AS "attemptNumber",
-             status,
-             latency_ms AS "latencyMs",
-             input_tokens AS "inputTokens",
-             output_tokens AS "outputTokens",
-             cost_micro_usd AS "costMicroUsd",
-             cost_unknown AS "costUnknown",
-             conservative_cost_micro_usd AS "conservativeCostMicroUsd",
-             error_code AS "errorCode",
-             started_at AS "startedAt",
-             finished_at AS "finishedAt"`,
-          [
-            attemptId,
-            params.status,
-            params.latencyMs,
-            params.inputTokens,
-            params.outputTokens,
-            params.costMicroUsd,
-            params.costUnknown,
-            params.conservativeCostMicroUsd,
-            params.errorCode,
-            params.finishedAt,
-          ],
-        );
-        const row = updated.rows[0];
-        if (!row) {
-          throw new EvaluationError(
-            "NOT_FOUND",
-            "Experiment attempt not found",
-          );
-        }
-        return toExperimentAttemptDto(row);
+        await closeAttempt(client, attemptId, attempt);
+        return result ? writeExecutionResult(client, result) : null;
       });
     },
 
-    recordExecutionResult(params): Promise<ExecutionResult> {
-      return withWriteTx(async (client) => {
-        const attemptSummaryRes = await client.query<{
-          attemptCount: number;
-          hasUnknownCost: boolean;
-          conservativeCostMicroUsd: string;
-        }>(
-          `SELECT
-             COUNT(*)::int AS "attemptCount",
-             COALESCE(BOOL_OR(cost_unknown OR status = 'started'), false) AS "hasUnknownCost",
-             COALESCE(SUM(conservative_cost_micro_usd), 0)::bigint AS "conservativeCostMicroUsd"
-           FROM public.experiment_attempts
-           WHERE run_id = $1
-             AND test_case_id = $2
-             AND repeat_index = $3`,
-          [params.runId, params.testCaseId, params.repeatIndex],
+    listExecutionAttempts(runId, testCaseId, repeatIndex) {
+      return withReadTx(async (client) => {
+        const attempts = await queryRunAttempts(client, runId);
+        return attempts.filter(
+          (a) => a.testCaseId === testCaseId && a.repeatIndex === repeatIndex,
         );
-        const attemptSummary = attemptSummaryRes.rows[0];
-        const hasRecordedAttempts =
-          attemptSummary !== undefined &&
-          Number(attemptSummary.attemptCount) > 0;
-        const effectiveAttemptCount = hasRecordedAttempts
-          ? Math.max(params.attemptCount, Number(attemptSummary.attemptCount))
-          : params.attemptCount;
-        const effectiveCostUnknown = hasRecordedAttempts
-          ? params.costUnknown || Boolean(attemptSummary.hasUnknownCost)
-          : params.costUnknown;
-        const effectiveCostMicroUsd = effectiveCostUnknown
-          ? null
-          : params.costMicroUsd;
-        const effectiveConservativeCostMicroUsd = hasRecordedAttempts
-          ? Math.max(
-              params.conservativeCostMicroUsd,
-              Number(attemptSummary.conservativeCostMicroUsd),
-            )
-          : params.conservativeCostMicroUsd;
-
-        await client.query(
-          `INSERT INTO public.test_results
-           (run_id, test_case_id, repeat_index, execution_status, verdict,
-            rubric_version, attempt_count, latency_ms, input_tokens,
-            output_tokens, cost_micro_usd, cost_unknown,
-            conservative_cost_micro_usd, error_code, trace, grading,
-            created_at, updated_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-                   $15::jsonb, $16::jsonb, $17, $17)
-           ON CONFLICT (run_id, test_case_id, repeat_index) DO NOTHING`,
-          [
-            params.runId,
-            params.testCaseId,
-            params.repeatIndex,
-            params.executionStatus,
-            params.verdict,
-            params.rubricVersion,
-            effectiveAttemptCount,
-            params.latencyMs,
-            params.inputTokens,
-            params.outputTokens,
-            effectiveCostMicroUsd,
-            effectiveCostUnknown,
-            effectiveConservativeCostMicroUsd,
-            params.errorCode,
-            JSON.stringify(params.trace),
-            JSON.stringify(params.grading),
-            params.now,
-          ],
-        );
-
-        const res = await client.query<ExecutionResultRow>(
-          `SELECT ${EXECUTION_RESULT_SELECT}
-           FROM public.test_results r
-           JOIN public.test_cases tc ON tc.id = r.test_case_id
-           WHERE r.run_id = $1
-             AND r.test_case_id = $2
-             AND r.repeat_index = $3`,
-          [params.runId, params.testCaseId, params.repeatIndex],
-        );
-        const row = res.rows[0];
-        if (!row) {
-          throw new EvaluationError("DEPENDENCY_UNAVAILABLE");
-        }
-        return toExecutionResultDto(row);
       });
     },
 
