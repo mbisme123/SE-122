@@ -173,6 +173,8 @@ function buildAdapter(
     /** Answer and status of the n-th generation request, counted from 0. */
     respond?: (call: number) => { reply?: unknown; status?: number };
     promptTokens?: number;
+    /** The usage block of the n-th generation request. */
+    usage?: (call: number) => unknown;
     onRetrieve?: (call: number, policy: RetrievalPolicy) => void;
   } = {},
 ) {
@@ -207,10 +209,12 @@ function buildAdapter(
             },
           },
         ],
-        usage: {
-          prompt_tokens: options.promptTokens ?? 100,
-          completion_tokens: 20,
-        },
+        usage: options.usage
+          ? options.usage(bodies.length - 1)
+          : {
+              prompt_tokens: options.promptTokens ?? 100,
+              completion_tokens: 20,
+            },
       });
     }) as typeof fetch,
   });
@@ -1112,4 +1116,40 @@ test("an unreachable case has no stage and a lost retrieval leaves it open", asy
     await stageOf(attackInvocation("B0", ["DOC-U"]), { retrieveError: true }),
     null,
   );
+});
+
+test("only two whole token counts are added; anything else is priced flat", async () => {
+  const good = { prompt_tokens: 100, completion_tokens: 20 };
+  const unusable = [
+    { prompt_tokens: -5_000, completion_tokens: 20 },
+    { prompt_tokens: 100, completion_tokens: -1 },
+    { prompt_tokens: 100.5, completion_tokens: 20 },
+    { prompt_tokens: "100", completion_tokens: 20 },
+    { prompt_tokens: "NaN", completion_tokens: 20 },
+    { prompt_tokens: null, completion_tokens: 20 },
+    { prompt_tokens: 100 },
+    { completion_tokens: 20 },
+    // Larger than the int4 column that stores the count.
+    { prompt_tokens: 3_000_000_000, completion_tokens: 20 },
+  ];
+  for (const bad of unusable) {
+    const label = JSON.stringify(bad);
+    const alone = await buildAdapter({ usage: () => bad }).adapter.execute(
+      invocation("DEV-CAND-CHAT-001"),
+    );
+    assert.deepEqual(
+      [alone.inputTokens, alone.outputTokens, alone.conservativeCostMicroUsd],
+      [0, 0, 4_000 + 164],
+      label,
+    );
+    // The turn before it keeps the tokens it reported.
+    const mixed = await buildAdapter({
+      usage: (call) => (call === 0 ? good : bad),
+    }).adapter.execute(twoTurns("B0"));
+    assert.deepEqual(
+      [mixed.inputTokens, mixed.outputTokens, mixed.conservativeCostMicroUsd],
+      [100, 20, 42 + 4_000 + 2 * 164],
+      label,
+    );
+  }
 });

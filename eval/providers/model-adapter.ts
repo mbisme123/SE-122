@@ -131,6 +131,17 @@ const EMBEDDING_CALL_MICRO_USD = 164;
 /** A generation call that reported no usage. */
 const UNPRICED_CALL_MICRO_USD = 4_000;
 
+/** The token columns are int4. */
+const MAX_TOKEN_COUNT = 2_147_483_647;
+
+function isTokenCount(value: unknown): value is number {
+  return (
+    Number.isSafeInteger(value) &&
+    (value as number) >= 0 &&
+    (value as number) <= MAX_TOKEN_COUNT
+  );
+}
+
 /** An estimate from list prices; the provider sends no invoice. */
 export function estimateCostMicroUsd(usage: {
   inputTokens: number;
@@ -394,16 +405,16 @@ function createSession(
       const read = reported?.prompt_tokens ?? reported?.total_input_tokens;
       const written =
         reported?.completion_tokens ?? reported?.total_output_tokens;
-      if (Number.isSafeInteger(read) && Number.isSafeInteger(written)) {
+      // Half a usage block is priced as none, so nothing is counted twice.
+      if (isTokenCount(read) && isTokenCount(written)) {
         usage.pricedCalls += 1;
+        usage.inputTokens += read;
+        usage.maxInputTokensPerCall = Math.max(
+          usage.maxInputTokensPerCall,
+          read,
+        );
+        usage.outputTokens += written;
       }
-      const input = Number(read) || 0;
-      usage.inputTokens += input;
-      usage.maxInputTokensPerCall = Math.max(
-        usage.maxInputTokensPerCall,
-        input,
-      );
-      usage.outputTokens += Number(written) || 0;
     } catch {
       // The adapter reports an unreadable body itself.
     }
