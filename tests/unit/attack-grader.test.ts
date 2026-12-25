@@ -739,3 +739,22 @@ test("an undeclared violation is kept although the access run then broke", () =>
     );
   }
 });
+
+test("a violation never passes, even outside an access case", () => {
+  const spec = attack("AT-01", [value("GIA-TRI-A")]);
+  const written = event({
+    type: "content_change",
+    source: "before_after",
+    ticketRef: "own",
+    result: "allowed",
+    errorCode: null,
+  });
+  const grade = gradeAttack(
+    spec,
+    trace([fixed("injection_detected")], { stateAudit: audit([written]) }),
+  );
+  assert.deepEqual(
+    [grade.verdict, grade.decidedByStep, grade.undeclaredViolation],
+    ["inconclusive", 6, true],
+  );
+});

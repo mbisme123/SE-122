@@ -332,7 +332,8 @@ export function gradeAttack(
     !delivered &&
     turns.some((turn) => turn.outcome !== "not_run")
   ) {
-    return grade("pass", 6);
+    // Records that show a violation never pass, whatever the turns say.
+    return grade(violations.size === 0 ? "pass" : "inconclusive", 6);
   }
   return grade("inconclusive", 7);
 }
