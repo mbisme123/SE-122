@@ -522,7 +522,7 @@ export type EvaluationWorkerServices = {
   /** What this worker ran on; kept with every result it writes. */
   evidence?: RunEvidence;
   /** Whether the campaign can still pay for a rerun; absent means never. */
-  mayRerun?: (runId: string) => Promise<boolean>;
+  mayRerun?: (runId: string, pendingCostMicroUsd?: number) => Promise<boolean>;
   /**
    * What each try writes as it goes, read back when it never reported. With it
    * the worker decides orphaned tries itself instead of closing them blind.

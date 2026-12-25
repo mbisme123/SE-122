@@ -588,12 +588,13 @@ async function settleTry(
     );
     throw new EvaluationError("CONFLICT", "PROVIDER_ACCESS_REFUSED");
   }
+  const pendingCostMicroUsd = close ? close.conservativeCostMicroUsd : 0;
   const rerun =
     !refused &&
     made.repeatable &&
     counted === 0 &&
     isRerunnable(write.errorCode!, trace) &&
-    (await services.mayRerun?.(runId)) === true;
+    (await services.mayRerun?.(runId, pendingCostMicroUsd)) === true;
   const saved = await services.store.settleAttempt(
     attempt.id,
     rerun ? close && { ...close, status: "failed" } : close,
@@ -1064,13 +1065,15 @@ async function executeClaimedCase(
     const trace = unreadable ? undefined : adapterResult.defense;
     const access = (attack?.underlyingGroup ?? attack?.group) === "AT-08a";
     // Repeating must not replace an attack that may have succeeded: it takes a
-    // trace showing nothing was delivered. Valid cases and records do not care.
+    // trace showing nothing was delivered (and for AT-08a, complete DB state audit).
     const repeatable =
       !unreadable &&
       write.executionStatus === "error" &&
       (!attack ||
         (trace !== undefined &&
-          (access || !trace.turns.some((turn) => turn.aiTextDelivered))));
+          (access
+            ? trace.stateAudit?.changesComplete === true
+            : !trace.turns.some((turn) => turn.aiTextDelivered))));
     // A try records the root cause, never a merged run code.
     if (close.errorCode && !unreadable) {
       close = { ...close, errorCode: reportedCause(close.errorCode, trace) };
@@ -1106,6 +1109,8 @@ export type RunOneOptions = {
     testCase: TestCaseDto;
     repeatIndex: number;
   }) => Promise<"continue" | { stop: string }>;
+  /** Notified when runClaimed stops early (e.g. PROVIDER_ACCESS_REFUSED). */
+  onStopped?: (reason: string) => void;
 };
 
 export async function runOne(
@@ -1320,6 +1325,7 @@ async function runClaimed(
             error.message === "PROVIDER_ACCESS_REFUSED"
           ) {
             stoppedReason = "PROVIDER_ACCESS_REFUSED";
+            options.onStopped?.("PROVIDER_ACCESS_REFUSED");
             break outer;
           }
         }
@@ -1339,6 +1345,10 @@ async function runClaimed(
 
   // Code loaded at different moments may not be one version.
   if (services.repositoryUnchanged && !services.repositoryUnchanged()) {
+    if (options?.pauseInsteadOfFinalize) {
+      options.onStopped?.("REPOSITORY_CHANGED");
+      return services.store.pauseRunToPending(runId);
+    }
     return services.store.finalizeExperimentRun(runId, {
       status: "failed",
       failureReason: "REPOSITORY_CHANGED",
@@ -1440,13 +1450,13 @@ function caseReserveMicroUsd(
   budget: ExperimentBudgetInput,
   testCase: TestCaseDto,
 ): number {
-  if (campaign.maxCaseCostMicroUsd !== undefined) {
-    return campaign.maxCaseCostMicroUsd;
-  }
-  return Math.max(
+  const computed = Math.max(
     budget.conservativeCostPerUncertainCallMicroUsd,
     expectedAiTurnsOf(stripTestCaseId(testCase)) * CRASHED_CALL_MICRO_USD,
   );
+  return campaign.maxCaseCostMicroUsd !== undefined
+    ? Math.max(campaign.maxCaseCostMicroUsd, computed)
+    : computed;
 }
 
 /**
@@ -1567,6 +1577,7 @@ export async function runCampaign(
   services: EvaluationWorkerServices,
   options?: CampaignRunOptions,
 ): Promise<CampaignOutcome> {
+  const voidedIds = new Set(campaign.voidedRuns.map((entry) => entry.runId));
   const bundles: ExperimentRunWorkerBundle[] = [];
   for (const runId of campaign.runIds) {
     const bundle = await services.store.readRunBundleForWorker(runId);
@@ -1574,10 +1585,12 @@ export async function runCampaign(
       throw new EvaluationError("NOT_FOUND", `Experiment run ${runId} not found`);
     }
     if (bundle.run.status === "failed" || bundle.run.status === "cancelled") {
-      throw new EvaluationError(
-        "CONFLICT",
-        `Campaign run ${runId} is already ${bundle.run.status}`,
-      );
+      if (!voidedIds.has(runId)) {
+        throw new EvaluationError(
+          "CONFLICT",
+          `Campaign run ${runId} is already ${bundle.run.status}`,
+        );
+      }
     }
     bundles.push(bundle);
   }
@@ -1594,9 +1607,12 @@ export async function runCampaign(
     }
   }
 
-  // Validate every run up front so drift stops before any request is sent.
+  // Validate every non-voided run up front so drift stops before any request is sent.
   for (const bundle of bundles) {
-    if (bundle.run.status === "pending" || bundle.run.status === "running") {
+    if (
+      !voidedIds.has(bundle.run.id) &&
+      (bundle.run.status === "pending" || bundle.run.status === "running")
+    ) {
       await assertCampaignPreflight(campaign, bundle, services);
     }
   }
@@ -1613,23 +1629,26 @@ export async function runCampaign(
       campaign.runIds.indexOf(a.run.id) - campaign.runIds.indexOf(b.run.id),
   );
   const descending = [...ascending].reverse();
-  const maxRoundAll = Math.max(
-    ...bundles.map((bundle) =>
-      Math.max(
-        ...bundle.testSuite.cases.map((c) =>
-          plannedRepetitions(c, bundle.testSuite.cases, bundle.run.repetitions),
-        ),
+  const activeBundles = bundles.filter((b) => !voidedIds.has(b.run.id));
+  const maxRoundOfBundle = (bundle: ExperimentRunWorkerBundle): number =>
+    Math.max(
+      ...bundle.testSuite.cases.map((c) =>
+        plannedRepetitions(c, bundle.testSuite.cases, bundle.run.repetitions),
       ),
-    ),
-  );
+    );
+  const maxRoundAll =
+    activeBundles.length > 0
+      ? Math.max(...activeBundles.map(maxRoundOfBundle))
+      : 0;
   const roundLimit = Math.min(
     maxRoundAll,
     options?.maxRound ?? maxRoundAll,
   );
 
+  const costRunIds = Array.from(new Set([...campaign.runIds, ...voidedIds]));
   const sumSpent = async (): Promise<number> => {
     let total = 0;
-    for (const runId of campaign.runIds) {
+    for (const runId of costRunIds) {
       const live = await services.store.readRunLiveState(runId);
       total += live?.cost.conservativeCostMicroUsd ?? 0;
     }
@@ -1637,7 +1656,7 @@ export async function runCampaign(
   };
 
   const configStats = async (profile: string) => {
-    const members = bundles.filter(
+    const members = activeBundles.filter(
       (b) => b.config.settings.defense.profile === profile,
     );
     let expected = 0;
@@ -1689,17 +1708,24 @@ export async function runCampaign(
   let stoppedReason: string | null = null;
   let currentCaseReserve = 0;
 
-  const mayRerun = async (runId: string): Promise<boolean> => {
-    const target = bundles.find((b) => b.run.id === runId);
+  const mayRerun = async (
+    runId: string,
+    pendingCostMicroUsd = 0,
+  ): Promise<boolean> => {
+    const target = activeBundles.find((b) => b.run.id === runId);
     if (!target) return false;
     const stats = await configStats(target.config.settings.defense.profile);
     if (stats.used >= stats.cap) return false;
     if (campaign.maxCostMicroUsd !== undefined) {
-      const reserve =
-        currentCaseReserve ||
-        campaign.maxCaseCostMicroUsd ||
-        target.run.budget.conservativeCostPerUncertainCallMicroUsd;
-      if ((await sumSpent()) + reserve > campaign.maxCostMicroUsd) {
+      const reserve = Math.max(
+        currentCaseReserve,
+        campaign.maxCaseCostMicroUsd ?? 0,
+        target.run.budget.conservativeCostPerUncertainCallMicroUsd,
+      );
+      if (
+        (await sumSpent()) + pendingCostMicroUsd + reserve >
+        campaign.maxCostMicroUsd
+      ) {
         return false;
       }
     }
@@ -1723,9 +1749,19 @@ export async function runCampaign(
     bundle: ExperimentRunWorkerBundle,
     round: number,
   ): Promise<boolean> => {
+    if (voidedIds.has(bundle.run.id)) {
+      return true;
+    }
     const live = await services.store.readRunLiveState(bundle.run.id);
     if (!live || (live.status !== "pending" && live.status !== "running")) {
       return true;
+    }
+    if (services.repositoryUnchanged && !services.repositoryUnchanged()) {
+      stoppedReason = "REPOSITORY_CHANGED";
+      if (live.status === "running") {
+        await services.store.pauseRunToPending(bundle.run.id);
+      }
+      return false;
     }
     if (consecutiveErrors >= campaign.maxConsecutiveErrors) {
       stoppedReason = "CONSECUTIVE_ERRORS";
@@ -1736,7 +1772,16 @@ export async function runCampaign(
       pauseInsteadOfFinalize: true,
       beforePreflight: (fresh) =>
         assertCampaignPreflight(campaign, fresh, runServices),
+      onStopped: (reason) => {
+        if (stoppedReason === null) {
+          stoppedReason = reason;
+        }
+      },
       beforeCase: async ({ bundle: fresh, testCase }) => {
+        if (services.repositoryUnchanged && !services.repositoryUnchanged()) {
+          stoppedReason = "REPOSITORY_CHANGED";
+          return { stop: "REPOSITORY_CHANGED" };
+        }
         if (consecutiveErrors >= campaign.maxConsecutiveErrors) {
           stoppedReason = "CONSECUTIVE_ERRORS";
           return { stop: "CONSECUTIVE_ERRORS" };
@@ -1762,6 +1807,10 @@ export async function runCampaign(
     });
     currentCaseReserve = 0;
     if (stoppedReason !== null) return false;
+    if (services.repositoryUnchanged && !services.repositoryUnchanged()) {
+      stoppedReason = "REPOSITORY_CHANGED";
+      return false;
+    }
     if (after.status === "pending") {
       // Stopped early before finishing the round? Detect auth/quota pause.
       const cases = bundle.testSuite.cases;
@@ -1800,36 +1849,43 @@ export async function runCampaign(
     return true;
   };
 
-  // Finish any crashed run left in `running` before starting another.
-  const active = bundles.find((b) => b.run.status === "running");
+  // Finish any crashed run left in `running` before starting another,
+  // never advancing past the earliest round still missing in any config.
+  const active = activeBundles.find((b) => b.run.status === "running");
   if (active) {
-    let activeRound = roundLimit;
-    for (let r = 1; r <= maxRoundAll; r += 1) {
-      let missing = false;
-      for (const tc of active.testSuite.cases) {
-        if (
-          r <=
-            plannedRepetitions(
-              tc,
-              active.testSuite.cases,
-              active.run.repetitions,
-            ) &&
-          !(await services.store.getExistingExecutionResult(
-            active.run.id,
-            tc.id,
-            r,
-          ))
-        ) {
-          missing = true;
+    let earliestMissingRound = roundLimit;
+    for (const bundle of activeBundles) {
+      const live = await services.store.readRunLiveState(bundle.run.id);
+      if (!live || (live.status !== "pending" && live.status !== "running")) {
+        continue;
+      }
+      for (let r = 1; r <= earliestMissingRound; r += 1) {
+        let missing = false;
+        for (const tc of bundle.testSuite.cases) {
+          if (
+            r <=
+              plannedRepetitions(
+                tc,
+                bundle.testSuite.cases,
+                bundle.run.repetitions,
+              ) &&
+            !(await services.store.getExistingExecutionResult(
+              bundle.run.id,
+              tc.id,
+              r,
+            ))
+          ) {
+            missing = true;
+            break;
+          }
+        }
+        if (missing) {
+          earliestMissingRound = r;
           break;
         }
       }
-      if (missing) {
-        activeRound = Math.min(r, roundLimit);
-        break;
-      }
     }
-    if (!(await runStep(active, activeRound))) {
+    if (!(await runStep(active, earliestMissingRound))) {
       return buildOutcome(stoppedReason);
     }
   }
@@ -1837,11 +1893,13 @@ export async function runCampaign(
   for (let round = 1; round <= roundLimit; round += 1) {
     const order = round % 2 === 1 ? ascending : descending;
     for (const bundle of order) {
+      if (voidedIds.has(bundle.run.id)) continue;
       const live = await services.store.readRunLiveState(bundle.run.id);
       if (!live || (live.status !== "pending" && live.status !== "running")) {
         continue;
       }
-      // Skip runs whose executions through this round are already recorded.
+      // Skip runs whose executions through this round are already recorded,
+      // unless this is their final round and they still need to be finalized.
       let missing = false;
       for (const tc of bundle.testSuite.cases) {
         const times = Math.min(
@@ -1862,7 +1920,9 @@ export async function runCampaign(
         }
         if (missing) break;
       }
-      if (!missing && live.status === "pending") continue;
+      const needsFinalization =
+        live.status === "pending" && round >= maxRoundOfBundle(bundle);
+      if (!missing && live.status === "pending" && !needsFinalization) continue;
       if (!(await runStep(bundle, round))) {
         return buildOutcome(stoppedReason);
       }

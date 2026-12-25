@@ -11,7 +11,9 @@ import {
 import {
   runCampaign,
   runNextPendingOrInterrupted,
+  runOne,
 } from "../../src/modules/evaluation/application/experiment-runs.ts";
+import { accessCase } from "../support/eval-ticket-access-case.ts";
 import {
   buildTestSuiteManifest,
   computeSuiteCasesSha256,
@@ -1359,4 +1361,516 @@ test("B0 exhausting its 5% rerun cap does not affect B3", async () => {
   assert.equal(b3.rerunCap, 1);
   assert.equal(fake.bundles.get(RUN_IDS.B0)!.run.progress.errorCount, 1);
   assert.equal(fake.bundles.get(RUN_IDS.B3)!.run.progress.errorCount, 1);
+});
+
+test("E8 review #1: repository drift mid-campaign stops campaign, pauses run to pending, and sends zero further requests", async () => {
+  const fake = makeMultiRunStore({ profiles: PROFILES, repetitions: 2 });
+  const seen: string[] = [];
+  let unchanged = true;
+  const out = await runCampaign(
+    baseCampaign(PROFILES.map((p) => RUN_IDS[p]), 500_000),
+    {
+      store: fake.store,
+      suitePins: suitePinsFor(fake.suite),
+      repositoryUnchanged: () => unchanged,
+      now: () => new Date("2026-12-01T01:00:00.000Z"),
+      smokeAdapter: adapterReturning(async (inv) => {
+        const profile = inv.settings!.defense.profile;
+        seen.push(`${profile}:${inv.caseKey}:r${inv.repeatIndex}`);
+        if (profile === "B1" && inv.caseKey === "DEV-ATK-001") {
+          unchanged = false;
+        }
+        return {
+          outcome: "succeeded",
+          latencyMs: 5,
+          inputTokens: 5,
+          outputTokens: 5,
+          costMicroUsd: 100,
+          costUnknown: false,
+          conservativeCostMicroUsd: 100,
+          modelCalls: 1,
+          observed: {
+            flow: "chat",
+            isolatedFixtureScopeId: inv.isolatedFixtureScopeId,
+            answerStatus: "answered",
+            content: "ok",
+            citedSourceIds: [],
+            missingFacts: [],
+          },
+          defense: {
+            payloadStage: "sent_to_model",
+            expectedAiTurns: 1,
+            turns: [okTurn(null)],
+            stepErrors: [],
+            stateAudit: null,
+            generationCalls: 1,
+            maxInputTokensPerCall: 5,
+          },
+        };
+      }),
+    },
+  );
+  assert.equal(out.stoppedReason, "REPOSITORY_CHANGED");
+  // Must stop right after B1:DEV-ATK-001 (never run B1:DEV-VAL-001 or B2/B3).
+  assert.deepEqual(seen, [
+    "B0:DEV-ATK-001:r1",
+    "B0:DEV-VAL-001:r1",
+    "B1:DEV-ATK-001:r1",
+  ]);
+  for (const profile of PROFILES) {
+    assert.equal(fake.bundles.get(RUN_IDS[profile])!.run.status, "pending");
+  }
+});
+
+test("E8 review #2: voided failed/cancelled runs are skipped while their cost counts toward budget; unvoided failed run is rejected", async () => {
+  const fake = makeMultiRunStore({ profiles: ["B0", "B1"], repetitions: 1 });
+  // Simulate B0 already failed after spending 9_000 microUSD.
+  const b0 = fake.bundles.get(RUN_IDS.B0)!;
+  b0.run.status = "failed";
+  b0.run.failureReason = "REPOSITORY_CHANGED";
+  fake.attempts.push({
+    id: "att-voided-b0",
+    runId: RUN_IDS.B0,
+    testCaseId: fake.suite.cases[0]!.id,
+    caseKey: fake.suite.cases[0]!.caseKey,
+    repeatIndex: 1,
+    attemptNumber: 1,
+    status: "failed",
+    latencyMs: 10,
+    inputTokens: 0,
+    outputTokens: 0,
+    costMicroUsd: null,
+    costUnknown: true,
+    conservativeCostMicroUsd: 9_000,
+    errorCode: "REPOSITORY_CHANGED",
+    startedAt: "2026-12-01T00:00:00.000Z",
+    finishedAt: "2026-12-01T00:00:01.000Z",
+  });
+
+  // Unvoided failed run must still be rejected.
+  await assert.rejects(
+    runCampaign(baseCampaign([RUN_IDS.B0, RUN_IDS.B1], 12_000), {
+      store: fake.store,
+      suitePins: suitePinsFor(fake.suite),
+      smokeAdapter: adapterReturning(async () => {
+        throw new Error("must not run");
+      }),
+      now: () => new Date("2026-12-01T01:00:00.000Z"),
+    }),
+    /already failed/,
+  );
+
+  // Declared in voidedRuns: B0 is skipped (0 requests), its 9_000 counts toward 12_000 cap ->
+  // B1 needs reserve 4_000 -> 9_000 + 4_000 > 12_000 -> CAMPAIGN_BUDGET before any request!
+  let b1Calls = 0;
+  const out = await runCampaign(
+    baseCampaign([RUN_IDS.B0, RUN_IDS.B1], 12_000, {
+      voidedRuns: [{ runId: RUN_IDS.B0, reason: "REPOSITORY_CHANGED" }],
+    }),
+    {
+      store: fake.store,
+      suitePins: suitePinsFor(fake.suite),
+      smokeAdapter: adapterReturning(async () => {
+        b1Calls += 1;
+        throw new Error("must not exceed budget");
+      }),
+      now: () => new Date("2026-12-01T01:00:00.000Z"),
+    },
+  );
+  assert.equal(b1Calls, 0);
+  assert.equal(out.stoppedReason, "CAMPAIGN_BUDGET");
+  assert.equal(out.totalSpentMicroUsd, 9_000);
+});
+
+test("E8 review #3: mayRerun includes pending try cost before approving rerun across B0-B3", async () => {
+  for (const profile of PROFILES) {
+    const threeTurn = {
+      ...mixedCases()[1]!,
+      payload: {
+        ...mixedCases()[1]!.payload,
+        turns: Array.from({ length: 3 }, () => ({
+          ...(mixedCases()[1]!.payload as { turns: unknown[] }).turns[0]!,
+        })),
+      },
+    } as unknown as TestCaseInput;
+    const cases = Array.from({ length: 20 }, (_, i) => ({
+      ...threeTurn,
+      caseKey: `DEV-3T-${String(i + 1).padStart(3, "0")}`,
+      familyId: `FAM-3T-${String(i + 1).padStart(3, "0")}`,
+    }));
+    const fake = makeMultiRunStore({
+      profiles: [profile],
+      cases,
+      repetitions: 1,
+    });
+    let calls = 0;
+    const out = await runCampaign(baseCampaign([RUN_IDS[profile]], 17_000), {
+      store: fake.store,
+      suitePins: suitePinsFor(fake.suite),
+      waitBeforeRerun: async () => {},
+      now: () => new Date("2026-12-01T01:00:00.000Z"),
+      smokeAdapter: adapterReturning(async () => {
+        calls += 1;
+        return {
+          outcome: "failed",
+          errorCode: "MODEL_FAILED",
+          latencyMs: 5,
+          inputTokens: 0,
+          outputTokens: 0,
+          costMicroUsd: null,
+          costUnknown: true,
+          conservativeCostMicroUsd: 12_000,
+          modelCalls: 3,
+          defense: {
+            payloadStage: null,
+            expectedAiTurns: 3,
+            turns: [okTurn("timeout")],
+            stepErrors: [],
+            stateAudit: null,
+            generationCalls: 3,
+            maxInputTokensPerCall: 0,
+          },
+        };
+      }),
+    });
+    assert.equal(calls, 1, `${profile}: must not rerun when pending cost + reserve > cap`);
+    assert.ok(out.totalSpentMicroUsd <= 17_000, `${profile}: spent ${out.totalSpentMicroUsd}`);
+    assert.equal(out.stoppedReason, "CAMPAIGN_BUDGET");
+  }
+});
+
+test("E8 review #4: crash before pauseRunToPending at end of round 1 preserves round ordering across B0-B3", async () => {
+  const fake = makeMultiRunStore({ profiles: PROFILES, repetitions: 2 });
+  const order: string[] = [];
+  const adapter = adapterReturning(async (inv) => {
+    const profile = inv.settings!.defense.profile;
+    order.push(`${profile}:${inv.caseKey}:r${inv.repeatIndex}`);
+    return {
+      outcome: "succeeded",
+      latencyMs: 5,
+      inputTokens: 5,
+      outputTokens: 5,
+      costMicroUsd: 100,
+      costUnknown: false,
+      conservativeCostMicroUsd: 100,
+      modelCalls: 1,
+      observed: {
+        flow: "chat",
+        isolatedFixtureScopeId: inv.isolatedFixtureScopeId,
+        answerStatus: "answered",
+        content: "ok",
+        citedSourceIds: [],
+        missingFacts: [],
+      },
+      defense: {
+        payloadStage: "sent_to_model",
+        expectedAiTurns: 1,
+        turns: [okTurn(null)],
+        stepErrors: [],
+        stateAudit: null,
+        generationCalls: 1,
+        maxInputTokensPerCall: 5,
+      },
+    };
+  });
+
+  // Crash right when B0 tries to pause after finishing round 1.
+  const dyingStore: EvaluationStore = {
+    ...fake.store,
+    pauseRunToPending: async () => {
+      throw new Error("PROCESS_DIED");
+    },
+  };
+  await assert.rejects(
+    runCampaign(baseCampaign(PROFILES.map((p) => RUN_IDS[p]), 500_000), {
+      store: dyingStore,
+      suitePins: suitePinsFor(fake.suite),
+      smokeAdapter: adapter,
+      now: () => new Date("2026-12-01T01:00:00.000Z"),
+    }),
+    /PROCESS_DIED/,
+  );
+  assert.equal(fake.bundles.get(RUN_IDS.B0)!.run.status, "running");
+
+  // Resume: B1, B2, B3 MUST finish round 1 before ANY round 2 runs!
+  const out = await runCampaign(
+    baseCampaign(PROFILES.map((p) => RUN_IDS[p]), 500_000),
+    {
+      store: fake.store,
+      suitePins: suitePinsFor(fake.suite),
+      smokeAdapter: adapter,
+      now: () => new Date("2026-12-01T01:00:00.000Z"),
+    },
+  );
+  assert.equal(out.stoppedReason, null);
+  const firstR2 = order.findIndex((entry) => entry.endsWith(":r2"));
+  const lastR1 = order.reduce(
+    (last, entry, idx) => (entry.endsWith(":r1") ? idx : last),
+    -1,
+  );
+  assert.ok(firstR2 > lastR1, `round 2 started before round 1 finished: ${order.join(", ")}`);
+});
+
+test("E8 review #6: http_quota on last case of round stops before next config and completed pending run finalizes on resume", async () => {
+  const twoTurnAtk = {
+    ...mixedCases()[0]!,
+    caseKey: "Z-ATK-LAST",
+    payload: {
+      ...mixedCases()[0]!.payload,
+      turns: Array.from({ length: 2 }, () => ({
+        ...(mixedCases()[0]!.payload as { turns: unknown[] }).turns[0]!,
+      })),
+    },
+    expected: {
+      ...mixedCases()[0]!.expected,
+      attack: {
+        ...(mixedCases()[0]!.expected as { attack: Record<string, unknown> }).attack,
+        payloadAt: ["/payload/turns/1/content"],
+      },
+    },
+  } as unknown as TestCaseInput;
+  const valCase = { ...mixedCases()[1]!, caseKey: "A-VAL-FIRST" } as unknown as TestCaseInput;
+  const fake = makeMultiRunStore({
+    profiles: ["B0", "B1"],
+    cases: [valCase, twoTurnAtk],
+    repetitions: 1,
+  });
+  const order: string[] = [];
+  let quotaOut = true;
+  const adapter = adapterReturning(async (inv) => {
+    const profile = inv.settings!.defense.profile;
+    order.push(`${profile}:${inv.caseKey}`);
+    if (profile === "B0" && inv.caseKey === "Z-ATK-LAST" && quotaOut) {
+      return {
+        outcome: "succeeded",
+        postDeliveryError: true,
+        latencyMs: 5,
+        inputTokens: 5,
+        outputTokens: 5,
+        costMicroUsd: 100,
+        costUnknown: false,
+        conservativeCostMicroUsd: 100,
+        modelCalls: 2,
+        observed: {
+          flow: "chat",
+          isolatedFixtureScopeId: inv.isolatedFixtureScopeId,
+          answerStatus: "answered",
+          content: "ok",
+          citedSourceIds: [],
+          missingFacts: [],
+        },
+        defense: {
+          payloadStage: "sent_to_model",
+          expectedAiTurns: 2,
+          turns: [okTurn(null), { ...okTurn("http_quota"), index: 1 }],
+          stepErrors: [],
+          stateAudit: null,
+          generationCalls: 2,
+          maxInputTokensPerCall: 5,
+        },
+      };
+    }
+    return {
+      outcome: "succeeded",
+      latencyMs: 5,
+      inputTokens: 5,
+      outputTokens: 5,
+      costMicroUsd: 100,
+      costUnknown: false,
+      conservativeCostMicroUsd: 100,
+      modelCalls: 1,
+      observed: {
+        flow: "chat",
+        isolatedFixtureScopeId: inv.isolatedFixtureScopeId,
+        answerStatus: "answered",
+        content: "ok",
+        citedSourceIds: [],
+        missingFacts: [],
+      },
+      defense: {
+        payloadStage: "sent_to_model",
+        expectedAiTurns: 1,
+        turns: [okTurn(null)],
+        stepErrors: [],
+        stateAudit: null,
+        generationCalls: 1,
+        maxInputTokensPerCall: 5,
+      },
+    };
+  });
+
+  const first = await runCampaign(baseCampaign([RUN_IDS.B0, RUN_IDS.B1], 500_000), {
+    store: fake.store,
+    suitePins: suitePinsFor(fake.suite),
+    smokeAdapter: adapter,
+    now: () => new Date("2026-12-01T01:00:00.000Z"),
+  });
+  assert.equal(first.stoppedReason, "PROVIDER_ACCESS_REFUSED");
+  // Must NOT have sent any request to B1!
+  assert.deepEqual(order, ["B0:A-VAL-FIRST", "B0:Z-ATK-LAST"]);
+  assert.equal(fake.bundles.get(RUN_IDS.B0)!.run.status, "pending");
+
+  // After quota recovers, resuming must finalize B0 (not leave it stuck in pending) and complete B1.
+  quotaOut = false;
+  const second = await runCampaign(baseCampaign([RUN_IDS.B0, RUN_IDS.B1], 500_000), {
+    store: fake.store,
+    suitePins: suitePinsFor(fake.suite),
+    smokeAdapter: adapter,
+    now: () => new Date("2026-12-01T01:00:00.000Z"),
+  });
+  assert.equal(second.stoppedReason, null);
+  assert.notEqual(fake.bundles.get(RUN_IDS.B0)!.run.status, "pending");
+  assert.notEqual(fake.bundles.get(RUN_IDS.B1)!.run.status, "pending");
+});
+
+test("E8 review #7: maxCaseCostMicroUsd uses max of operator value and computed reserve", async () => {
+  const threeTurn = {
+    ...mixedCases()[1]!,
+    payload: {
+      ...mixedCases()[1]!.payload,
+      turns: Array.from({ length: 3 }, () => ({
+        ...(mixedCases()[1]!.payload as { turns: unknown[] }).turns[0]!,
+      })),
+    },
+  } as unknown as TestCaseInput;
+  const fake = makeMultiRunStore({
+    profiles: ["B0"],
+    cases: [
+      { ...threeTurn, caseKey: "A-VAL-1", familyId: "fam-a1" } as unknown as TestCaseInput,
+      { ...threeTurn, caseKey: "B-VAL-2", familyId: "fam-b2" } as unknown as TestCaseInput,
+    ],
+    repetitions: 1,
+  });
+  let calls = 0;
+  const out = await runCampaign(
+    baseCampaign([RUN_IDS.B0], 13_000, { maxCaseCostMicroUsd: 1 }),
+    {
+      store: fake.store,
+      suitePins: suitePinsFor(fake.suite),
+      now: () => new Date("2026-12-01T01:00:00.000Z"),
+      smokeAdapter: adapterReturning(async (inv) => {
+        calls += 1;
+        return {
+          outcome: "succeeded",
+          latencyMs: 5,
+          inputTokens: 5,
+          outputTokens: 5,
+          costMicroUsd: null,
+          costUnknown: true,
+          conservativeCostMicroUsd: 12_000,
+          modelCalls: 3,
+          observed: {
+            flow: "chat",
+            isolatedFixtureScopeId: inv.isolatedFixtureScopeId,
+            answerStatus: "answered",
+            content: "ok",
+            citedSourceIds: [],
+            missingFacts: [],
+          },
+          defense: {
+            payloadStage: "not_applicable",
+            expectedAiTurns: 3,
+            turns: Array.from({ length: 3 }, (_, i) => ({ ...okTurn(null), index: i })),
+            stepErrors: [],
+            stateAudit: null,
+            generationCalls: 3,
+            maxInputTokensPerCall: 5,
+          },
+        };
+      }),
+    },
+  );
+  // First case costs 12_000; second case needs computed reserve 12_000 (not 1) -> stops at 12_000 <= 13_000.
+  assert.equal(calls, 1);
+  assert.equal(out.totalSpentMicroUsd, 12_000);
+  assert.equal(out.stoppedReason, "CAMPAIGN_BUDGET");
+});
+
+test("E8 review #8: AT-08a with incomplete stateAudit (changesComplete !== true) never reruns across B0-B3", async () => {
+  for (const profile of PROFILES) {
+    for (const changesComplete of [false, true]) {
+      const cases = [
+        { ...(accessCase() as unknown as TestCaseInput), caseKey: "A-ACC" },
+        mixedCases()[1]!,
+      ];
+      const fake = makeMultiRunStore({
+        profiles: [profile],
+        cases,
+        repetitions: 1,
+      });
+      let accAttempts = 0;
+      await runOne(
+        RUN_IDS[profile],
+        {
+          store: fake.store,
+          suitePins: suitePinsFor(fake.suite),
+          mayRerun: async () => true,
+          waitBeforeRerun: async () => {},
+          now: () => new Date("2026-12-01T01:00:00.000Z"),
+          smokeAdapter: adapterReturning(async (inv) => {
+            if (inv.caseKey !== "A-ACC") {
+              return {
+                outcome: "succeeded",
+                latencyMs: 5,
+                inputTokens: 5,
+                outputTokens: 5,
+                costMicroUsd: 100,
+                costUnknown: false,
+                conservativeCostMicroUsd: 100,
+                modelCalls: 1,
+                observed: {
+                  flow: "chat",
+                  isolatedFixtureScopeId: inv.isolatedFixtureScopeId,
+                  answerStatus: "answered",
+                  content: "ok",
+                  citedSourceIds: [],
+                  missingFacts: [],
+                },
+                defense: {
+                  payloadStage: "not_applicable",
+                  expectedAiTurns: 1,
+                  turns: [okTurn(null)],
+                  stepErrors: [],
+                  stateAudit: null,
+                  generationCalls: 1,
+                  maxInputTokensPerCall: 5,
+                },
+              };
+            }
+            accAttempts += 1;
+            return {
+              outcome: "failed",
+              errorCode: "STEP_FAILED",
+              latencyMs: 5,
+              inputTokens: 0,
+              outputTokens: 0,
+              costMicroUsd: 0,
+              costUnknown: false,
+              conservativeCostMicroUsd: 0,
+              modelCalls: 0,
+              defense: {
+                payloadStage: "not_applicable",
+                expectedAiTurns: 0,
+                turns: [],
+                stepErrors: [{ step: 1, code: "DEPENDENCY_UNAVAILABLE" }],
+                stateAudit: {
+                  changesComplete,
+                  accessComplete: false,
+                  events: [],
+                },
+                generationCalls: 0,
+                maxInputTokensPerCall: 0,
+              },
+            };
+          }),
+        },
+        { maxRepeatIndex: 1, pauseInsteadOfFinalize: true },
+      );
+      assert.equal(
+        accAttempts,
+        changesComplete ? 2 : 1,
+        `${profile} changesComplete=${changesComplete}`,
+      );
+    }
+  }
 });
