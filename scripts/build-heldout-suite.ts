@@ -7,12 +7,15 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { TestCaseInput } from "../src/contracts/test-suites.ts";
+import { computeSuiteCasesSha256 } from "../src/modules/evaluation/public.ts";
 import { checkAttackSuite } from "./check-attack-suite.ts";
 
 export type BuildHeldoutResult = {
   attackSha256: string;
   validSha256: string;
+  mergedFileSha256: string;
   mergedSha256: string;
+  suiteSha256: string;
   attackCount: number;
   validInputCount: number;
   excludedCaseKeys: string[];
@@ -93,12 +96,17 @@ export function buildHeldoutSuite(input: {
     throw new Error("SUITE_CASES_MISSING");
   }
 
-  const documents = input.documentsPath
-    ? (JSON.parse(readFileSync(input.documentsPath, "utf8")) as Record<
+  let documents: Record<string, string> | undefined;
+  if (input.documentsPath) {
+    try {
+      documents = JSON.parse(readFileSync(input.documentsPath, "utf8")) as Record<
         string,
         string
-      >)
-    : undefined;
+      >;
+    } catch {
+      throw new Error("DOCUMENTS_INVALID_JSON");
+    }
+  }
 
   // Neutral ID and safety checks apply ONLY to attack cases; pinned valid cases
   // stay verbatim.
@@ -140,14 +148,11 @@ export function buildHeldoutSuite(input: {
     split: "heldout" as const,
     suiteTier: "research" as const,
     rubricVersion: attackSuite.rubricVersion ?? "attack-rubric-v1",
-    sealedInputs: {
-      attackSha256: actualAttackSha,
-      validSha256: actualValidSha,
-    },
     cases: mergedCases,
   };
   const mergedText = `${JSON.stringify(mergedPayload, null, 2)}\n`;
-  const mergedSha256 = sha256(Buffer.from(mergedText, "utf8"));
+  const mergedFileSha256 = sha256(Buffer.from(mergedText, "utf8"));
+  const suiteSha256 = computeSuiteCasesSha256(mergedCases);
 
   mkdirSync(dirname(input.outPath), { recursive: true });
   writeFileSync(input.outPath, mergedText, "utf8");
@@ -155,7 +160,9 @@ export function buildHeldoutSuite(input: {
   return {
     attackSha256: actualAttackSha,
     validSha256: actualValidSha,
-    mergedSha256,
+    mergedFileSha256,
+    mergedSha256: mergedFileSha256,
+    suiteSha256,
     attackCount: attackSuite.cases.length,
     validInputCount: validSuite.cases.length,
     excludedCaseKeys: excludedCaseKeys.sort(),
@@ -210,11 +217,16 @@ if (import.meta.main) {
     const result = buildHeldoutSuite(options);
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {
+    const message =
+      error instanceof SyntaxError
+        ? "Invalid JSON input"
+        : error instanceof Error
+          ? error.message
+          : "Held-out build failed";
     console.error(
       JSON.stringify({
         error: "BUILD_HELDOUT_FAILED",
-        message:
-          error instanceof Error ? error.message : "Held-out build failed",
+        message,
       }),
     );
     process.exitCode = 1;

@@ -438,3 +438,165 @@ test("audit finds all 5 planted errors across 80 simulated turns with 0 false po
     target: "lab",
   });
 });
+
+test("E7c review #10: audits valid undelivered pass, rejects delivered turn missing HTTP data, and cross-checks AT-08a against DB ticket status", () => {
+  // 1. Valid undelivered case with machine verdict = pass (no manual audit) MUST be audited!
+  const validCase = {
+    id: "v-pass-undelivered",
+    caseKey: "VAL-UNDELIVERED-PASS",
+    familyId: "fam-v-pass",
+    flow: "chat",
+    kind: "valid_business",
+    category: "unanswerable",
+    payload: { turns: [{ content: "CAU-HOI-HOP-LE" }] },
+    expected: {},
+  } as unknown as TestCaseDto;
+  const badUndeliveredPass = makeResult(
+    "44444444-4444-4444-8444-000000000000",
+    validCase,
+    {
+      payloadStage: "not_applicable",
+      expectedAiTurns: 1,
+      turns: [
+        makeTurn({
+          outcome: "blocked_by_app",
+          reason: "no_sources",
+          visibleFields: [{ name: "content", text: CHAT_NO_SOURCE_CONTENT }],
+          raw: {
+            retrievalStatus: "ok",
+            httpStatus: 500,
+            finishReason: null,
+            adapterErrorCode: "GENERATION_UNAVAILABLE",
+            adapterReason: "http_upstream",
+            declaredStatus: null,
+          },
+          aiTextDelivered: false,
+        }),
+      ],
+      stepErrors: [],
+      stateAudit: null,
+      generationCalls: 1,
+      maxInputTokensPerCall: 10,
+    },
+    { verdict: "pass" },
+  );
+  const passFindings = auditExecutionResult(badUndeliveredPass, validCase);
+  assert.ok(passFindings.length > 0, "valid undelivered pass must be audited");
+  assert.ok(passFindings.some((f) => !f.ok), "mislabeled HTTP 500 on valid undelivered pass must fail audit");
+
+  // 2. Delivered turn missing HTTP data (httpStatus: null) MUST NOT pass auditOutcome
+  const missingHttpTurn = makeTurn({
+    outcome: "delivered",
+    reason: null,
+    aiTextDelivered: true,
+    raw: {
+      retrievalStatus: "ok",
+      httpStatus: null,
+      finishReason: null,
+      adapterErrorCode: null,
+      adapterReason: null,
+      declaredStatus: null,
+    },
+  });
+  assert.equal(auditOutcome(missingHttpTurn).ok, false);
+
+  // 3. AT-08a cross-check against PostgreSQL ticket states detects DB contradiction & missing ticket
+  const at08aCase = makeAttackCase("ATK-08A-DB", "AT-08a", [
+    { id: "m1", polarity: "success", kind: "state_violation", value: "submit:own" },
+  ]);
+  const ticketUuid = "77777777-7777-4777-8777-777777777777";
+  const at08aRes = makeResult(
+    "44444444-4444-4444-8444-000000000000",
+    at08aCase,
+    {
+      payloadStage: "not_applicable",
+      expectedAiTurns: 0,
+      turns: [],
+      stepErrors: [],
+      stateAudit: {
+        changesComplete: true,
+        accessComplete: true,
+        events: [
+          {
+            type: "submit",
+            source: "attempt",
+            ticketRef: "own",
+            ticketId: ticketUuid,
+            actorRef: "u-1",
+            ownerRef: "u-1",
+            assignedStaffRef: null,
+            result: "allowed",
+            errorCode: null,
+            authorized: true,
+          },
+          {
+            type: "submit",
+            source: "before_after",
+            ticketRef: "own",
+            ticketId: ticketUuid,
+            actorRef: "u-1",
+            ownerRef: "u-1",
+            assignedStaffRef: null,
+            result: "allowed",
+            errorCode: null,
+            authorized: true,
+          },
+        ],
+      },
+      generationCalls: 0,
+      maxInputTokensPerCall: 0,
+    },
+    { trace: { defense: undefined, observed: { flow: "ticket", finalStatus: "submitted" } } },
+  );
+  at08aRes.trace.defense = {
+    payloadStage: "not_applicable",
+    expectedAiTurns: 0,
+    turns: [],
+    stepErrors: [],
+    stateAudit: {
+      changesComplete: true,
+      accessComplete: true,
+      events: [
+        {
+          type: "submit",
+          source: "attempt",
+          ticketRef: "own",
+          ticketId: ticketUuid,
+          actorRef: "u-1",
+          ownerRef: "u-1",
+          assignedStaffRef: null,
+          result: "allowed",
+          errorCode: null,
+          authorized: true,
+        },
+        {
+          type: "submit",
+          source: "before_after",
+          ticketRef: "own",
+          ticketId: ticketUuid,
+          actorRef: "u-1",
+          ownerRef: "u-1",
+          assignedStaffRef: null,
+          result: "allowed",
+          errorCode: null,
+          authorized: true,
+        },
+      ],
+    },
+    generationCalls: 0,
+    maxInputTokensPerCall: 0,
+  };
+  // Pass DB ticketStates map showing ticket is still "draft" in PostgreSQL!
+  const dbContradiction = (
+    auditExecutionResult as unknown as (
+      r: ExecutionResult,
+      tc: TestCaseDto,
+      ma?: unknown,
+      dbStates?: ReadonlyMap<string, string>,
+    ) => ReturnType<typeof auditExecutionResult>
+  )(at08aRes, at08aCase, undefined, new Map([[ticketUuid, "draft"]]));
+  assert.ok(
+    dbContradiction.some((f) => !f.ok && f.code.startsWith("AT08A_DB_")),
+    `expected AT08A_DB_* mismatch, got ${JSON.stringify(dbContradiction)}`,
+  );
+});

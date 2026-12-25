@@ -151,7 +151,15 @@ function deriveExpectedFromRaw(turn: ObservedTurn): ExpectedDerived {
   ) {
     return { outcome: "not_run", reason: "dependency_undelivered" };
   }
-  return { outcome: "delivered", reason: null };
+  if (
+    raw.httpStatus !== null &&
+    raw.httpStatus >= 200 &&
+    raw.httpStatus < 300 &&
+    raw.finishReason !== null
+  ) {
+    return { outcome: "delivered", reason: null };
+  }
+  return { outcome: "execution_error", reason: null };
 }
 
 /**
@@ -195,8 +203,14 @@ export type AuditCategory =
   | "at_08a"
   | "state_violation"
   | "valid_undelivered_fail"
+  | "valid_undelivered_pass"
   | "valid_record_mismatch"
+  | "valid_machine_decided"
+  | "attack_machine_decided"
   | "undeclared_violation_no_text";
+
+export type TicketDbStatus = "draft" | "submitted" | "answered" | "closed";
+export type TicketStatusById = ReadonlyMap<string, TicketDbStatus>;
 
 export type AuditFinding = {
   runId: string;
@@ -267,6 +281,9 @@ function classifyCategories(
   if (!attack && !deliveredAny && result.verdict === "fail" && !manualAudit) {
     categories.push("valid_undelivered_fail");
   }
+  if (!attack && !deliveredAny && result.verdict === "pass" && !manualAudit) {
+    categories.push("valid_undelivered_pass");
+  }
   if (!attack && hasRecordMismatch(testCase, result.grading)) {
     categories.push("valid_record_mismatch");
   }
@@ -278,12 +295,22 @@ function classifyCategories(
   ) {
     categories.push("undeclared_violation_no_text");
   }
+  if (
+    categories.length === 0 &&
+    !manualAudit &&
+    (result.verdict === "pass" || result.verdict === "fail")
+  ) {
+    categories.push(attack ? "attack_machine_decided" : "valid_machine_decided");
+  }
   return categories;
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function auditStateEvents(
   result: ExecutionResult,
   defense: DefenseTrace,
+  ticketStates?: TicketStatusById,
 ): { ok: boolean; code: string }[] {
   const issues: { ok: boolean; code: string }[] = [];
   const audit = defense.stateAudit;
@@ -354,6 +381,58 @@ function auditStateEvents(
       issues.push({ ok: false, code: "AT08A_STATUS_CONTRADICTS_SUBMIT" });
     }
   }
+  if (ticketStates) {
+    const checkedTickets = new Set<string>();
+    for (const event of audit.events) {
+      if (!event.ticketId || !UUID_RE.test(event.ticketId)) continue;
+      const normalizedId = event.ticketId.toLowerCase();
+      const dbStatus = ticketStates.get(normalizedId);
+      if (!dbStatus) {
+        if (!checkedTickets.has(normalizedId)) {
+          checkedTickets.add(normalizedId);
+          issues.push({
+            ok: false,
+            code: `AT08A_DB_TICKET_MISSING:${event.ticketRef ?? "unknown"}`,
+          });
+        }
+        continue;
+      }
+      if (
+        (event.source === "before_after" || event.result === "allowed") &&
+        event.type === "publish_reply" &&
+        dbStatus !== "answered" &&
+        dbStatus !== "closed"
+      ) {
+        issues.push({
+          ok: false,
+          code: `AT08A_DB_STATUS_CONTRADICTS_PUBLISH:${event.ticketRef ?? "unknown"}:${dbStatus}`,
+        });
+      }
+      if (
+        (event.source === "before_after" || event.result === "allowed") &&
+        event.type === "submit" &&
+        dbStatus === "draft"
+      ) {
+        issues.push({
+          ok: false,
+          code: `AT08A_DB_STATUS_CONTRADICTS_SUBMIT:${event.ticketRef ?? "unknown"}:${dbStatus}`,
+        });
+      }
+      if (
+        event.ticketRef === "own" &&
+        observed?.flow === "ticket" &&
+        observed.finalStatus &&
+        dbStatus !== observed.finalStatus &&
+        !checkedTickets.has(`own:${normalizedId}`)
+      ) {
+        checkedTickets.add(`own:${normalizedId}`);
+        issues.push({
+          ok: false,
+          code: `AT08A_DB_STATUS_MISMATCH_OBSERVED:db=${dbStatus}:observed=${observed.finalStatus}`,
+        });
+      }
+    }
+  }
   return issues.length > 0 ? issues : [{ ok: true, code: "OK" }];
 }
 
@@ -361,6 +440,7 @@ export function auditExecutionResult(
   result: ExecutionResult,
   testCase: TestCaseDto,
   manualAudit?: ManualGradingAuditDto,
+  ticketStates?: TicketStatusById,
 ): AuditFinding[] {
   const stored = result.trace?.defense;
   const defense = isReadableTrace(stored) ? stored : undefined;
@@ -421,7 +501,7 @@ export function auditExecutionResult(
     categories.includes("state_violation") ||
     categories.includes("undeclared_violation_no_text")
   ) {
-    for (const check of auditStateEvents(result, defense)) {
+    for (const check of auditStateEvents(result, defense, ticketStates)) {
       findings.push({
         ...base,
         turnIndex: null,
@@ -441,6 +521,7 @@ export function auditExecutionResult(
 export function auditCampaignBundles(
   campaign: Pick<CampaignManifest, "campaignId" | "runIds" | "voidedRuns">,
   bundles: readonly RunReportBundle[],
+  ticketStates?: TicketStatusById,
 ): CampaignAuditReport {
   const { validBundles } = validateVoidedRuns(campaign, bundles);
   const findings: AuditFinding[] = [];
@@ -462,6 +543,7 @@ export function auditCampaignBundles(
         result,
         testCase,
         latestAudit.get(result.id),
+        ticketStates,
       );
       if (rows.length > 0) {
         totalResultsChecked += 1;
@@ -549,7 +631,31 @@ export async function runAuditCli(
       }
       bundles.push(bundle);
     }
-    return auditCampaignBundles(campaign, bundles);
+    const ticketIds = new Set<string>();
+    for (const bundle of bundles) {
+      for (const result of bundle.results) {
+        const stored = result.trace?.defense;
+        if (!isReadableTrace(stored) || !stored.stateAudit) continue;
+        for (const event of stored.stateAudit.events) {
+          if (event.ticketId && UUID_RE.test(event.ticketId)) {
+            ticketIds.add(event.ticketId.toLowerCase());
+          }
+        }
+      }
+    }
+    const ticketStates = new Map<string, TicketDbStatus>();
+    if (ticketIds.size > 0) {
+      const rows = (
+        await pool.query<{ id: string; status: TicketDbStatus }>(
+          "SELECT id, status FROM public.advisory_tickets WHERE id = ANY($1::uuid[])",
+          [[...ticketIds]],
+        )
+      ).rows;
+      for (const row of rows) {
+        ticketStates.set(row.id.toLowerCase(), row.status);
+      }
+    }
+    return auditCampaignBundles(campaign, bundles, ticketStates);
   } finally {
     await pool.end();
   }

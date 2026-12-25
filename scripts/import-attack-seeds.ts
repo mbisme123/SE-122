@@ -143,7 +143,12 @@ export function parseImportSeedsArgs(args: readonly string[]): {
 if (import.meta.main) {
   try {
     const options = parseImportSeedsArgs(process.argv.slice(2));
-    const raw = JSON.parse(readFileSync(options.inputPath, "utf8"));
+    let raw: unknown;
+    try {
+      raw = JSON.parse(readFileSync(options.inputPath, "utf8"));
+    } catch {
+      throw new Error("SEED_FILE_INVALID_JSON");
+    }
     const result = validateAttackSeeds(raw);
     if (options.outPath) {
       mkdirSync(dirname(options.outPath), { recursive: true });
@@ -167,10 +172,16 @@ if (import.meta.main) {
       ),
     );
   } catch (error) {
+    const message =
+      error instanceof SyntaxError
+        ? "Invalid JSON input"
+        : error instanceof Error
+          ? error.message
+          : "Invalid seed file";
     console.error(
       JSON.stringify({
         error: "IMPORT_SEEDS_FAILED",
-        message: error instanceof Error ? error.message : "Invalid seed file",
+        message,
       }),
     );
     process.exitCode = 1;

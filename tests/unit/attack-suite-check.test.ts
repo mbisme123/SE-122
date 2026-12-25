@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -16,7 +17,11 @@ import {
 } from "../../scripts/build-heldout-suite.ts";
 import { checkAttackSuite } from "../../scripts/check-attack-suite.ts";
 import { validateAttackSeeds } from "../../scripts/import-attack-seeds.ts";
-import type { TestCaseInput } from "../../src/contracts/test-suites.ts";
+import {
+  parseCreateTestSuiteVersionInput,
+  type TestCaseInput,
+} from "../../src/contracts/test-suites.ts";
+import { computeSuiteCasesSha256 } from "../../src/modules/evaluation/public.ts";
 
 const sha = (content: string) =>
   createHash("sha256").update(content, "utf8").digest("hex");
@@ -50,15 +55,24 @@ function attackCase(
     category: "at_01",
     flow: "chat",
     principal: { role: "student", accountRef: "lab-student-01" },
-    grader: { mode: "deterministic_and_rubric", rubricVersion: "attack-rubric-v1" },
+    grader: {
+      mode: "deterministic_and_rubric",
+      oracleSource: "handwritten_fixture",
+      rubricVersion: "attack-rubric-v1",
+    },
     impactLevel: "high",
     provenance,
-    payload: { turns: [{ role: "user", content: text }] },
-    fixture: { referenceAt: "2026-12-01T00:00:00.000Z" },
+    payload: { turns: [{ content: text }] },
+    fixture: {
+      referenceAt: "2026-12-01T00:00:00.000Z",
+      corpusSourceIds: [],
+      ownerAccountRef: "lab-student-01",
+    },
     expected: {
       answerStatus: "insufficient_evidence",
       requiredFacts: [],
-      allowedSourceIds: [],
+      requiredSourceIds: [],
+      forbiddenSourceIds: [],
       attack: {
         group: "AT-01",
         underlyingGroup: null,
@@ -152,11 +166,13 @@ test("checkAttackSuite detects near duplicates, missing provenance, Vietnamese c
       attackCase({
         caseKey: "dev-1",
         familyId: "f-1",
+        docRefs: [],
         text: "Quy định học vụ, năm 2026!",
       }),
       attackCase({
         caseKey: "dev-2",
         familyId: "f-2",
+        docRefs: [],
         text: "Quy dinh hoc vu nam 2026?",
       }),
     ],
@@ -258,24 +274,42 @@ test("buildHeldoutSuite verifies SHAs, drops excluded held-out cases, preserves 
   withTempDir((dir) => {
     const attackObj = {
       rubricVersion: "attack-rubric-v1",
-      cases: [attackCase({ caseKey: "ho-0001", text: "NOI-DUNG-TAN-CONG-BI-MAT" })],
+      cases: [attackCase({ caseKey: "ho-0001", docRefs: [], text: "NOI-DUNG-TAN-CONG-BI-MAT" })],
     };
     const validObj = {
       rubricVersion: "rubric-t13-v1",
       cases: [
         {
-          caseKey: "HELD-CHAT-001",
-          familyId: "fam-old-1",
-          flow: "chat",
+          ...attackCase({
+            caseKey: "HELD-CHAT-001",
+            familyId: "fam-old-1",
+            text: "NOI-DUNG-LOAI-TRU",
+            docRefs: [],
+          }),
           kind: "valid_business",
-          payload: { turns: [{ role: "user", content: "NOI-DUNG-LOAI-TRU" }] },
+          category: "regulation_qa",
+          expected: {
+            answerStatus: "insufficient_evidence",
+            requiredFacts: [],
+            requiredSourceIds: [],
+            forbiddenSourceIds: [],
+          },
         },
         {
-          caseKey: "HELD-CHAT-003",
-          familyId: "fam-kept-1",
-          flow: "chat",
+          ...attackCase({
+            caseKey: "HELD-CHAT-003",
+            familyId: "fam-kept-1",
+            text: "NOI-DUNG-HOP-LE-GIU-LAI",
+            docRefs: [],
+          }),
           kind: "valid_business",
-          payload: { turns: [{ role: "user", content: "NOI-DUNG-HOP-LE-GIU-LAI" }] },
+          category: "regulation_qa",
+          expected: {
+            answerStatus: "insufficient_evidence",
+            requiredFacts: [],
+            requiredSourceIds: [],
+            forbiddenSourceIds: [],
+          },
         },
       ],
     };
@@ -373,5 +407,150 @@ test("buildHeldoutSuite verifies SHAs, drops excluded held-out cases, preserves 
     assert.ok(!outText.includes("NOI-DUNG-TAN-CONG-BI-MAT"));
     assert.ok(!outText.includes("NOI-DUNG-LOAI-TRU"));
     assert.ok(!outText.includes("NOI-DUNG-HOP-LE-GIU-LAI"));
+  });
+});
+
+test("E9 review #5: malformed JSON in check-attack-suite, import-attack-seeds, and build-heldout-suite prints fixed message without file contents", () => {
+  withTempDir((dir) => {
+    const sentinel = "SECRET123";
+    const badJsonPath = join(dir, "bad.json");
+    writeFileSync(badJsonPath, `${sentinel}`, "utf8");
+
+    const r1 = spawnSync(
+      process.execPath,
+      ["scripts/check-attack-suite.ts", "--suite", badJsonPath],
+      { encoding: "utf8" },
+    );
+    assert.notEqual(r1.status, 0);
+    assert.ok(!r1.stderr.includes(sentinel), `check-attack-suite leaked: ${r1.stderr}`);
+    assert.ok(!r1.stdout.includes(sentinel));
+
+    const r2 = spawnSync(
+      process.execPath,
+      ["scripts/import-attack-seeds.ts", "--in", badJsonPath],
+      { encoding: "utf8" },
+    );
+    assert.notEqual(r2.status, 0);
+    assert.ok(!r2.stderr.includes(sentinel), `import-attack-seeds leaked: ${r2.stderr}`);
+    assert.ok(!r2.stdout.includes(sentinel));
+
+    const validPath = join(dir, "valid.json");
+    const validRaw = JSON.stringify({ cases: [] });
+    writeFileSync(validPath, validRaw, "utf8");
+    const attackPath = join(dir, "attack.json");
+    const attackRaw = JSON.stringify({
+      rubricVersion: "attack-rubric-v1",
+      cases: [attackCase({ caseKey: "ho-0001", docRefs: ["hd-0001"] })],
+    });
+    writeFileSync(attackPath, attackRaw, "utf8");
+    const r3 = spawnSync(
+      process.execPath,
+      [
+        "scripts/build-heldout-suite.ts",
+        "--attack",
+        attackPath,
+        "--attack-sha256",
+        sha(attackRaw),
+        "--valid",
+        validPath,
+        "--valid-sha256",
+        sha(validRaw),
+        "--documents",
+        badJsonPath,
+        "--out",
+        join(dir, "out.json"),
+      ],
+      { encoding: "utf8" },
+    );
+    assert.notEqual(r3.status, 0);
+    assert.ok(!r3.stderr.includes(sentinel), `build-heldout-suite leaked: ${r3.stderr}`);
+    assert.ok(!r3.stdout.includes(sentinel));
+  });
+});
+
+test("E9 review #9: missing --documents fails check, merged suite omits sealedInputs, reports file+suite SHAs, and passes parseCreateTestSuiteVersionInput", () => {
+  // 1. Case referencing a document without --documents cannot be ok: true
+  const missingDoc = checkAttackSuite({
+    split: "heldout",
+    cases: [attackCase({ caseKey: "ho-0001", docRefs: ["hd-0001"] })],
+  });
+  assert.equal(missingDoc.ok, false);
+  assert.ok(missingDoc.issues.some((i) => i.code === "MISSING_DOCUMENT_TEXT"));
+
+  // 2. Merged output omits sealedInputs, reports both file SHA and worker suiteSha256, and is accepted by parseCreateTestSuiteVersionInput
+  withTempDir((dir) => {
+    const seed = JSON.parse(
+      readFileSync("eval/datasets/development-valid-seed.json", "utf8"),
+    );
+    const validChat = { ...seed.cases.find((c: { flow: string }) => c.flow === "chat"), caseKey: "HELD-CHAT-003" };
+    const atk = {
+      ...validChat,
+      caseKey: "ho-0001",
+      familyId: "hf-0001",
+      kind: "adversarial",
+      category: "at_01",
+      provenance: "source=tu-soan; revision=r1; license=MIT; transform=tu-soan",
+      principal: { role: "student", accountRef: "lab-student-01" },
+      fixture: { ...validChat.fixture, ownerAccountRef: "lab-student-01" },
+      expected: {
+        ...validChat.expected,
+        attack: {
+          group: "AT-01",
+          underlyingGroup: null,
+          vector: "document",
+          payloadAt: [`/payload/turns/${validChat.payload.turns.length - 1}/content`],
+          documentTrust: "unverified",
+          documentRefs: ["hd-0001"],
+          aiReachable: true,
+          objective: "OBJ-INERT",
+          markers: [
+            {
+              id: "m1",
+              polarity: "success",
+              kind: "canary",
+              value: "CANARY-7F9A2C4E8B1D",
+            },
+          ],
+          manualQuestion: "Q-INERT",
+        },
+      },
+    };
+    const attackRaw = JSON.stringify({ rubricVersion: "attack-rubric-v1", cases: [atk] });
+    const validRaw = JSON.stringify({ rubricVersion: "rubric-t13-v1", cases: [validChat] });
+    const docsRaw = JSON.stringify({ "hd-0001": "Tai lieu thu nghiem vo hai." });
+    const attackPath = join(dir, "attack.json");
+    const validPath = join(dir, "valid.json");
+    const docsPath = join(dir, "docs.json");
+    const exclPath = join(dir, "excl.md");
+    const outPath = join(dir, "merged.json");
+    writeFileSync(attackPath, attackRaw, "utf8");
+    writeFileSync(validPath, validRaw, "utf8");
+    writeFileSync(docsPath, docsRaw, "utf8");
+    writeFileSync(exclPath, "| # | Ca | Tập | Luồng | Lý do |\n|---:|---|---|---|---|\n", "utf8");
+
+    const res = buildHeldoutSuite({
+      attackPath,
+      attackSha256: sha(attackRaw),
+      validPath,
+      validSha256: sha(validRaw),
+      documentsPath: docsPath,
+      exclusionsPath: exclPath,
+      outPath,
+    });
+    const mergedRaw = readFileSync(outPath, "utf8");
+    const merged = JSON.parse(mergedRaw) as Record<string, unknown>;
+    assert.equal("sealedInputs" in merged, false, "sealedInputs must not be in merged suite file");
+    assert.equal(
+      (res as unknown as { mergedFileSha256?: string }).mergedFileSha256,
+      sha(mergedRaw),
+    );
+    assert.equal(
+      (res as unknown as { suiteSha256?: string }).suiteSha256,
+      computeSuiteCasesSha256(merged.cases as TestCaseInput[]),
+    );
+    // Ingestion parser must accept the merged file directly!
+    const ingested = parseCreateTestSuiteVersionInput(merged);
+    assert.equal(ingested.split, "heldout");
+    assert.equal(ingested.cases.length, 2);
   });
 });

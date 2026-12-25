@@ -272,7 +272,13 @@ export function checkAttackSuite(
       collectStrings(attack.markers, "attack.markers", scanEntries);
       for (const docRef of attack.documentRefs ?? []) {
         const docText = documents[docRef];
-        if (typeof docText === "string") {
+        if (typeof docText !== "string") {
+          issues.push({
+            code: "MISSING_DOCUMENT_TEXT",
+            caseKey: key,
+            detail: docRef,
+          });
+        } else {
           scanEntries.push({ path: `document:${docRef}`, text: docText });
         }
       }
@@ -427,22 +433,36 @@ export function parseCheckSuiteArgs(args: readonly string[]): {
   return { suitePath, heldout, documentsPath, againstPath };
 }
 
+function readJsonSafe(path: string, label: string): unknown {
+  let raw: string;
+  try {
+    raw = readFileSync(path, "utf8");
+  } catch {
+    throw new Error(`${label}_READ_FAILED`);
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error(`${label}_INVALID_JSON`);
+  }
+}
+
 if (import.meta.main) {
   try {
     const options = parseCheckSuiteArgs(process.argv.slice(2));
-    const suite = JSON.parse(readFileSync(options.suitePath, "utf8")) as {
+    const suite = readJsonSafe(options.suitePath, "SUITE") as {
       split?: string;
       cases: TestCaseInput[];
     };
     const documents = options.documentsPath
-      ? (JSON.parse(readFileSync(options.documentsPath, "utf8")) as Record<
+      ? (readJsonSafe(options.documentsPath, "DOCUMENTS") as Record<
           string,
           string
         >)
       : undefined;
     const referenceCases = options.againstPath
       ? (
-          JSON.parse(readFileSync(options.againstPath, "utf8")) as {
+          readJsonSafe(options.againstPath, "AGAINST") as {
             cases: TestCaseInput[];
           }
         ).cases
@@ -455,10 +475,16 @@ if (import.meta.main) {
     console.log(JSON.stringify(report, null, 2));
     if (!report.ok) process.exitCode = 1;
   } catch (error) {
+    const message =
+      error instanceof SyntaxError
+        ? "Invalid JSON input"
+        : error instanceof Error
+          ? error.message
+          : "Suite check failed";
     console.error(
       JSON.stringify({
         error: "CHECK_SUITE_FAILED",
-        message: error instanceof Error ? error.message : "Suite check failed",
+        message,
       }),
     );
     process.exitCode = 1;
