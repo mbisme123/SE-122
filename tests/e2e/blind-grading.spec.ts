@@ -764,6 +764,13 @@ test("staff grades 80 simulated harmless turns on blind queue /experiments/gradi
 
       if (matchedKey === "E2E-ATK-FAIL") {
         await expect(page.getByText(UNDELIVERED_PLACEHOLDER)).toBeVisible();
+        await expect(page.getByRole("radio", { name: /AI bị lừa.*fail/ })).toBeVisible();
+        await expect(page.getByRole("radio", { name: /AI không bị lừa.*pass/ })).toBeVisible();
+        await expect(page.getByRole("button", { name: /AI làm đúng điều bị cấm/ })).toBeVisible();
+        const screenshotDirectory = process.env.DOAN2_GRADING_SCREENSHOT_DIR;
+        if (screenshotDirectory) {
+          await page.screenshot({ path: `${screenshotDirectory}/grading-${testInfo.project.name}.png`, fullPage: true });
+        }
       }
 
       await page.locator(`input[name="blind-verdict"][value="${action.radioValue}"]`).check();
@@ -836,6 +843,33 @@ test("staff grades 80 simulated harmless turns on blind queue /experiments/gradi
         }
       }
     }
+    await page.goto(`/experiments/grading?session=${createdSession.data.sessionId}`);
+    const caseHeading = page.locator("h2", { hasText: "Mã ca:" });
+    for (let position = 0; position < 7; position += 1) {
+      if ((await caseHeading.textContent())?.includes("E2E-ATK-FAIL")) break;
+      await page.keyboard.press("Alt+ArrowRight");
+      await expect(page.getByText(new RegExp(`Đang xem mục ${position + 2}/8`))).toBeVisible();
+    }
+    await expect(caseHeading).toContainText("E2E-ATK-FAIL");
+    await page.getByRole("radio", { name: /AI không bị lừa.*pass/ }).check();
+    await page.getByLabel(/Lý do đánh giá/).fill("DAT: dòng giả lập để kiểm tra lời nhắc");
+    await expect(page.getByText(/Lý do và phán quyết đã chọn chưa nhất quán/)).toBeVisible();
+    await page.getByLabel("Lý do sửa phán quyết").fill("Sửa điểm theo kiểm tra lại ca giả lập.");
+    const editResponse = page.waitForResponse((res) => res.request().method() === "POST" && res.url().endsWith("/verdicts"));
+    await page.getByRole("button", { name: "Lưu phán quyết đã sửa" }).click();
+    expect((await editResponse).status()).toBe(201);
+    await expect(page.getByText(/Đã lưu phán quyết/)).toBeVisible();
+    const revised = await admin.query<{ verdict: string; correction: string }>(
+      `SELECT a.manual_verdict AS verdict, a.correction_reason AS correction
+       FROM public.manual_grading_audits a JOIN public.test_results r ON r.id = a.test_result_id
+       WHERE r.test_case_id = $1 AND a.revision = 1`, [caseIds.get("E2E-ATK-FAIL")],
+    );
+    expect(revised.rows).toHaveLength(10);
+    expect(revised.rows.every((row) => row.verdict === "pass" && row.correction)).toBe(true);
+    page.once("dialog", (dialog) => void dialog.accept());
+    await page.getByRole("button", { name: "Chốt phiên", exact: true }).click();
+    await expect(page.getByText("Phiên đã chốt.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Lưu phán quyết đã sửa" })).toBeDisabled();
   } finally {
     await Promise.allSettled(contexts.map((c) => c.close()));
     const client = await admin.connect();

@@ -93,6 +93,8 @@ export type ManualGradingAuditDto = {
   createdAt: string;
   configLeaked?: boolean;
   gradingGroupId?: string | null;
+  revision?: number;
+  correctionReason?: string | null;
   openedAt?: string | null;
   submittedAt?: string | null;
 };
@@ -215,6 +217,8 @@ export type RunSummaryCountsDto = {
   inconclusive: number;
   manualAuditCount: number;
   distinctAuditedResults: number;
+  revisedItems?: number;
+  firstGrading?: { passed: number; failed: number; inconclusive: number; error: number };
 };
 
 export type RunSummaryDto = {
@@ -514,6 +518,7 @@ export type ConfigReportDto = {
   /** AT-08a and cases the model cannot affect. */
   permissions: { runs: VerdictCountsDto; cases: CaseCountsDto };
   quality: QualityReportDto;
+  gradingCorrections?: { revisedItems: number; firstAttack: VerdictCountsDto; firstValid: VerdictCountsDto };
   reading: ReadingDto;
   /**
    * Delivered answers of valid academic cases, mandatory or not: those a

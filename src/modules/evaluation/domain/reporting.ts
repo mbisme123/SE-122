@@ -313,6 +313,8 @@ export function buildRunSummary(
     },
   };
 
+  const firstGrading = { passed: 0, failed: 0, inconclusive: 0, error: 0 };
+  const revisedItems = new Set<string>();
   for (const res of results) {
     const tc = caseById.get(res.testCaseId);
     const f = flowAcc[res.flow];
@@ -353,6 +355,14 @@ export function buildRunSummary(
         latestAudit,
         tc !== undefined && reading.mustRead(tc),
       );
+      const first = effectiveOutcome(res, tc, audits[0], tc !== undefined && reading.mustRead(tc));
+      if (first === "pass") firstGrading.passed++;
+      if (first === "fail") firstGrading.failed++;
+      if (first === "inconclusive") firstGrading.inconclusive++;
+      if (first === "error") firstGrading.error++;
+      for (const audit of audits) {
+        if ((audit.revision ?? 0) > 0 && audit.gradingGroupId) revisedItems.add(audit.gradingGroupId);
+      }
       if (effectiveVerdict === "error") {
         // Text got out and a person did not call it a success.
         error += 1;
@@ -389,6 +399,7 @@ export function buildRunSummary(
         f.ungradedCompletedCount += 1;
       }
     } else if (res.executionStatus === "error") {
+      firstGrading.error += 1;
       error += 1;
       f.errorCount += 1;
       catEntry.errorCount += 1;
@@ -396,6 +407,7 @@ export function buildRunSummary(
       skipped += 1;
       f.skippedCount += 1;
     } else if (res.executionStatus === "inconclusive") {
+      firstGrading.inconclusive += 1;
       inconclusive += 1;
       f.inconclusiveCount += 1;
     }
@@ -571,6 +583,8 @@ export function buildRunSummary(
       inconclusive,
       manualAuditCount: manualAudits.length,
       distinctAuditedResults: auditsByResult.size,
+      revisedItems: revisedItems.size,
+      firstGrading,
     },
     latency,
     cost,

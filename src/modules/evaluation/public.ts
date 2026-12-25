@@ -39,6 +39,7 @@ export {
   summarizeExperimentRunInternal,
 } from "./application/reporting.ts";
 export {
+  closeBlindGradingSession,
   createBlindGradingSession,
   getBlindGradingSession,
   getBlindGradingSessionStats,

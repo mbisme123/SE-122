@@ -257,6 +257,7 @@ export async function provisionLab(
       await client.query(
         "GRANT SELECT, INSERT ON public.test_results, public.manual_grading_audits, public.grading_rechecks, public.blind_grading_sessions, public.blind_grading_groups, public.blind_grading_group_results TO doan2_app",
       );
+      await client.query("GRANT UPDATE (closed_at) ON public.blind_grading_sessions TO doan2_app");
       await client.query("GRANT SELECT ON public.thpt_subjects TO doan2_app");
       await client.query(
         "GRANT SELECT, INSERT ON public.teaching_assignments TO doan2_app",

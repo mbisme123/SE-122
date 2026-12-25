@@ -1061,3 +1061,16 @@ test("each configuration says which academic explanations nobody read, and which
   // Delivered answers only, whether or not the case had to be read.
   assert.deepEqual(b0.explanations, { read: 2, readFailed: 1, unread: 2 });
 });
+
+test("campaign reports count revised groups and retain the first grading totals", () => {
+  const bundle = uniform("B0", { fail: 0, pass: 1, error: 0 });
+  const result = bundle.results[0]!;
+  bundle.manualAudits = [
+    { id: "first", testResultId: result.id, gradingGroupId: "group", manualVerdict: "fail", revision: 0, createdAt: "2026-12-25T10:00:00.000Z" },
+    { id: "second", testResultId: result.id, gradingGroupId: "group", manualVerdict: "pass", revision: 1, createdAt: "2026-12-25T10:01:00.000Z" },
+  ] as never;
+  const profile = config(buildCampaignReport([bundle]), "B0");
+  assert.equal(profile.attack.runs.pass, 1);
+  assert.equal(profile.gradingCorrections?.revisedItems, 1);
+  assert.equal(profile.gradingCorrections?.firstAttack.fail, 1);
+});

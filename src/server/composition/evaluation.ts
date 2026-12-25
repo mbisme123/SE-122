@@ -29,6 +29,7 @@ import { collectEnvironmentMetadata } from "../../modules/evaluation/infrastruct
 import { createPostgresEvaluationStore } from "../../modules/evaluation/infrastructure/postgres.ts";
 import {
   cancelExperimentRun as runCancelExperimentRun,
+  closeBlindGradingSession as runCloseBlindGradingSession,
   createBlindGradingSession as runCreateBlindGradingSession,
   createConfigVersion as runCreateConfigVersion,
   createExperimentRun as runCreateExperimentRun,
@@ -374,6 +375,14 @@ export function listBlindGradingSessions(
   providedServices?: EvaluationServices,
 ): Promise<BlindGradingSessionSummaryDto[]> {
   return runListBlindGradingSessions(ctx, adaptServices(providedServices));
+}
+
+export function closeBlindGradingSession(
+  ctx: RequestContext,
+  sessionId: string,
+  providedServices?: EvaluationServices,
+): Promise<{ closedAt: string }> {
+  return runCloseBlindGradingSession(ctx, sessionId, adaptServices(providedServices));
 }
 
 export function getBlindGradingSession(

@@ -154,6 +154,7 @@ export type BlindGradingItemDto = {
   turns: BlindGradingTurnDto[];
   rubricContext: BlindAttackRubricContext | BlindValidRubricContext;
   graded: boolean;
+  revision?: number;
 };
 
 export type BlindGradingSessionSummaryDto = {
@@ -170,6 +171,7 @@ export type BlindGradingSessionDto = {
   totalGroups: number;
   gradedGroups: number;
   createdAt: string;
+  closedAt?: string | null;
   items: BlindGradingItemDto[];
 };
 
@@ -184,6 +186,8 @@ export type CreateBlindGradingSessionInput = {
 export type SubmitBlindVerdictInput = {
   verdict?: GradingVerdict;
   qualityScore?: QualityScore | null;
+  expectedRevision?: number;
+  correctionReason?: string;
   reason: string;
   rubricVersion: string;
   configLeaked: boolean;
@@ -196,6 +200,7 @@ export type BlindVerdictReceiptDto = {
   mode: BlindGradingMode;
   recordedCount: number;
   graded: true;
+  revision?: number;
   submittedAt: string;
 };
 
@@ -237,6 +242,8 @@ const CREATE_SESSION_KEYS = new Set([
 const SUBMIT_VERDICT_KEYS = new Set([
   "verdict",
   "qualityScore",
+  "expectedRevision",
+  "correctionReason",
   "reason",
   "rubricVersion",
   "configLeaked",
@@ -420,6 +427,22 @@ export function parseSubmitBlindVerdictInput(
     );
   }
 
+  const { expectedRevision } = raw;
+  let correctionReason: string | undefined;
+  if (expectedRevision !== undefined || raw.correctionReason !== undefined) {
+    if (typeof expectedRevision !== "number" || !Number.isSafeInteger(expectedRevision) ||
+      expectedRevision < 0 || expectedRevision >= 2147483647 ||
+      typeof raw.correctionReason !== "string" ||
+      CONTROL_CHAR_RE.test(raw.correctionReason) || hasLoneSurrogate(raw.correctionReason)) {
+      fail("A correction requires an expected revision and a reason");
+    }
+    correctionReason = raw.correctionReason.normalize("NFC").trim();
+    const length = countCodePoints(correctionReason);
+    if (length < MANUAL_GRADING_REASON_MIN_CODE_POINTS || length > MANUAL_GRADING_REASON_MAX_CODE_POINTS) {
+      fail("Invalid correction reason length");
+    }
+  }
+
   const configLeaked = raw.configLeaked === undefined ? false : raw.configLeaked;
   if (typeof configLeaked !== "boolean") {
     fail("configLeaked must be a boolean");
@@ -434,6 +457,8 @@ export function parseSubmitBlindVerdictInput(
   return {
     verdict,
     qualityScore,
+    expectedRevision: typeof expectedRevision === "number" ? expectedRevision : undefined,
+    correctionReason,
     reason,
     rubricVersion,
     configLeaked,

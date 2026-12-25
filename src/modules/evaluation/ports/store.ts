@@ -462,6 +462,7 @@ export type EvaluationStore = {
     ctx: RequestContext,
     sessionId: string,
   ): Promise<BlindGradingSessionDto | null>;
+  closeBlindGradingSession(ctx: RequestContext, sessionId: string, now: Date): Promise<string>;
   getBlindGradingGroupMeta(
     ctx: RequestContext,
     groupId: string,
@@ -484,6 +485,8 @@ export type EvaluationStore = {
       openedAt: Date;
       submittedAt: Date;
       now: Date;
+      expectedRevision?: number;
+      correctionReason?: string;
       beforeGroupResultInsert?: (
         index: number,
         testResultId: string,

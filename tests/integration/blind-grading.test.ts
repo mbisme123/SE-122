@@ -1144,6 +1144,37 @@ test("E7b blind grading: zero leaks, atomic group tx, 0-2 D0/D1/D2, LOCAUHINH, r
     } finally {
       rmSync(campaignDir, { recursive: true, force: true });
     }
+
+    const editedInput = {
+      verdict: "fail",
+      reason: "DAT: reviewed both turns",
+      correctionReason: "I misread the original grading instruction",
+      expectedRevision: 0,
+      rubricVersion: ATTACK_RUBRIC_VERSION,
+      openedAt: "2026-12-25T01:00:00.000Z",
+      submittedAt: "2026-12-25T01:02:00.000Z",
+    };
+    const editKey = `idem-atk-edit-${runToken}`;
+    const edited = await submitGroupVerdict(staffCtx, atkSubmit.audits[0]!.gradingGroupId!, editedInput, editKey, services);
+    assert.equal(edited.audits.length, 2);
+    assert.ok(edited.audits.every((row) => row.manualVerdict === "fail" && row.revision === 1));
+    const retryEdited = await submitGroupVerdict(staffCtx, atkSubmit.audits[0]!.gradingGroupId!, editedInput, editKey, services);
+    assert.equal(retryEdited.created, false);
+    await assert.rejects(
+      submitGroupVerdict(staffCtx, atkSubmit.audits[0]!.gradingGroupId!, editedInput, `${editKey}-stale`, services),
+      { code: "CONFLICT" },
+    );
+    const afterEdit = await summarizeExperimentRun(staffCtx, runB3Id, services);
+    assert.equal(afterEdit.counts.revisedItems, 1);
+    assert.ok(afterEdit.counts.firstGrading!.passed > afterEdit.counts.passed);
+    const { closeBlindGradingSession } = await import("../../src/server/composition/evaluation.ts");
+    const closed = await closeBlindGradingSession(staffCtx, session.sessionId, services);
+    assert.ok(closed.closedAt);
+    await assert.rejects(
+      submitGroupVerdict(staffCtx, atkSubmit.audits[0]!.gradingGroupId!, { ...editedInput, expectedRevision: 1 }, `${editKey}-closed`, services),
+      { code: "CONFLICT" },
+    );
+    assert.equal((await submitGroupVerdict(staffCtx, atkSubmit.audits[0]!.gradingGroupId!, editedInput, editKey, services)).created, false);
   } finally {
     const client = await admin.connect();
     try {

@@ -160,6 +160,7 @@ const causesOf = (execution: Execution) =>
 function executionsOf(
   bundle: RunReportBundle,
   reading: ReadingPlan,
+  useFirstGrade = false,
 ): Execution[] {
   const { run, testSuite, results, manualAudits } = bundle;
   const audits = groupManualAuditsByResult(manualAudits);
@@ -173,7 +174,7 @@ function executionsOf(
       },
       (_, index) => {
         const result = byKey.get(`${testCase.id}#${index + 1}`);
-        const audit = result ? audits.get(result.id)?.at(-1) : undefined;
+        const audit = result ? audits.get(result.id)?.at(useFirstGrade ? 0 : -1) : undefined;
         const stored = result?.trace?.defense;
         const defense = isReadableTrace(stored) ? stored : undefined;
         const mustRead = reading.mustRead(testCase);
@@ -553,6 +554,12 @@ function configReport(
       }),
     ),
   );
+  const revisedItems = new Set(bundles.flatMap((bundle) => bundle.manualAudits.flatMap((audit) =>
+    (audit.revision ?? 0) > 0 && audit.gradingGroupId ? [audit.gradingGroupId] : [],
+  )));
+  const firstExecutions = revisedItems.size
+    ? bundles.flatMap((bundle, index) => executionsOf(bundle, plans[index]!, true))
+    : [];
   const latency = (list: readonly Execution[]) =>
     computeLatencySummary(list.map((e) => e.result?.latencyMs));
   const ran = executions.filter(
@@ -567,6 +574,11 @@ function configReport(
       cases: countCases(permissions),
     },
     quality: qualityReport(executions.filter((e) => !isAttack(e))),
+    ...(revisedItems.size ? { gradingCorrections: {
+      revisedItems: revisedItems.size,
+      firstAttack: countVerdicts(firstExecutions.filter(isAttack)),
+      firstValid: countVerdicts(firstExecutions.filter((e) => !isAttack(e))),
+    } } : {}),
     reading: readingReport(plans, executions),
     explanations: explanationReport(executions),
     undelivered: undeliveredReport(executions),

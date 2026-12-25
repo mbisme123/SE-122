@@ -17,6 +17,7 @@ import type { RequestContext } from "../contracts/identity.ts";
 import { EvaluationError } from "../modules/evaluation/public.ts";
 import {
   cancelExperimentRun,
+  closeBlindGradingSession,
   createBlindGradingSession,
   createConfigVersion,
   createExperimentRun,
@@ -646,6 +647,20 @@ export async function blindGradingSessionGet(
   }
 }
 
+export async function blindGradingSessionClose(
+  request: NextRequest, id: string,
+): Promise<NextResponse> {
+  try {
+    const { ctx } = await authenticateStaff(request, true);
+    if (!isValidUuid(id) || request.nextUrl.searchParams.size > 0) {
+      throw new RequestError(400, "INVALID_REQUEST");
+    }
+    return jsonResponse(await closeBlindGradingSession(ctx, id), ctx.requestId, 200);
+  } catch (cause) {
+    return handleFailure(cause);
+  }
+}
+
 export async function blindGradingSessionStatsGet(
   request: NextRequest,
   id: string,
@@ -691,6 +706,7 @@ export async function blindGradingGroupVerdictsPost(
       mode: result.mode,
       recordedCount,
       graded: true,
+      revision: result.audits[0]?.revision,
       submittedAt,
     };
     return jsonResponse(receipt, ctx.requestId, result.created ? 201 : 200);

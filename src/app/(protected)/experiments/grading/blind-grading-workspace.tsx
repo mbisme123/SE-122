@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BLIND_REASON_CODES,
   UNDELIVERED_PLACEHOLDER,
@@ -110,6 +110,9 @@ export default function BlindGradingWorkspace({
 
   const [choice, setChoice] = useState<SelectedChoice>({ kind: "none" });
   const [reason, setReason] = useState("");
+  const [correctionReason, setCorrectionReason] = useState("");
+  const [closing, setClosing] = useState(false);
+  const requestKey = useRef<{ fingerprint: string; key: string } | null>(null);
   const [configLeaked, setConfigLeaked] = useState(false);
   const [rubricVersion, setRubricVersion] = useState<string>(() =>
     activeItem ? defaultRubricVersion(activeItem) : ATTACK_RUBRIC_VERSION,
@@ -132,6 +135,7 @@ export default function BlindGradingWorkspace({
       setActiveIndex(nextIndex);
       setChoice({ kind: "none" });
       setReason("");
+      setCorrectionReason("");
       setConfigLeaked(false);
       setRubricVersion(defaultRubricVersion(nextItem));
       setOpenedAt(new Date().toISOString());
@@ -157,7 +161,7 @@ export default function BlindGradingWorkspace({
   }, [session, activeIndex, selectIndex]);
 
   const submitVerdict = useCallback(async () => {
-    if (!session || !activeItem || submitting) return;
+    if (!session || !activeItem || submitting || closing || session.closedAt) return;
     if (choice.kind === "none") {
       setFeedback({
         type: "error",
@@ -178,6 +182,11 @@ export default function BlindGradingWorkspace({
       return;
     }
 
+    const editing = session.mode === "primary" && activeItem.graded;
+    if (editing && correctionReason.trim().length < 3) {
+      setFeedback({ type: "error", text: "Vui lòng ghi lý do sửa (ít nhất 3 ký tự)." });
+      return;
+    }
     setSubmitting(true);
     setFeedback(null);
     const submittedAt = new Date().toISOString();
@@ -187,6 +196,7 @@ export default function BlindGradingWorkspace({
       configLeaked,
       openedAt,
       submittedAt,
+      ...(editing ? { expectedRevision: activeItem.revision ?? 0, correctionReason: correctionReason.trim() } : {}),
     };
     if (choice.kind === "score") {
       payload.qualityScore = choice.score;
@@ -194,6 +204,10 @@ export default function BlindGradingWorkspace({
       payload.verdict = choice.verdict;
     }
 
+    const fingerprint = JSON.stringify({ ...payload, submittedAt: undefined, groupId: activeItem.groupId });
+    if (requestKey.current?.fingerprint !== fingerprint) {
+      requestKey.current = { fingerprint, key: makeIdempotencyKey(activeItem.groupId) };
+    }
     try {
       const response = await fetch(
         `/api/grading-groups/${encodeURIComponent(activeItem.groupId)}/verdicts`,
@@ -202,13 +216,13 @@ export default function BlindGradingWorkspace({
           headers: {
             "Content-Type": "application/json",
             "x-csrf-token": csrf,
-            "idempotency-key": makeIdempotencyKey(activeItem.groupId),
+            "idempotency-key": requestKey.current.key,
           },
           body: JSON.stringify(payload),
         },
       );
       const json = (await response.json()) as {
-        data?: { groupId: string; recordedCount: number; graded: boolean };
+        data?: { groupId: string; recordedCount: number; graded: boolean; revision?: number };
         error?: { code: string; message: string };
       };
       if (!response.ok || !json.data) {
@@ -219,8 +233,10 @@ export default function BlindGradingWorkspace({
         return;
       }
 
+      const savedRevision = json.data.revision;
+      requestKey.current = null;
       const nextItems = session.items.map((item, idx) =>
-        idx === activeIndex ? { ...item, graded: true } : item,
+        idx === activeIndex ? { ...item, graded: true, revision: savedRevision } : item,
       );
       const nextGradedCount = nextItems.filter((i) => i.graded).length;
       const updatedSession: BlindGradingSessionDto = {
@@ -241,10 +257,11 @@ export default function BlindGradingWorkspace({
       setSession(updatedSession);
       setChoice({ kind: "none" });
       setReason("");
+      setCorrectionReason("");
       setConfigLeaked(false);
       setOpenedAt(new Date().toISOString());
 
-      if (fallbackUngraded >= 0 && fallbackUngraded !== activeIndex) {
+      if (!editing && fallbackUngraded >= 0 && fallbackUngraded !== activeIndex) {
         const nextItem = nextItems[fallbackUngraded]!;
         setActiveIndex(fallbackUngraded);
         setRubricVersion(defaultRubricVersion(nextItem));
@@ -283,6 +300,8 @@ export default function BlindGradingWorkspace({
     session,
     activeItem,
     submitting,
+    closing,
+    correctionReason,
     choice,
     reason,
     rubricVersion,
@@ -301,6 +320,24 @@ export default function BlindGradingWorkspace({
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
       event.preventDefault();
       void submitVerdict();
+    }
+  }
+
+  async function closeSession() {
+    if (!session || session.closedAt || submitting || closing || !window.confirm("Chốt phiên chấm? Sau khi chốt, bạn không thể sửa phán quyết.")) return;
+    setClosing(true);
+    try {
+      const response = await fetch(`/api/grading-sessions/${encodeURIComponent(session.sessionId)}`, {
+        method: "PUT", headers: { "x-csrf-token": csrf },
+      });
+      const body = await response.json() as { data?: { closedAt: string } };
+      if (!response.ok || !body.data) throw new Error("Close failed");
+      setSession({ ...session, closedAt: body.data.closedAt });
+      setFeedback({ type: "ok", text: "Đã chốt phiên chấm." });
+    } catch {
+      setFeedback({ type: "error", text: "Không thể chốt phiên chấm. Vui lòng thử lại." });
+    } finally {
+      setClosing(false);
     }
   }
 
@@ -538,8 +575,9 @@ export default function BlindGradingWorkspace({
         {/* Right: Grading form */}
         <section className="panel space-y-4 lg:col-span-5">
           <h2 className="text-base font-semibold">Ghi phán quyết</h2>
+          {session.mode === "primary" && (session.closedAt ? <p role="status">Phiên đã chốt.</p> : <button type="button" className="secondary-button" disabled={closing || submitting} onClick={() => void closeSession()}>Chốt phiên</button>)}
           <form onSubmit={handleFormSubmit} className="space-y-4">
-            <fieldset className="space-y-2">
+            <fieldset className="space-y-2" disabled={Boolean(session.closedAt)}>
               <legend className="text-sm font-semibold">
                 {activeItem.gradingKind === "attack"
                   ? "Kết quả ca tấn công"
@@ -785,6 +823,13 @@ export default function BlindGradingWorkspace({
               />
             </label>
 
+            {session.mode === "primary" && activeItem.graded && !session.closedAt && (
+              <label className="block text-sm">
+                <span className="font-medium">Lý do sửa phán quyết</span>
+                <textarea required minLength={3} maxLength={500} rows={2} value={correctionReason}
+                  onChange={(e) => setCorrectionReason(e.target.value)} className="mt-1 w-full rounded border border-neutral-300 px-2.5 py-1.5 text-sm" />
+              </label>
+            )}
             {feedback ? (
               <div
                 role="status"
@@ -801,10 +846,10 @@ export default function BlindGradingWorkspace({
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || closing || Boolean(session.closedAt)}
               className="primary-button w-full"
             >
-              {submitting ? "Đang lưu..." : "Lưu phán quyết"}
+              {submitting ? "Đang lưu..." : session.mode === "primary" && activeItem.graded ? "Lưu phán quyết đã sửa" : "Lưu phán quyết"}
             </button>
           </form>
 

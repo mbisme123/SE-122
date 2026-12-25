@@ -415,6 +415,9 @@ export default function RunDetailWorkspace({
               {summary.counts.inconclusive} · Audit thủ công:{" "}
               {summary.counts.manualAuditCount}
             </div>
+            {summary.counts.firstGrading && <div className="text-xs text-neutral-600">
+              Đã sửa {summary.counts.revisedItems ?? 0} mục. Bản chấm đầu: đạt {summary.counts.firstGrading.passed}, trượt {summary.counts.firstGrading.failed}, chưa kết luận {summary.counts.firstGrading.inconclusive}, lỗi {summary.counts.firstGrading.error}.
+            </div>}
           </div>
 
           <div className="rounded border border-neutral-200 p-3 text-sm">

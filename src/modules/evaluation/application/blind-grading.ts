@@ -201,6 +201,16 @@ export async function getBlindGradingSession(
   return session;
 }
 
+export async function closeBlindGradingSession(
+  ctx: RequestContext,
+  sessionId: string,
+  services: Pick<EvaluationModuleServices, "store" | "now">,
+): Promise<{ closedAt: string }> {
+  requireStaff(ctx);
+  if (!isValidUuid(sessionId)) throw new EvaluationError("INVALID_INPUT", "Invalid grading session ID");
+  return { closedAt: await services.store.closeBlindGradingSession(ctx, sessionId.toLowerCase(), services.now()) };
+}
+
 export async function submitGroupVerdict(
   ctx: RequestContext,
   groupId: string,
@@ -228,6 +238,9 @@ export async function submitGroupVerdict(
     throw new EvaluationError("NOT_FOUND", "Grading group not found");
   }
 
+  if (meta.mode === "recheck" && input.expectedRevision !== undefined) {
+    throw new EvaluationError("CONFLICT", "Recheck verdicts cannot be revised");
+  }
   let resolvedVerdict: GradingVerdict;
   let resolvedReason = input.reason;
 
@@ -275,6 +288,9 @@ export async function submitGroupVerdict(
     configLeaked: input.configLeaked,
     rubricVersion: input.rubricVersion,
     reason: resolvedReason,
+    ...(input.expectedRevision === undefined ? {} : {
+      expectedRevision: input.expectedRevision, correctionReason: input.correctionReason,
+    }),
   });
 
   return services.store.recordBlindGroupVerdict(ctx, groupId, {
@@ -286,6 +302,8 @@ export async function submitGroupVerdict(
     reason: resolvedReason,
     openedAt: new Date(input.openedAt),
     submittedAt: new Date(input.submittedAt),
+    expectedRevision: input.expectedRevision,
+    correctionReason: input.correctionReason,
     now: services.now(),
     beforeGroupResultInsert: services.beforeGroupResultInsert,
   });

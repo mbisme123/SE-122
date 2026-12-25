@@ -112,6 +112,8 @@ type ManualGradingAuditRow = {
   gradingGroupId: string | null;
   openedAt: Date | null;
   submittedAt: Date | null;
+  revision?: number;
+  correctionReason?: string | null;
 };
 
 const MANUAL_GRADING_SELECT = `
@@ -128,7 +130,9 @@ const MANUAL_GRADING_SELECT = `
   mga.config_leaked AS "configLeaked",
   mga.grading_group_id AS "gradingGroupId",
   mga.opened_at AS "openedAt",
-  mga.submitted_at AS "submittedAt"
+  mga.submitted_at AS "submittedAt",
+  mga.revision,
+  mga.correction_reason AS "correctionReason"
 `;
 
 /** A held-out reason may quote the answer it judges, so it stays in the database. */
@@ -149,6 +153,8 @@ function toManualGradingAuditDto(
     createdAt: row.createdAt.toISOString(),
     configLeaked: row.configLeaked === true,
     gradingGroupId: row.gradingGroupId ?? null,
+    revision: row.revision ?? 0,
+    correctionReason: sealed && row.correctionReason ? "[heldout]" : row.correctionReason ?? null,
     openedAt: row.openedAt ? row.openedAt.toISOString() : null,
     submittedAt: row.submittedAt ? row.submittedAt.toISOString() : null,
   };
@@ -3314,8 +3320,9 @@ export function createPostgresEvaluationStore(
           id: string;
           mode: BlindGradingMode;
           createdAt: Date;
+          closedAt: Date | null;
         }>(
-          `SELECT id, mode, created_at AS "createdAt"
+          `SELECT id, mode, created_at AS "createdAt", closed_at AS "closedAt"
            FROM public.blind_grading_sessions
            WHERE id = $1`,
           [sessionId],
@@ -3326,9 +3333,12 @@ export function createPostgresEvaluationStore(
         const groupsRes = await client.query<{
           itemPayload: BlindGradingItemDto;
           graded: boolean;
+          revision: number | null;
         }>(
           `SELECT
              g.item_payload AS "itemPayload",
+             (SELECT MAX(mga.revision) FROM public.manual_grading_audits mga
+              WHERE mga.grading_group_id = g.id AND $2 = 'primary') AS revision,
              CASE
                WHEN $2 = 'primary' THEN EXISTS (
                  SELECT 1 FROM public.manual_grading_audits mga
@@ -3346,18 +3356,37 @@ export function createPostgresEvaluationStore(
         );
 
         const items = groupsRes.rows.map((row) =>
-          projectBlindGradingItem(row.itemPayload, row.graded === true),
+          ({ ...projectBlindGradingItem(row.itemPayload, row.graded === true),
+            ...(row.revision === null ? {} : { revision: row.revision }),
+          }),
         );
         const gradedGroups = items.filter((item) => item.graded).length;
 
         return {
           sessionId: session.id,
           mode: session.mode,
+          closedAt: session.closedAt?.toISOString() ?? null,
           totalGroups: items.length,
           gradedGroups,
           createdAt: session.createdAt.toISOString(),
           items,
         };
+      });
+    },
+
+    closeBlindGradingSession(ctx, sessionId, now) {
+      return withWriteTx(async (client) => {
+        await verifyWriteStaffSession(client, ctx, now);
+        const res = await client.query<{ mode: BlindGradingMode; closedAt: Date | null }>(
+          `SELECT mode, closed_at AS "closedAt" FROM public.blind_grading_sessions WHERE id = $1 FOR UPDATE`,
+          [sessionId],
+        );
+        const session = res.rows[0];
+        if (!session) throw new EvaluationError("NOT_FOUND", "Grading session not found");
+        if (session.mode !== "primary") throw new EvaluationError("CONFLICT", "Only primary sessions can be closed");
+        if (session.closedAt) return session.closedAt.toISOString();
+        await client.query("UPDATE public.blind_grading_sessions SET closed_at = $2 WHERE id = $1", [sessionId, now]);
+        return now.toISOString();
       });
     },
 
@@ -3395,11 +3424,12 @@ export function createPostgresEvaluationStore(
         const groupRes = await client.query<{
           id: string;
           mode: BlindGradingMode;
+          closedAt: Date | null;
         }>(
-          `SELECT g.id, s.mode
+          `SELECT g.id, s.mode, s.closed_at AS "closedAt"
            FROM public.blind_grading_groups g
            JOIN public.blind_grading_sessions s ON s.id = g.session_id
-           WHERE g.id = $1`,
+           WHERE g.id = $1 FOR SHARE OF s`,
           [groupId],
         );
         const group = groupRes.rows[0];
@@ -3590,30 +3620,36 @@ export function createPostgresEvaluationStore(
           [groupId],
         );
 
-        if (existingGroupAuditsRes.rows.length > 0) {
-          const isExactIdempotentRetry =
-            existingGroupAuditsRes.rows.length === membersRes.rows.length &&
-            existingGroupAuditsRes.rows.every(
-              (row) =>
-                row.actorId === ctx.actor.id &&
-                row.idempotencyKey === params.idempotencyKey &&
-                row.requestSha256 === params.requestSha256,
-            );
-          if (!isExactIdempotentRetry) {
-            throw new EvaluationError(
-              "CONFLICT",
-              "This grading group has already been graded",
-            );
+
+        const history = existingGroupAuditsRes.rows;
+        const retry = history.filter((row) => row.actorId === ctx.actor.id && row.idempotencyKey === params.idempotencyKey);
+        if (retry.length) {
+          if (retry.length !== membersRes.rows.length ||
+            retry.some((row) => row.requestSha256 !== params.requestSha256)) {
+            throw new EvaluationError("CONFLICT", "Idempotency key was already used");
           }
           return {
             mode: "primary",
-            audits: existingGroupAuditsRes.rows.map((row) =>
-              toManualGradingAuditDto(row, row.split === "heldout"),
-            ),
+            audits: retry.map((row) => toManualGradingAuditDto(row, row.split === "heldout")),
             rechecks: [],
             created: false,
           };
         }
+        if (group.closedAt) throw new EvaluationError("CONFLICT", "Grading session is closed");
+        const latestRevision = history.reduce((latest, row) => Math.max(latest, row.revision ?? 0), -1);
+        if (latestRevision >= 0) {
+          const latest = history.filter((row) => row.revision === latestRevision);
+          if (params.expectedRevision !== latestRevision || !params.correctionReason ||
+            latest.length !== membersRes.rows.length || latest.some((row) => row.actorId !== ctx.actor.id)) {
+            throw new EvaluationError("CONFLICT", "This grading group has already been graded or changed");
+          }
+        } else if (params.expectedRevision !== undefined) {
+          throw new EvaluationError("CONFLICT", "The grading group has no verdict to correct");
+        }
+        const revision = latestRevision + 1;
+        const createdAt = new Date(history.reduce(
+          (latest, row) => Math.max(latest, row.createdAt.getTime() + 1), params.now.getTime(),
+        ));
 
         // Primary grading: write manual_grading_audits for ALL results in group inside ONE transaction
         const audits: ManualGradingAuditDto[] = [];
@@ -3638,8 +3674,8 @@ export function createPostgresEvaluationStore(
                   request_sha256, original_verdict, manual_verdict,
                   rubric_version, reason, created_at,
                   config_leaked, grading_group_id,
-                  opened_at, submitted_at)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                  opened_at, submitted_at, revision, correction_reason)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
                RETURNING *
              )
              SELECT
@@ -3656,7 +3692,9 @@ export function createPostgresEvaluationStore(
                ins.config_leaked AS "configLeaked",
                ins.grading_group_id AS "gradingGroupId",
                ins.opened_at AS "openedAt",
-               ins.submitted_at AS "submittedAt"
+               ins.submitted_at AS "submittedAt",
+               ins.revision,
+               ins.correction_reason AS "correctionReason"
              FROM ins
              LEFT JOIN public.users u ON u.id = ins.actor_id`,
             [
@@ -3669,11 +3707,13 @@ export function createPostgresEvaluationStore(
               params.verdict,
               params.rubricVersion,
               params.reason,
-              params.now,
+              createdAt,
               params.configLeaked,
               groupId,
               params.openedAt,
               params.submittedAt,
+              revision,
+              params.correctionReason ?? null,
             ],
           );
           const saved = inserted.rows[0];
