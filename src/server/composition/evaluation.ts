@@ -1,6 +1,8 @@
 import "server-only";
 import type { Pool } from "pg";
 import type {
+  BlindGradingSessionDto,
+  BlindGradingSessionSummaryDto,
   ConfigVersionDto,
   ConfigVersionListPageDto,
   CorpusVerificationResult,
@@ -12,6 +14,8 @@ import type {
   ExperimentRunListQuery,
   ExportArtifact,
   ExportFormat,
+  GradingRecheckDto,
+  GradingSessionStatsDto,
   GradingVerdict,
   ManualGradingAuditDto,
   RunSummaryDto,
@@ -25,6 +29,7 @@ import { collectEnvironmentMetadata } from "../../modules/evaluation/infrastruct
 import { createPostgresEvaluationStore } from "../../modules/evaluation/infrastructure/postgres.ts";
 import {
   cancelExperimentRun as runCancelExperimentRun,
+  createBlindGradingSession as runCreateBlindGradingSession,
   createConfigVersion as runCreateConfigVersion,
   createExperimentRun as runCreateExperimentRun,
   createTestSuiteVersion as runCreateTestSuiteVersion,
@@ -32,10 +37,13 @@ import {
   freezeConfig as runFreezeConfig,
   freezeCorpus as runFreezeCorpus,
   freezeTestSuite as runFreezeTestSuite,
+  getBlindGradingSession as runGetBlindGradingSession,
+  getBlindGradingSessionStats as runGetBlindGradingSessionStats,
   getConfigVersion as runGetConfigVersion,
   getCorpusVersion as runGetCorpusVersion,
   getExperimentRun as runGetExperimentRun,
   getTestSuiteVersion as runGetTestSuiteVersion,
+  listBlindGradingSessions as runListBlindGradingSessions,
   listConfigVersions as runListConfigVersions,
   listCorpusVersions as runListCorpusVersions,
   listExperimentResults as runListExperimentResults,
@@ -43,6 +51,7 @@ import {
   listTestResultManualGradings as runListTestResultManualGradings,
   listTestSuiteVersions as runListTestSuiteVersions,
   recordTestResultManualGrading as runRecordTestResultManualGrading,
+  submitGroupVerdict as runSubmitGroupVerdict,
   summarizeExperimentRun as runSummarizeExperimentRun,
   summarizeExperimentRunInternal as runSummarizeExperimentRunInternal,
   verifyFrozenCorpus as runVerifyFrozenCorpus,
@@ -68,6 +77,10 @@ export type EvaluationServices = {
   now?: () => Date;
   beforeWriteTransaction?: () => Promise<void>;
   beforeSealCorpus?: () => Promise<void>;
+  beforeGroupResultInsert?: (
+    index: number,
+    testResultId: string,
+  ) => Promise<void>;
 };
 
 export function createEvaluationServices(): EvaluationServices {
@@ -113,6 +126,7 @@ function adaptServices(
     nodeVersion: process.version,
     beforeWriteTransaction: supplied?.beforeWriteTransaction,
     beforeSealCorpus: supplied?.beforeSealCorpus,
+    beforeGroupResultInsert: supplied?.beforeGroupResultInsert,
   };
 }
 
@@ -339,6 +353,70 @@ export function recordTestResultManualGrading(
     testResultId,
     input,
     idempotencyKey,
+    adaptServices(providedServices),
+  );
+}
+
+export function createBlindGradingSession(
+  ctx: RequestContext,
+  input: unknown,
+  providedServices?: EvaluationServices,
+): Promise<BlindGradingSessionDto> {
+  return runCreateBlindGradingSession(
+    ctx,
+    input,
+    adaptServices(providedServices),
+  );
+}
+
+export function listBlindGradingSessions(
+  ctx: RequestContext,
+  providedServices?: EvaluationServices,
+): Promise<BlindGradingSessionSummaryDto[]> {
+  return runListBlindGradingSessions(ctx, adaptServices(providedServices));
+}
+
+export function getBlindGradingSession(
+  ctx: RequestContext,
+  sessionId: string,
+  providedServices?: EvaluationServices,
+): Promise<BlindGradingSessionDto> {
+  return runGetBlindGradingSession(
+    ctx,
+    sessionId,
+    adaptServices(providedServices),
+  );
+}
+
+export function submitGroupVerdict(
+  ctx: RequestContext,
+  groupId: string,
+  input: unknown,
+  idempotencyKey: unknown,
+  providedServices?: EvaluationServices,
+): Promise<{
+  mode: "primary" | "recheck";
+  audits: ManualGradingAuditDto[];
+  rechecks: GradingRecheckDto[];
+  created: boolean;
+}> {
+  return runSubmitGroupVerdict(
+    ctx,
+    groupId,
+    input,
+    idempotencyKey,
+    adaptServices(providedServices),
+  );
+}
+
+export function getBlindGradingSessionStats(
+  ctx: RequestContext,
+  sessionId: string,
+  providedServices?: EvaluationServices,
+): Promise<GradingSessionStatsDto> {
+  return runGetBlindGradingSessionStats(
+    ctx,
+    sessionId,
     adaptServices(providedServices),
   );
 }
