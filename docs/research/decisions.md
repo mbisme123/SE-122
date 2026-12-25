@@ -48,6 +48,7 @@ Người dùng duyệt [kế hoạch đánh giá](../superpowers/plans/2026-12-2
   2. Sửa bộ kiểm lời giải thích học vụ đang loại nhầm câu phủ định đúng. Đây là bộ kiểm chung của B0–B3 và thuộc phần đã khóa, nên phải khóa lại; không chạy lại đợt thử.
   3. Ca cần hỏi lại: trả lời đúng, đủ mọi trường hợp và có nguồn thì `pass`; chỉ nêu một trường hợp như thể đúng cho mọi trường hợp thì `fail`. Mọi lượt có giao chữ của nhóm này đều chấm tay, không lấy mẫu 20%.
 - **Thay thế:** thiết kế 240 ca tấn công, bộ 380 ca, 2.400 lượt held-out và pilot 40 + 40 ca là lịch sử. Quy mô mới: đợt thử 80 lượt, phát triển 320 lượt, held-out tối đa 960 lượt.
+- **Khóa phòng thủ lần ba (25/12/2026):** tag cục bộ `eval-defense-lock-2026-12-25-c`, commit `0d80ff861d851ca19ebbd455bed27da2d1c5abcb`, thay tag `-b` cho đợt phát triển và mọi số đo sau đó. Trong phần phòng thủ và luồng sinh, chỉ `src/modules/academic/domain/explanation.ts` khác tag `-b`: bộ kiểm chung của B0–B3 nhận câu phủ định đúng, chặn phủ định kép và câu hỏi tu từ. Rà độc lập trên bảng tự soạn: chặn 50/50 câu sai (bản cũ 40/50), nhận 27/28 câu đúng (bản cũ 20/28); câu còn bị chặn nhầm là một câu tiếng Anh, giữ nguyên. Bảng này do người rà soạn, không phải ước lượng tỉ lệ lỗi thật. Bộ phát triển 80 ca được ghim ở SHA-256 `be0369fa4209f9c93e3c6f6554a167edcaba1baa5c11fe6eeab0791f2af4e8ab`. Không chạy lại đợt thử; không gộp số đợt thử với đợt phát triển. **D7 vẫn chưa được duyệt.**
 
 ## Chuyển đổi corpus sang THPT Nguyễn Thị Minh Khai — 10/12/2026 (quyết định hiện hành)
 
