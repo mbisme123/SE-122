@@ -606,9 +606,16 @@ test("T11 full ticket lifecycle: staff AI/manual reply, preview/publish idempote
         },
         { times: 1 },
       );
+      // The message from the previous round may still be on screen, so wait for
+      // this round's own response first.
+      const replied = pageStaff.waitForResponse(
+        (res) =>
+          res.url().endsWith("/replies") && res.status() === response.status,
+      );
       await pageStaff
         .getByRole("button", { name: "Thử công bố lại (cùng mã xác nhận)" })
         .click();
+      await replied;
       await expect(
         pageStaff.getByText(
           /Không nhận được phản hồi xác nhận đầy đủ từ máy chủ/,

@@ -913,6 +913,12 @@ footer {
   resize: vertical;
 }
 
+/* Locked after an unconfirmed save, but still selectable. */
+.ticket-field [readonly] {
+  background: var(--background);
+  border-style: dashed;
+}
+
 .ticket-help {
   font-size: 14px;
   color: var(--muted);

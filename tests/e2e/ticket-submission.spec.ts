@@ -625,3 +625,125 @@ test("T10 submission preview, cancel, stale guard, uncertain retry idempotency, 
     }
   }
 });
+
+test("a delayed post-save focus never steals typing from the draft body", async ({
+  browser,
+}) => {
+  const admin = new Client({
+    connectionString: process.env.TEST_MIGRATION_DATABASE_URL,
+    connectionTimeoutMillis: 5000,
+  });
+  await admin.connect();
+  const token = randomBytes(32).toString("base64url");
+  const tokenHash = sha256Hex(token);
+  const now = new Date();
+  const context = await browser.newContext();
+  let userId: string | null = null;
+  try {
+    userId = (
+      await admin.query<{ id: string }>(
+        `INSERT INTO public.users (issuer, subject, display_name, role, active, created_at)
+         VALUES ($1, 'stu-focus', 'Học sinh Focus E2E', 'student', true, $2)
+         RETURNING id`,
+        [`https://tickets-focus-e2e.invalid/${randomUUID()}`, now],
+      )
+    ).rows[0]!.id;
+    await admin.query(
+      `INSERT INTO public.auth_sessions
+         (token_hash, status, user_id, oidc_request, created_at, last_seen_at, expires_at, handshake_hash, auth_claimed)
+       VALUES ($1, 'authenticated', $2, NULL, $3, $3, $4, NULL, false)`,
+      [tokenHash, userId, now, new Date(now.getTime() + 600_000)],
+    );
+    await context.addCookies([
+      {
+        name: "doan2_session",
+        value: token,
+        domain: "127.0.0.1",
+        path: "/",
+        httpOnly: true,
+        sameSite: "Lax",
+      },
+    ]);
+    const page = await context.newPage();
+    // Lets the test decide when queued animation frames run, as a loaded
+    // phone would: after the user has already moved on to another field.
+    await page.addInitScript(() => {
+      const scope = window as unknown as {
+        holdFrames: boolean;
+        releaseFrames: () => void;
+      };
+      const real = window.requestAnimationFrame.bind(window);
+      const held: FrameRequestCallback[] = [];
+      scope.holdFrames = false;
+      window.requestAnimationFrame = (callback) =>
+        scope.holdFrames ? held.push(callback) : real(callback);
+      scope.releaseFrames = () => {
+        scope.holdFrames = false;
+        for (const callback of held.splice(0)) callback(performance.now());
+      };
+    });
+    await page.goto("/tickets");
+
+    const save = page.getByRole("button", { name: "Lưu nháp thủ công" });
+    await waitHydratedEnabledButton(save);
+    const editTitle = page.locator("#ticket-edit-title");
+    const editBody = page.locator("#ticket-edit-body");
+
+    await page.locator("#ticket-create-title").fill("Tiêu đề thứ nhất");
+    await page.locator("#ticket-create-body").fill("Nội dung thứ nhất");
+    await page.evaluate(() => {
+      (window as unknown as { holdFrames: boolean }).holdFrames = true;
+    });
+    await save.click();
+    await expect(editTitle).toHaveValue("Tiêu đề thứ nhất");
+
+    await editBody.focus();
+    await page.evaluate(() =>
+      (window as unknown as { releaseFrames: () => void }).releaseFrames(),
+    );
+    await page.keyboard.insertText(" bổ sung");
+    await expect(editTitle).toHaveValue("Tiêu đề thứ nhất");
+    await expect(editBody).toHaveValue(/ bổ sung/);
+
+    // Without a competing interaction the new draft still receives focus.
+    // Unsaved edits keep the old draft open, so put its saved text back first.
+    await editBody.fill("Nội dung thứ nhất");
+    await page.locator("#ticket-create-title").fill("Tiêu đề thứ hai");
+    await page.locator("#ticket-create-body").fill("Nội dung thứ hai");
+    await save.click();
+    await expect(editTitle).toHaveValue("Tiêu đề thứ hai");
+    await expect(editTitle).toBeFocused();
+  } finally {
+    await context.close();
+    if (userId) {
+      await admin.query("BEGIN");
+      await admin.query("SET LOCAL doan2.allow_test_cleanup = 'on'");
+      for (const table of [
+        "ticket_event_sources",
+        "ticket_event_dependencies",
+        "ticket_events",
+        "advisory_ticket_sources",
+        "advisory_ticket_dependencies",
+        "advisory_tickets",
+      ]) {
+        await admin.query(
+          `DELETE FROM public.${table} WHERE ${
+            table === "advisory_tickets"
+              ? "id IN (SELECT id FROM public.advisory_tickets WHERE owner_id = $1)"
+              : table === "ticket_event_sources" ||
+                  table === "ticket_event_dependencies"
+                ? "event_id IN (SELECT e.id FROM public.ticket_events e JOIN public.advisory_tickets t ON t.id = e.ticket_id WHERE t.owner_id = $1)"
+                : "ticket_id IN (SELECT id FROM public.advisory_tickets WHERE owner_id = $1)"
+          }`,
+          [userId],
+        );
+      }
+      await admin.query("DELETE FROM public.auth_sessions WHERE user_id = $1", [
+        userId,
+      ]);
+      await admin.query("DELETE FROM public.users WHERE id = $1", [userId]);
+      await admin.query("COMMIT");
+    }
+    await admin.end();
+  }
+});

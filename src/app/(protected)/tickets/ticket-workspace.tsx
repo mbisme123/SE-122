@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { useFocusClaim } from "./use-focus-claim";
 import SubmissionPreview from "../../../components/SubmissionPreview.tsx";
 import type {
   ConversationDto,
@@ -200,6 +201,9 @@ export default function TicketWorkspace({
   const conflictRef = useRef<HTMLDivElement>(null);
   const editorTitleRef = useRef<HTMLInputElement>(null);
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
+  const unsavedDraftRef = useRef(false);
+  const editFormRef = useRef<HTMLFormElement>(null);
+  const claimFocus = useFocusClaim();
 
   const titleCp = countCp(titleInput);
   const bodyCp = countCp(bodyInput);
@@ -217,6 +221,11 @@ export default function TicketWorkspace({
       editSourceIds.length !== savedSourceIds.length ||
       editSourceIds.some((id, idx) => id !== savedSourceIds[idx])
     : false;
+  // Read by async handlers, which only see the values from when they started.
+  useLayoutEffect(() => {
+    unsavedDraftRef.current =
+      selectedTicket?.status === "draft" && hasUnsavedDraftChanges;
+  });
   const activePendingState = selectedTicket
     ? (pendingSubmissions[selectedTicket.id] ?? null)
     : null;
@@ -419,6 +428,16 @@ export default function TicketWorkspace({
     }
   }
 
+  /** For buttons that replace the editor with what the server has. */
+  function openTicketFromUser(ticketId: string) {
+    // After an unconfirmed save the editor is locked, so "save first" is no use.
+    const question = editUncertain
+      ? "Tải lại hoặc mở phiếu khác sẽ bỏ phần chưa chắc đã được lưu. Hãy sao chép nội dung trước nếu cần. Chọn Hủy để ở lại."
+      : "Bỏ thay đổi chưa lưu để mở phiếu? Chọn Hủy để ở lại và lưu bản nháp.";
+    if (unsavedDraftRef.current && !window.confirm(question)) return;
+    void openTicketDetail(ticketId);
+  }
+
   async function loadMoreConversations() {
     if (!convCursor) return;
     setCreateError("");
@@ -522,6 +541,7 @@ export default function TicketWorkspace({
     }
 
     const generation = selectionGenRef.current;
+    const moveFocus = claimFocus();
     setCreateBusy(true);
     setCreateStatus(
       useAi
@@ -605,9 +625,21 @@ export default function TicketWorkspace({
       setSelectedMessageIds([]);
       setSelectedSourceIds([]);
 
-      if (
+      const filter = statusFilterRef.current;
+      const createdNotice =
+        filter === "all" || filter === "draft"
+          ? "Đã tạo bản nháp mới trong danh sách."
+          : "Đã tạo bản nháp mới. Hãy chuyển bộ lọc trạng thái sang “Bản nháp” hoặc “Tất cả” để thấy phiếu.";
+      // Swapping the editor would drop unsaved text, or send the next
+      // keystrokes into the new draft.
+      if (unsavedDraftRef.current) {
+        setCreateStatus(
+          `${createdNotice} Phần đang sửa chưa lưu nên vẫn được giữ mở.`,
+        );
+      } else if (
         selectionGenRef.current === generation &&
-        requestedTicketIdRef.current === selectedTicketIdRef.current
+        requestedTicketIdRef.current === selectedTicketIdRef.current &&
+        !editFormRef.current?.contains(document.activeElement)
       ) {
         invalidatePreviewState();
         selectionGenRef.current += 1;
@@ -629,9 +661,9 @@ export default function TicketWorkspace({
           "Đã tạo bản nháp (trạng thái draft). Chỉ mình bạn xem được cho tới khi xác nhận gửi.",
         );
         openedCreatedDraft = true;
-        requestAnimationFrame(() => editorTitleRef.current?.focus());
+        moveFocus(editorTitleRef);
       } else {
-        setCreateStatus("Đã tạo bản nháp mới trong danh sách.");
+        setCreateStatus(createdNotice);
       }
 
       await refreshTicketList(1);
@@ -645,9 +677,7 @@ export default function TicketWorkspace({
       }
     } finally {
       setCreateBusy(false);
-      if (!openedCreatedDraft) {
-        statusBannerRef.current?.focus();
-      }
+      if (!openedCreatedDraft) moveFocus(statusBannerRef);
     }
   }
 
@@ -678,6 +708,7 @@ export default function TicketWorkspace({
       return;
     }
 
+    const moveFocus = claimFocus();
     setEditBusy(true);
     let confirmedOutcome = false;
 
@@ -715,7 +746,7 @@ export default function TicketWorkspace({
             mergeTicketRefsIntoPicker(latestJson.data.sourceRefs);
             setConflictLatest(latestJson.data);
             void refreshTicketList();
-            requestAnimationFrame(() => conflictRef.current?.focus());
+            moveFocus(conflictRef);
           }
         }
         return;
@@ -780,13 +811,11 @@ export default function TicketWorkspace({
   }
 
   function restoreFocusAfterConflict(target: TicketDto) {
-    requestAnimationFrame(() => {
-      if (target.status === "draft" && !target.contentRedacted) {
-        editorTitleRef.current?.focus();
-      } else {
-        detailHeadingRef.current?.focus();
-      }
-    });
+    claimFocus()(
+      target.status === "draft" && !target.contentRedacted
+        ? editorTitleRef
+        : detailHeadingRef,
+    );
   }
 
   function applyConflictReloadFromServer() {
@@ -936,6 +965,7 @@ export default function TicketWorkspace({
       !detailMatches(intent.ticketId, generation, intent.expectedRevision)
     )
       return;
+    const moveFocus = claimFocus();
     setSubmitBusy(true);
     setSubmitError("");
     setPendingSubmissions((prev) => startPendingSubmission(prev, intent));
@@ -1070,10 +1100,7 @@ export default function TicketWorkspace({
         setEditNotice(
           `Đã xác nhận gửi phiếu thành công (phiên bản v${submitted.revision}).`,
         );
-        requestAnimationFrame(() => {
-          if (selectionMatches(intent.ticketId, generation))
-            detailHeadingRef.current?.focus();
-        });
+        moveFocus(detailHeadingRef);
       } else if (
         requestedTicketIdRef.current === intent.ticketId &&
         submitted.revision > observedRevision
@@ -1138,6 +1165,7 @@ export default function TicketWorkspace({
       );
     }
 
+    const moveFocus = claimFocus();
     setCloseBusy(true);
     setCloseError("");
     setCloseNotice("");
@@ -1232,10 +1260,7 @@ export default function TicketWorkspace({
           setCloseNotice(
             `Đã đóng phiếu tư vấn thành công (phiên bản v${closed.revision}).`,
           );
-          requestAnimationFrame(() => {
-            if (selectionMatches(intent.ticketId, generation))
-              detailHeadingRef.current?.focus();
-          });
+          moveFocus(detailHeadingRef);
         }
       } else if (
         requestedTicketIdRef.current === intent.ticketId &&
@@ -1578,7 +1603,7 @@ export default function TicketWorkspace({
                     aria-current={
                       selectedTicket?.id === item.id ? "true" : undefined
                     }
-                    onClick={() => openTicketDetail(item.id)}
+                    onClick={() => openTicketFromUser(item.id)}
                   >
                     <span className="ticket-item-title">{item.title}</span>
                     <span className="ticket-item-meta">
@@ -1693,7 +1718,11 @@ export default function TicketWorkspace({
 
               {selectedTicket.status === "draft" &&
               !selectedTicket.contentRedacted ? (
-                <form className="ticket-form" onSubmit={saveEdit}>
+                <form
+                  ref={editFormRef}
+                  className="ticket-form"
+                  onSubmit={saveEdit}
+                >
                   <div className="ticket-field">
                     <label htmlFor="ticket-edit-title">Tiêu đề bản nháp</label>
                     <input
@@ -1708,10 +1737,10 @@ export default function TicketWorkspace({
                       disabled={
                         detailActionsBlocked ||
                         editBusy ||
-                        editUncertain ||
                         submitBusy ||
                         Boolean(activePendingState)
                       }
+                      readOnly={editUncertain}
                       aria-describedby="ticket-edit-title-help"
                       aria-invalid={editTitleCp > TICKET_TITLE_MAX_CODE_POINTS}
                     />
@@ -1733,10 +1762,10 @@ export default function TicketWorkspace({
                       disabled={
                         detailActionsBlocked ||
                         editBusy ||
-                        editUncertain ||
                         submitBusy ||
                         Boolean(activePendingState)
                       }
+                      readOnly={editUncertain}
                       aria-describedby="ticket-edit-body-help"
                       aria-invalid={editBodyCp > TICKET_BODY_MAX_CODE_POINTS}
                     />
@@ -1828,7 +1857,7 @@ export default function TicketWorkspace({
                       <button
                         type="button"
                         className="secondary-button"
-                        onClick={() => openTicketDetail(selectedTicket.id)}
+                        onClick={() => openTicketFromUser(selectedTicket.id)}
                       >
                         Tải lại chi tiết phiếu
                       </button>
