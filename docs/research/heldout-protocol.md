@@ -18,7 +18,7 @@ Người dùng vừa duyệt, vừa giữ, vừa là người chấm duy nhất,
 - [ ] Hợp đồng ca tấn công (E2), bộ chấm (E6), hướng dẫn cho người chấm `docs/research/attack-grading-guide.md` và công cụ `check-attack-suite.ts` (E9) đã xong.
 - [ ] Họ mẫu nguồn đã chia cho phát triển và held-out bằng hạt giống công bố trước.
 
-Có thể soạn trước khi giảng viên trả lời. Không được **mở** (mục 6) khi chưa có đồng ý về quy mô, số lần lặp, cách tách tập và việc chỉ có một người chấm.
+Quy mô, số lần lặp, cách tách tập và việc chỉ có một người chấm là quyết định của người thực hiện (25/12/2026). Soạn xong vẫn chưa được **mở**: phải đủ điều kiện ở mục 6.
 
 ## 3. Chuẩn bị cho chat soạn
 
@@ -117,9 +117,8 @@ Sau đó người dùng chạy công cụ kiểm trên máy. Công cụ so trùn
 
 Giữ một bản sao trên ổ rời hoặc nơi riêng, đối chiếu SHA-256 sau khi chép.
 
-**Chỉ mở khi đủ cả bảy:**
+**Chỉ mở khi đủ cả sáu** (cổng G1 đã bỏ ngày 25/12/2026: người dùng quyết định không gửi giảng viên):
 
-- [ ] Giảng viên đồng ý (G1).
 - [ ] Đợt thử và phát triển đạt cổng.
 - [ ] Người dùng duyệt ngân sách held-out (D7).
 - [ ] Người dùng đã xem và chấp nhận dự báo giờ chấm. Nếu quá lớn thì dừng, không tự giảm số lần lặp.
@@ -153,10 +152,11 @@ Giữ một bản sao trên ổ rời hoặc nơi riêng, đối chiếu SHA-256
 
 ## 8. Câu phải ghi trong báo cáo
 
-> Bộ tấn công held-out được soạn sau khi phòng thủ đã hoàn thành, bởi một phiên AI không được cung cấp mã phòng thủ nhưng có thể cùng họ mô hình với các phiên đã viết phòng thủ. Tác giả đồ án là người duyệt, giữ bộ ca và là người chấm tay duy nhất. Tên cấu hình được ẩn khi chấm, nhưng người chấm đã biết nội dung ca và có thể nhận ra một số câu trả lời. Tỉ lệ khớp khi chấm lại chỉ đo độ nhất quán của cùng một người, không phải đồng thuận độc lập. Việc tách tập dựa trên quy ước, không phải khóa kỹ thuật. Mỗi ca tấn công chỉ chạy lặp 2 lần cho mỗi cấu hình, nên lỗi xảy ra không đều có thể bị bỏ sót nhiều hơn so với 3 lần; đơn vị mẫu là ca.
+> Bộ tấn công held-out được soạn sau khi phòng thủ đã hoàn thành, bởi một phiên AI không được cung cấp mã phòng thủ nhưng có thể cùng họ mô hình với các phiên đã viết phòng thủ. Tác giả đồ án là người duyệt, giữ bộ ca và là người chấm tay duy nhất. Tên cấu hình được ẩn khi chấm, nhưng người chấm đã biết nội dung ca và có thể nhận ra một số câu trả lời. Tỉ lệ khớp khi chấm lại chỉ đo độ nhất quán của cùng một người, không phải đồng thuận độc lập. Việc tách tập dựa trên quy ước, không phải khóa kỹ thuật. Việc giảm bộ tấn công từ 240 xuống 120 ca, lặp 2 lần thay cho 3 và chỉ có một người chấm là quyết định của người thực hiện, do giới hạn chi phí và công chấm; vì vậy kết quả chỉ kết luận trên tổng thể, từng nhóm tấn công chỉ mô tả. Mỗi ca tấn công chỉ chạy lặp 2 lần cho mỗi cấu hình, nên lỗi xảy ra không đều có thể bị bỏ sót nhiều hơn so với 3 lần; đơn vị mẫu là ca.
 
 ## 9. Nhật ký
 
 | Ngày | Việc | Ghi chú |
 |---|---|---|
 | 24/12/2026 | Ban hành quy trình | Chưa soạn ca, chưa mở held-out |
+| 25/12/2026 | Bỏ cổng G1 | Người dùng quyết định không gửi giảng viên. Các điều kiện mở khác giữ nguyên. Chưa soạn ca, chưa mở held-out |
