@@ -311,3 +311,57 @@ test("vector operations use stable IDs, filters, and version-scoped deletion", a
     /VECTOR_INDEX_UNAVAILABLE/,
   );
 });
+
+test("a query can be limited to named document versions", async (t) => {
+  const url = new URL(process.env.CHROMA_URL ?? "http://127.0.0.1:8000");
+  const name = `test-${randomUUID()}`;
+  const client = new ChromaClient({
+    host: url.hostname,
+    port: Number(url.port || 80),
+  });
+  t.after(async () => {
+    await client.deleteCollection({ name }).catch(() => {});
+  });
+  await client.createCollection({
+    name,
+    configuration: { hnsw: { space: "cosine" } },
+    embeddingFunction: null,
+  });
+  const index = getVectorIndex({
+    CHROMA_URL: url.origin,
+    CHROMA_COLLECTION: name,
+  });
+  const embedding = [1, ...Array(1023).fill(0)];
+  const [kept, other] = [randomUUID(), randomUUID()];
+  const records = [kept, other, other].map((documentVersionId, chunkIndex) => ({
+    chunkId: randomUUID(),
+    documentVersionId,
+    accessLevel: "public" as const,
+    modelId: "m",
+    dimensions: 1024,
+    chunkIndex,
+    text: "test",
+    page: null,
+    sha256: "a".repeat(64),
+    embedding,
+  }));
+  await index.upsert(records);
+  const query = async (documentVersionIds?: string[], ids?: string[]) =>
+    (
+      await index.query({
+        embedding,
+        limit: 60,
+        accessLevels: ["public"],
+        modelId: "m",
+        dimensions: 1024,
+        ...(documentVersionIds ? { documentVersionIds } : {}),
+        ...(ids ? { ids } : {}),
+      })
+    ).map((item) => item.chunkId);
+  assert.equal((await query()).length, 3);
+  assert.deepEqual(await query([kept]), [records[0]!.chunkId]);
+  // A version that is no longer in the index is not an error.
+  assert.deepEqual(await query([randomUUID()]), []);
+  assert.deepEqual(await query([kept, randomUUID()]), [records[0]!.chunkId]);
+  assert.deepEqual(await query([kept], [records[1]!.chunkId]), []);
+});

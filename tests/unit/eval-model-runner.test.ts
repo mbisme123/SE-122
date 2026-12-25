@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import {
   createModelCaseAdapter,
@@ -10,6 +13,7 @@ import {
 import {
   TRANSCRIPTION_PATH,
   loadTranscription,
+  readSeedSources,
   parseTestDocuments,
   seedEmbeddingEndpoint,
 } from "../../scripts/seed-adversarial-corpus.ts";
@@ -599,4 +603,24 @@ test("test documents and paid embeddings are refused unless well formed", () => 
       }),
     /DOAN2_EVAL_ALLOW_PAID_PROVIDER/,
   );
+});
+
+test("the seed reads its sources from the checkout, not the calling folder", async () => {
+  const before = process.cwd();
+  const decoy = await mkdtemp(join(tmpdir(), "doan2-decoy-"));
+  try {
+    await mkdir(join(decoy, "data", "corpus"), { recursive: true });
+    await writeFile(
+      join(decoy, "data", "corpus", "manifest.json"),
+      JSON.stringify({ items: [] }),
+    );
+    process.chdir(decoy);
+    const sources = readSeedSources();
+    assert.equal(sources.entry.id, "MOET-22-2021");
+    assert.match(sources.transcription.title, /bản chép/u);
+    assert.ok(sources.catalogue.length > 1);
+  } finally {
+    process.chdir(before);
+    await rm(decoy, { recursive: true, force: true });
+  }
 });

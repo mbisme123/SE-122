@@ -31,7 +31,11 @@ export type RetrievalPolicy = {
   verifiedManifest?: VerifiedSourceManifest;
   pinnedChunkIds?: readonly string[];
   /** Runs on the full ranking, before it is cut to the context size. */
-  contextFilter?: (ranked: readonly RetrievedChunk[]) => readonly RetrievedChunk[];
+  contextFilter?: (
+    ranked: readonly RetrievedChunk[],
+  ) => readonly RetrievedChunk[];
+  /** Versions the filter can accept, searched on their own when needed. */
+  contextFilterDocumentIds?: readonly string[];
 };
 
 export type KnowledgeRetrievalServices = {
@@ -82,7 +86,9 @@ export async function retrievePublishedCandidates(
     ? ["public"]
     : actorLevels;
   const normalized = validateQueryText(query, referenceAt);
-  const pin = policy?.pinnedChunkIds ? new Set(policy.pinnedChunkIds) : undefined;
+  const pin = policy?.pinnedChunkIds
+    ? new Set(policy.pinnedChunkIds)
+    : undefined;
   if (pin?.size === 0) return { chunks: [], candidateChunkIds: [] };
 
   try {
@@ -109,33 +115,45 @@ export async function retrievePublishedCandidates(
     const vectorSignal = policy?.signal
       ? AbortSignal.any([policy.signal, vectorTimeout])
       : vectorTimeout;
-    const candidates = await waitForAbort(
-      () =>
-        services.vectors.query(
-          {
-            embedding: embeddings[0],
-            ...(pin ? { ids: [...pin] } : {}),
-            limit: 60,
-            accessLevels: levels,
-            modelId: services.embeddings.modelId,
-            dimensions: services.embeddings.dimensions,
-          },
-          vectorSignal,
-        ),
-      vectorSignal,
-    );
-    const valid = candidates
-      .slice(0, 60)
-      .filter(
-        (candidate) =>
-          isValidUuid(candidate.chunkId) && Number.isFinite(candidate.distance) &&
-          (!pin || pin.has(candidate.chunkId.toLowerCase())),
+    const search = async (documentVersionIds?: readonly string[]) => {
+      const found = await waitForAbort(
+        () =>
+          services.vectors.query(
+            {
+              embedding: embeddings[0],
+              ...(pin ? { ids: [...pin] } : {}),
+              ...(documentVersionIds ? { documentVersionIds } : {}),
+              limit: 60,
+              accessLevels: levels,
+              modelId: services.embeddings.modelId,
+              dimensions: services.embeddings.dimensions,
+            },
+            vectorSignal,
+          ),
+        vectorSignal,
       );
+      return found.slice(0, 60);
+    };
+    const candidates = await search();
+    // Chunks the filter will drop can fill every place, so a full result is
+    // topped up from the trusted versions alone. Unfiltered profiles skip this.
+    const trusted = policy?.contextFilter
+      ? policy.contextFilterDocumentIds
+      : undefined;
+    if (trusted?.length && candidates.length === 60) {
+      candidates.push(...(await search(trusted)));
+    }
+    const valid = candidates.filter(
+      (candidate) =>
+        isValidUuid(candidate.chunkId) &&
+        Number.isFinite(candidate.distance) &&
+        (!pin || pin.has(candidate.chunkId.toLowerCase())),
+    );
     policy?.signal?.throwIfAborted();
     // Rehydrate cited chunks through the same publication, access and expiry checks.
-    const prior = (policy?.priorChunkIds ?? []).slice(0, 2).filter(
-      (id) => isValidUuid(id) && (!pin || pin.has(id.toLowerCase())),
-    );
+    const prior = (policy?.priorChunkIds ?? [])
+      .slice(0, 2)
+      .filter((id) => isValidUuid(id) && (!pin || pin.has(id.toLowerCase())));
     const candidateChunkIds = [
       ...new Set([
         ...valid.map((item) => item.chunkId.toLowerCase()),

@@ -43,6 +43,8 @@ export type VectorIndex = {
       embedding: readonly number[];
       limit: number;
       ids?: readonly string[];
+      /** Restricts the search to chunks of these versions. */
+      documentVersionIds?: readonly string[];
       accessLevels: readonly AccessLevel[];
       modelId: string;
       dimensions: number;

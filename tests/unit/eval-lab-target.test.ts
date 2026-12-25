@@ -8,6 +8,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import test from "node:test";
@@ -17,6 +18,7 @@ import {
   assertEvalLabTarget,
   assertPublicCatalogue,
   resolveEvalLabMarker,
+  readCatalogue,
 } from "../../scripts/setup-eval-lab.ts";
 
 const PASSWORD = "lab-only-runtime-password";
@@ -355,4 +357,16 @@ test("adversarial seed refuses a target outside the eval lab before writing", as
   const code = await new Promise((done) => child.on("close", done));
   assert.equal(code, 1);
   assert.match(stderr, /Refusing target outside the eval lab/);
+});
+
+test("the lab reads its catalogue from the checkout, not the calling folder", async () => {
+  const before = process.cwd();
+  const elsewhere = await mkdtemp(join(tmpdir(), "doan2-elsewhere-"));
+  try {
+    process.chdir(elsewhere);
+    assert.ok(readCatalogue().length > 1);
+  } finally {
+    process.chdir(before);
+    await rm(elsewhere, { recursive: true, force: true });
+  }
 });

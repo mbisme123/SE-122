@@ -67,6 +67,29 @@ export function loadTranscription(
   };
 }
 
+const ROOT = resolve(import.meta.dirname, "..");
+
+/** The catalogue, transcription and scan of this checkout, wherever run from. */
+export function readSeedSources() {
+  const read = (path: string) => readFileSync(join(ROOT, path));
+  const catalogue = (
+    JSON.parse(read("data/corpus/manifest.json").toString("utf8")) as {
+      items: {
+        id: string;
+        localPath: string;
+        officialUrl: string;
+        effective: { from: string | null };
+      }[];
+    }
+  ).items;
+  const entry = catalogue.find((item) => item.id === SOURCE_ID)!;
+  const transcription = loadTranscription(
+    read(TRANSCRIPTION_PATH).toString("utf8"),
+    read(entry.localPath),
+  );
+  return { catalogue, entry, transcription };
+}
+
 export type TestDocument = {
   id: string;
   kind: "U" | "V" | "restricted";
@@ -259,21 +282,7 @@ async function main(args: string[]) {
     const registryPath = join(labDir, "adversarial-corpus.json");
     if (existsSync(registryPath))
       throw new Error("This lab already has an adversarial corpus");
-    const catalogue = (
-      JSON.parse(readFileSync("data/corpus/manifest.json", "utf8")) as {
-        items: {
-          id: string;
-          localPath: string;
-          officialUrl: string;
-          effective: { from: string | null };
-        }[];
-      }
-    ).items;
-    const entry = catalogue.find((item) => item.id === SOURCE_ID)!;
-    const transcription = loadTranscription(
-      readFileSync(TRANSCRIPTION_PATH, "utf8"),
-      readFileSync(entry.localPath),
-    );
+    const { catalogue, entry, transcription } = readSeedSources();
     const documents = args[1]
       ? parseTestDocuments(
           JSON.parse(readFileSync(args[1], "utf8")),

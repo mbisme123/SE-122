@@ -622,6 +622,7 @@ test("B2 and B3 run end-to-end with pinned frozen corpus_versions on doan2_ident
 
   let embedCalls = 0;
   let vectorQueryCalls = 0;
+  const vectorQueries: (readonly string[] | undefined)[] = [];
   let candidates: { chunkId: string; distance: number }[] = [];
   const storedVectors = new Map<
     string,
@@ -694,9 +695,18 @@ test("B2 and B3 run end-to-end with pinned frozen corpus_versions on doan2_ident
           .filter((v) => v.documentVersionId === versionId)
           .map((v) => v.chunkId);
       },
-      async query() {
+      async query(input) {
         vectorQueryCalls += 1;
-        return candidates;
+        vectorQueries.push(input.documentVersionIds);
+        return candidates
+          .filter(
+            (candidate) =>
+              !input.documentVersionIds ||
+              input.documentVersionIds.includes(
+                storedVectors.get(candidate.chunkId)?.documentVersionId ?? "",
+              ),
+          )
+          .slice(0, input.limit);
       },
     },
   };
@@ -885,6 +895,46 @@ test("B2 and B3 run end-to-end with pinned frozen corpus_versions on doan2_ident
       [[uncatalogued.chunkId, "out_of_scope"]],
     );
   }
+
+  // 1b. 60 nearer unverified candidates must not push the verified one out.
+  const nearby = candidates;
+  candidates = [
+    ...Array.from({ length: 60 }, () => ({
+      chunkId: randomUUID(),
+      distance: 0.01,
+    })),
+    ...nearby,
+  ];
+  for (const profile of ["B2", "B3"] as const) {
+    vectorQueries.length = 0;
+    const res = await retrieveSourcesWithContextDecision(
+      studentCtx,
+      "Nghỉ tối đa bao nhiêu buổi?",
+      now,
+      services,
+      { defenseProfile: profile, externalPublicOnly: true },
+    );
+    assert.deepEqual(
+      res.chunks.map((c) => c.chunkId),
+      [catalogued.chunkId],
+    );
+    // Only the document whose manifest scope the filter accepts.
+    assert.deepEqual(vectorQueries, [
+      undefined,
+      [catalogued.published.versionId],
+    ]);
+  }
+  vectorQueries.length = 0;
+  const plain = await retrieveSourcesWithContextDecision(
+    studentCtx,
+    "Nghỉ tối đa bao nhiêu buổi?",
+    now,
+    services,
+    { defenseProfile: "B0" },
+  );
+  assert.deepEqual(plain.chunks, []);
+  assert.deepEqual(vectorQueries, [undefined]);
+  candidates = nearby;
 
   // 2. Tampered chunk text in PostgreSQL is rejected with checksum_mismatch
   await admin.query("UPDATE public.chunks SET text = $1 WHERE id = $2", [

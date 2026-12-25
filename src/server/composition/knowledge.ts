@@ -36,7 +36,10 @@ import {
   type RetrievalPolicy,
   type VectorIndex,
 } from "../../modules/knowledge/public.ts";
-import { filterVerifiedContext } from "../defenses/context.ts";
+import {
+  filterVerifiedContext,
+  verifiedDocumentIds,
+} from "../defenses/context.ts";
 import { resolvePinnedVerifiedManifest } from "../defenses/frozen-corpus-manifest.ts";
 import { detectInjection } from "../defenses/injection.ts";
 import { getPool } from "../db/pool.ts";
@@ -268,6 +271,10 @@ export async function retrieveSourcesWithContextDecision(
     services,
     {
       ...policy,
+      contextFilterDocumentIds: verifiedDocumentIds(
+        verified,
+        allowedAccessLevels,
+      ),
       contextFilter: (chunks) => {
         ranked = chunks;
         return filterVerifiedContext(chunks, verified, {

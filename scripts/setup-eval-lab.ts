@@ -264,9 +264,12 @@ type CatalogueItem = {
 
 export type MissingSource = { id: string; reason: string };
 
-function readCatalogue(): CatalogueItem[] {
+// Corpus files belong to this checkout, wherever the command is run from.
+const fromCheckout = (path: string) => resolve(import.meta.dirname, "..", path);
+
+export function readCatalogue(): CatalogueItem[] {
   const { items } = JSON.parse(
-    readFileSync("data/corpus/manifest.json", "utf8"),
+    readFileSync(fromCheckout("data/corpus/manifest.json"), "utf8"),
   ) as { items: CatalogueItem[] };
   assertPublicCatalogue(items);
   return items;
@@ -371,11 +374,11 @@ async function buildCorpus(
       skip(`not a PDF (${item.mediaType})`);
       continue;
     }
-    if (!existsSync(item.localPath)) {
+    if (!existsSync(fromCheckout(item.localPath))) {
       skip(`file not in checkout: ${item.localPath}`);
       continue;
     }
-    const bytes = readFileSync(item.localPath);
+    const bytes = readFileSync(fromCheckout(item.localPath));
     if (createHash("sha256").update(bytes).digest("hex") !== item.sha256)
       throw new Error(`SHA-256 differs from the catalogue: ${item.localPath}`);
     if (bytes.byteLength > 10 * 1024 * 1024) {
@@ -439,7 +442,8 @@ async function buildCorpus(
 
 /** Catalogue ids that a development set cites but the corpus does not hold. */
 function missingDevelopmentSources(missing: MissingSource[]): string[] {
-  const text = DEVELOPMENT_SETS.filter((path) => existsSync(path))
+  const text = DEVELOPMENT_SETS.map(fromCheckout)
+    .filter((path) => existsSync(path))
     .map((path) => readFileSync(path, "utf8"))
     .join("\n");
   return missing.map((entry) => entry.id).filter((id) => text.includes(id));

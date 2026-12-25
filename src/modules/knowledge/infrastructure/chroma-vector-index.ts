@@ -164,6 +164,15 @@ export function createChromaVectorIndex(options: {
               { accessLevel: { $in: [...input.accessLevels] } },
               { modelId: { $eq: input.modelId } },
               { dimensions: { $eq: input.dimensions } },
+              ...(input.documentVersionIds
+                ? [
+                    {
+                      documentVersionId: {
+                        $in: [...input.documentVersionIds],
+                      },
+                    },
+                  ]
+                : []),
             ],
           },
           include: [IncludeEnum.distances],

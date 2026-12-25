@@ -226,6 +226,27 @@ export function filterVerifiedContext(
   return { accepted, dropped, notRetrieved };
 }
 
+/**
+ * Versions holding at least one chunk the filter could accept for this actor.
+ * Only narrows a search: the filter still judges every chunk.
+ */
+export function verifiedDocumentIds(
+  manifest: VerifiedSourceManifest,
+  allowedAccessLevels: readonly AccessLevel[],
+): string[] {
+  const levels = new Set(allowedAccessLevels);
+  const ids = new Set<string>();
+  for (const { entry } of indexVerifiedChunks(manifest).values()) {
+    if (
+      entry.scope === ACADEMIC_CONTEXT_SCOPE &&
+      levels.has(entry.accessLevel)
+    ) {
+      ids.add(entry.documentVersionId.toLowerCase());
+    }
+  }
+  return [...ids];
+}
+
 /** Ticket replies cite public sources only; keeps the caller's chunk shape. */
 export function filterTicketReplyContext<
   T extends Omit<RetrievedChunk, "accessLevel">,
