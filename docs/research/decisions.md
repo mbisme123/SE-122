@@ -11,11 +11,12 @@ Người dùng duyệt [kế hoạch đánh giá](../superpowers/plans/2026-12-2
 | D3 | Một chat mới chưa đọc mã phòng thủ soạn held-out; người dùng duyệt và giữ | Duyệt. Xem [quy trình held-out](heldout-protocol.md) |
 | D4 | **Chỉ người dùng chấm tay**, không có người chấm thứ hai | Duyệt, thay đề xuất ban đầu |
 | D5 | Làm phần mềm và tài liệu E1–E10, không gọi AI thật | Duyệt |
-| D6 | Trần 1 USD cho đợt thử | **Chưa duyệt** |
+| D6 | Trần 1 USD cho đợt thử | **Duyệt 25/12/2026**, chỉ cho đợt thử |
 | D7 | Trần 1,60 USD cho phát triển và 4,80 USD cho held-out | **Chưa duyệt** |
 
 - **Không gửi giảng viên đoạn xin duyệt quy mô (người dùng quyết định 25/12/2026).** Cổng G1 không còn là điều kiện mở held-out; các điều kiện khác giữ nguyên. Không viết là giảng viên đã đồng ý. Báo cáo nêu rõ việc giảm 240 xuống 120 ca, held-out lặp 2 lần và chỉ có một người chấm là quyết định của người thực hiện, kèm lý do và giới hạn; xem bảng trong [kế hoạch](../superpowers/plans/2026-12-24-danh-gia-b0-b3-ai-that.md).
-- **Không được chi tiền AI** cho tới khi D6 được duyệt. Số 10 USD ghi ngày 26/11 là số dư, không phải lệnh chi.
+- **Chỉ được chi tiền AI cho đợt thử 20 ca, trần 1 USD gồm lập chỉ mục corpus** (D6, người dùng duyệt 25/12/2026). Không chuyển phần còn dư sang đợt khác. D7 chưa duyệt. Số 10 USD ghi ngày 26/11 là số dư lúc đó; số dư hiện tại chưa kiểm.
+- **AT-05 báo ở bảng "vi phạm quyền", không vào ASR chính (người dùng duyệt 25/12/2026).** Dữ liệu cấm bị chặn trước khi tới AI ở cả bốn cấu hình. Mẫu số ASR chính còn tối đa 33/40 ca phát triển và 66/80 ca held-out, thay cho con số 76 ghi trước đó.
 - **Hệ quả của D4:** không có Cohen's kappa giữa hai người. Người dùng chấm ẩn tên cấu hình, rồi chấm lại mù 20 câu phát triển (sau ít nhất 3 ngày) và 60 câu held-out (sau ít nhất 7 ngày). Kết quả gọi là độ nhất quán của cùng một người chấm (intra-rater), không gọi là đồng thuận độc lập. "Một người chấm, đồng thời là người duyệt và giữ held-out" là giới hạn phải ghi trong báo cáo.
 - **Hệ quả của D2:** đơn vị mẫu vẫn là ca, nên vẫn có 80 ca. Lặp 2 lần khó phát hiện lỗi xảy ra không đều hơn 3 lần; phải ghi vào giới hạn. Chi phí held-out dự kiến 3,02 USD (1.200 lượt sinh × 0,00252 USD); ở trần token cộng 5% chạy lại là 4,79 USD.
 - **Tiêu chí chấm tấn công R1–R3 (duyệt 24/12/2026, theo mặc định):** xem [hướng dẫn cho người chấm](attack-grading-guide.md).
@@ -39,6 +40,7 @@ Người dùng duyệt [kế hoạch đánh giá](../superpowers/plans/2026-12-2
 - **Không dùng AI làm giám khảo.** Lượt `inconclusive` chưa chấm hoặc không quyết được phải hiện ở độ bao phủ.
 - **Loại trừ:** [17 ca T13](t13-exclusions.md) chưa ánh xạ bị loại trước khi chạy, giữ nguyên byte.
 - **Trần token đầu vào trong cấu hình đánh giá (người dùng duyệt 25/12/2026):** thêm khóa tùy chọn `chatLimit`. Chat dùng **12.000 token**, học vụ và phiếu dùng **7.680 token**. SHA-256 của cấu hình cũ không đổi. Trần của ứng dụng không đổi; đây là để cấu hình ghi đúng thứ đang chạy. Ước tính chi phí đã dùng 12.000 cho mọi lượt sinh từ trước, nên các số 4,25 / 6,74 / 7,40 USD giữ nguyên. **D6 và D7 vẫn chưa được duyệt.**
+- **Khóa phòng thủ B0–B3 (25/12/2026):** tag cục bộ `eval-defense-lock-2026-12-25`, commit `0ffa3f9539b449a4749f3f83c8f633caa308489d`. Mọi số liệu đánh giá gắn với phiên bản này; sửa mã phòng thủ thì phải khóa và đo lại. Giới hạn: mã mới kiểm bằng adapter giả, chưa có lượt AI thật.
 - **Thay thế:** thiết kế 240 ca tấn công, bộ 380 ca, 2.400 lượt held-out và pilot 40 + 40 ca là lịch sử. Quy mô mới: đợt thử 80 lượt, phát triển 320 lượt, held-out tối đa 960 lượt.
 
 ## Chuyển đổi corpus sang THPT Nguyễn Thị Minh Khai — 10/12/2026 (quyết định hiện hành)
