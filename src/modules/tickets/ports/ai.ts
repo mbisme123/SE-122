@@ -42,6 +42,7 @@ export type TicketSourceRetriever = (
   referenceAt: Date,
   signal?: AbortSignal,
   deadlineAt?: number,
+  documentVersionId?: string,
 ) => Promise<RetrievedChunk[]>;
 
 export type TicketPermitPort = {

@@ -79,9 +79,10 @@ export function resolveTicketServices(
     replyProvider: supplied?.replyProvider ?? (() => getTicketReplyProvider()),
     retrieveReplySources:
       supplied?.retrieveReplySources ??
-      ((ctx, query, referenceAt, signal, deadlineAt) =>
+      ((ctx, query, referenceAt, signal, deadlineAt, documentVersionId) =>
         retrieveSources(ctx, query, referenceAt, undefined, {
           externalPublicOnly: true,
+          documentVersionId,
           signal,
           deadlineAt,
         })),

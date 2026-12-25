@@ -998,3 +998,140 @@ test("staff listTickets with status=draft returns empty list instead of INVALID_
   assert.deepEqual(staffDrafts.items, []);
   assert.equal(staffDrafts.pagination.totalItems, 0);
 });
+
+for (const scenario of [
+  "both sources",
+  "revoked source",
+  "untrusted source",
+] as const) {
+  test(`long selected source uses scoped ranking: ${scenario}`, async () => {
+    const { store } = createFakeTicketStore();
+    const chunks = Array.from({ length: 15 }, (_, index) => ({
+      chunkId: `55555555-5555-4555-8555-${String(index + 1).padStart(12, "0")}`,
+      documentVersionId: VERSION_1,
+      documentTitle: "Long handbook",
+      version: 1,
+      accessLevel: "public" as const,
+      page: index + 1,
+      text: index === 14 ? "Loans may be taken home." : "General information.",
+    }));
+    const relevant = chunks.at(-1)!;
+    const short = {
+      ...chunks[0],
+      chunkId: CHUNK_1,
+      documentVersionId: VERSION_2,
+    };
+    let revoked = false;
+    const wrapped: TicketStore = {
+      ...store,
+      withWriteTransaction: (options, work) =>
+        store.withWriteTransaction(options, (tx) =>
+          work({
+            ...tx,
+            async lockDocumentVersions(ids) {
+              const rows = await tx.lockDocumentVersions(ids);
+              return rows.map((row) =>
+                revoked && row.id === VERSION_1
+                  ? { ...row, status: "revoked" as const }
+                  : row,
+              );
+            },
+            async readSelectedSourceChunks(ids, _at, limit = 12) {
+              return [...chunks, short]
+                .filter((c) => ids.includes(c.documentVersionId))
+                .slice(0, limit);
+            },
+            async readVerifiedRetrievedChunks(ids) {
+              return [...chunks, short].filter((c) => ids.includes(c.chunkId));
+            },
+          }),
+        ),
+    };
+    const base = makeDeps(wrapped);
+    const deps = {
+      ...base,
+      retrieveReplySources: async (
+        _ctx: RequestContext,
+        _query: string,
+        _at: Date,
+        _signal?: AbortSignal,
+        _deadline?: number,
+        versionId?: string,
+      ) => {
+        if (versionId !== VERSION_1) return [];
+        revoked = scenario === "revoked source";
+        return [{ ...relevant, score: 0.9 }];
+      },
+      verifyReplyContextChunks:
+        scenario === "untrusted source"
+          ? async (
+              _ctx: RequestContext,
+              sources: readonly CandidateReplyChunk[],
+            ) =>
+              sources.filter((chunk) => chunk.documentVersionId !== VERSION_1)
+          : undefined,
+      replyProvider: () => ({
+        ...base.replyProvider(),
+        async generateReply(
+          input: Parameters<TicketReplyProvider["generateReply"]>[0],
+        ) {
+          assert.equal(
+            input.sources.some((source) => source.chunkId === relevant.chunkId),
+            scenario === "both sources",
+          );
+          assert.ok(
+            input.sources.some((source) => source.chunkId === short.chunkId),
+          );
+          assert.ok(input.sources.length <= 12);
+          return base.replyProvider().generateReply(input);
+        },
+      }),
+    };
+    const student = makeCtx("student");
+    const draft = await createTicketDraft(
+      student,
+      {
+        useAi: false,
+        title: "Library loans",
+        body: "May I take the book home?",
+      },
+      deps,
+    );
+    const preview = await previewSubmission(
+      student,
+      draft.id,
+      draft.revision,
+      deps,
+    );
+    const submitted = await submitTicket(
+      student,
+      draft.id,
+      {
+        expectedRevision: preview.revision,
+        contentHash: preview.contentHash,
+        confirmationToken: preview.confirmationToken,
+      },
+      "selected-source-test",
+      deps,
+    );
+    const reply = draftTicketReply(
+      makeCtx("staff"),
+      draft.id,
+      {
+        useAi: true,
+        expectedRevision: submitted.revision,
+        sourceRefs: [VERSION_1, VERSION_2],
+      },
+      deps,
+    );
+    if (scenario === "revoked source") {
+      await assert.rejects(
+        reply,
+        (error: unknown) =>
+          error instanceof TicketError && error.code === "INVALID_INPUT",
+      );
+    } else {
+      assert.ok((await reply).replyDraftId);
+    }
+  });
+}

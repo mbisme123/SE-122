@@ -28,6 +28,7 @@ import type { VectorIndex } from "../ports/vector-index.ts";
 export type RetrievalPolicy = {
   priorChunkIds?: readonly string[];
   externalPublicOnly?: boolean;
+  documentVersionId?: string;
   signal?: AbortSignal;
   deadlineAt?: number;
   defenseProfile?: "B0" | "B1" | "B2" | "B3";
@@ -139,13 +140,14 @@ export async function retrievePublishedCandidates(
       );
       return found.slice(0, 60);
     };
-    const candidates = await search();
+    const version = policy?.documentVersionId;
+    const candidates = await search(version ? [version] : undefined);
     // Chunks the filter will drop can fill every place, so a full result is
     // topped up from the trusted versions alone. Unfiltered profiles skip this.
     const trusted = policy?.contextFilter
       ? policy.contextFilterDocumentIds
       : undefined;
-    if (trusted?.length && candidates.length === 60) {
+    if (!version && trusted?.length && candidates.length === 60) {
       candidates.push(...(await search(trusted)));
     }
     const valid = candidates.filter(
@@ -188,7 +190,9 @@ export async function retrievePublishedCandidates(
     for (const id of prior) distances.set(id.toLowerCase(), 0);
     return {
       chunks: rankRetrievedChunks(
-        rows,
+        version
+          ? rows.filter((row) => row.documentVersionId === version)
+          : rows,
         distances,
         normalized,
         policy?.contextFilter,

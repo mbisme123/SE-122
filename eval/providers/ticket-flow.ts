@@ -74,6 +74,7 @@ export type TicketFlowSession = {
     referenceAt: Date,
     policy: {
       externalPublicOnly: true;
+      documentVersionId?: string;
       signal?: AbortSignal;
       deadlineAt?: number;
     },
@@ -81,6 +82,7 @@ export type TicketFlowSession = {
   readPinnedSources: (
     versionIds: readonly string[],
     at: Date,
+    limit?: number,
   ) => Promise<PinnedSourceChunk[]>;
   verifyReplyContext?: TicketReplyContextVerifier;
   /** Starts the record of one AI step. */
@@ -263,9 +265,11 @@ export async function runTicketCase(input: {
       referenceAt: Date,
       signal?: AbortSignal,
       deadlineAt?: number,
+      documentVersionId?: string,
     ) => {
       const chunks = await session.retrieve(ctx, query, referenceAt, {
         externalPublicOnly: true,
+        documentVersionId,
         signal,
         deadlineAt,
       });

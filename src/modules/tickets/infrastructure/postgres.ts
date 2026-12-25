@@ -1090,12 +1090,12 @@ function createWriteSession(
       }));
     },
 
-    async readSelectedSourceChunks(versionIds, referenceAt) {
+    async readSelectedSourceChunks(versionIds, referenceAt, limit = 12) {
       const rows = await readPublishedChunksByVersionIds(
         client,
         versionIds,
         referenceAt,
-        12,
+        limit,
       );
       return rows.map((row) => ({
         chunkId: row.chunkId,

@@ -272,6 +272,7 @@ export type TicketWriteSession = {
   readSelectedSourceChunks(
     versionIds: readonly string[],
     referenceAt: Date,
+    limit?: number,
   ): Promise<Array<Omit<CandidateReplyChunk, "score">>>;
   loadTicketDetailRows(
     ticketId: string,

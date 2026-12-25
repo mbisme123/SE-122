@@ -71,6 +71,7 @@ export function createFixtureTicketStore(options: {
   readPinnedSources: (
     versionIds: readonly string[],
     at: Date,
+    limit?: number,
   ) => Promise<PinnedSourceChunk[]>;
   uuid: () => string;
   now: () => Date;
@@ -444,9 +445,9 @@ export function createFixtureTicketStore(options: {
       });
       return readableChunks(chunks, options.now());
     },
-    async readSelectedSourceChunks(versionIds, at) {
+    async readSelectedSourceChunks(versionIds, at, limit) {
       return readableChunks(
-        await options.readPinnedSources(versionIds, at),
+        await options.readPinnedSources(versionIds, at, limit),
         at,
       );
     },

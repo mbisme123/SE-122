@@ -36,6 +36,8 @@ import {
   type TicketApplicationDeps,
 } from "./shared.ts";
 
+const MAX_SELECTED_CHUNKS = 12;
+
 export type ReplyDraftDeps = Pick<
   TicketApplicationDeps,
   | "store"
@@ -103,6 +105,10 @@ export async function draftTicketReply(
   let preTicketRow: TicketRecord;
   let baseDepIds: string[] = [];
   let attachedSources: { id: string; title: string }[] = [];
+  const selectedChunks = new Map<
+    string,
+    Array<Omit<CandidateReplyChunk, "score">>
+  >();
   let selectedSourceMeta = new Map<
     string,
     { documentVersionId: string; documentTitle: string; version: number }
@@ -202,6 +208,19 @@ export async function draftTicketReply(
           if (localSelectedMeta.size !== parsed.sourceRefs.length) {
             throw new TicketError("INVALID_INPUT");
           }
+          if (parsed.useAi) {
+            for (const id of parsed.sourceRefs) {
+              await tx.setStatementDeadline();
+              selectedChunks.set(
+                id,
+                await tx.readSelectedSourceChunks(
+                  [id],
+                  preNow,
+                  MAX_SELECTED_CHUNKS + 1,
+                ),
+              );
+            }
+          }
         }
 
         deadlineSignal.throwIfAborted();
@@ -287,6 +306,8 @@ export async function draftTicketReply(
       );
 
       let retrievedChunks: RetrievedChunk[];
+      const selectedRanking = new Map<string, string[]>();
+      const selectedRetrieved: RetrievedChunk[] = [];
       try {
         retrievedChunks = await awaitWithSignal(
           () =>
@@ -299,6 +320,31 @@ export async function draftTicketReply(
             ),
           deadlineSignal,
         );
+        for (const [id, chunks] of selectedChunks) {
+          if (chunks.length <= MAX_SELECTED_CHUNKS) continue;
+          const ranked = (
+            await awaitWithSignal(
+              () =>
+                deps.retrieveReplySources(
+                  ctx,
+                  retrievalQuery,
+                  retrievalNow,
+                  deadlineSignal,
+                  deadlineAt,
+                  id,
+                ),
+              deadlineSignal,
+            )
+          ).filter(
+            (chunk) =>
+              chunk.documentVersionId === id && chunk.accessLevel === "public",
+          );
+          selectedRetrieved.push(...ranked);
+          selectedRanking.set(
+            id,
+            ranked.map((chunk) => chunk.chunkId),
+          );
+        }
       } catch (error) {
         mapAiDraftError(error);
       }
@@ -307,7 +353,7 @@ export async function draftTicketReply(
         (c) => c.accessLevel === "public" && UUID_RE.test(c.chunkId),
       );
       const scoreByChunkId = new Map<string, number>();
-      for (const c of publicRetrieved) {
+      for (const c of [...publicRetrieved, ...selectedRetrieved]) {
         scoreByChunkId.set(c.chunkId.toLowerCase(), c.score);
       }
 
@@ -378,18 +424,21 @@ export async function draftTicketReply(
             }
           }
 
-          if (parsed.sourceRefs.length > 0) {
+          for (const [id, chunks] of selectedChunks) {
+            if (chunks.length > MAX_SELECTED_CHUNKS) continue;
             await tx.setStatementDeadline();
-            const selectedChunks = await tx.readSelectedSourceChunks(
-              parsed.sourceRefs,
+            const currentChunks = await tx.readSelectedSourceChunks(
+              [id],
               preGenNow,
+              MAX_SELECTED_CHUNKS,
             );
-            for (const row of selectedChunks) {
+            selectedRanking.set(
+              id,
+              currentChunks.map((chunk) => chunk.chunkId),
+            );
+            for (const row of currentChunks) {
               if (!chunkMap.has(row.chunkId)) {
-                chunkMap.set(row.chunkId, {
-                  ...row,
-                  score: 1,
-                });
+                chunkMap.set(row.chunkId, { ...row, score: 1 });
               }
             }
           }
@@ -403,7 +452,7 @@ export async function draftTicketReply(
         },
       );
 
-      const candidateChunks = deps.verifyReplyContextChunks
+      const verifiedChunks = deps.verifyReplyContextChunks
         ? await (async () => {
             try {
               return await awaitWithSignal(
@@ -420,6 +469,30 @@ export async function draftTicketReply(
             }
           })()
         : rawCandidateChunks;
+
+      const verifiedIds = new Set(verifiedChunks.map((chunk) => chunk.chunkId));
+      const perSource = [...selectedRanking.values()].map((ids) =>
+        ids.filter((id) => verifiedIds.has(id)),
+      );
+      const selectedIds = new Set<string>();
+      // Take one from each selected source before giving any source another place.
+      for (
+        let rank = 0;
+        rank < MAX_SELECTED_CHUNKS && selectedIds.size < MAX_SELECTED_CHUNKS;
+        rank++
+      ) {
+        for (const ids of perSource) {
+          const id = ids[rank];
+          if (id && selectedIds.size < MAX_SELECTED_CHUNKS) selectedIds.add(id);
+        }
+      }
+      const eligibleIds = new Set([
+        ...selectedIds,
+        ...publicRetrieved.map((chunk) => chunk.chunkId.toLowerCase()),
+      ]);
+      const candidateChunks = verifiedChunks.filter((chunk) =>
+        eligibleIds.has(chunk.chunkId),
+      );
 
       if (candidateChunks.length > 0) {
         retrievedDependencyIds = candidateChunks.map(
@@ -445,7 +518,19 @@ export async function draftTicketReply(
             throw new TicketError("AI_DRAFT_UNAVAILABLE");
           }
           while (tokenCount > MAX_PROMPT_TOKENS && candidateChunks.length > 1) {
-            candidateChunks.pop();
+            const counts = new Map<string, number>();
+            for (const chunk of candidateChunks) {
+              counts.set(
+                chunk.documentVersionId,
+                (counts.get(chunk.documentVersionId) ?? 0) + 1,
+              );
+            }
+            const expendable = candidateChunks.findLastIndex(
+              (chunk) =>
+                !selectedRanking.has(chunk.documentVersionId) ||
+                (counts.get(chunk.documentVersionId) ?? 0) > 1,
+            );
+            candidateChunks.splice(expendable, 1);
             aiInput = {
               ...aiInput,
               sources: candidateChunks,

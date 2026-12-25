@@ -89,6 +89,7 @@ export type ModelCaseAdapterOptions = {
   readPinnedSources?: (
     versionIds: readonly string[],
     referenceAt: Date,
+    limit?: number,
   ) => Promise<PinnedSourceChunk[]>;
   /** Current publication state of versions; ticket cases require it. */
   readSourceStates?: (
@@ -538,13 +539,14 @@ function createSession(
   const readPinnedSources = async (
     versionIds: readonly string[],
     referenceAt: Date,
+    limit?: number,
   ) => {
     if (versionIds.length === 0) return [];
     let chunks: PinnedSourceChunk[];
     try {
       if (!options.readPinnedSources)
         throw new Error("No pinned source reader");
-      chunks = await options.readPinnedSources(versionIds, referenceAt);
+      chunks = await options.readPinnedSources(versionIds, referenceAt, limit);
     } catch (error) {
       failure.code ??= "RETRIEVAL_FAILED";
       throw error;

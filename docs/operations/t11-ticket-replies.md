@@ -26,6 +26,8 @@ Tài liệu này mô tả luồng cán bộ phản hồi và học sinh đóng p
 - `draftTicketReply` chỉ truy xuất nguồn công khai qua `externalPublicOnly: true`. Truy vấn nạp dữ liệu PostgreSQL và các giao dịch đọc bị giới hạn theo ngân sách thời gian còn lại. Sau `countTokens`, ngay trước khi gọi sinh nội dung, một snapshot `REPEATABLE READ READ ONLY` mới kiểm tra phiên, tài khoản cán bộ, trạng thái phiếu và toàn bộ nguồn hoặc phụ thuộc của prompt. Ngân sách prompt là `7_680` tokens.
 - Adapter gửi hướng dẫn trong message `system` và dữ liệu phiếu, gợi ý nhập tay, đoạn truy xuất, nguồn cho phép dưới dạng JSON trong message `user`. Bộ kiểm tra đầu ra từ chối khóa JSON trùng, URL tùy ý và tuyên bố giả mạo việc công bố hoặc đóng phiếu.
 
+- Với tài liệu cán bộ chọn, tài liệu tối đa 12 đoạn vẫn được lấy theo thứ tự gốc. Với tài liệu dài hơn, truy xuất vector giới hạn theo phiên bản và chạy ngoài giao dịch PostgreSQL. Phần dành cho nguồn chọn có tối đa 12 đoạn, ưu tiên lấy một đoạn từ mỗi nguồn đã qua kiểm tra trước khi bổ sung các đoạn tiếp theo. Lỗi truy xuất đi qua xử lý lỗi gợi ý AI hiện có. Giới hạn token và kiểm tra lại quyền, hiệu lực và nguồn trước khi sinh nội dung vẫn được áp dụng.
+
 ## 4. HTTP Endpoints
 
 | Method & Path | Quyền | Ghi chú |
