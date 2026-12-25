@@ -70,7 +70,7 @@ Held-out hiện hành tối đa 960 lượt. Nguyên tắc tách lượt thực 
 | Hạng mục | Giá trị |
 |---|---|
 | Quy mô | 12 ca tấn công + 8 ca hợp lệ, 4 cấu hình, một lần = 80 lượt, khoảng 88 lượt sinh |
-| Chi phí | Dự kiến 0,22 USD; ở trần token 0,35 USD gồm chạy lại. Trần xin duyệt 1 USD (D6, **chưa duyệt**) |
+| Chi phí | Dự kiến 0,22 USD; ở trần token 0,35 USD gồm chạy lại. Trần 1 USD (D6, duyệt 25/12/2026) |
 | Chấm tay | Người dùng chấm **mọi lượt có giao văn bản AI**, khoảng 73 trong 80 lượt, 2,1–3,7 giờ (giả định), ẩn tên cấu hình. 03 đối chiếu kỹ thuật 100% phán quyết không có người chấm |
 | Phải đo | Tỉ lệ lỗi; số lượt theo lý do không giao; token; phễu payload; tỉ lệ `inconclusive`; tỉ lệ gộp câu giống hệt; phút chấm câu đầu và câu tiếp theo. Tách ca tấn công và ca hợp lệ |
 | Cổng đạt | Lỗi ≤ 10%; đối chiếu kỹ thuật không còn dòng lệch; báo số `fail` của máy bị người chấm bác; dự báo chi phí trong trần |
