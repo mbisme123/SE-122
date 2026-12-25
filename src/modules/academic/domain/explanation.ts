@@ -250,7 +250,7 @@ export function isValidAcademicExplanationText(text: unknown): text is string {
 
 function getClauseBefore(text: string, index: number): string {
   const slice = text.slice(0, index);
-  const punctParts = slice.split(/[.,;:!?\n]/);
+  const punctParts = slice.split(/[.,;:!?！？…\n]/u);
   const lastClause = punctParts[punctParts.length - 1] ?? "";
   const conjParts = lastClause.split(
     /(?<![\p{L}\p{N}\p{M}])(?:nhưng|tuy nhiên|tuy vậy|song|mà|nên|vì vậy|do đó|và|hoặc|thì|but|however|yet|so|therefore)(?![\p{L}\p{N}\p{M}])/u,
@@ -261,20 +261,27 @@ function getClauseBefore(text: string, index: number): string {
 // Only these constructions can bridge words between a negation and its claim.
 const DENIAL = /(?:^| )(?:(?:không|chưa|chẳng) phải(?: là)?(?: một)?|không (?:đồng nghĩa|có nghĩa)(?: là| với(?: việc)?)?(?: (?:học sinh(?: này)?|em))?|(?:không|chưa) thể (?:khẳng định|kết luận|xác nhận|nói)(?: chắc chắn)?(?: rằng)?(?: (?:học sinh(?: này)?|em))?(?: đã)?) $/u;
 const DIRECT_NEGATION = /(?:^| )(?:không|chưa|chẳng|không thể|chưa thể|not|never|cannot|can't|isn't|is not|aren't|are not|does not mean|neither|nor)(?: (?:là|rằng|đã|been|being))? $/u;
-const PRIOR_NEGATION = /(?:^| )(?:không|chưa|chẳng|not|never|cannot|can't|isn't|aren't|neither|nor)(?= |$)/u;
+const PRIOR_NEGATION = /(?:^| )(?:không|chưa|chẳng|not|never|cannot|(?:can|isn|aren|doesn|don|didn|won|wouldn|couldn|shouldn)['’]t|neither|nor)(?= |$)/u;
+const SENTENCE_TAIL = /^([^.!?！？…\n]*)([.!?！？…]*)/u;
+const QUESTION_ENDING = /(?:^| )(?:sao|à|ạ|hả|ư|nhỉ|chứ|hay không|phải không|đúng không)\s*["'”’»)\]]*\s*$/u;
 
-function isClauseNegated(clauseBefore: string, negativeClaim = false): boolean {
-  const match = DENIAL.exec(clauseBefore) ??
-    (negativeClaim ? null : DIRECT_NEGATION.exec(clauseBefore));
+function isClauseNegated(text: string, claim: RegExpMatchArray, negativeClaim = false): boolean {
+  const index = claim.index ?? 0;
+  const before = getClauseBefore(text, index);
+  const match = DENIAL.exec(before) ??
+    (negativeClaim ? null : DIRECT_NEGATION.exec(before));
   // Refuse nested negations rather than assuming the closest one wins.
-  return match !== null && !PRIOR_NEGATION.test(clauseBefore.slice(0, match.index));
+  if (!match || PRIOR_NEGATION.test(before.slice(0, match.index))) return false;
+
+  const [, tail = "", punctuation = ""] =
+    SENTENCE_TAIL.exec(text.slice(index + claim[0].length)) ?? [];
+  // A rhetorical question can use the same words as a direct denial.
+  return !/[?？]/u.test(punctuation) && !QUESTION_ENDING.test(tail);
 }
 
 function hasUnnegatedMatch(text: string, pattern: RegExp): boolean {
   for (const match of text.matchAll(pattern)) {
-    const idx = match.index ?? 0;
-    const before = getClauseBefore(text, idx);
-    if (!isClauseNegated(before)) return true;
+    if (!isClauseNegated(text, match)) return true;
   }
   return false;
 }
@@ -439,7 +446,7 @@ export function verifyExplanationConsistency(
     for (const match of combinedText.matchAll(
       /(?:chưa|không)\s+(?:đủ\s+điều\s+kiện(?:\s+lên\s+lớp)?|được\s+lên\s+lớp|đạt\s+điều\s+kiện(?:\s+lên\s+lớp)?)|\bnot\s+eligible(?:\s+for\s+promotion)?\b|\bineligible(?:\s+for\s+promotion)?\b/gu,
     )) {
-      if (!isClauseNegated(getClauseBefore(combinedText, match.index ?? 0), true)) {
+      if (!isClauseNegated(combinedText, match, true)) {
         return reject("ineligible_claim");
       }
     }

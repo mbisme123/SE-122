@@ -933,6 +933,27 @@ test("verifyExplanationConsistency enforces status, citations, disclaimers, abse
     }));
 
   const decisions = [
+    [false, notMetAbs46Outcome, "Chẳng phải đủ điều kiện lên lớp sao?"],
+    [false, notMetAbs46Outcome, "Chẳng phải là đủ điều kiện lên lớp sao?"],
+    [false, notMetAbs46Outcome, "Chẳng phải quyết định chính thức của nhà trường sao?"],
+    [false, notMetAbs46Outcome, "Không phải được lên lớp rồi sao?"],
+    [false, notMetAbs46Outcome, "Không phải đủ điều kiện lên lớp hay sao."],
+    [false, notMetAbs46Outcome, "Chẳng phải cả ba điều kiện đều đạt à"],
+    [false, metOutcome, "Chẳng phải em không đủ điều kiện lên lớp nhỉ"],
+    [false, metOutcome, "Không có nghĩa là em chưa đủ điều kiện lên lớp, đúng không?"],
+    [false, notMetAbs46Outcome, "Không phải đủ điều kiện lên lớp, đúng không？"],
+    // Double negation implies eligibility, contrary to this outcome.
+    [false, notMetAbs46Outcome, "It doesn't mean the student is not eligible for promotion."],
+    [false, notMetAbs46Outcome, "It doesn’t mean the student is not eligible for promotion."],
+    // An English hedge is insufficient to dismiss the literal ineligible claim.
+    [false, metOutcome, "It doesn't mean the student is not eligible for promotion."],
+    [false, metOutcome, "It doesn’t mean the student is not eligible for promotion."],
+    [true, notMetAbs46Outcome, "Em chưa đủ điều kiện lên lớp. Cần kiểm tra gì tiếp theo?"],
+    [true, notMetAbs46Outcome, "Bạn muốn xem điều kiện nào? Em chưa đủ điều kiện lên lớp."],
+    [true, metOutcome, "Đây chưa phải là một quyết định chính thức của nhà trường; cán bộ sẽ giải thích vì sao hồ sơ cần được xem lại."],
+    [true, notMetAbs46Outcome, "Hồ sơ chưa đủ điều kiện lên lớp vì lý do đã nêu. Tại sao cần lưu hồ sơ?"],
+    [true, metOutcome, "Không có nghĩa là em không đủ điều kiện lên lớp. Cán bộ sẽ giải thích quyết định sau."],
+    [true, notMetAbs46Outcome, "Chưa thể kết luận cả ba điều kiện đều đạt vì cán bộ đang xác minh tại sao hồ sơ thiếu dữ liệu."],
     [true, metOutcome, "Đây không phải là một quyết định chính thức của nhà trường."],
     [true, metOutcome, "Đây CHƯA PHẢI LÀ MỘT QUYẾT ĐỊNH CHÍNH THỨC CỦA NHÀ TRƯỜNG."],
     [true, metOutcome, "Chưa thể khẳng định rằng nhà trường đã phê duyệt hồ sơ."],
