@@ -551,7 +551,8 @@ test("staff-selected sources are read from the pin and drafting never publishes"
     invocation("DEV-FN-TKT-003", "B2"),
     built.adapter,
   );
-  assert.deepEqual(built.selected, [[VERSION]]);
+  // Probe the size, then re-read the short source after locking its version.
+  assert.deepEqual(built.selected, [[VERSION], [VERSION]]);
   assert.equal(observed.finalStatus, "submitted");
   assert.equal(observed.replyEventCount, 0);
   assert.equal(result.modelCalls, 2);
