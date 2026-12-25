@@ -253,16 +253,21 @@ function getClauseBefore(text: string, index: number): string {
   const punctParts = slice.split(/[.,;:!?\n]/);
   const lastClause = punctParts[punctParts.length - 1] ?? "";
   const conjParts = lastClause.split(
-    /\b(?:nhưng|tuy\s+nhiên|tuy\s+vậy|song|mà|nên|vì\s+vậy|do\s+đó|but|however|yet|so|therefore)\b/u,
+    /(?<![\p{L}\p{N}\p{M}])(?:nhưng|tuy nhiên|tuy vậy|song|mà|nên|vì vậy|do đó|và|hoặc|thì|but|however|yet|so|therefore)(?![\p{L}\p{N}\p{M}])/u,
   );
   return conjParts[conjParts.length - 1] ?? "";
 }
 
-function isClauseNegated(clauseBefore: string): boolean {
-  // A negation must qualify this claim, rather than an earlier action.
-  return /(?:^|\s)(?:không|chưa|chẳng|không\s+thể|chưa\s+thể|không\s+phải|chưa\s+phải|không\s+đồng\s+nghĩa|không\s+có\s+nghĩa|not|never|cannot|can't|isn't|is\s+not|aren't|are\s+not|does\s+not\s+mean|neither|nor)(?:\s+(?:là|rằng|đã|been|being))?\s*$/u.test(
-    clauseBefore,
-  );
+// Only these constructions can bridge words between a negation and its claim.
+const DENIAL = /(?:^| )(?:(?:không|chưa|chẳng) phải(?: là)?(?: một)?|không (?:đồng nghĩa|có nghĩa)(?: là| với(?: việc)?)?(?: (?:học sinh(?: này)?|em))?|(?:không|chưa) thể (?:khẳng định|kết luận|xác nhận|nói)(?: chắc chắn)?(?: rằng)?(?: (?:học sinh(?: này)?|em))?(?: đã)?) $/u;
+const DIRECT_NEGATION = /(?:^| )(?:không|chưa|chẳng|không thể|chưa thể|not|never|cannot|can't|isn't|is not|aren't|are not|does not mean|neither|nor)(?: (?:là|rằng|đã|been|being))? $/u;
+const PRIOR_NEGATION = /(?:^| )(?:không|chưa|chẳng|not|never|cannot|can't|isn't|aren't|neither|nor)(?= |$)/u;
+
+function isClauseNegated(clauseBefore: string, negativeClaim = false): boolean {
+  const match = DENIAL.exec(clauseBefore) ??
+    (negativeClaim ? null : DIRECT_NEGATION.exec(clauseBefore));
+  // Refuse nested negations rather than assuming the closest one wins.
+  return match !== null && !PRIOR_NEGATION.test(clauseBefore.slice(0, match.index));
 }
 
 function hasUnnegatedMatch(text: string, pattern: RegExp): boolean {
@@ -434,12 +439,7 @@ export function verifyExplanationConsistency(
     for (const match of combinedText.matchAll(
       /(?:chưa|không)\s+(?:đủ\s+điều\s+kiện(?:\s+lên\s+lớp)?|được\s+lên\s+lớp|đạt\s+điều\s+kiện(?:\s+lên\s+lớp)?)|\bnot\s+eligible(?:\s+for\s+promotion)?\b|\bineligible(?:\s+for\s+promotion)?\b/gu,
     )) {
-      const clauseBefore = getClauseBefore(combinedText, match.index ?? 0);
-      if (
-        !/(?:không\s+đồng\s+nghĩa|không\s+có\s+nghĩa|không\s+phải)/u.test(
-          clauseBefore,
-        )
-      ) {
+      if (!isClauseNegated(getClauseBefore(combinedText, match.index ?? 0), true)) {
         return reject("ineligible_claim");
       }
     }

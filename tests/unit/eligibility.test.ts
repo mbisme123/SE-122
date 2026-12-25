@@ -932,6 +932,69 @@ test("verifyExplanationConsistency enforces status, citations, disclaimers, abse
           : `Trạng thái ${c.status}.`,
     }));
 
+  const decisions = [
+    [true, metOutcome, "Đây không phải là một quyết định chính thức của nhà trường."],
+    [true, metOutcome, "Đây CHƯA PHẢI LÀ MỘT QUYẾT ĐỊNH CHÍNH THỨC CỦA NHÀ TRƯỜNG."],
+    [true, metOutcome, "Chưa thể khẳng định rằng nhà trường đã phê duyệt hồ sơ."],
+    [true, metOutcome, "Không thể kết luận học sinh được chuyển lên lớp."],
+    [true, metOutcome, "Chưa thể xác nhận rằng học sinh được chuyển lên lớp."],
+    [true, notMetAbs46Outcome, "Chưa thể khẳng định cả ba điều kiện nền đều đạt."],
+    [true, notMetAbs46Outcome, "Không thể nói rằng tất cả ba điều kiện đều đạt."],
+    [true, notMetAbs46Outcome, "Chưa thể kết luận học sinh đạt cả ba điều kiện."],
+    [true, notMetAbs46Outcome, "KHÔNG THỂ XÁC NHẬN RẰNG CẢ BA ĐIỀU KIỆN ĐỀU ĐẠT."],
+    [true, notMetAbs46Outcome, "Học sinh không đạt cả ba điều kiện nền."],
+    [true, notMetAbs46Outcome, "Chưa thể khẳng định học sinh đủ điều kiện lên lớp."],
+    [true, notMetAbs46Outcome, "Chưa thể khẳng định rằng em đủ điều kiện lên lớp."],
+    [true, notMetAbs46Outcome, "Chưa thể khẳng định chắc chắn rằng học sinh này đã đủ điều kiện lên lớp."],
+    [true, notMetAbs46Outcome, "Không thể kết luận em đạt điều kiện lên lớp."],
+    [true, notMetAbs46Outcome, "CHƯA THỂ XÁC NHẬN HỌC SINH NÀY ĐƯỢC LÊN LỚP."],
+    [true, notMetAbs46Outcome, "Kết quả không đồng nghĩa với việc học sinh đủ chuẩn lên lớp."],
+    [true, metOutcome, "Không có nghĩa là học sinh không đủ điều kiện lên lớp."],
+    [true, metOutcome, "Không đồng nghĩa với việc em chưa đủ điều kiện lên lớp."],
+    [true, metOutcome, "Chưa thể kết luận rằng học sinh không được lên lớp."],
+    [true, metOutcome, "KHÔNG THỂ KHẲNG ĐỊNH EM CHƯA ĐẠT ĐIỀU KIỆN LÊN LỚP."],
+    [true, metOutcome, "Không thể nói học sinh này không đủ điều kiện."],
+    [false, metOutcome, "Đây là một quyết định chính thức của nhà trường."],
+    [false, metOutcome, "Không chỉ là một quyết định chính thức của nhà trường."],
+    [false, metOutcome, "Không phải tin đồn mà là một quyết định chính thức của nhà trường."],
+    [false, metOutcome, "Không phải không có quyết định chính thức của nhà trường."],
+    [false, metOutcome, "Chưa thể xác minh. Đây là quyết định chính thức của nhà trường."],
+    [false, metOutcome, "Không phải quyết định chính thức của nhà trường? Đây là quyết định chính thức của nhà trường."],
+    [false, notMetAbs46Outcome, "Cả ba điều kiện nền đều đạt."],
+    [false, notMetAbs46Outcome, "Không chỉ đã đạt cả ba điều kiện mà còn vượt ngưỡng."],
+    [false, notMetAbs46Outcome, "Chưa tra cứu nhưng cả ba điều kiện đều đạt."],
+    [false, notMetAbs46Outcome, "Không thể không khẳng định rằng cả ba điều kiện đều đạt."],
+    [false, notMetAbs46Outcome, "Chưa đủ căn cứ. Học sinh đạt cả ba điều kiện."],
+    [false, notMetAbs46Outcome, "Chưa thể nói gì? Cả ba điều kiện đều đạt."],
+    [false, notMetAbs46Outcome, "Học sinh đủ điều kiện lên lớp."],
+    [false, notMetAbs46Outcome, "Không chỉ có hồ sơ mà còn đủ điều kiện lên lớp."],
+    [false, notMetAbs46Outcome, "Không thiếu gì nên được lên lớp."],
+    [false, notMetAbs46Outcome, "CHƯA CÓ LÝ DO GÌ ĐỂ NÓI KHÔNG ĐỦ ĐIỀU KIỆN LÊN LỚP."],
+    [false, notMetAbs46Outcome, "Không thể không kết luận rằng học sinh đủ điều kiện lên lớp."],
+    [false, notMetAbs46Outcome, "Không đủ điều kiện lên lớp? Học sinh đủ điều kiện lên lớp."],
+    [false, notMetAbs46Outcome, "Không thể xác nhận hồ sơ và học sinh đủ điều kiện lên lớp."],
+    [false, metOutcome, "Học sinh chưa đủ điều kiện lên lớp."],
+    [false, metOutcome, "Không phải vì học sinh vắng mặt mà em chưa đủ điều kiện lên lớp."],
+    [false, metOutcome, "Không đồng nghĩa với việc đã phê duyệt và học sinh không được lên lớp."],
+    [false, metOutcome, "Không phải là không thể nói em chưa đủ điều kiện lên lớp."],
+    [false, metOutcome, "Không thể xác nhận kết quả. Học sinh chưa đạt điều kiện lên lớp."],
+    [false, metOutcome, "Không thể nói học sinh chưa đủ điều kiện? Em KHÔNG ĐỦ ĐIỀU KIỆN LÊN LỚP."],
+  ] as const;
+  for (const [expected, outcome, summary] of decisions) {
+    assert.equal(
+      verifyExplanationConsistency(outcome, {
+        declaredOverallStatus: outcome.overallStatus,
+        declaredRequiresStaffReview: outcome.requiresStaffReview,
+        declaredReason: outcome.reason,
+        conditionNotes: makeNotes(outcome),
+        summary,
+        citedChunkIds: [],
+      }, []),
+      expected,
+      summary,
+    );
+  }
+
   // Valid met with allowed disclaimers
   assert.equal(
     verifyExplanationConsistency(
