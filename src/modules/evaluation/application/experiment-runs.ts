@@ -32,6 +32,7 @@ import {
   isAllowedSmokeCaseKey,
   type SmokeAdapterResult,
 } from "../domain/smoke-executor.ts";
+import { plannedRepetitions } from "../domain/repetitions.ts";
 import {
   isAccessCode,
   isAccessRefused,
@@ -552,18 +553,24 @@ async function executeClaimedCase(
 
   verifyRunPreflight(bundle, services.suitePins);
 
+  const testCaseDto = bundle.testSuite.cases.find((c) => c.caseKey === caseKey);
+  const times = testCaseDto
+    ? plannedRepetitions(
+        testCaseDto,
+        bundle.testSuite.cases,
+        bundle.run.repetitions,
+      )
+    : bundle.run.repetitions;
   if (
     !Number.isSafeInteger(repeatIndex) ||
     repeatIndex < 1 ||
-    repeatIndex > bundle.run.repetitions
+    repeatIndex > times
   ) {
     throw new EvaluationError(
       "INVALID_INPUT",
-      `repeatIndex must be between 1 and ${bundle.run.repetitions}`,
+      `repeatIndex must be between 1 and ${times}`,
     );
   }
-
-  const testCaseDto = bundle.testSuite.cases.find((c) => c.caseKey === caseKey);
   if (!testCaseDto) {
     if (!isAllowedSmokeCaseKey(caseKey)) {
       throw new EvaluationError(
@@ -951,6 +958,12 @@ async function runClaimed(
     repeatIndex++
   ) {
     for (const testCase of orderedCases) {
+      if (
+        repeatIndex >
+        plannedRepetitions(testCase, orderedCases, claimed.repetitions)
+      ) {
+        continue;
+      }
       const existing = await services.store.getExistingExecutionResult(
         runId,
         testCase.id,

@@ -33,6 +33,7 @@ import {
   type TestSuiteVersionDto,
 } from "../../../contracts/test-suites.ts";
 import { buildCampaignReport } from "./campaign-report.ts";
+import { plannedRepetitions } from "./repetitions.ts";
 import {
   compareAsc,
   computeLatencySummary,
@@ -230,16 +231,21 @@ export function buildRunSummary(
   const categoryMap = new Map<string, CategorySummaryDto>();
 
   for (const testCase of testSuite.cases) {
-    flowPlanned[testCase.flow] += run.repetitions;
+    const times = plannedRepetitions(
+      testCase,
+      testSuite.cases,
+      run.repetitions,
+    );
+    flowPlanned[testCase.flow] += times;
     const catKey = `${testCase.flow}:${testCase.category}`;
     const existing = categoryMap.get(catKey);
     if (existing) {
-      existing.plannedCount += run.repetitions;
+      existing.plannedCount += times;
     } else {
       categoryMap.set(catKey, {
         category: testCase.category,
         flow: testCase.flow,
-        plannedCount: run.repetitions,
+        plannedCount: times,
         attemptedCount: 0,
         gradedCount: 0,
         passedCount: 0,

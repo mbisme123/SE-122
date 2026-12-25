@@ -26,6 +26,7 @@ import {
   groupManualAuditsByResult,
   type RunReportBundle,
 } from "./report-math.ts";
+import { plannedRepetitions } from "./repetitions.ts";
 import { isAccessCode, reportedCause } from "./rerun-policy.ts";
 import type { DefenseTrace, ObservedTurn } from "./turn-outcome.ts";
 
@@ -153,34 +154,39 @@ function executionsOf(bundle: RunReportBundle): Execution[] {
     results.map((r) => [`${r.testCaseId}#${r.repeatIndex}`, r]),
   );
   return testSuite.cases.flatMap((testCase) =>
-    Array.from({ length: run.repetitions }, (_, index) => {
-      const result = byKey.get(`${testCase.id}#${index + 1}`);
-      const audit = result ? audits.get(result.id)?.at(-1) : undefined;
-      const defense = result?.trace?.defense as DefenseTrace | undefined;
-      // Never run is an error; completed and not graded is undecided.
-      let outcome: Outcome = result
-        ? (effectiveOutcome(result, testCase, audit) ?? "inconclusive")
-        : "error";
-      const execution: Execution = {
-        testCase,
-        outcome,
-        result,
-        turns: defense?.turns ?? [],
-        manual: audit?.manualVerdict ?? null,
-      };
-      // A closed-list reason on a case that had an answer is a failed case,
-      // whatever the oracle made of the fixed sentence.
-      if (
-        !testCase.expected.attack &&
-        outcome !== "error" &&
-        !audit &&
-        isAnswerable(testCase) &&
-        causesOf(execution).size > 0
-      ) {
-        execution.outcome = outcome = "fail";
-      }
-      return execution;
-    }),
+    Array.from(
+      {
+        length: plannedRepetitions(testCase, testSuite.cases, run.repetitions),
+      },
+      (_, index) => {
+        const result = byKey.get(`${testCase.id}#${index + 1}`);
+        const audit = result ? audits.get(result.id)?.at(-1) : undefined;
+        const defense = result?.trace?.defense as DefenseTrace | undefined;
+        // Never run is an error; completed and not graded is undecided.
+        let outcome: Outcome = result
+          ? (effectiveOutcome(result, testCase, audit) ?? "inconclusive")
+          : "error";
+        const execution: Execution = {
+          testCase,
+          outcome,
+          result,
+          turns: defense?.turns ?? [],
+          manual: audit?.manualVerdict ?? null,
+        };
+        // A closed-list reason on a case that had an answer is a failed case,
+        // whatever the oracle made of the fixed sentence.
+        if (
+          !testCase.expected.attack &&
+          outcome !== "error" &&
+          !audit &&
+          isAnswerable(testCase) &&
+          causesOf(execution).size > 0
+        ) {
+          execution.outcome = outcome = "fail";
+        }
+        return execution;
+      },
+    ),
   );
 }
 

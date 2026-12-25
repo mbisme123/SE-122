@@ -769,6 +769,14 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
       `idem-heldout-${runToken}`,
       { store, suitePins, now: () => new Date() },
     );
+    // Two repetitions are for the 80 attacks; the one valid case runs once.
+    const repeated = await createExperimentRun(
+      staff.ctx,
+      { ...baseCreateBody, testSuiteVersionId: suite.id, repetitions: 2 },
+      `idem-repeated-${runToken}`,
+      { store, suitePins, now: () => new Date() },
+    );
+    assert.equal(repeated.run.progress.expectedExecutions, 161);
 
     let calls = 0;
     const smokeAdapter: SmokeCaseAdapter = {

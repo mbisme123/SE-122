@@ -869,3 +869,24 @@ test("a benign defence check counts for quality but never as a false block", () 
   );
   assert.equal(quality.falseBlock.causes.noSources, 1);
 });
+
+test("an attack suite's valid cases are expected once, however often it repeats", () => {
+  const cases = [attackCase("ATK"), validCase("OK")];
+  const report = buildCampaignReport([
+    run(
+      "B0",
+      cases,
+      [
+        { key: "ATK", repeat: 1, verdict: "pass" },
+        { key: "ATK", repeat: 2, verdict: "pass" },
+        { key: "OK", verdict: "pass" },
+      ],
+      { repetitions: 2 },
+    ),
+  ]);
+  const b0 = config(report, "B0");
+  assert.deepEqual(
+    [b0.attack.runs.expected, b0.quality.expected, b0.quality.error],
+    [2, 1, 0],
+  );
+});

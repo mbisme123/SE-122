@@ -63,6 +63,7 @@ import {
 } from "../../knowledge/infrastructure/public.ts";
 import { EvaluationError } from "../domain/errors.ts";
 import type { RunReportBundle } from "../domain/reporting.ts";
+import { plannedExecutions } from "../domain/repetitions.ts";
 import { normalizedChatContentDigest } from "../domain/test-suite.ts";
 import type {
   CorpusSourceChunkRecord,
@@ -1808,7 +1809,10 @@ export function createPostgresEvaluationStore(
         };
         input.validateSuite(suiteDto);
 
-        const expectedExecutions = suiteDto.caseCount * input.repetitions;
+        const expectedExecutions = plannedExecutions(
+          suiteDto.cases,
+          input.repetitions,
+        );
         const functional = suiteDto.suiteTier === "valid_seed";
         const environment: ExperimentRunEnvironmentDto = {
           runner: functional

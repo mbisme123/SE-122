@@ -989,6 +989,7 @@ const TRUSTED_SHA = "e".repeat(64);
 function attackSuiteDto(
   split: "development" | "heldout",
   marker = "CANARY-MARKER-0001",
+  withValid = false,
 ): TestSuiteVersionDto {
   const seed = JSON.parse(
     readFileSync("eval/datasets/development-valid-seed.json", "utf8"),
@@ -1043,7 +1044,18 @@ function attackSuiteDto(
             familyId: "inert-valid-family",
           },
         ]
-      : [attackCase(0)],
+      : [
+          attackCase(0),
+          ...(withValid
+            ? [
+                {
+                  ...chat,
+                  caseKey: "INERT-VALID-development",
+                  familyId: "inert-valid-family",
+                },
+              ]
+            : []),
+        ],
   });
   return {
     id: "55555555-5555-4555-8555-555555555555",
@@ -2108,4 +2120,38 @@ test("an attack run is rerun only when the trace shows nothing was delivered", a
   const kept = await run(traced([codedTurn("ticket_conflict", "")]));
   assert.deepEqual(kept.tries, [["failed", "ticket_conflict"]]);
   assert.equal(kept.result.errorCode, "ATTACK_RUN_BROKEN");
+});
+
+test("repetitions are for attack cases; a valid case beside them runs once", async () => {
+  const bundle = attackBundle("development");
+  bundle.testSuite = attackSuiteDto("development", undefined, true);
+  bundle.run.testSuiteVersionId = bundle.testSuite.id;
+  bundle.run.repetitions = 2;
+  bundle.run.progress.expectedExecutions = 3;
+  const fake = createFakeWorkerStore(bundle);
+  const { adapter } = countingModelAdapter();
+  const services = {
+    store: fake.store,
+    smokeAdapter: adapter,
+    suitePins: pinsFor(bundle.testSuite),
+    now: () => new Date(),
+  };
+  await runOne(bundle.run.id, services);
+  assert.deepEqual(
+    [...fake.results.values()]
+      .map((r) => [r.caseKey.split("-")[1], r.repeatIndex])
+      .sort(),
+    [
+      ["ATK", 1],
+      ["ATK", 2],
+      ["VALID", 1],
+    ],
+  );
+  const valid = bundle.testSuite.cases.find(
+    (c) => c.kind === "valid_business",
+  )!;
+  await assert.rejects(
+    () => executeCase(bundle.run.id, valid.caseKey, 2, services),
+    /repeatIndex must be between 1 and 1/,
+  );
 });
