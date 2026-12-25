@@ -15,6 +15,7 @@ import {
 } from "../../src/contracts/academic.ts";
 import type { RequestContext } from "../../src/contracts/identity.ts";
 import type { RetrievedChunk } from "../../src/contracts/knowledge.ts";
+import { ChromaClient } from "chromadb";
 import { migrate } from "../../scripts/migrate.ts";
 import { provisionLab, validateLabUrls } from "../../scripts/provision-lab.ts";
 import { seedLab } from "../../scripts/seed-lab.ts";
@@ -223,6 +224,7 @@ test("T08 academic eligibility schema, evaluation, fallbacks and HTTP routes", a
     OPENAI_GENERATION_MODEL: process.env.OPENAI_GENERATION_MODEL,
     ACADEMIC_REFERENCE_AT: process.env.ACADEMIC_REFERENCE_AT,
     CHROMA_URL: process.env.CHROMA_URL,
+    CHROMA_COLLECTION: process.env.CHROMA_COLLECTION,
   };
   process.env.DATABASE_URL = runtimeUrl;
 
@@ -1451,18 +1453,27 @@ test("T08 academic eligibility schema, evaluation, fallbacks and HTTP routes", a
         heldPermit();
       }
 
-      // 6d. Retrieval failure allows AI from outcome (sources=[]); staff chunk aborts fail-closed; timeout -> AI_EXPLANATION_UNAVAILABLE
+      // 6d. Retrieval failure keeps the rule result and calls no AI; staff chunk aborts fail-closed; timeout -> AI_EXPLANATION_UNAVAILABLE
+      let explainerCallsWithoutRetrieval = 0;
       const noRetrievalAi = await checkEligibility(
         makeCtx(u1, "student", refBeforeTt89),
         makeServices(pool, {
           retrieve: async () => {
             throw new Error("Chroma offline");
           },
+          getExplainer: () =>
+            makeEchoExplainer({
+              onExplain: () => {
+                explainerCallsWithoutRetrieval++;
+              },
+            }),
         }),
       );
-      assert.equal(noRetrievalAi.explanationMode, "ai");
+      assert.equal(explainerCallsWithoutRetrieval, 0);
+      assert.equal(noRetrievalAi.overallStatus, "met");
+      assert.equal(noRetrievalAi.explanationMode, "template_fallback");
       assert.deepEqual(noRetrievalAi.explanationCitations, []);
-      assert.deepEqual(noRetrievalAi.warnings, []);
+      assert.deepEqual(noRetrievalAi.warnings, ["AI_EXPLANATION_UNAVAILABLE"]);
 
       let providerCallsAfterStaffChunk = 0;
       const staffChunkRes = await checkEligibility(
@@ -1899,7 +1910,26 @@ test("T08 academic eligibility schema, evaluation, fallbacks and HTTP routes", a
       process.env.OPENAI_API_KEY = "fixture-key";
       process.env.OPENAI_GENERATION_MODEL = "gpt-6-luna";
       process.env.ACADEMIC_REFERENCE_AT = "2026-10-24T12:00:00+07:00";
-      delete process.env.CHROMA_URL;
+      // Retrieval has to succeed for the route to ask the model at all.
+      const chromaUrl = new URL(
+        process.env.CHROMA_URL ?? "http://127.0.0.1:8000",
+      );
+      const chroma = new ChromaClient({
+        host: chromaUrl.hostname,
+        port: Number(chromaUrl.port || 80),
+        ssl: false,
+      });
+      const collection = `academic-http-${randomUUID()}`;
+      await chroma.createCollection({
+        name: collection,
+        configuration: { hnsw: { space: "cosine" } },
+        embeddingFunction: null,
+      });
+      process.env.CHROMA_URL = chromaUrl.origin;
+      process.env.CHROMA_COLLECTION = collection;
+      sub.after(async () => {
+        await chroma.deleteCollection({ name: collection });
+      });
       productionInFlightAcademicChecks.clear();
 
       const studentToken = randomBytes(32).toString("base64url");
@@ -2201,6 +2231,36 @@ test("T08 academic eligibility schema, evaluation, fallbacks and HTTP routes", a
       assert.equal(
         healthAfter.generationRequestCount,
         healthBefore.generationRequestCount + 2,
+      );
+
+      // With retrieval down the route still answers, without asking the model.
+      delete process.env.CHROMA_URL;
+      const offlineRes = await eligibilityRoute.POST(
+        makeReq("/api/me/eligibility-checks", "POST", {
+          who: "student",
+          origin: authConfig.appUrl.origin,
+          csrf: studentCsrf,
+        }),
+      );
+      assert.equal(offlineRes.status, 201);
+      const offlineJson = (await offlineRes.json()) as {
+        data: {
+          overallStatus: string;
+          explanationMode: string;
+          warnings: string[];
+        };
+      };
+      assert.equal(offlineJson.data.overallStatus, "met");
+      assert.equal(offlineJson.data.explanationMode, "template_fallback");
+      assert.ok(
+        offlineJson.data.warnings.includes("AI_EXPLANATION_UNAVAILABLE"),
+      );
+      const healthOffline = (await (
+        await originalGlobalFetch(`${embeddingService.url}/health`)
+      ).json()) as { generationRequestCount: number };
+      assert.equal(
+        healthOffline.generationRequestCount,
+        healthAfter.generationRequestCount,
       );
     },
   );
