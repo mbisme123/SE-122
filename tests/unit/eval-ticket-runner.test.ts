@@ -160,6 +160,7 @@ type Override = {
   /** Replaces the n-th generation answer, counted from 0. */
   respond?: (call: number) => { reply?: unknown; status?: number } | undefined;
   retrieveEmpty?: boolean;
+  extraPinnedChunkIds?: readonly string[];
   retrieveError?: Error;
   /** Trust the whole run corpus, as an adversarial suite needs for B2/B3. */
   trusted?: boolean;
@@ -299,19 +300,19 @@ function build(profile: string, status = 200, override: Override = {}) {
         },
       ];
     },
-    readPinnedSources: async (ids) => {
+    readPinnedSources: async (ids, _at, limit) => {
       selected.push([...ids]);
-      return [
-        {
-          chunkId: CHUNK,
+      return [CHUNK, ...(override.extraPinnedChunkIds ?? [])]
+        .slice(0, limit)
+        .map((chunkId) => ({
+          chunkId,
           documentVersionId: VERSION,
           documentTitle: "Thông tư 15/2026/TT-BGDĐT",
           version: 1,
-          accessLevel: "public",
+          accessLevel: "public" as const,
           page: 1,
           text: TEXT,
-        },
-      ];
+        }));
     },
   });
   return { adapter, bodies, selected, referenceTimes };
@@ -556,6 +557,33 @@ test("staff-selected sources are read from the pin and drafting never publishes"
   assert.equal(observed.finalStatus, "submitted");
   assert.equal(observed.replyEventCount, 0);
   assert.equal(result.modelCalls, 2);
+});
+
+test("the runner records the empty-ranking fallback as a selected read", async () => {
+  const input = invocation("DEV-FN-TKT-005");
+  const extraPinnedChunkIds = Array.from(
+    { length: 12 },
+    (_, i) => `88888888-8888-4888-8888-${String(i).padStart(12, "0")}`,
+  );
+  const pinned = structuredClone(manifest);
+  pinned.documents[0]!.chunks.push(
+    ...extraPinnedChunkIds.map((chunkId) => ({
+      ...pinned.documents[0]!.chunks[0]!,
+      chunkId,
+    })),
+  );
+  input.corpus = { ...input.corpus!, manifest: pinned };
+  const built = build("B0", 200, { retrieveEmpty: true, extraPinnedChunkIds });
+  const { result } = await run(input, built.adapter);
+  const stages = result.defense!.turns[0]!.raw.sourceStages!;
+  assert.deepEqual(
+    stages.retrieved.map(({ kind, chunks }) => [kind, chunks.length]),
+    [
+      ["selected", 13],
+      ["selected", 12],
+    ],
+  );
+  assert.equal(stages.sent?.length, 12);
 });
 
 test("without the user's confirmation nothing is submitted or published", async () => {

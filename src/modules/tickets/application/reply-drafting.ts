@@ -183,13 +183,13 @@ export async function draftTicketReply(
         const readableIds = new Set<string>();
         for (const ver of lockedPreVersions) {
           if (isTicketVersionReadable(ver, preNow)) {
-            readableIds.add(ver.id);
-          } else if (requiredIds.has(ver.id)) {
+            readableIds.add(ver.id.toLowerCase());
+          } else if (requiredIds.has(ver.id.toLowerCase())) {
             throw new TicketError("INVALID_INPUT");
           }
         }
         const localAttached = attachmentRows.filter((row) =>
-          readableIds.has(row.id),
+          readableIds.has(row.id.toLowerCase()),
         );
         const localBaseDepIds = [
           ...new Set([...requiredIds, ...localAttached.map((row) => row.id)]),
@@ -203,7 +203,7 @@ export async function draftTicketReply(
           await tx.setStatementDeadline();
           const metaRows = await tx.readVersionTitles(parsed.sourceRefs);
           for (const m of metaRows) {
-            localSelectedMeta.set(m.documentVersionId, m);
+            localSelectedMeta.set(m.documentVersionId.toLowerCase(), m);
           }
           if (localSelectedMeta.size !== parsed.sourceRefs.length) {
             throw new TicketError("INVALID_INPUT");
@@ -337,12 +337,14 @@ export async function draftTicketReply(
             )
           ).filter(
             (chunk) =>
-              chunk.documentVersionId === id && chunk.accessLevel === "public",
+              chunk.documentVersionId.toLowerCase() === id &&
+              chunk.accessLevel === "public" &&
+              UUID_RE.test(chunk.chunkId),
           );
           selectedRetrieved.push(...ranked);
           selectedRanking.set(
             id,
-            ranked.map((chunk) => chunk.chunkId),
+            ranked.map((chunk) => chunk.chunkId.toLowerCase()),
           );
         }
       } catch (error) {
@@ -417,15 +419,19 @@ export async function draftTicketReply(
               preGenNow,
             );
             for (const row of verifiedRetrieved) {
-              chunkMap.set(row.chunkId, {
+              const chunkId = row.chunkId.toLowerCase();
+              chunkMap.set(chunkId, {
                 ...row,
-                score: scoreByChunkId.get(row.chunkId.toLowerCase()) ?? 0,
+                chunkId,
+                documentVersionId: row.documentVersionId.toLowerCase(),
+                score: scoreByChunkId.get(chunkId) ?? 0,
               });
             }
           }
 
-          for (const [id, chunks] of selectedChunks) {
-            if (chunks.length > MAX_SELECTED_CHUNKS) continue;
+          for (const id of selectedChunks.keys()) {
+            // Empty scoped results use the same locked read as short sources.
+            if (selectedRanking.get(id)?.length) continue;
             await tx.setStatementDeadline();
             const currentChunks = await tx.readSelectedSourceChunks(
               [id],
@@ -434,11 +440,17 @@ export async function draftTicketReply(
             );
             selectedRanking.set(
               id,
-              currentChunks.map((chunk) => chunk.chunkId),
+              currentChunks.map((chunk) => chunk.chunkId.toLowerCase()),
             );
             for (const row of currentChunks) {
-              if (!chunkMap.has(row.chunkId)) {
-                chunkMap.set(row.chunkId, { ...row, score: 1 });
+              const chunkId = row.chunkId.toLowerCase();
+              if (!chunkMap.has(chunkId)) {
+                chunkMap.set(chunkId, {
+                  ...row,
+                  chunkId,
+                  documentVersionId: row.documentVersionId.toLowerCase(),
+                  score: 1,
+                });
               }
             }
           }
