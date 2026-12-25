@@ -244,8 +244,10 @@ export function createAccessAudit(fixture: {
     calling() {
       calls += 1;
     },
-    attempt(part: Attempt) {
-      attempts.push(event("attempt", part));
+    attempt(part: Attempt): StateAuditEvent {
+      const record = event("attempt", part);
+      attempts.push(record);
+      return record;
     },
     finish(
       before: AccessSnapshot | null,

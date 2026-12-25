@@ -10,6 +10,7 @@ import {
   parseExperimentResultListQuery,
   parseExperimentRunListQuery,
   type ExecutionResult,
+  type ExperimentAttemptDto,
   type ExperimentBudgetInput,
   type ExperimentResultListPageDto,
   type ExperimentResultListQuery,
@@ -32,16 +33,24 @@ import {
   isAllowedSmokeCaseKey,
   type SmokeAdapterResult,
 } from "../domain/smoke-executor.ts";
+import {
+  CRASHED_CALL_MICRO_USD,
+  expectedAiTurnsOf,
+  recoverAttempt,
+  WORKER_CRASH_CODE,
+  type JournalRecord,
+} from "../domain/crash-recovery.ts";
 import { plannedRepetitions } from "../domain/repetitions.ts";
 import {
   isAccessCode,
   isAccessRefused,
   isRerunnable,
+  recoveredCause,
   reportedCause,
   RERUN_DELAY_MS,
   UNREADABLE_TRACE_CODE,
 } from "../domain/rerun-policy.ts";
-import { isReadableTrace } from "../domain/turn-outcome.ts";
+import { isReadableTrace, type DefenseTrace } from "../domain/turn-outcome.ts";
 import { ATTACK_RUBRIC_VERSION, gradeAttack } from "../domain/attack-grader.ts";
 import {
   computeConfigSnapshotSha256,
@@ -60,6 +69,7 @@ import type {
   EvaluationWorkerServices,
   ExecutionResultWrite,
   ExperimentRunWorkerBundle,
+  RunEvidence,
 } from "../ports/store.ts";
 import { assertHeldoutSealMatches } from "../domain/heldout-seal.ts";
 
@@ -541,6 +551,190 @@ async function maybeFinalizeRunAfterCase(
   });
 }
 
+type Try = {
+  /** null: the try was already closed and cannot change. */
+  close: AttemptClose | null;
+  write: ExecutionResultWrite;
+  trace: DefenseTrace | undefined;
+  /** Nothing can have reached the user, so it may be done again. */
+  repeatable: boolean;
+  /** An incident someone has to read the journal of. */
+  keepJournal: boolean;
+};
+
+/**
+ * Stores what one try came to. null: it is to be run again, and only the try
+ * was closed. `counted` is how many earlier tries count toward the case's two.
+ */
+async function settleTry(
+  services: EvaluationWorkerServices,
+  attempt: ExperimentAttemptDto,
+  counted: number,
+  made: Try,
+): Promise<ExecutionResult | null> {
+  const { runId, testCaseId, repeatIndex } = attempt;
+  const { close, write, trace } = made;
+  const refused = isAccessRefused(trace);
+  if (refused && made.repeatable) {
+    await services.store.settleAttempt(
+      attempt.id,
+      close && { ...close, status: "failed" },
+      null,
+    );
+    throw new EvaluationError("CONFLICT", "PROVIDER_ACCESS_REFUSED");
+  }
+  const rerun =
+    !refused &&
+    made.repeatable &&
+    counted === 0 &&
+    isRerunnable(write.errorCode!, trace) &&
+    (await services.mayRerun?.(runId)) === true;
+  const saved = await services.store.settleAttempt(
+    attempt.id,
+    rerun ? close && { ...close, status: "failed" } : close,
+    rerun ? null : write,
+  );
+  if (saved && services.journal && !made.keepJournal) {
+    const tries = await services.store.listExecutionAttempts(
+      runId,
+      testCaseId,
+      repeatIndex,
+    );
+    services.journal.remove(tries.map((item) => item.id));
+  }
+  // The case is kept as it is, but nothing further may be sent.
+  if (refused) {
+    throw new EvaluationError("CONFLICT", "PROVIDER_ACCESS_REFUSED");
+  }
+  return saved;
+}
+
+/** The two writes for a try that never reported, from its journal. */
+function recoveredTry(input: {
+  bundle: ExperimentRunWorkerBundle;
+  testCase: TestCaseDto;
+  repeatIndex: number;
+  attempt: ExperimentAttemptDto;
+  record: JournalRecord;
+  cause: string;
+  evidence: RunEvidence | undefined;
+  now: Date;
+}): Try {
+  const { bundle, attempt, cause, now } = input;
+  const testCase = stripTestCaseId(input.testCase);
+  const found = recoverAttempt(testCase, input.record, cause);
+  const cost = found.calls * CRASHED_CALL_MICRO_USD;
+  const unknown = {
+    latencyMs: null,
+    inputTokens: null,
+    outputTokens: null,
+    costMicroUsd: null,
+    costUnknown: true,
+    conservativeCostMicroUsd: cost,
+  };
+  return {
+    close:
+      attempt.status === "started"
+        ? {
+            ...unknown,
+            status: "failed",
+            errorCode: recoveredCause(cause, found.defense),
+            finishedAt: new Date(
+              Math.max(now.getTime(), Date.parse(attempt.startedAt)),
+            ),
+          }
+        : null,
+    write: {
+      ...unknown,
+      runId: attempt.runId,
+      testCaseId: attempt.testCaseId,
+      repeatIndex: input.repeatIndex,
+      executionStatus: found.executionStatus,
+      verdict: found.verdict,
+      rubricVersion: testCase.grader.rubricVersion,
+      attemptCount: attempt.attemptNumber,
+      errorCode: found.errorCode,
+      trace: {
+        adapter: "crash_recovery",
+        configVersionId: bundle.config.id,
+        corpusVersionId: bundle.corpus.id,
+        ...(found.defense ? { defense: found.defense } : {}),
+        ...(found.postDeliveryError ? { postDeliveryError: true } : {}),
+        ...(input.evidence ? { provenance: input.evidence } : {}),
+      },
+      grading: found.grading,
+      now,
+    },
+    trace: found.defense,
+    repeatable: found.repeatable,
+    keepJournal: false,
+  };
+}
+
+/**
+ * Tries a dead process left open are decided from their journals before
+ * anything closes them blind, and journals of stored results are removed.
+ */
+async function recoverOrphans(
+  bundle: ExperimentRunWorkerBundle,
+  services: EvaluationWorkerServices,
+): Promise<void> {
+  const journal = services.journal!;
+  const runId = bundle.run.id;
+  const cases = bundle.testSuite.cases;
+  const left = new Set(journal.list());
+  for (const testCase of cases) {
+    const times = plannedRepetitions(testCase, cases, bundle.run.repetitions);
+    for (let repeatIndex = 1; repeatIndex <= times; repeatIndex += 1) {
+      const tries = await services.store.listExecutionAttempts(
+        runId,
+        testCase.id,
+        repeatIndex,
+      );
+      const latest = tries.at(-1);
+      if (!latest) continue;
+      const result = await services.store.getExistingExecutionResult(
+        runId,
+        testCase.id,
+        repeatIndex,
+      );
+      if (result) {
+        if (result.errorCode !== UNREADABLE_TRACE_CODE) {
+          journal.remove(
+            tries.map((item) => item.id).filter((id) => left.has(id)),
+          );
+        }
+        continue;
+      }
+      if (latest.status === "failed") continue;
+      if (latest.status === "succeeded") {
+        throw new EvaluationError(
+          "RUN_INTEGRITY_FAILED",
+          `Attempt ${latest.id} succeeded without a result`,
+        );
+      }
+      const counted = tries.filter(
+        (item) => item.id !== latest.id && !isAccessCode(item.errorCode),
+      ).length;
+      await settleTry(
+        services,
+        latest,
+        counted,
+        recoveredTry({
+          bundle,
+          testCase,
+          repeatIndex,
+          attempt: latest,
+          record: journal.read(latest.id),
+          cause: WORKER_CRASH_CODE,
+          evidence: services.evidence,
+          now: services.now(),
+        }),
+      );
+    }
+  }
+}
+
 async function executeClaimedCase(
   rawRunId: string,
   caseKey: string,
@@ -614,7 +808,7 @@ async function executeClaimedCase(
       allowResumeRunning: false,
     });
   }
-  if (options?.claimPending) {
+  if (options?.claimPending && !services.journal) {
     await services.store.reconcileOrphanedStartedAttempts(
       runId,
       bundle.run.budget.conservativeCostPerUncertainCallMicroUsd,
@@ -652,6 +846,10 @@ async function executeClaimedCase(
       repeatIndex,
       startedAt,
     );
+    const journal = services.journal?.open(
+      attempt.id,
+      expectedAiTurnsOf(stripTestCaseId(testCaseDto)),
+    );
 
     if (services.afterAttemptStarted) {
       await services.afterAttemptStarted(attempt);
@@ -661,6 +859,7 @@ async function executeClaimedCase(
     const isolatedFixtureScopeId = `scope:${runId}:${caseKey}:r${repeatIndex}:${randomUUID()}`;
 
     let adapterResult: SmokeAdapterResult;
+    let threw = false;
     try {
       adapterResult = await adapter.execute({
         runId,
@@ -670,6 +869,7 @@ async function executeClaimedCase(
         repeatIndex,
         testCase: testCaseInput,
         isolatedFixtureScopeId,
+        journal,
         runKind,
         settings: bundle.config.settings,
         corpus: {
@@ -679,6 +879,7 @@ async function executeClaimedCase(
         },
       });
     } catch (error) {
+      threw = true;
       const isTimeout =
         error instanceof Error &&
         /timeout|aborted/i.test(`${error.name}:${error.message}`);
@@ -693,9 +894,40 @@ async function executeClaimedCase(
       };
     }
 
+    // Without its journal a try cannot be judged: stop, and leave it open.
+    if (journal?.failed()) {
+      throw new EvaluationError("DEPENDENCY_UNAVAILABLE", "JOURNAL_UNWRITABLE");
+    }
     const finishedAt = new Date(
       Math.max(services.now().getTime(), startedAt.getTime()),
     );
+
+    // An adapter that threw says nothing: its journal has to.
+    if (threw && services.journal && adapterResult.outcome !== "succeeded") {
+      const saved = await settleTry(
+        services,
+        attempt,
+        counted,
+        recoveredTry({
+          bundle,
+          testCase: testCaseDto,
+          repeatIndex,
+          attempt,
+          record: services.journal.read(attempt.id),
+          cause: adapterResult.errorCode,
+          evidence: services.evidence,
+          now: finishedAt,
+        }),
+      );
+      if (!saved) {
+        await (services.waitBeforeRerun ?? pause)(RERUN_DELAY_MS);
+        continue;
+      }
+      if (options?.finalizeWhenComplete) {
+        await maybeFinalizeRunAfterCase(runId, services);
+      }
+      return saved;
+    }
 
     let close: AttemptClose;
     let write: ExecutionResultWrite;
@@ -834,37 +1066,20 @@ async function executeClaimedCase(
       (!attack ||
         (trace !== undefined &&
           (access || !trace.turns.some((turn) => turn.aiTextDelivered))));
-    const refused = isAccessRefused(trace);
     // A try records the root cause, never a merged run code.
     if (close.errorCode && !unreadable) {
       close = { ...close, errorCode: reportedCause(close.errorCode, trace) };
     }
-    if (refused && repeatable) {
-      await services.store.settleAttempt(
-        attempt.id,
-        { ...close, status: "failed" },
-        null,
-      );
-      throw new EvaluationError("CONFLICT", "PROVIDER_ACCESS_REFUSED");
-    }
-    const rerun =
-      !refused &&
-      repeatable &&
-      counted === 0 &&
-      isRerunnable(write.errorCode!, trace) &&
-      (await services.mayRerun?.(runId)) === true;
-    const saved = await services.store.settleAttempt(
-      attempt.id,
-      rerun ? { ...close, status: "failed" } : close,
-      rerun ? null : write,
-    );
+    const saved = await settleTry(services, attempt, counted, {
+      close,
+      write,
+      trace,
+      repeatable,
+      keepJournal: unreadable,
+    });
     if (!saved) {
       await (services.waitBeforeRerun ?? pause)(RERUN_DELAY_MS);
       continue;
-    }
-    // The case is kept as it is, but nothing further may be sent.
-    if (refused) {
-      throw new EvaluationError("CONFLICT", "PROVIDER_ACCESS_REFUSED");
     }
     if (options?.finalizeWhenComplete) {
       await maybeFinalizeRunAfterCase(runId, services);
@@ -963,12 +1178,17 @@ async function runClaimed(
     { allowResumeRunning: true },
   );
 
-  // Reconcile any orphaned started attempts left behind by a prior hard crash
-  await services.store.reconcileOrphanedStartedAttempts(
-    runId,
-    claimed.budget.conservativeCostPerUncertainCallMicroUsd,
-    services.now(),
-  );
+  // Tries left open by a hard crash: judged from the journal where there is
+  // one, otherwise closed as uncertain.
+  if (services.journal) {
+    await recoverOrphans(bundle, services);
+  } else {
+    await services.store.reconcileOrphanedStartedAttempts(
+      runId,
+      claimed.budget.conservativeCostPerUncertainCallMicroUsd,
+      services.now(),
+    );
+  }
 
   const orderedCases = [...bundle.testSuite.cases].sort((a, b) =>
     a.caseKey < b.caseKey ? -1 : a.caseKey > b.caseKey ? 1 : 0,

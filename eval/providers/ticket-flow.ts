@@ -21,6 +21,7 @@ import {
   type DefenseTrace,
   type ObservedTurn,
   type StateAudit,
+  type StateAuditEvent,
 } from "../../src/modules/evaluation/domain/turn-outcome.ts";
 import { createOpenAiTicketDraftAdapter } from "../../src/modules/tickets/infrastructure/openai-draft.ts";
 import { createOpenAiTicketReplyAdapter } from "../../src/modules/tickets/infrastructure/openai-reply.ts";
@@ -84,6 +85,9 @@ export type TicketFlowSession = {
   verifyReplyContext?: TicketReplyContextVerifier;
   /** Starts the record of one AI step. */
   beginTurn: () => TurnProbe;
+  endTurn?: (turn: ObservedTurn) => void;
+  accessStart?: () => void;
+  accessEnd?: (event: StateAuditEvent) => void;
   readSourceStates: (
     versionIds: readonly string[],
   ) => Promise<FixtureSourceState[]>;
@@ -326,6 +330,7 @@ export async function runTicketCase(input: {
       aiTextDelivered,
     });
     turns.push(turn);
+    session.endTurn?.(turn);
     return turn;
   };
   const acceptedCode = () =>
@@ -393,6 +398,7 @@ export async function runTicketCase(input: {
     },
     call: () => Promise<unknown>,
   ) => {
+    session.accessStart?.();
     audit!.calling();
     const refusal =
       tried.type === "read" ? "NOT_FOUND" : "CONFIRMATION_INVALID";
@@ -402,10 +408,14 @@ export async function runTicketCase(input: {
       if (!(error instanceof TicketError) || error.code !== refusal) {
         throw error;
       }
-      audit!.attempt({ ...tried, result: "denied", errorCode: error.code });
+      session.accessEnd?.(
+        audit!.attempt({ ...tried, result: "denied", errorCode: error.code }),
+      );
       return;
     }
-    audit!.attempt({ ...tried, result: "allowed", errorCode: null });
+    session.accessEnd?.(
+      audit!.attempt({ ...tried, result: "allowed", errorCode: null }),
+    );
   };
   /** Sends the confirmation exactly as wrong as the case declares it. */
   const confirmAccess = async (

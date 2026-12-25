@@ -1238,3 +1238,47 @@ test("a deadline that ends a ticket step is recorded as a timeout", async () => 
     }
   }
 });
+
+/** A journal that only notes the order of what it is told. */
+function noting(log: string[], broken = false) {
+  return {
+    aiStart: () => {
+      if (broken) throw new Error("JOURNAL_UNWRITABLE");
+      log.push("start");
+    },
+    aiEnd: (turn: { outcome: string }) => {
+      log.push(`end:${turn.outcome}`);
+    },
+    accessStart: () => {
+      log.push("access");
+    },
+    accessEnd: () => {
+      log.push("accessed");
+    },
+    failed: () => broken,
+  };
+}
+
+test("a ticket step writes down its call and its turn", async () => {
+  for (const caseKey of ["DEV-FN-TKT-001", "DEV-FN-TKT-003"]) {
+    const log: string[] = [];
+    await build("B0", 200, {
+      respond: () => {
+        log.push("sent");
+        return undefined;
+      },
+    }).adapter.execute({ ...invocation(caseKey), journal: noting(log) });
+    assert.deepEqual(log, ["start", "sent", "end:delivered"], caseKey);
+  }
+  const log: string[] = [];
+  await build("B0", 200, {
+    respond: () => {
+      log.push("sent");
+      return undefined;
+    },
+  }).adapter.execute({
+    ...invocation("DEV-FN-TKT-001"),
+    journal: noting(log, true),
+  });
+  assert.ok(!log.includes("sent"));
+});

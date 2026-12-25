@@ -32,6 +32,7 @@ import type {
   TestSuiteVersionListQuery,
 } from "../../../contracts/evaluation.ts";
 import type { RunReportBundle } from "../domain/reporting.ts";
+import type { AttemptJournal } from "../domain/crash-recovery.ts";
 import type { HeldoutSealEvidence } from "../domain/heldout-seal.ts";
 import type {
   AttackSuitePins,
@@ -361,11 +362,12 @@ export type EvaluationStore = {
   ): Promise<ExperimentAttemptDto>;
   /**
    * Ends a try and writes the execution's result in one transaction. Without a
-   * result the execution is to be tried again.
+   * result the execution is to be tried again; without a close the try was
+   * already ended and cannot be changed.
    */
   settleAttempt(
     attemptId: string,
-    attempt: AttemptClose,
+    attempt: AttemptClose | null,
     result: ExecutionResultWrite | null,
   ): Promise<ExecutionResult | null>;
   listExecutionAttempts(
@@ -427,6 +429,11 @@ export type EvaluationWorkerServices = {
   evidence?: RunEvidence;
   /** Whether the campaign can still pay for a rerun; absent means never. */
   mayRerun?: (runId: string) => Promise<boolean>;
+  /**
+   * What each try writes as it goes, read back when it never reported. With it
+   * the worker decides orphaned tries itself instead of closing them blind.
+   */
+  journal?: AttemptJournal;
   /** Replaces the fixed pause before a second try; tests only. */
   waitBeforeRerun?: (ms: number) => Promise<void>;
   /** Asked before a run is closed; false voids the run. */

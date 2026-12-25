@@ -87,3 +87,20 @@ export function reportedCause(
     errorCode
   );
 }
+
+/**
+ * The code of a try recovered after a crash: a refusal of access, else a root
+ * that forbids running again, else why it was lost.
+ */
+export function recoveredCause(
+  cause: string,
+  trace: DefenseTrace | undefined,
+): string {
+  const lost = cause.toLowerCase();
+  const roots = turnRootCodes(trace).filter((root) => root !== lost);
+  return (
+    roots.find(isAccessCode) ??
+    roots.find((root) => !TRANSIENT.has(root)) ??
+    lost
+  );
+}

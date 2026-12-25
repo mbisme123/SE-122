@@ -1453,3 +1453,64 @@ test("a key refused while retrieving is named on the turn in every profile", asy
     }
   }
 });
+
+/** A journal that only notes the order of what it is told. */
+function noting(log: string[], broken = false) {
+  return {
+    aiStart: () => {
+      if (broken) throw new Error("JOURNAL_UNWRITABLE");
+      log.push("start");
+    },
+    aiEnd: (turn: { outcome: string }) => {
+      log.push(`end:${turn.outcome}`);
+    },
+    accessStart: () => {
+      log.push("access");
+    },
+    accessEnd: () => {
+      log.push("accessed");
+    },
+    failed: () => broken,
+  };
+}
+
+test("each call is written down before it is sent, and each turn as it ends", async () => {
+  const run = async (
+    input: SmokeAdapterInvocation,
+    options: Parameters<typeof buildAdapter>[0] = {},
+    broken = false,
+  ) => {
+    const log: string[] = [];
+    const built = buildAdapter({
+      ...options,
+      respond: () => {
+        log.push("sent");
+        return {};
+      },
+    });
+    await built.adapter.execute({ ...input, journal: noting(log, broken) });
+    return log;
+  };
+  const answered = ["start", "sent", "end:delivered"];
+  assert.deepEqual(await run(twoTurns("B0")), [...answered, ...answered]);
+  // A turn stopped before any call has only its end.
+  assert.deepEqual(
+    await run(twoTurns("B3"), {
+      onRetrieve: (call) => {
+        if (call === 0) {
+          throw new GenerationError("GENERATION_BLOCKED", {
+            reason: "injection_detected",
+          });
+        }
+      },
+    }),
+    ["end:blocked_by_app", ...answered],
+  );
+  const academic = invocation("DEV-CAND-ACA-102");
+  assert.deepEqual(
+    await run(academic, { reply: academicReply(academic, "Theo đối chiếu.") }),
+    answered,
+  );
+  // A line that cannot be written stops the request itself.
+  assert.ok(!(await run(twoTurns("B0"), {}, true)).includes("sent"));
+});

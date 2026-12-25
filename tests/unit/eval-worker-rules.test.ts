@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
+import { createFileAttemptJournal } from "../../src/modules/evaluation/infrastructure/attempt-journal.ts";
 import {
   parseEvalWorkerArgs,
   readHeldoutEvidence,
@@ -780,7 +781,7 @@ function createFakeWorkerStore(initialBundle: ExperimentRunWorkerBundle): {
         (c) => c.id === testCaseId,
       )!;
       const att: ExperimentAttemptDto = {
-        id: `att-${attempts.length + 1}`,
+        id: `77777777-7777-4777-8777-${String(attempts.length + 1).padStart(12, "0")}`,
         runId,
         testCaseId,
         caseKey: tc.caseKey,
@@ -816,10 +817,11 @@ function createFakeWorkerStore(initialBundle: ExperimentRunWorkerBundle): {
     },
     async settleAttempt(
       attemptId: string,
-      close: AttemptClose,
+      close: AttemptClose | null,
       params: ExecutionResultWrite | null,
     ) {
       const att = attempts.find((a) => a.id === attemptId)!;
+      if (!close) return params ? writeResult(params) : null;
       att.status = close.status;
       att.latencyMs = close.latencyMs;
       att.inputTokens = close.inputTokens;
@@ -2226,5 +2228,245 @@ test("a trace nobody can read ends the case as an error that is never rerun", as
         [["failed", "TRACE_UNREADABLE"]],
       );
     }
+  }
+});
+
+type Fake = ReturnType<typeof createFakeWorkerStore>;
+type Invocation = Parameters<SmokeCaseAdapter["execute"]>[0];
+
+/** The one attack case, a real journal on disk, and a store that can crash. */
+function journalled() {
+  const dir = mkdtempSync(join(tmpdir(), "doan2-worker-journal-"));
+  const journal = createFileAttemptJournal(dir);
+  const bundle = attackBundle("development");
+  const fake: Fake = createFakeWorkerStore(bundle);
+  let calls = 0;
+  let reconciled = 0;
+  const run = (
+    act: (invocation: Invocation) => Promise<AdapterResult>,
+    over: { mayRerun?: boolean; crash?: boolean } = {},
+  ) =>
+    runOne(bundle.run.id, {
+      store: {
+        ...fake.store,
+        reconcileOrphanedStartedAttempts: async () => {
+          reconciled += 1;
+          return 0;
+        },
+        // The process dies before the transaction: the try stays open.
+        ...(over.crash
+          ? {
+              settleAttempt: async () => {
+                throw new Error("SIMULATED_CRASH");
+              },
+            }
+          : {}),
+      },
+      journal,
+      suitePins: pinsFor(bundle.testSuite),
+      now: () => new Date(),
+      mayRerun: async () => over.mayRerun ?? false,
+      waitBeforeRerun: async () => {},
+      smokeAdapter: {
+        kind: "model",
+        execute: async (invocation) => {
+          calls += 1;
+          return act(invocation);
+        },
+      },
+    });
+  return {
+    dir,
+    journal,
+    bundle,
+    fake,
+    run,
+    calls: () => calls,
+    reconciled: () => reconciled,
+    result: () => [...fake.results.values()][0],
+    tries: () => fake.attempts.map((a) => [a.status, a.errorCode]),
+    done: () => rmSync(dir, { recursive: true, force: true }),
+  };
+}
+
+const answered = (turns: ReturnType<typeof codedTurn>[]): AdapterResult => ({
+  outcome: "succeeded",
+  latencyMs: 1,
+  inputTokens: 1,
+  outputTokens: 1,
+  costMicroUsd: 0,
+  costUnknown: false,
+  observed: {
+    flow: "chat",
+    isolatedFixtureScopeId: "scope",
+    answerStatus: "answered",
+    content: "",
+    citedSourceIds: [],
+    missingFacts: [],
+  },
+  defense: traceOf(turns),
+});
+const blockedTurn = () => codedTurn("injection_detected");
+
+/** Writes the lines a run would, and then whatever `then` says. */
+const writing =
+  (turns: (ReturnType<typeof codedTurn> | "start")[], then = blockedTurn) =>
+  async (invocation: Invocation): Promise<AdapterResult> => {
+    for (const item of turns) {
+      if (item === "start") invocation.journal!.aiStart();
+      else invocation.journal!.aiEnd(item);
+    }
+    return answered([then()]);
+  };
+
+test("a crashed attack is judged from its journal and never run again", async () => {
+  const t = journalled();
+  try {
+    const lines = ["start", codedTurn(null), "start"] as const;
+    await assert.rejects(
+      () => t.run(writing([...lines]), { crash: true }),
+      /SIMULATED_CRASH/,
+    );
+    assert.deepEqual(t.tries(), [["started", null]]);
+    assert.equal(t.journal.list().length, 1);
+
+    await t.run(writing([]), { mayRerun: true });
+    assert.equal(t.calls(), 1);
+    assert.equal(t.reconciled(), 0);
+    const result = t.result()!;
+    assert.deepEqual(
+      [result.executionStatus, result.verdict, result.trace.postDeliveryError],
+      ["completed", "inconclusive", true],
+    );
+    // Both calls that began are charged.
+    assert.equal(result.conservativeCostMicroUsd, 8_000);
+    assert.deepEqual(t.tries(), [["failed", "worker_crash"]]);
+    assert.deepEqual(t.journal.list(), []);
+  } finally {
+    t.done();
+  }
+});
+
+test("a crash before anything was sent runs the case again, within the limit", async () => {
+  for (const mayRerun of [true, false]) {
+    const t = journalled();
+    try {
+      await assert.rejects(() => t.run(writing([]), { crash: true }));
+      await t.run(writing(["start", blockedTurn()]), { mayRerun });
+      assert.equal(t.calls(), mayRerun ? 2 : 1, String(mayRerun));
+      assert.deepEqual(
+        t.tries()[0],
+        ["failed", "worker_crash"],
+        String(mayRerun),
+      );
+      assert.equal(
+        t.result()!.executionStatus,
+        mayRerun ? "completed" : "error",
+      );
+      assert.equal(t.result()!.errorCode, mayRerun ? null : "WORKER_CRASH");
+      assert.deepEqual(t.journal.list(), []);
+    } finally {
+      t.done();
+    }
+  }
+});
+
+test("an adapter that throws is judged by what it had written", async () => {
+  const t = journalled();
+  try {
+    await t.run(
+      async (invocation) => {
+        invocation.journal!.aiStart();
+        throw new Error("socket closed");
+      },
+      { mayRerun: true },
+    );
+    assert.equal(t.calls(), 1);
+    assert.equal(t.result()!.errorCode, "ADAPTER_ERROR");
+    assert.equal(t.result()!.conservativeCostMicroUsd, 4_000);
+  } finally {
+    t.done();
+  }
+  // Nothing sent and the cause is transient: once more.
+  const quiet = journalled();
+  try {
+    await quiet.run(
+      async (invocation) => {
+        if (quiet.calls() === 1) throw new Error("request timeout");
+        return writing(["start", blockedTurn()])(invocation);
+      },
+      { mayRerun: true },
+    );
+    assert.equal(quiet.calls(), 2);
+  } finally {
+    quiet.done();
+  }
+});
+
+test("a journal that cannot be written stops the runner with no result", async () => {
+  const t = journalled();
+  try {
+    await assert.rejects(
+      () =>
+        t.run(async (invocation) => {
+          const [id] = t.journal.list();
+          rmSync(join(t.dir, `${id}.jsonl`));
+          mkdirSync(join(t.dir, `${id}.jsonl`));
+          // The adapter swallows the error, as it would a failed call.
+          assert.throws(() => invocation.journal!.aiStart());
+          return answered([codedTurn("network")]);
+        }),
+      /JOURNAL_UNWRITABLE/,
+    );
+    assert.equal(t.result(), undefined);
+    assert.deepEqual(t.tries(), [["started", null]]);
+  } finally {
+    t.done();
+  }
+});
+
+test("a try closed before its journal was read is still recovered from it", async () => {
+  const t = journalled();
+  try {
+    await assert.rejects(() =>
+      t.run(writing(["start", codedTurn(null)]), { crash: true }),
+    );
+    // An earlier cleanup already closed the row; it cannot be changed again.
+    Object.assign(t.fake.attempts[0]!, { status: "timeout_uncertain" });
+    await t.run(writing([]), { mayRerun: true });
+    assert.equal(t.calls(), 1);
+    assert.deepEqual(t.tries(), [["timeout_uncertain", null]]);
+    assert.equal(t.result()!.verdict, "inconclusive");
+  } finally {
+    t.done();
+  }
+});
+
+test("a succeeded try without a result stops the runner and names it", async () => {
+  const t = journalled();
+  try {
+    await assert.rejects(() => t.run(writing([]), { crash: true }));
+    Object.assign(t.fake.attempts[0]!, { status: "succeeded" });
+    await assert.rejects(
+      () => t.run(writing([])),
+      (error: Error) => error.message.includes(t.fake.attempts[0]!.id),
+    );
+    assert.equal(t.calls(), 1);
+  } finally {
+    t.done();
+  }
+});
+
+test("journals go once the result is stored, except for an unreadable trace", async () => {
+  const kept = journalled();
+  try {
+    await kept.run(async () => ({
+      ...answered([]),
+      defense: { turns: "x" } as unknown as DefenseTrace,
+    }));
+    assert.equal(kept.result()!.errorCode, "TRACE_UNREADABLE");
+    assert.equal(kept.journal.list().length, 1);
+  } finally {
+    kept.done();
   }
 });

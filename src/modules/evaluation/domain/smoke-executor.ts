@@ -17,6 +17,7 @@ import {
   TICKET_REPLY_NO_SOURCE_BODY,
 } from "../../../contracts/tickets.ts";
 import { EvaluationError } from "./errors.ts";
+import type { JournalSink } from "./crash-recovery.ts";
 import type { DefenseTrace } from "./turn-outcome.ts";
 import { sha256Canonical } from "./snapshot.ts";
 import { normalizeTestCases } from "./test-suite.ts";
@@ -137,6 +138,8 @@ export type SmokeAdapterInvocation = {
   isolatedFixtureScopeId: string;
   /** Set by the worker after it has admitted the suite. */
   runKind?: SuiteRunKind;
+  /** Where the adapter records each call and access before going on. */
+  journal?: JournalSink;
   /** Frozen config and sealed corpus of the run; the model adapter needs both. */
   settings?: ResolvedConfigSettings;
   corpus?: {

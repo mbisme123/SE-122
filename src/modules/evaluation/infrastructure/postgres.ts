@@ -2396,7 +2396,7 @@ export function createPostgresEvaluationStore(
 
     settleAttempt(attemptId, attempt, result) {
       return withWriteTx(async (client) => {
-        await closeAttempt(client, attemptId, attempt);
+        if (attempt) await closeAttempt(client, attemptId, attempt);
         return result ? writeExecutionResult(client, result) : null;
       });
     },

@@ -7,6 +7,10 @@ import { Pool } from "pg";
 import { validateOpenAiBaseUrl } from "../src/contracts/ai.ts";
 import { isValidUuid } from "../src/contracts/evaluation.ts";
 import {
+  assertJournalOutsideOneDrive,
+  createFileAttemptJournal,
+} from "../src/modules/evaluation/infrastructure/attempt-journal.ts";
+import {
   createPostgresEvaluationStore,
   readFrozenCorpusForWorker,
   readFrozenCorpusVersionForDefense,
@@ -424,6 +428,16 @@ export async function runWorkerCli(
   const endpoint = options.adapter === "model"
     ? validateWorkerModelEndpoint(env, options.target)
     : null;
+  const journalDir = endpoint
+    ? env.DOAN2_EVAL_JOURNAL_DIR?.trim() ||
+      join(SCRIPT_ROOT, ".data/eval-lab/journal")
+    : null;
+  if (endpoint && journalDir) {
+    const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(
+      new URL(endpoint).hostname,
+    );
+    if (!loopback) assertJournalOutsideOneDrive(journalDir, env);
+  }
   const heldout = options.heldoutSeal
     ? readHeldoutEvidence(options.heldoutSeal)
     : undefined;
@@ -460,6 +474,7 @@ export async function runWorkerCli(
     }
     const services = {
       store,
+      journal: journalDir ? createFileAttemptJournal(journalDir) : undefined,
       verifyCorpus: endpoint ? createCorpusVerifier(pool, env) : undefined,
       trustedCorpusVersionId: adversarial?.trustedCorpusVersionId,
       heldout: heldout && {

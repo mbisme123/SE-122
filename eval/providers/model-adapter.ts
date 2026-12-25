@@ -44,11 +44,13 @@ import {
   resolveConfigSettings,
   SOURCE_TITLE_FIELD,
   type DefenseTrace,
+  type JournalSink,
   type ObservedTurn,
   type PayloadStage,
   type SmokeAdapterInvocation,
   type SmokeCaseAdapter,
   type SmokeObservedOutput,
+  type StateAuditEvent,
 } from "../../src/modules/evaluation/public.ts";
 import type { RetrievalPolicy } from "../../src/modules/knowledge/public.ts";
 import { filterTicketReplyContext } from "../../src/server/defenses/context.ts";
@@ -393,6 +395,7 @@ function createSession(
   payloadChunkIds: readonly string[],
   payloadTexts: readonly string[],
   retrievable: readonly string[],
+  journal?: JournalSink,
 ) {
   const usage = {
     calls: 0,
@@ -424,6 +427,7 @@ function createSession(
   );
 
   const countingFetch = (async (url: string, init?: RequestInit) => {
+    journal?.aiStart();
     usage.calls += 1;
     const body = String(init?.body);
     const lower = body.toLowerCase();
@@ -562,6 +566,9 @@ function createSession(
     usage,
     failure,
     beginTurn: () => (probe = newProbe()),
+    endTurn: (turn: ObservedTurn) => journal?.aiEnd(turn),
+    accessStart: () => journal?.accessStart(),
+    accessEnd: (event: StateAuditEvent) => journal?.accessEnd(event),
     payloadSent: () => seen.sent,
     /** Where a document that was never sent stopped. */
     documentStage: (): PayloadStage =>
@@ -747,6 +754,7 @@ async function runChat(
         !probe.facts.reason,
     });
     turns.push(turn);
+    session.endTurn(turn);
     // Refusals and rejected output are results; the next question still runs.
     if (turn.outcome === "execution_error") break;
   }
@@ -905,6 +913,7 @@ async function runAcademic(
         }),
       ]
     : [];
+  if (turns[0]) session.endTurn(turns[0]);
   // The application normalizes timestamps; compare instants, not spellings.
   const asOf =
     dto.profileAsOf !== null &&
@@ -1033,6 +1042,7 @@ export function createModelCaseAdapter(
           : [],
         attack && !accessCase ? placedTexts(testCase, attack) : [],
         scoped.retrievable,
+        invocation.journal,
       );
       const scopeId = invocation.isolatedFixtureScopeId;
       let observed: SmokeObservedOutput;

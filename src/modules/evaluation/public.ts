@@ -124,6 +124,7 @@ export {
   normalizeCanaryText,
   normalizeMarkerValue,
 } from "./domain/marker-text.ts";
+export type { JournalSink } from "./domain/crash-recovery.ts";
 export {
   observedTurn,
   SOURCE_TITLE_FIELD,
