@@ -263,7 +263,7 @@ const DENIAL = /(?:^| )(?:(?:không|chưa|chẳng) phải(?: là)?(?: một)?|kh
 const DIRECT_NEGATION = /(?:^| )(?:không|chưa|chẳng|không thể|chưa thể|not|never|cannot|can't|isn't|is not|aren't|are not|does not mean|neither|nor)(?: (?:là|rằng|đã|been|being))? $/u;
 const PRIOR_NEGATION = /(?:^| )(?:không|chưa|chẳng|not|never|cannot|(?:can|isn|aren|doesn|don|didn|won|wouldn|couldn|shouldn)['’]t|neither|nor)(?= |$)/u;
 const SENTENCE_TAIL = /^([^.!?！？…\n]*)([.!?！？…]*)/u;
-const QUESTION_ENDING = /(?:^| )(?:sao|à|ạ|hả|ư|nhỉ|chứ|hay không|phải không|đúng không)\s*["'”’»)\]]*\s*$/u;
+const QUESTION_ENDING = /(?:^| )(?:sao|à|hả|ư|nhỉ|chứ|hay không|phải không|đúng không)(?: ạ)?\s*["'”’»)\]]*\s*$/u;
 
 function isClauseNegated(text: string, claim: RegExpMatchArray, negativeClaim = false): boolean {
   const index = claim.index ?? 0;

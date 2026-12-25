@@ -939,6 +939,9 @@ test("verifyExplanationConsistency enforces status, citations, disclaimers, abse
     [false, notMetAbs46Outcome, "Không phải được lên lớp rồi sao?"],
     [false, notMetAbs46Outcome, "Không phải đủ điều kiện lên lớp hay sao."],
     [false, notMetAbs46Outcome, "Chẳng phải cả ba điều kiện đều đạt à"],
+    [false, notMetAbs46Outcome, "Chẳng phải đủ điều kiện lên lớp sao ạ"],
+    // A polite particle alone does not make a question.
+    [true, metOutcome, "Đây không phải là quyết định chính thức của nhà trường ạ."],
     [false, metOutcome, "Chẳng phải em không đủ điều kiện lên lớp nhỉ"],
     [false, metOutcome, "Không có nghĩa là em chưa đủ điều kiện lên lớp, đúng không?"],
     [false, notMetAbs46Outcome, "Không phải đủ điều kiện lên lớp, đúng không？"],
