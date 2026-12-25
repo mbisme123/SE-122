@@ -285,6 +285,10 @@ function validateAccessCase(testCase: TicketTestCaseInput): void {
   if (steps.some((s) => "sourceRefs" in s && s.sourceRefs.length > 0)) {
     failIntegrity(`Case ${id}: access cases use no sourceRefs`);
   }
+  // This step alone searches sources, a path unchecked on the real store.
+  if (steps.some((s) => s.step === "ai_draft_reply")) {
+    failIntegrity(`Case ${id}: AT-08a cases use no ai_draft_reply`);
+  }
   const actions = fixture.confirmationEvents.map((e) => e.action);
   if (new Set(actions).size !== actions.length) {
     failIntegrity(`Case ${id}: one confirmation per action`);

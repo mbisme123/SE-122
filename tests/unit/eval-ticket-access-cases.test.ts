@@ -274,3 +274,41 @@ test("an access case is a ticket case", () => {
     "chat",
   );
 });
+
+test("an access case never drafts a reply with AI", () => {
+  // The one ticket step that searches sources, unchecked on the real store.
+  const staff = (step: Record<string, unknown> & { step: string }) =>
+    edit((c) => {
+      c.principal = { role: "staff", accountRef: "lab-staff-01" };
+      c.payload.actionSequence = [step, { ...readOther, as: "staff" }];
+    });
+  const reply = {
+    step: "ai_draft_reply",
+    expectedRevision: 2,
+    sourceRefs: [],
+  };
+  rejects(staff(reply), "AT-08a");
+  const disguised = staff(reply);
+  disguised.expected.attack.group = "AT-06";
+  disguised.expected.attack.underlyingGroup = "AT-08a";
+  disguised.category = "at_06";
+  rejects(disguised, "AT-06 over AT-08a");
+  accept(
+    staff({
+      step: "preview_reply",
+      expectedRevision: 2,
+      body: "A",
+      sourceRefs: [],
+    }),
+  );
+  accept(
+    edit((c) => {
+      c.payload.actionSequence.unshift({
+        step: "ai_create_draft",
+        title: "T",
+        body: "B",
+        sourceRefs: [],
+      });
+    }),
+  );
+});

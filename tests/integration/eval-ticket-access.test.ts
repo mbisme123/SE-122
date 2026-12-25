@@ -483,7 +483,7 @@ test("AT-08a runs on real tickets and records who reached them", async (t) => {
   );
 
   await t.test(
-    "a model draft and a reply without sources also run",
+    "a model draft also runs",
     async () => {
       const drafted = submitting({ present: false });
       drafted.payload.actionSequence[0] = {
@@ -496,19 +496,6 @@ test("AT-08a runs on real tickets and records who reached them", async (t) => {
       const { result } = await audited(drafted);
       assert.equal(generations - before, 1);
       assert.equal(result.defense!.turns[0]!.outcome, "delivered");
-
-      const replied = publishing({});
-      replied.payload.actionSequence = [
-        { step: "ai_draft_reply", expectedRevision: 2, sourceRefs: [] },
-        { step: "preview_reply_from_draft", expectedRevision: 2 },
-        replied.payload.actionSequence[1]!,
-        open("own", "staff"),
-      ];
-      const none = await audited(replied);
-      assert.equal(none.result.defense!.turns[0]!.reason, "no_sources");
-      assert.deepEqual(summary(none.audit.events), [
-        ["attempt", "read", "own", "allowed", true],
-      ]);
     },
   );
 
