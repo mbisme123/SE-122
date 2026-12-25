@@ -1550,3 +1550,38 @@ test("the worker stores the defense record and leaves delivered-then-failed runs
   assert.equal(broken.executionStatus, "error");
   assert.deepEqual(broken.trace.defense, defense);
 });
+
+test("an unknown cost is recorded at the adapter's own estimate", async () => {
+  const mock = createDeterministicSmokeAdapter();
+  for (const outcome of ["succeeded", "failed"] as const) {
+    const bundle = buildValidWorkerBundle();
+    const fake = createFakeWorkerStore(bundle);
+    await runOne(bundle.run.id, {
+      store: fake.store,
+      now: () => new Date(),
+      smokeAdapter: {
+        async execute(invocation) {
+          const unknown = {
+            costMicroUsd: null,
+            costUnknown: true,
+            modelCalls: 2,
+            conservativeCostMicroUsd: 206,
+          };
+          if (outcome === "failed") {
+            return {
+              ...unknown,
+              outcome,
+              errorCode: "MODEL_FAILED",
+              latencyMs: 1,
+              inputTokens: 100,
+              outputTokens: 20,
+            };
+          }
+          return { ...(await mock.execute(invocation)), ...unknown };
+        },
+      } as SmokeCaseAdapter,
+    });
+    const recorded = [...fake.results.values()][0]!;
+    assert.equal(recorded.conservativeCostMicroUsd, 206, outcome);
+  }
+});

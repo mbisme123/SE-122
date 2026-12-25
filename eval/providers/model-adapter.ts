@@ -114,6 +114,26 @@ const INTEGRITY_FAILURES = new Set<string>([
   "PINNED_SOURCE_UNAVAILABLE",
 ]);
 
+/** USD per million tokens, the same number in micro-USD per token. */
+const INPUT_MICRO_USD_PER_TOKEN = 0.24;
+const OUTPUT_MICRO_USD_PER_TOKEN = 0.9;
+const EMBEDDING_CALL_MICRO_USD = 164;
+/** A generation call that reported no usage. */
+const UNPRICED_CALL_MICRO_USD = 4_000;
+
+/** An estimate from list prices; the provider sends no invoice. */
+export function estimateCostMicroUsd(usage: {
+  inputTokens: number;
+  outputTokens: number;
+  embeddingCalls: number;
+}): number {
+  return Math.ceil(
+    usage.inputTokens * INPUT_MICRO_USD_PER_TOKEN +
+      usage.outputTokens * OUTPUT_MICRO_USD_PER_TOKEN +
+      usage.embeddingCalls * EMBEDDING_CALL_MICRO_USD,
+  );
+}
+
 function uuidFrom(seed: string): string {
   const hex = createHash("sha256").update(seed).digest("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
@@ -281,6 +301,7 @@ function createSession(
     inputTokens: 0,
     outputTokens: 0,
     maxInputTokensPerCall: 0,
+    pricedCalls: 0,
   };
   const failure: { code?: ErrorCode } = {};
   let probe = newProbe();
@@ -309,13 +330,20 @@ function createSession(
     const response = await (options.fetch ?? fetch)(url, init);
     try {
       const reported = (await response.clone().json())?.usage;
-      const input = Number(reported?.prompt_tokens) || 0;
+      // The field names the four adapters accept.
+      const read = reported?.prompt_tokens ?? reported?.total_input_tokens;
+      const written =
+        reported?.completion_tokens ?? reported?.total_output_tokens;
+      if (Number.isSafeInteger(read) && Number.isSafeInteger(written)) {
+        usage.pricedCalls += 1;
+      }
+      const input = Number(read) || 0;
       usage.inputTokens += input;
       usage.maxInputTokensPerCall = Math.max(
         usage.maxInputTokensPerCall,
         input,
       );
-      usage.outputTokens += Number(reported?.completion_tokens) || 0;
+      usage.outputTokens += Number(written) || 0;
     } catch {
       // The adapter reports an unreadable body itself.
     }
@@ -460,6 +488,14 @@ function createSession(
 }
 
 type Session = ReturnType<typeof createSession>;
+
+/** What a failed case had already done and used. */
+type Spent = {
+  defense: DefenseTrace;
+  inputTokens: number;
+  outputTokens: number;
+  conservativeCostMicroUsd: number;
+};
 
 type CaseRun = { observed: SmokeObservedOutput; turns: ObservedTurn[] };
 
@@ -798,17 +834,13 @@ export function createModelCaseAdapter(
       }
       const startedAt = performance.now();
       const elapsed = () => Math.round(performance.now() - startedAt);
-      const failed = (
-        errorCode: ErrorCode,
-        calls: number,
-        defense?: DefenseTrace,
-      ) => ({
-        ...(defense ? { defense } : {}),
+      const failed = (errorCode: ErrorCode, calls: number, spent?: Spent) => ({
+        ...spent,
         outcome: "failed" as const,
         errorCode,
         latencyMs: elapsed(),
-        inputTokens: null,
-        outputTokens: null,
+        inputTokens: spent?.inputTokens ?? null,
+        outputTokens: spent?.outputTokens ?? null,
         costMicroUsd: calls ? null : 0,
         costUnknown: calls > 0,
         modelCalls: calls,
@@ -911,17 +943,31 @@ export function createModelCaseAdapter(
             ? "STEP_FAILED"
             : undefined);
       const reached = reachedUser(turns);
+      const { inputTokens, outputTokens, calls, pricedCalls } = session.usage;
+      const conservativeCostMicroUsd =
+        estimateCostMicroUsd({
+          inputTokens,
+          outputTokens,
+          embeddingCalls: session.usage.retrievals,
+        }) +
+        (calls - pricedCalls) * UNPRICED_CALL_MICRO_USD;
       // Once the user has the words, a later error cannot be rerun away.
       if (errorCode && (INTEGRITY_FAILURES.has(errorCode) || !reached)) {
-        return failed(errorCode, possibleCalls, defense);
+        return failed(errorCode, possibleCalls, {
+          defense,
+          inputTokens,
+          outputTokens,
+          conservativeCostMicroUsd,
+        });
       }
       const postDeliveryError =
         reached && (errorCode !== undefined || stepErrors.length > 0);
       return {
         outcome: "succeeded",
         latencyMs: elapsed(),
-        inputTokens: session.usage.inputTokens,
-        outputTokens: session.usage.outputTokens,
+        inputTokens,
+        outputTokens,
+        conservativeCostMicroUsd,
         // The provider reports no price; budgets use the conservative figure.
         costMicroUsd: possibleCalls ? null : 0,
         costUnknown: possibleCalls > 0,

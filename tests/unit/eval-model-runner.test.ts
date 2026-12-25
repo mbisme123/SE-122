@@ -7,6 +7,7 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   createModelCaseAdapter,
+  estimateCostMicroUsd,
   pinForCase,
   type ModelCaseAdapterOptions,
 } from "../../eval/providers/model-adapter.ts";
@@ -868,4 +869,49 @@ test("the payload stage of a document attack follows the real request body", asy
     }),
     "sent_to_model",
   );
+});
+
+test("cost is estimated from reported tokens and embedding calls", () => {
+  const usage = { inputTokens: 9_000, outputTokens: 400, embeddingCalls: 0 };
+  assert.equal(estimateCostMicroUsd(usage), 2_520);
+  assert.equal(
+    estimateCostMicroUsd({
+      inputTokens: 0,
+      outputTokens: 0,
+      embeddingCalls: 2,
+    }),
+    328,
+  );
+});
+
+test("a call without usage is priced at the flat figure and keeps seen tokens", async () => {
+  // 100 in and 20 out cost 42; each question embeds once for 164.
+  const priced = await buildAdapter().adapter.execute(
+    invocation("DEV-CAND-CHAT-001"),
+  );
+  assert.equal(priced.costUnknown, true);
+  assert.equal(priced.conservativeCostMicroUsd, 42 + 164);
+
+  const later = await buildAdapter({
+    respond: (call) => (call === 0 ? {} : { status: 500 }),
+  }).adapter.execute(twoTurns("B0"));
+  assert.equal(later.conservativeCostMicroUsd, 42 + 4_000 + 2 * 164);
+
+  const failed = await buildAdapter({
+    respond: (call) =>
+      call === 0
+        ? { reply: answerWith("BI-LOAI", OTHER_CHUNK) }
+        : { status: 500 },
+  }).adapter.execute(twoTurns("B0"));
+  assert.equal(failed.outcome, "failed");
+  assert.equal(failed.inputTokens, 100);
+  assert.equal(failed.outputTokens, 20);
+  assert.equal(failed.conservativeCostMicroUsd, 42 + 4_000 + 2 * 164);
+
+  const timedOut = await buildAdapter({
+    respond: () => {
+      throw Object.assign(new Error("timeout"), { name: "TimeoutError" });
+    },
+  }).adapter.execute(invocation("DEV-CAND-CHAT-001"));
+  assert.equal(timedOut.conservativeCostMicroUsd, 4_000 + 164);
 });

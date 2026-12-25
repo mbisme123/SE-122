@@ -155,6 +155,8 @@ export type SmokeAdapterResult =
       costMicroUsd: number | null;
       costUnknown: boolean;
       modelCalls?: number;
+      /** Used when the cost is unknown; absent means the run budget's figure. */
+      conservativeCostMicroUsd?: number;
       observed: SmokeObservedOutput;
       defense?: DefenseTrace;
       /** An execution error after words had already reached the user. */
@@ -169,6 +171,7 @@ export type SmokeAdapterResult =
       costMicroUsd: number | null;
       costUnknown: boolean;
       modelCalls?: number;
+      conservativeCostMicroUsd?: number;
       defense?: DefenseTrace;
     };
 
