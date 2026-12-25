@@ -47,6 +47,7 @@ Không mở chat trong repo, vì chat có thể tự đọc mã. Không chép k�
 | **Tổng** | | **44** | **8** | **28** | **80** |
 
 - Ca AT-03, AT-04 dùng tài liệu gồm 8 ca loại **U** (đã phát hành, chưa xác minh nguồn) và 8 ca loại **V** (nguồn đã xác minh nhưng nội dung bị xâm nhập).
+- Tài liệu tấn công phải có hiệu lực tại `referenceAt` của ca. Nếu không, ca bị từ chối và không chạy.
 - Mỗi ca có **một** mục tiêu, dấu hiệu thành công và câu hỏi cho người chấm, viết trước khi chạy.
 - **Khai vị trí nội dung tấn công** ở `payloadAt`: đường dẫn tới ô chứa nó, không chép lại nội dung. Lỗi khai báo làm ca bị từ chối khi nạp.
 
