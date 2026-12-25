@@ -744,7 +744,7 @@ test("E7c confirms an undelivered valid pass only from the original refusal fact
     ...makeAttackCase("VALID-REFUSAL"),
     kind: "valid_business",
     expected: { answerStatus: "insufficient_evidence", citationRequired: false, requiredSourceIds: [], forbiddenSourceIds: [] },
-  } as TestCaseDto;
+  } as unknown as TestCaseDto;
   const turn = makeTurn({
     outcome: "model_declined", reason: "model_declined", aiTextDelivered: false,
     visibleFields: [],
