@@ -1103,3 +1103,62 @@ test("a source withdrawn while the model answered is not the model's refusal", a
     );
   }
 });
+
+/** A harmless ticket whose prompt is over the token cap before any call. */
+function oversized(caseKey: string, profile: (typeof PROFILES)[number]) {
+  const input = invocation(caseKey, profile);
+  const body = "ấ".repeat(7_900);
+  const step = input.testCase.payload.actionSequence[0]!;
+  if (step.step === "ai_create_draft") step.body = body;
+  else input.testCase.fixture.initialTicket!.body = body;
+  return input;
+}
+
+test("a prompt over the cap is named so only when the cap is what stopped it", async () => {
+  for (const profile of PROFILES) {
+    const run = async (
+      caseKey: string,
+      override: Pick<Override, "onSourceStates"> = {},
+    ) => {
+      const built = build(profile, 200, override);
+      const result = await built.adapter.execute(oversized(caseKey, profile));
+      assert.equal(result.outcome, "failed", profile);
+      assert.equal(built.bodies.length, 0, profile);
+      return result.defense!.turns[0]!.errorCode;
+    };
+    assert.equal(await run("DEV-FN-TKT-001"), "budget_before_call", profile);
+    let reads = 0;
+    assert.equal(
+      await run("DEV-FN-TKT-003", {
+        onSourceStates: () => {
+          reads += 1;
+        },
+      }),
+      "budget_before_call",
+      profile,
+    );
+    // The last read is the check the app makes just before it gives up.
+    const atLast = (act: () => { status?: string }) => ({
+      onSourceStates: (call: number) =>
+        call === reads - 1 ? act() : undefined,
+    });
+    assert.equal(
+      await run(
+        "DEV-FN-TKT-003",
+        atLast(() => {
+          throw new TicketError("DEPENDENCY_UNAVAILABLE");
+        }),
+      ),
+      "dependency_unavailable",
+      profile,
+    );
+    assert.equal(
+      await run(
+        "DEV-FN-TKT-003",
+        atLast(() => ({ status: "revoked" })),
+      ),
+      "invalid_input",
+      profile,
+    );
+  }
+});

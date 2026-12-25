@@ -213,8 +213,24 @@ export async function runTicketCase(input: {
       result.outputTokens > MAX_OUTPUT_TOKENS;
     return result;
   };
+  // The app refuses a prompt over the cap only after this check passes, and both
+  // raise INVALID_INPUT: remembering the check's error tells them apart.
+  const ticketStore = access?.store ?? fixtureStore.store;
+  let snapshotError: unknown;
   const deps = {
-    store: access?.store ?? fixtureStore.store,
+    store: {
+      ...ticketStore,
+      verifyReplyGenerationSnapshot: async (
+        params: Parameters<typeof ticketStore.verifyReplyGenerationSnapshot>[0],
+      ) => {
+        try {
+          await ticketStore.verifyReplyGenerationSnapshot(params);
+        } catch (error) {
+          snapshotError = error;
+          throw error;
+        }
+      },
+    },
     draftProvider: () => {
       const provider = createOpenAiTicketDraftAdapter(session.model);
       return {
@@ -789,6 +805,8 @@ export async function runTicketCase(input: {
       // other one is the application's, such as a transaction after the reply.
       const fromModel =
         error instanceof TicketError && error.cause instanceof GenerationError;
+      const overCap =
+        probe.overBudget && code === "INVALID_INPUT" && error !== snapshotError;
       if (usesAi) {
         if (code === "AI_DRAFT_BLOCKED") {
           ai = { ...drafted("", false, [], []), blocked: true };
@@ -797,7 +815,7 @@ export async function runTicketCase(input: {
           missing
             ? "pinned_corpus_mismatch"
             : (retrievalCode(probe) ??
-                (probe.overBudget
+                (overCap
                   ? "budget_before_call"
                   : ((fromModel ? probe.facts?.reason : null) ??
                     code!.toLowerCase()))),
