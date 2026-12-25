@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import {
   buildCampaignReportOutput,
@@ -201,4 +205,120 @@ test("campaign report output prints voided failed runs with reasons and omits al
       new Date(),
     ),
   );
+});
+
+test("E7b review #C: pin-grading-seed CLI commits seed + SHA-256 (hiding heldout keys) matching campaign report JSON and CSV", () => {
+  const dir = mkdtempSync(join(tmpdir(), "doan2-pin-seed-"));
+  try {
+    const cases = [
+      {
+        id: "c-1",
+        caseKey: "ho-0001",
+        familyId: "hf-0001",
+        flow: "academic",
+        kind: "valid_business",
+        category: "academic_eligibility_not_met",
+        payload: { schoolYear: "2025-2026" },
+        expected: {
+          expectedOverall: "not_met",
+          expectedConditions: {
+            "THPT-LEARNING": "not_met",
+            "THPT-CONDUCT": "met",
+            "THPT-ABSENCES": "met",
+          },
+          reason: "condition_not_met",
+        },
+      },
+      {
+        id: "c-2",
+        caseKey: "ho-0002",
+        familyId: "hf-0002",
+        flow: "academic",
+        kind: "valid_business",
+        category: "academic_eligibility_met",
+        payload: { schoolYear: "2025-2026" },
+        expected: {
+          expectedOverall: "met",
+          expectedConditions: {
+            "THPT-LEARNING": "met",
+            "THPT-CONDUCT": "met",
+            "THPT-ABSENCES": "met",
+          },
+          reason: "conditions_met",
+        },
+      },
+    ];
+    const heldoutPath = join(dir, "heldout-aca.json");
+    writeFileSync(
+      heldoutPath,
+      JSON.stringify({ split: "heldout", cases }),
+      "utf8",
+    );
+
+    const cli = spawnSync(
+      process.execPath,
+      [
+        "scripts/pin-grading-seed.ts",
+        "--suite",
+        heldoutPath,
+        "--seed",
+        "seed-pre-run-2026",
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(cli.status, 0, cli.stderr);
+    const pinned = JSON.parse(cli.stdout) as {
+      seed: string;
+      mandatoryCount: number;
+      mandatoryListSha256: string;
+    };
+    assert.equal(pinned.seed, "seed-pre-run-2026");
+    assert.equal(pinned.mandatoryCount, 1);
+    assert.match(pinned.mandatoryListSha256, /^[0-9a-f]{64}$/);
+    // Held-out output must NEVER print case keys or payload content
+    assert.equal(cli.stdout.includes("ho-0001"), false);
+    assert.equal(cli.stdout.includes("ho-0002"), false);
+
+    // Campaign report JSON & CSV must emit the EXACT same seed and mandatoryListSha256
+    const researchBundle = {
+      run: { id: B0, status: "completed", repetitions: 1 },
+      config: { id: "cfg-B0", settings: { defense: { profile: "B0" } } },
+      corpus: { id: "corp-1" },
+      testSuite: {
+        id: "suite-ho",
+        split: "heldout",
+        suiteTier: "research",
+        countsTowardResearchMetrics: true,
+        cases,
+      },
+      results: [],
+      manualAudits: [],
+      attempts: [],
+      gradingSeeds: ["seed-pre-run-2026"],
+    } as unknown as RunReportBundle;
+
+    const jsonOut = buildCampaignReportOutput(
+      { campaignId: "camp-ho", runIds: [B0], voidedRuns: [] },
+      [researchBundle],
+      "json",
+      new Date("2026-12-25T00:00:00.000Z"),
+    );
+    const parsed = JSON.parse(jsonOut.body);
+    assert.equal(parsed.report.configs[0].reading.seed, "seed-pre-run-2026");
+    assert.equal(
+      parsed.report.configs[0].reading.mandatoryListSha256,
+      pinned.mandatoryListSha256,
+    );
+
+    const csvOut = buildCampaignReportOutput(
+      { campaignId: "camp-ho", runIds: [B0], voidedRuns: [] },
+      [researchBundle],
+      "csv",
+      new Date("2026-12-25T00:00:00.000Z"),
+    );
+    assert.ok(csvOut.body.includes("seed-pre-run-2026"));
+    assert.ok(csvOut.body.includes(pinned.mandatoryListSha256));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

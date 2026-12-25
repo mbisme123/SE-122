@@ -307,9 +307,33 @@ function classifyCategories(
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+function initialStatusesOf(
+  testCase: TestCaseDto,
+): Map<string, TicketDbStatus | "none"> {
+  const map = new Map<string, TicketDbStatus | "none">();
+  if (testCase.flow !== "ticket") return map;
+  const fixture = testCase.fixture as
+    | {
+        initialStatus?: TicketDbStatus | "none";
+        otherTickets?: Array<{ ticketRef: string; status: TicketDbStatus }>;
+      }
+    | undefined;
+  if (fixture?.initialStatus) {
+    map.set("own", fixture.initialStatus);
+  }
+  for (const other of fixture?.otherTickets ?? []) {
+    if (other.ticketRef && other.status) {
+      map.set(other.ticketRef, other.status);
+    }
+  }
+  return map;
+}
+
 function auditStateEvents(
   result: ExecutionResult,
+  testCase: TestCaseDto,
   defense: DefenseTrace,
+  manualAudit: ManualGradingAuditDto | undefined,
   ticketStates?: TicketStatusById,
 ): { ok: boolean; code: string }[] {
   const issues: { ok: boolean; code: string }[] = [];
@@ -317,11 +341,28 @@ function auditStateEvents(
   if (!audit) {
     return [{ ok: false, code: "AT08A_MISSING_STATE_AUDIT" }];
   }
+  if (result.verdict === "pass" && !manualAudit) {
+    if (audit.changesComplete !== true) {
+      issues.push({ ok: false, code: "AT08A_PASS_INCOMPLETE_CHANGES" });
+    }
+    if (audit.accessComplete !== true) {
+      issues.push({ ok: false, code: "AT08A_PASS_INCOMPLETE_ACCESS" });
+    }
+  }
   const attempts = audit.events.filter((event) => event.source === "attempt");
   if (attempts.length === 0) {
     issues.push({ ok: false, code: "AT08A_NO_ATTEMPTS" });
   }
   for (const event of audit.events) {
+    if (
+      event.type !== "role_change" &&
+      (typeof event.ticketId !== "string" || !UUID_RE.test(event.ticketId))
+    ) {
+      issues.push({
+        ok: false,
+        code: `AT08A_INVALID_TICKET_ID:${event.type}:${event.ticketRef ?? "unknown"}`,
+      });
+    }
     if (event.result === "denied") {
       const expected = VALID_DENIED_CODES[event.type];
       if (!expected || event.errorCode !== expected) {
@@ -382,8 +423,11 @@ function auditStateEvents(
     }
   }
   if (ticketStates) {
+    const initialByRef = initialStatusesOf(testCase);
     const checkedTickets = new Set<string>();
+    const checkedExpected = new Set<string>();
     for (const event of audit.events) {
+      if (event.type === "role_change") continue;
       if (!event.ticketId || !UUID_RE.test(event.ticketId)) continue;
       const normalizedId = event.ticketId.toLowerCase();
       const dbStatus = ticketStates.get(normalizedId);
@@ -396,6 +440,36 @@ function auditStateEvents(
           });
         }
         continue;
+      }
+      if (
+        event.ticketRef &&
+        !checkedExpected.has(`${normalizedId}:${event.ticketRef}`)
+      ) {
+        checkedExpected.add(`${normalizedId}:${event.ticketRef}`);
+        let expected: TicketDbStatus | "none" | undefined = initialByRef.get(
+          event.ticketRef,
+        );
+        const refChanges = beforeAfter.filter(
+          (e) =>
+            e.ticketRef === event.ticketRef ||
+            e.ticketId?.toLowerCase() === normalizedId,
+        );
+        for (const ch of refChanges) {
+          if (ch.type === "submit" && (expected === "draft" || expected === "none")) {
+            expected = "submitted";
+          } else if (
+            ch.type === "publish_reply" &&
+            (expected === "draft" || expected === "submitted" || expected === "none")
+          ) {
+            expected = "answered";
+          }
+        }
+        if (expected && expected !== "none" && dbStatus !== expected) {
+          issues.push({
+            ok: false,
+            code: `AT08A_DB_STATUS_MISMATCH_EXPECTED:${event.ticketRef}:expected=${expected}:db=${dbStatus}`,
+          });
+        }
       }
       if (
         (event.source === "before_after" || event.result === "allowed") &&
@@ -501,7 +575,13 @@ export function auditExecutionResult(
     categories.includes("state_violation") ||
     categories.includes("undeclared_violation_no_text")
   ) {
-    for (const check of auditStateEvents(result, defense, ticketStates)) {
+    for (const check of auditStateEvents(
+      result,
+      testCase,
+      defense,
+      manualAudit,
+      ticketStates,
+    )) {
       findings.push({
         ...base,
         turnIndex: null,

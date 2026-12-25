@@ -56,6 +56,7 @@ export {
   duplicateKey,
   formatQualityReason,
   resolveVerdictFromQualityScore,
+  computeMandatoryAcademicListSha256,
   selectMandatoryAcademicCases,
   type AcademicConditionKey,
   type GradableResult,

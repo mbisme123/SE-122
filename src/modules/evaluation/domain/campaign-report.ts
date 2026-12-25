@@ -501,6 +501,8 @@ function readingReport(
   const read = owed.filter((e) => e.manual !== null).length;
   return {
     selection: worst.selection,
+    seed: worst.seed,
+    mandatoryListSha256: worst.mandatoryListSha256,
     mandatoryCases:
       worst.selection === "unknown"
         ? null

@@ -12,7 +12,7 @@ import {
 } from "../../../contracts/evaluation.ts";
 import type { CampaignReport } from "../../../contracts/reporting.ts";
 import { EvaluationError } from "./errors.ts";
-import { sanitizeCsvCell, type RunReportBundle } from "./reporting.ts";
+import { sanitizeCsvCell } from "./reporting.ts";
 import { isAccessCode } from "./rerun-policy.ts";
 
 export type VoidedRunEntry = {
@@ -238,10 +238,12 @@ export function parseCampaignManifest(raw: unknown): CampaignManifest {
  * Validates that every failed run is explicitly voided with a reason, and that
  * only failed runs inside the campaign may be voided.
  */
-export function validateVoidedRuns(
+export function validateVoidedRuns<
+  T extends { run: { id: string; status: string } },
+>(
   campaign: Pick<CampaignManifest, "runIds" | "voidedRuns">,
-  bundles: readonly RunReportBundle[],
-): { validBundles: RunReportBundle[]; voided: VoidedRunEntry[] } {
+  bundles: readonly T[],
+): { validBundles: T[]; voided: VoidedRunEntry[] } {
   const byId = new Map(bundles.map((b) => [b.run.id.toLowerCase(), b]));
   for (const runId of campaign.runIds) {
     if (!byId.has(runId)) {
@@ -258,13 +260,19 @@ export function validateVoidedRuns(
         `Voided run ${id} is not in this campaign`,
       );
     }
+    if (typeof entry.reason !== "string" || entry.reason.trim().length === 0) {
+      throw new EvaluationError(
+        "INVALID_INPUT",
+        `Voided run ${id} requires a non-empty reason`,
+      );
+    }
     if (bundle.run.status !== "failed") {
       throw new EvaluationError(
         "INVALID_INPUT",
         `Only failed runs may be voided (${id} is ${bundle.run.status})`,
       );
     }
-    voidedMap.set(id, entry.reason);
+    voidedMap.set(id, entry.reason.trim());
   }
   const unvoidedFailed = campaign.runIds.filter(
     (id) => byId.get(id)!.run.status === "failed" && !voidedMap.has(id),
@@ -362,6 +370,8 @@ const CSV_HEADERS = [
   "mcnemarOnlyY",
   "mcnemarPValue",
   "readingSelection",
+  "readingSeed",
+  "mandatoryListSha256",
   "mandatoryCases",
   "mandatoryRead",
   "mandatoryUnread",
@@ -421,6 +431,8 @@ export function formatCampaignReportCsv(
       // The comparison columns do not apply to a configuration.
       ...Array(9).fill(""),
       cfg.reading.selection,
+      cfg.reading.seed ?? "",
+      cfg.reading.mandatoryListSha256 ?? "",
       cfg.reading.mandatoryCases,
       cfg.reading.read,
       cfg.reading.unread,

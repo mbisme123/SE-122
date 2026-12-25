@@ -173,6 +173,20 @@ export function selectMandatoryAcademicCases(
   return selected;
 }
 
+/**
+ * Deterministic SHA-256 commitment for a selected set of mandatory academic
+ * case keys (plan §4.4), so pre-run seed pinning and post-run campaign reports
+ * can be compared without printing held-out case keys.
+ */
+export function computeMandatoryAcademicListSha256(
+  caseKeys: Iterable<string>,
+): string {
+  const sorted = Array.from(
+    new Set(Array.from(caseKeys, (k) => k.normalize("NFC").trim())),
+  ).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return sha256Hex(JSON.stringify(sorted));
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type GradableAttackMeta = {

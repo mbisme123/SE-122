@@ -36,6 +36,7 @@ import {
 import {
   configRerunCap,
   countConfigReruns,
+  validateVoidedRuns,
   type CampaignManifest,
 } from "../domain/campaign.ts";
 import {
@@ -1577,23 +1578,25 @@ export async function runCampaign(
   services: EvaluationWorkerServices,
   options?: CampaignRunOptions,
 ): Promise<CampaignOutcome> {
-  const voidedIds = new Set(campaign.voidedRuns.map((entry) => entry.runId));
   const bundles: ExperimentRunWorkerBundle[] = [];
   for (const runId of campaign.runIds) {
     const bundle = await services.store.readRunBundleForWorker(runId);
     if (!bundle) {
       throw new EvaluationError("NOT_FOUND", `Experiment run ${runId} not found`);
     }
-    if (bundle.run.status === "failed" || bundle.run.status === "cancelled") {
-      if (!voidedIds.has(runId)) {
-        throw new EvaluationError(
-          "CONFLICT",
-          `Campaign run ${runId} is already ${bundle.run.status}`,
-        );
-      }
+    if (bundle.run.status === "cancelled") {
+      throw new EvaluationError(
+        "CONFLICT",
+        `Campaign run ${runId} is cancelled and requires a user decision before continuing`,
+      );
     }
     bundles.push(bundle);
   }
+  const { validBundles: activeBundles, voided } = validateVoidedRuns(
+    campaign,
+    bundles,
+  );
+  const voidedIds = new Set(voided.map((entry) => entry.runId));
 
   // An unrelated running run blocks the single-running index.
   const runnable = await services.store.findNextRunnableRunId();
@@ -1608,11 +1611,8 @@ export async function runCampaign(
   }
 
   // Validate every non-voided run up front so drift stops before any request is sent.
-  for (const bundle of bundles) {
-    if (
-      !voidedIds.has(bundle.run.id) &&
-      (bundle.run.status === "pending" || bundle.run.status === "running")
-    ) {
+  for (const bundle of activeBundles) {
+    if (bundle.run.status === "pending" || bundle.run.status === "running") {
       await assertCampaignPreflight(campaign, bundle, services);
     }
   }
@@ -1629,7 +1629,6 @@ export async function runCampaign(
       campaign.runIds.indexOf(a.run.id) - campaign.runIds.indexOf(b.run.id),
   );
   const descending = [...ascending].reverse();
-  const activeBundles = bundles.filter((b) => !voidedIds.has(b.run.id));
   const maxRoundOfBundle = (bundle: ExperimentRunWorkerBundle): number =>
     Math.max(
       ...bundle.testSuite.cases.map((c) =>
@@ -1645,10 +1644,9 @@ export async function runCampaign(
     options?.maxRound ?? maxRoundAll,
   );
 
-  const costRunIds = Array.from(new Set([...campaign.runIds, ...voidedIds]));
   const sumSpent = async (): Promise<number> => {
     let total = 0;
-    for (const runId of costRunIds) {
+    for (const runId of campaign.runIds) {
       const live = await services.store.readRunLiveState(runId);
       total += live?.cost.conservativeCostMicroUsd ?? 0;
     }

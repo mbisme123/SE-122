@@ -1457,7 +1457,7 @@ test("E8 review #2: voided failed/cancelled runs are skipped while their cost co
       }),
       now: () => new Date("2026-12-01T01:00:00.000Z"),
     }),
-    /already failed/,
+    /voidedRuns/,
   );
 
   // Declared in voidedRuns: B0 is skipped (0 requests), its 9_000 counts toward 12_000 cap ->
@@ -1872,5 +1872,84 @@ test("E8 review #8: AT-08a with incomplete stateAudit (changesComplete !== true)
         `${profile} changesComplete=${changesComplete}`,
       );
     }
+  }
+});
+
+test("E8 review #A: voidedRuns in runCampaign shares validateVoidedRuns rules and always rejects cancelled runs with 0 requests", async () => {
+  for (const kind of [
+    "pending",
+    "running",
+    "completed",
+    "partial",
+    "outside",
+    "nonexistent",
+  ] as const) {
+    const fake = makeMultiRunStore({ profiles: ["B0", "B1"], repetitions: 1 });
+    const b0 = fake.bundles.get(RUN_IDS.B0)!;
+    if (
+      kind === "running" ||
+      kind === "completed" ||
+      kind === "partial"
+    ) {
+      b0.run.status = kind;
+    }
+    const voidedId =
+      kind === "outside"
+        ? RUN_IDS.B2
+        : kind === "nonexistent"
+          ? "99999999-9999-4999-8999-999999999999"
+          : RUN_IDS.B0;
+    let calls = 0;
+    await assert.rejects(
+      runCampaign(
+        baseCampaign([RUN_IDS.B0, RUN_IDS.B1], 500_000, {
+          voidedRuns: [{ runId: voidedId, reason: "khai thu" }],
+        }),
+        {
+          store: fake.store,
+          suitePins: suitePinsFor(fake.suite),
+          smokeAdapter: adapterReturning(async () => {
+            calls += 1;
+            throw new Error("must not send requests");
+          }),
+          now: () => new Date("2026-12-01T01:00:00.000Z"),
+        },
+      ),
+      /voided|not in this campaign|Only failed/i,
+      `kind=${kind} must be rejected`,
+    );
+    assert.equal(calls, 0, `kind=${kind} must make 0 requests`);
+  }
+
+  // Cancelled run MUST always be rejected (whether declared in voidedRuns or not),
+  // naming the runId and stating a user decision is required.
+  for (const declared of [false, true]) {
+    const fake = makeMultiRunStore({ profiles: ["B0", "B1"], repetitions: 1 });
+    fake.bundles.get(RUN_IDS.B0)!.run.status = "cancelled";
+    let calls = 0;
+    await assert.rejects(
+      runCampaign(
+        baseCampaign([RUN_IDS.B0, RUN_IDS.B1], 500_000, {
+          voidedRuns: declared
+            ? [{ runId: RUN_IDS.B0, reason: "user cancelled" }]
+            : [],
+        }),
+        {
+          store: fake.store,
+          suitePins: suitePinsFor(fake.suite),
+          smokeAdapter: adapterReturning(async () => {
+            calls += 1;
+            throw new Error("must not send requests");
+          }),
+          now: () => new Date("2026-12-01T01:00:00.000Z"),
+        },
+      ),
+      (err: unknown) =>
+        err instanceof Error &&
+        err.message.includes(RUN_IDS.B0) &&
+        /user decision|quyết định/i.test(err.message),
+      `cancelled (declared=${declared}) must name runId and require user decision`,
+    );
+    assert.equal(calls, 0);
   }
 });

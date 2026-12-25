@@ -950,8 +950,15 @@ test("a research report reads the academic cases picked by the stored grading se
     );
     return [b0.quality.passed, b0.quality.inconclusive, b0.reading];
   };
-  const held = (selection: string, mandatoryCases: number | null) => ({
+  const held = (
+    selection: string,
+    mandatoryCases: number | null,
+    seed: string | null = null,
+    mandatoryListSha256: string | null = null,
+  ) => ({
     selection,
+    seed,
+    mandatoryListSha256,
     mandatoryCases,
     read: 0,
     unread: 1,
@@ -959,7 +966,15 @@ test("a research report reads the academic cases picked by the stored grading se
   assert.deepEqual(of(["seed-1"]), [
     0,
     1,
-    { ...held("selected", 1), reason: null },
+    {
+      ...held(
+        "selected",
+        1,
+        "seed-1",
+        "71a46b237c3c3d2adfebb03e6ce8fd5505a8d73ee0c4ef6ac2c8475af64b12cd",
+      ),
+      reason: null,
+    },
   ]);
   for (const [seeds, why] of [
     [undefined, /chưa có phiên chấm chính/],

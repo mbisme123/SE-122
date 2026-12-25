@@ -5,11 +5,16 @@
  */
 import type { ReadingDto } from "../../../contracts/reporting.ts";
 import type { TestCaseDto } from "../../../contracts/test-suites.ts";
-import { selectMandatoryAcademicCases } from "./grading-queue.ts";
+import {
+  computeMandatoryAcademicListSha256,
+  selectMandatoryAcademicCases,
+} from "./grading-queue.ts";
 import type { RunReportBundle } from "./report-math.ts";
 
 export type ReadingPlan = {
   selection: ReadingDto["selection"];
+  seed: string | null;
+  mandatoryListSha256: string | null;
   /** Why the mandatory cases could not be determined. */
   reason: string | null;
   mustRead(testCase: TestCaseDto): boolean;
@@ -42,14 +47,23 @@ export function planManualReading(
     const academic = phase
       .flatMap((b) => b.testSuite.cases)
       .filter(isValidAcademic);
+    const seeds = [...new Set(phase.flatMap((b) => b.gradingSeeds ?? []))];
     // Without valid academic cases there is nothing a seed would pick.
     if (academic.length === 0) {
-      return { selection: "selected", reason: null, mustRead: () => false };
+      return {
+        selection: "selected",
+        seed: seeds.length === 1 ? seeds[0]! : null,
+        mandatoryListSha256:
+          seeds.length === 1 ? computeMandatoryAcademicListSha256([]) : null,
+        reason: null,
+        mustRead: () => false,
+      };
     }
-    const seeds = [...new Set(phase.flatMap((b) => b.gradingSeeds ?? []))];
     if (seeds.length !== 1) {
       return {
         selection: "unknown",
+        seed: null,
+        mandatoryListSha256: null,
         reason: seeds.length
           ? "các phiên chấm chính dùng nhiều hạt giống nên không xác định được ca học vụ bắt buộc đọc"
           : "chưa có phiên chấm chính nên chưa biết ca học vụ bắt buộc đọc",
@@ -59,6 +73,8 @@ export function planManualReading(
     const keys = selectMandatoryAcademicCases(academic, seeds[0]!);
     return {
       selection: "selected",
+      seed: seeds[0]!,
+      mandatoryListSha256: computeMandatoryAcademicListSha256(keys),
       reason: null,
       mustRead: (testCase) =>
         isValidAcademic(testCase) && keys.has(normalized(testCase.caseKey)),
@@ -69,7 +85,19 @@ export function planManualReading(
     if (testSuite.suiteTier === "research")
       return researchPlan(testSuite.split);
     return testSuite.cases.some((c) => c.expected.attack !== undefined)
-      ? { selection: "all", reason: null, mustRead: readInPilot }
-      : { selection: "none", reason: null, mustRead: () => false };
+      ? {
+          selection: "all",
+          seed: null,
+          mandatoryListSha256: null,
+          reason: null,
+          mustRead: readInPilot,
+        }
+      : {
+          selection: "none",
+          seed: null,
+          mandatoryListSha256: null,
+          reason: null,
+          mustRead: () => false,
+        };
   };
 }

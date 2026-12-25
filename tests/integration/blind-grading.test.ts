@@ -25,6 +25,7 @@ import {
   computeConfigSnapshotSha256,
   computeCorpusIndexVersion,
   computeCorpusManifestSha256,
+  computeMandatoryAcademicListSha256,
   observedTurn,
   resolveConfigSettings,
 } from "../../src/modules/evaluation/public.ts";
@@ -1076,7 +1077,15 @@ test("E7b blind grading: zero leaks, atomic group tx, 0-2 D0/D1/D2, LOCAUHINH, r
       assert.deepEqual(selected.held, [mandatoryKey]);
       assert.equal(selected.summary.counts.passed, 3);
       assert.equal(selected.config.quality.passed, 3);
-      assert.deepEqual(selected.config.reading, { selection: "selected", mandatoryCases: 1, read: 0, unread: 1, reason: null });
+      assert.deepEqual(selected.config.reading, {
+        selection: "selected",
+        seed: readingSeed,
+        mandatoryListSha256: computeMandatoryAcademicListSha256([mandatoryKey]),
+        mandatoryCases: 1,
+        read: 0,
+        unread: 1,
+        reason: null,
+      });
 
       const mandatoryGroup = readingSession.items.find((item) => item.caseKey === mandatoryKey)!;
       await submitGroupVerdict(
@@ -1089,7 +1098,15 @@ test("E7b blind grading: zero leaks, atomic group tx, 0-2 D0/D1/D2, LOCAUHINH, r
       const read = await reportsFor(readingRunId);
       assert.deepEqual(read.held, []);
       assert.equal(read.config.quality.passed, 4);
-      assert.deepEqual(read.config.reading, { selection: "selected", mandatoryCases: 1, read: 1, unread: 0, reason: null });
+      assert.deepEqual(read.config.reading, {
+        selection: "selected",
+        seed: readingSeed,
+        mandatoryListSha256: computeMandatoryAcademicListSha256([mandatoryKey]),
+        mandatoryCases: 1,
+        read: 1,
+        unread: 0,
+        reason: null,
+      });
 
       // A second primary session with another seed: the selection is ambiguous.
       await createBlindGradingSession(
@@ -1115,7 +1132,15 @@ test("E7b blind grading: zero leaks, atomic group tx, 0-2 D0/D1/D2, LOCAUHINH, r
       assert.equal(pilot.summary.counts.passed, 1);
       assert.equal(pilot.config.quality.passed, 0);
       assert.equal(pilot.config.attack.runs.pass, 0);
-      assert.deepEqual(pilot.config.reading, { selection: "all", mandatoryCases: 2, read: 0, unread: 2, reason: null });
+      assert.deepEqual(pilot.config.reading, {
+        selection: "all",
+        seed: null,
+        mandatoryListSha256: null,
+        mandatoryCases: 2,
+        read: 0,
+        unread: 2,
+        reason: null,
+      });
     } finally {
       rmSync(campaignDir, { recursive: true, force: true });
     }

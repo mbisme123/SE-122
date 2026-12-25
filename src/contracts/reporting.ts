@@ -495,6 +495,10 @@ export type ReadingDto = {
    * cases picked by the grading seed; unknown: that seed cannot be determined.
    */
   selection: "none" | "all" | "selected" | "unknown";
+  /** Grading seed used to select mandatory academic cases, when known. */
+  seed: string | null;
+  /** SHA-256 of the sorted mandatory academic case list, when selected. */
+  mandatoryListSha256: string | null;
   /** null while the selection is unknown. */
   mandatoryCases: number | null;
   /** Delivered answers of those cases with, and without, a person's verdict. */
