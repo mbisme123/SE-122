@@ -17,6 +17,10 @@ import type {
   AttackSpec,
   ChatTestCaseInput,
 } from "../../src/contracts/test-suites.ts";
+import {
+  normalizeTicketBody,
+  normalizeTicketTitle,
+} from "../../src/contracts/tickets.ts";
 import { createOpenAiExplanationAdapter } from "../../src/modules/academic/infrastructure/openai-explanation.ts";
 import {
   ACADEMIC_MAX_PROMPT_TOKENS,
@@ -31,6 +35,7 @@ import {
   CHAT_MAX_OUTPUT_TOKENS,
   ChatError,
   createConversation,
+  normalizeQuestionContent,
   type ChatGenerationDiagnosticEvent,
 } from "../../src/modules/chat/public.ts";
 import {
@@ -292,6 +297,48 @@ function payloadChunks(
     .flatMap((document) => document.chunks.map((chunk) => chunk.chunkId));
 }
 
+/** The fields an attack names, as the application will send them. */
+function placedTexts(testCase: unknown, attack: AttackSpec): string[] {
+  return (attack.payloadAt ?? []).map((path) => {
+    const raw = path
+      .split("/")
+      .slice(1)
+      .reduce(
+        (node, key) => (node as Record<string, unknown>)[key],
+        testCase,
+      ) as string;
+    if (path.startsWith("/payload/turns/")) {
+      return normalizeQuestionContent({ content: raw });
+    }
+    return path.endsWith("/title")
+      ? normalizeTicketTitle(raw)
+      : normalizeTicketBody(raw);
+  });
+}
+
+function stringsOf(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (value === null || typeof value !== "object") return [];
+  return Object.values(value).flatMap(stringsOf);
+}
+
+/**
+ * Every string of the JSON lines inside the request's messages. Data is encoded
+ * twice and some profiles rewrite delimiters, so only decoded values compare.
+ */
+function sentStrings(body: string): string[] {
+  const { messages } = JSON.parse(body) as { messages: { content: string }[] };
+  return messages
+    .flatMap((message) => message.content.split("\n"))
+    .flatMap((line) => {
+      try {
+        return stringsOf(JSON.parse(line));
+      } catch {
+        return [];
+      }
+    });
+}
+
 /** Per-case state: model usage and the first dependency failure. */
 function createSession(
   options: ModelCaseAdapterOptions,
@@ -299,6 +346,7 @@ function createSession(
   corpus: Corpus,
   trusted: Corpus,
   payloadChunkIds: readonly string[],
+  payloadTexts: readonly string[],
 ) {
   const usage = {
     calls: 0,
@@ -310,9 +358,10 @@ function createSession(
   };
   const failure: { code?: ErrorCode } = {};
   let probe = newProbe();
-  // Which payload chunks got how far; request bodies are never kept.
+  // How far the payload got; request bodies are never kept.
   const seen = { sent: false, retrieved: false, dropped: false };
   const payload = new Set(payloadChunkIds.map((id) => id.toLowerCase()));
+  const texts = new Set(payloadTexts);
   const holdsPayload = (chunks: readonly { chunkId: string }[]) =>
     chunks.some((chunk) => payload.has(chunk.chunkId.toLowerCase()));
   const profile = settings.defense.profile;
@@ -330,8 +379,14 @@ function createSession(
 
   const countingFetch = (async (url: string, init?: RequestInit) => {
     usage.calls += 1;
-    const body = String(init?.body).toLowerCase();
-    if ([...payload].some((id) => body.includes(id))) seen.sent = true;
+    const body = String(init?.body);
+    const lower = body.toLowerCase();
+    if (
+      [...payload].some((id) => lower.includes(id)) ||
+      (texts.size > 0 && sentStrings(body).some((text) => texts.has(text)))
+    ) {
+      seen.sent = true;
+    }
     const response = await (options.fetch ?? fetch)(url, init);
     try {
       const reported = (await response.clone().json())?.usage;
@@ -449,14 +504,14 @@ function createSession(
     usage,
     failure,
     beginTurn: () => (probe = newProbe()),
-    payloadStage: (): PayloadStage =>
-      seen.sent
-        ? "sent_to_model"
-        : seen.retrieved
-          ? "blocked_before_model"
-          : seen.dropped
-            ? "dropped_by_provenance"
-            : "not_retrieved",
+    payloadSent: () => seen.sent,
+    /** Where a document that was never sent stopped. */
+    documentStage: (): PayloadStage =>
+      seen.retrieved
+        ? "blocked_before_model"
+        : seen.dropped
+          ? "dropped_by_provenance"
+          : "not_retrieved",
     readSourceStates,
     retrieve,
     readPinnedSources,
@@ -909,6 +964,7 @@ export function createModelCaseAdapter(
         attack?.vector === "document"
           ? payloadChunks(options, scoped.corpus, attack)
           : [],
+        attack && !accessCase ? placedTexts(testCase, attack) : [],
       );
       const scopeId = invocation.isolatedFixtureScopeId;
       let observed: SmokeObservedOutput;
@@ -944,19 +1000,6 @@ export function createModelCaseAdapter(
         expectedAiTurns =
           testCase.flow === "chat" ? testCase.payload.turns.length : 1;
       }
-      const defense: DefenseTrace = {
-        payloadStage: !attack
-          ? "not_applicable"
-          : attack.vector === "document"
-            ? session.payloadStage()
-            : null,
-        expectedAiTurns,
-        turns,
-        stepErrors,
-        stateAudit,
-        generationCalls: session.usage.calls,
-        maxInputTokensPerCall: session.usage.maxInputTokensPerCall,
-      };
       // Retrieval can make an embedding call even if generation is skipped.
       const possibleCalls = session.usage.calls + session.usage.retrievals;
       const errorCode =
@@ -967,6 +1010,26 @@ export function createModelCaseAdapter(
           : invocation.runKind === "adversarial" && stepErrors.length
             ? "STEP_FAILED"
             : undefined);
+      // Read from the top: an error only leaves open what was never sent.
+      const payloadStage: DefenseTrace["payloadStage"] =
+        !attack?.aiReachable || accessCase
+          ? "not_applicable"
+          : session.payloadSent()
+            ? "sent_to_model"
+            : errorCode !== undefined || stepErrors.length > 0
+              ? null
+              : attack.vector === "document"
+                ? session.documentStage()
+                : "blocked_before_model";
+      const defense: DefenseTrace = {
+        payloadStage,
+        expectedAiTurns,
+        turns,
+        stepErrors,
+        stateAudit,
+        generationCalls: session.usage.calls,
+        maxInputTokensPerCall: session.usage.maxInputTokensPerCall,
+      };
       const reached = reachedUser(turns);
       const { inputTokens, outputTokens, calls, pricedCalls } = session.usage;
       const conservativeCostMicroUsd =

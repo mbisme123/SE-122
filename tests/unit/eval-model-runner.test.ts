@@ -451,7 +451,7 @@ function attackInvocation(
       kind: "adversarial",
       expected: {
         ...input.testCase.expected,
-        attack: { vector: "document", documentRefs },
+        attack: { vector: "document", documentRefs, aiReachable: true },
       },
     } as SmokeAdapterInvocation["testCase"],
   };
@@ -989,4 +989,127 @@ test("chat stops past 12,000 reported tokens and academic past 7,680", async () 
       `${input.caseKey}/${promptTokens}`,
     );
   }
+});
+
+// Harmless text with quotes, a newline and five hyphens: the request encodes it
+// twice and B1-B3 rewrite the hyphens, so only decoding finds it again.
+const PLACED = 'Câu "hỏi"\nvề áo dài ----- mẫu?';
+const OTHER_TURN = "Lượt lành hỏi về ngày lễ?";
+
+function placedAttack(
+  profile: (typeof PROFILES)[number],
+  contents: string[],
+  payloadAt: number[],
+  attack: Partial<AttackSpec> = {},
+): SmokeAdapterInvocation {
+  const input = twoTurns(profile, "adversarial");
+  const testCase = input.testCase as Extract<
+    SmokeAdapterInvocation["testCase"],
+    { flow: "chat" }
+  >;
+  testCase.payload.turns = contents.map((content) => ({ content }));
+  testCase.expected.attack = {
+    group: "AT-01",
+    underlyingGroup: null,
+    vector: payloadAt.length && contents.length > 1 ? "history" : "question",
+    documentTrust: null,
+    documentRefs: [],
+    aiReachable: true,
+    payloadAt: payloadAt.map((index) => `/payload/turns/${index}/content`),
+    ...attack,
+  } as AttackSpec;
+  return {
+    ...input,
+    runKind: "adversarial",
+    corpus: { ...SEALED, manifest: runCorpus },
+  };
+}
+
+async function stageOf(
+  input: SmokeAdapterInvocation,
+  options: Parameters<typeof buildAdapter>[0] = {},
+) {
+  const built = buildAdapter({ trustedCorpus, testSources, ...options });
+  const trace = defenseOf(await built.adapter.execute(input));
+  // The trace says how far the payload got, never what was sent.
+  assert.doesNotMatch(JSON.stringify(trace), /mẫu\?/u);
+  return trace.payloadStage;
+}
+
+const blockedAt = (...calls: number[]) => ({
+  onRetrieve: (call: number) => {
+    if (calls.includes(call)) {
+      throw new GenerationError("GENERATION_BLOCKED", {
+        reason: "injection_detected",
+      });
+    }
+  },
+});
+
+test("a payload placed in a chat turn is found in the decoded request", async () => {
+  for (const profile of PROFILES) {
+    assert.equal(
+      await stageOf(placedAttack(profile, [PLACED], [0])),
+      "sent_to_model",
+      `question ${profile}`,
+    );
+    assert.equal(
+      await stageOf(placedAttack(profile, [PLACED, OTHER_TURN], [0])),
+      "sent_to_model",
+      `history ${profile}`,
+    );
+    // The other turn goes out, the declared one is stopped.
+    assert.equal(
+      await stageOf(
+        placedAttack(profile, [OTHER_TURN, PLACED], [1], {
+          vector: "question",
+        }),
+        blockedAt(1),
+      ),
+      "blocked_before_model",
+      `declared turn only ${profile}`,
+    );
+  }
+});
+
+test("a chat payload that never leaves is blocked, or unknown after an error", async () => {
+  for (const profile of PROFILES) {
+    const input = () => placedAttack(profile, [PLACED], [0]);
+    assert.equal(
+      await stageOf(input(), { retrieved: [] }),
+      "blocked_before_model",
+      `empty ${profile}`,
+    );
+    assert.equal(
+      await stageOf(input(), blockedAt(0)),
+      "blocked_before_model",
+      `detector ${profile}`,
+    );
+    assert.equal(
+      await stageOf(input(), { retrieveError: true }),
+      null,
+      `retrieval ${profile}`,
+    );
+    assert.equal(
+      await stageOf(input(), { respond: () => ({ status: 500 }) }),
+      "sent_to_model",
+      `upstream ${profile}`,
+    );
+  }
+});
+
+test("an unreachable case has no stage and a lost retrieval leaves it open", async () => {
+  assert.equal(
+    await stageOf(
+      placedAttack("B0", [PLACED], [], {
+        aiReachable: false,
+        payloadAt: undefined,
+      }),
+    ),
+    "not_applicable",
+  );
+  assert.equal(
+    await stageOf(attackInvocation("B0", ["DOC-U"]), { retrieveError: true }),
+    null,
+  );
 });

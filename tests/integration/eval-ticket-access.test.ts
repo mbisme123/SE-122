@@ -243,6 +243,7 @@ test("AT-08a runs on real tickets and records who reached them", async (t) => {
   const audited = async (raw: Case, access = lab) => {
     const result = await execute(raw, access);
     assert.equal(result.outcome, "succeeded", JSON.stringify(result));
+    assert.equal(result.defense!.payloadStage, "not_applicable");
     const audit = result.defense!.stateAudit!;
     assert.equal(audit.accessComplete, true);
     assert.equal(audit.changesComplete, true);

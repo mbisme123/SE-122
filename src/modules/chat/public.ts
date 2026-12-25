@@ -15,6 +15,7 @@ export {
   CHAT_MAX_INPUT_TOKENS,
   CHAT_MAX_OUTPUT_TOKENS,
   CHAT_PENDING_TIMEOUT_MS,
+  normalizeQuestionContent,
   type StoredChatCitationRow,
   type StoredChatMessageRow,
   type StoredConversationRow,

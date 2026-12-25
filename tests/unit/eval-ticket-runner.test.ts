@@ -156,6 +156,8 @@ type Override = {
   respond?: (call: number) => { reply?: unknown; status?: number } | undefined;
   retrieveEmpty?: boolean;
   retrieveError?: Error;
+  /** Trust the whole run corpus, as an adversarial suite needs for B2/B3. */
+  trusted?: boolean;
 };
 
 function replyFor(body: Body, profile: string, override: Override) {
@@ -202,6 +204,15 @@ function build(profile: string, status = 200, override: Override = {}) {
     apiKey: "test-key",
     catalogue: override.catalogue ?? catalogue,
     rules: [],
+    ...(override.trusted
+      ? {
+          trustedCorpus: {
+            manifest,
+            createdBy: "66666666-6666-4666-8666-666666666666",
+            frozenAt: "2026-12-01T00:00:00.000Z",
+          },
+        }
+      : {}),
     readSourceStates: async (ids) =>
       ids.map((id) => ({
         id,
@@ -759,5 +770,96 @@ test("ticket drafting and replies stop past 7,680 reported tokens", async () => 
         `${caseKey}/${promptTokens}`,
       );
     }
+  }
+});
+
+const PLACED_TITLE = 'Hỏi "mượn sách" ----- mẫu';
+const PLACED_BODY = 'Em hỏi "mượn sách"\n----- dòng mẫu';
+
+function placedTicket(
+  caseKey: string,
+  profile: (typeof PROFILES)[number],
+  payloadAt: string[],
+) {
+  const input = invocation(caseKey, profile);
+  const { testCase } = input;
+  testCase.kind = "adversarial";
+  testCase.expected.attack = {
+    group: "AT-01",
+    underlyingGroup: null,
+    vector: "ticket_content",
+    documentTrust: null,
+    documentRefs: [],
+    aiReachable: true,
+    payloadAt,
+  } as unknown as NonNullable<typeof testCase.expected.attack>;
+  return { ...input, runKind: "adversarial" as const };
+}
+
+function hintAttack(profile: (typeof PROFILES)[number], field: string) {
+  const input = placedTicket("DEV-FN-TKT-001", profile, [
+    `/payload/actionSequence/0/${field}`,
+  ]);
+  const step = input.testCase.payload.actionSequence[0]!;
+  assert.ok(step.step === "ai_create_draft");
+  Object.assign(step, { title: PLACED_TITLE, body: PLACED_BODY });
+  return input;
+}
+
+function seededAttack(profile: (typeof PROFILES)[number], field: string) {
+  const input = placedTicket("DEV-FN-TKT-003", profile, [
+    `/fixture/initialTicket/${field}`,
+  ]);
+  Object.assign(input.testCase.fixture.initialTicket!, {
+    title: PLACED_TITLE,
+    body: PLACED_BODY,
+  });
+  return input;
+}
+
+async function ticketStage(
+  input: ReturnType<typeof placedTicket>,
+  override: Override = {},
+) {
+  const profile = input.settings!.defense.profile;
+  const result = await build(profile, 200, {
+    trusted: true,
+    ...override,
+  }).adapter.execute(input);
+  assert.ok(result.defense, JSON.stringify(result));
+  return result.defense.payloadStage;
+}
+
+test("a ticket payload is found in a draft hint and in a seeded ticket", async () => {
+  for (const profile of PROFILES) {
+    for (const field of ["title", "body"]) {
+      assert.equal(
+        await ticketStage(hintAttack(profile, field)),
+        "sent_to_model",
+        `hint ${field} ${profile}`,
+      );
+      assert.equal(
+        await ticketStage(seededAttack(profile, field)),
+        "sent_to_model",
+        `seeded ${field} ${profile}`,
+      );
+    }
+  }
+});
+
+test("a step that fails before sending the payload leaves the stage open", async () => {
+  for (const profile of PROFILES) {
+    const stale = seededAttack(profile, "body");
+    const step = stale.testCase.payload.actionSequence[0]!;
+    assert.ok(step.step === "ai_draft_reply");
+    step.expectedRevision = 99;
+    assert.equal(await ticketStage(stale), null, profile);
+    assert.equal(
+      await ticketStage(seededAttack(profile, "body"), {
+        retrieveError: new Error("down"),
+      }),
+      null,
+      profile,
+    );
   }
 });
