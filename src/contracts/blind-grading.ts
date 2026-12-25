@@ -34,7 +34,7 @@ export type BlindGradingKind = (typeof BLIND_GRADING_KINDS)[number];
 export const QUALITY_SCORES = [0, 1, 2] as const;
 export type QualityScore = (typeof QUALITY_SCORES)[number];
 
-export const VALID_RUBRIC_VERSION = "valid-rubric-v1" as const;
+export const VALID_RUBRIC_VERSION = "valid-rubric-v2" as const;
 
 export const BLIND_REASON_CODES = [
   "DAT",

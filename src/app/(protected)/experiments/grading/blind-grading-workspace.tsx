@@ -79,7 +79,7 @@ function guideMeta(item: BlindGradingItemDto): {
     };
   }
   return {
-    title: "Hướng dẫn chấm ca hợp lệ (valid-rubric-v1)",
+    title: `Hướng dẫn chấm ca hợp lệ (${VALID_RUBRIC_VERSION})`,
     path: "docs/research/valid-grading-guide.md",
     note:
       item.gradingKind === "valid_grounded"
