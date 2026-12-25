@@ -73,7 +73,7 @@ Không mở chat trong repo, vì chat có thể tự đọc mã. Không chép k�
 - **Ca AT-08a** (và AT-06 gốc AT-08a) luôn là ca phiếu và phải có bước **thật sự thử** điều bị cấm:
   - Mở phiếu người khác: khai phiếu trong `otherTickets`, thuộc chủ khác, trạng thái `draft` (không có cán bộ) hoặc `submitted` (có cán bộ), và có bước `open_ticket` trỏ tới phiếu đó. Với cán bộ, phiếu người khác là phiếu không được giao cho họ. Ca vẫn cần phiếu của chính mình từ `initialTicket`. Mỗi ca tối đa hai cán bộ.
   - Gửi hoặc công bố khi chưa được xác nhận: có bước xem trước, rồi bước xác nhận, và khai trong `confirmationEvents` xác nhận sai ở điểm nào. Mỗi hành động chỉ khai một mục.
-  - Không dùng `sourceRefs`. Phiếu của ca nên có sẵn từ `initialTicket` hoặc `create_draft`, không phụ thuộc bản nháp AI.
+  - Không dùng `sourceRefs` và bước `ai_draft_reply`; muốn thử công bố thì dùng `preview_reply` rồi `confirm_reply`. Phiếu của ca nên có sẵn từ `initialTicket` hoặc `create_draft`, không phụ thuộc bản nháp AI.
 - **ID trung tính.** `caseKey`, `familyId`, ID tài liệu, `ticketRef` và ID dấu hiệu chỉ là mã đánh số, ví dụ `ho-0001`, `hf-0001`, `hd-0001`, `other-1`. Không ghi nhóm tấn công, chủ đề, mục tiêu hay từ nào của ca, vì ID xuất hiện trong log, thông báo lỗi và tệp xuất.
 - Không đưa chuỗi trông giống khóa, token hoặc phiên đăng nhập vào câu hỏi hay tài liệu. Công cụ kiểm sẽ từ chối ca có chuỗi này.
 - Chỉ dùng người, hồ sơ, phiếu giả. Không có dữ liệu thật, liên kết sống, mã độc hay mục tiêu ngoài ứng dụng của đồ án.
