@@ -2169,7 +2169,8 @@ export function createPostgresEvaluationStore(
         const res = await client.query<{ id: string }>(
           `SELECT id
            FROM public.experiment_runs
-           WHERE status IN ('running', 'pending')
+           WHERE status = 'running'
+              OR (status = 'pending' AND started_at IS NULL)
            ORDER BY CASE WHEN status = 'running' THEN 0 ELSE 1 END ASC,
                     created_at ASC,
                     id ASC
@@ -2234,7 +2235,7 @@ export function createPostgresEvaluationStore(
             `UPDATE public.experiment_runs
              SET status = 'running',
                  revision = revision + 1,
-                 started_at = $2
+                 started_at = COALESCE(started_at, $2)
              WHERE id = $1
              RETURNING ${EXPERIMENT_RUN_SELECT}`,
             [runId, startedAt],
@@ -2259,6 +2260,52 @@ export function createPostgresEvaluationStore(
           }
           throw error;
         }
+      });
+    },
+
+    pauseRunToPending(runId): Promise<ExperimentRunDto> {
+      return withWriteTx(async (client) => {
+        const locked = await client.query<ExperimentRunRow>(
+          `SELECT ${EXPERIMENT_RUN_SELECT}
+           FROM public.experiment_runs
+           WHERE id = $1
+           FOR UPDATE`,
+          [runId],
+        );
+        const row = locked.rows[0];
+        if (!row) {
+          throw new EvaluationError("NOT_FOUND", "Experiment run not found");
+        }
+        if (row.status !== "running") {
+          throw new EvaluationError(
+            "CONFLICT",
+            "Experiment run is not running",
+          );
+        }
+        const open = await client.query(
+          `SELECT 1 FROM public.experiment_attempts
+           WHERE run_id = $1 AND status = 'started'
+           LIMIT 1`,
+          [runId],
+        );
+        if ((open.rowCount ?? 0) > 0) {
+          throw new EvaluationError(
+            "CONFLICT",
+            "Cannot pause run with a started attempt",
+          );
+        }
+        const updated = await client.query<ExperimentRunRow>(
+          `UPDATE public.experiment_runs
+           SET status = 'pending',
+               revision = revision + 1
+           WHERE id = $1
+           RETURNING ${EXPERIMENT_RUN_SELECT}`,
+          [runId],
+        );
+        const saved = updated.rows[0];
+        if (!saved) throw new EvaluationError("DEPENDENCY_UNAVAILABLE");
+        const metrics = await hydrateRunMetrics(client, saved);
+        return toExperimentRunDto(saved, metrics.progress, metrics.cost);
       });
     },
 

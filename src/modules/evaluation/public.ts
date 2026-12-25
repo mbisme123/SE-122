@@ -23,9 +23,13 @@ export {
   listCorpusVersions,
   listExperimentResults,
   listExperimentRuns,
+  runCampaign,
   runNextPendingOrInterrupted,
   runOne,
   verifyRunPreflight,
+  type CampaignOutcome,
+  type CampaignRunOptions,
+  type RunOneOptions,
 } from "./application/experiment-runs.ts";
 export {
   exportExperimentRun,

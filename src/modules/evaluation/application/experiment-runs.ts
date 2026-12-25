@@ -34,6 +34,11 @@ import {
   type SmokeAdapterResult,
 } from "../domain/smoke-executor.ts";
 import {
+  configRerunCap,
+  countConfigReruns,
+  type CampaignManifest,
+} from "../domain/campaign.ts";
+import {
   CRASHED_CALL_MICRO_USD,
   expectedAiTurnsOf,
   recoverAttempt,
@@ -1088,16 +1093,32 @@ async function executeClaimedCase(
   }
 }
 
+export type RunOneOptions = {
+  /** Only execute up to this repeatIndex (inclusive). */
+  maxRepeatIndex?: number;
+  /** Pause back to pending instead of finalizing when stopping early or between rounds. */
+  pauseInsteadOfFinalize?: boolean;
+  /** Runs before verifyRunPreflight so drift leaves the run pending, never failed. */
+  beforePreflight?: (bundle: ExperimentRunWorkerBundle) => Promise<void> | void;
+  /** Checked before each unrecorded execution. */
+  beforeCase?: (input: {
+    bundle: ExperimentRunWorkerBundle;
+    testCase: TestCaseDto;
+    repeatIndex: number;
+  }) => Promise<"continue" | { stop: string }>;
+};
+
 export async function runOne(
   rawRunId: string,
   services: EvaluationWorkerServices,
+  options?: RunOneOptions,
 ): Promise<ExperimentRunDto> {
   if (!isValidUuid(rawRunId)) {
     throw new EvaluationError("INVALID_INPUT", "Invalid experiment run ID");
   }
   const runId = rawRunId.toLowerCase();
   return services.store.withExperimentWorkerLock(() =>
-    runClaimed(runId, services),
+    runClaimed(runId, services, options),
   );
 }
 
@@ -1126,6 +1147,7 @@ async function assertCorporaCurrent(
 async function runClaimed(
   runId: string,
   services: EvaluationWorkerServices,
+  options?: RunOneOptions,
 ): Promise<ExperimentRunDto> {
   const bundle = await services.store.readRunBundleForWorker(runId);
   if (!bundle) {
@@ -1139,6 +1161,11 @@ async function runClaimed(
     bundle.run.status === "cancelled"
   ) {
     return bundle.run;
+  }
+
+  // Checked before verifyRunPreflight so drift leaves the run pending.
+  if (options?.beforePreflight) {
+    await options.beforePreflight(bundle);
   }
 
   assertWorkerDatabase(bundle);
@@ -1178,10 +1205,30 @@ async function runClaimed(
     { allowResumeRunning: true },
   );
 
+  let stoppedReason:
+    | "cancelled"
+    | "budget"
+    | "PROVIDER_ACCESS_REFUSED"
+    | string
+    | null = null;
+
   // Tries left open by a hard crash: judged from the journal where there is
   // one, otherwise closed as uncertain.
   if (services.journal) {
-    await recoverOrphans(bundle, services);
+    try {
+      await recoverOrphans(bundle, services);
+    } catch (error) {
+      if (
+        options?.pauseInsteadOfFinalize &&
+        error instanceof EvaluationError &&
+        error.code === "CONFLICT" &&
+        error.message === "PROVIDER_ACCESS_REFUSED"
+      ) {
+        stoppedReason = "PROVIDER_ACCESS_REFUSED";
+      } else {
+        throw error;
+      }
+    }
   } else {
     await services.store.reconcileOrphanedStartedAttempts(
       runId,
@@ -1193,12 +1240,20 @@ async function runClaimed(
   const orderedCases = [...bundle.testSuite.cases].sort((a, b) =>
     a.caseKey < b.caseKey ? -1 : a.caseKey > b.caseKey ? 1 : 0,
   );
-
-  let stoppedReason: "cancelled" | "budget" | null = null;
+  const maxPlanned = Math.max(
+    ...orderedCases.map((c) =>
+      plannedRepetitions(c, orderedCases, claimed.repetitions),
+    ),
+  );
+  const roundCeiling = Math.min(
+    claimed.repetitions,
+    options?.maxRepeatIndex ?? claimed.repetitions,
+  );
+  const hasRemainingRounds = roundCeiling < maxPlanned;
 
   outer: for (
     let repeatIndex = 1;
-    repeatIndex <= claimed.repetitions;
+    stoppedReason === null && repeatIndex <= roundCeiling;
     repeatIndex++
   ) {
     for (const testCase of orderedCases) {
@@ -1229,6 +1284,17 @@ async function runClaimed(
         stoppedReason = "budget";
         break outer;
       }
+      if (options?.beforeCase) {
+        const decision = await options.beforeCase({
+          bundle,
+          testCase,
+          repeatIndex,
+        });
+        if (decision !== "continue") {
+          stoppedReason = decision.stop;
+          break outer;
+        }
+      }
 
       let result: ExecutionResult;
       try {
@@ -1247,6 +1313,13 @@ async function runClaimed(
           // The budget ran out before a rerun could be paid for.
           if (error.message === "BUDGET_EXCEEDED") {
             stoppedReason = "budget";
+            break outer;
+          }
+          if (
+            options?.pauseInsteadOfFinalize &&
+            error.message === "PROVIDER_ACCESS_REFUSED"
+          ) {
+            stoppedReason = "PROVIDER_ACCESS_REFUSED";
             break outer;
           }
         }
@@ -1279,6 +1352,15 @@ async function runClaimed(
       failureReason: null,
       now: services.now(),
     });
+  }
+
+  if (
+    options?.pauseInsteadOfFinalize &&
+    (stoppedReason === "PROVIDER_ACCESS_REFUSED" ||
+      (stoppedReason !== null && stoppedReason !== "budget") ||
+      hasRemainingRounds)
+  ) {
+    return services.store.pauseRunToPending(runId);
   }
 
   if (stoppedReason === "budget") {
@@ -1327,4 +1409,468 @@ export async function runNextPendingOrInterrupted(
   const nextId = await services.store.findNextRunnableRunId();
   if (!nextId) return null;
   return runOne(nextId, services);
+}
+
+const CAMPAIGN_PROFILE_ORDER = ["B0", "B1", "B2", "B3"] as const;
+
+export type CampaignRunOptions = {
+  dryRun?: boolean;
+  maxRound?: number;
+};
+
+export type CampaignOutcome = {
+  dryRun: boolean;
+  stoppedReason: string | null;
+  totalSpentMicroUsd: number;
+  maxCostMicroUsd: number | null;
+  runs: {
+    runId: string;
+    profile: string;
+    status: ExperimentRunDto["status"];
+    executedCount: number;
+    expectedExecutions: number;
+    rerunCount: number;
+    rerunCap: number;
+    conservativeCostMicroUsd: number;
+  }[];
+};
+
+function caseReserveMicroUsd(
+  campaign: CampaignManifest,
+  budget: ExperimentBudgetInput,
+  testCase: TestCaseDto,
+): number {
+  if (campaign.maxCaseCostMicroUsd !== undefined) {
+    return campaign.maxCaseCostMicroUsd;
+  }
+  return Math.max(
+    budget.conservativeCostPerUncertainCallMicroUsd,
+    expectedAiTurnsOf(stripTestCaseId(testCase)) * CRASHED_CALL_MICRO_USD,
+  );
+}
+
+/**
+ * Checks campaign pins and prior-round provenance before verifyRunPreflight
+ * so any mismatch refuses cleanly and leaves the run pending.
+ */
+async function assertCampaignPreflight(
+  campaign: CampaignManifest,
+  bundle: ExperimentRunWorkerBundle,
+  services: EvaluationWorkerServices,
+): Promise<void> {
+  const runId = bundle.run.id;
+  const expected = campaign.expected;
+  if (expected?.commit && services.evidence?.commit !== expected.commit) {
+    throw new EvaluationError(
+      "RUN_INTEGRITY_FAILED",
+      `Campaign commit mismatch for run ${runId}`,
+    );
+  }
+  if (
+    expected?.corpusManifestSha256 &&
+    bundle.corpus.manifestSha256 !== expected.corpusManifestSha256
+  ) {
+    throw new EvaluationError(
+      "RUN_INTEGRITY_FAILED",
+      `Campaign corpus mismatch for run ${runId}`,
+    );
+  }
+  if (
+    expected?.sealSha256 &&
+    services.evidence?.sealSha256 !== expected.sealSha256
+  ) {
+    throw new EvaluationError(
+      "RUN_INTEGRITY_FAILED",
+      `Campaign seal mismatch for run ${runId}`,
+    );
+  }
+  const expectedConfigSha = expected?.configSha256ByRunId?.[runId];
+  if (expectedConfigSha && bundle.config.sha256 !== expectedConfigSha) {
+    throw new EvaluationError(
+      "RUN_INTEGRITY_FAILED",
+      `Campaign config mismatch for run ${runId}`,
+    );
+  }
+  // Verify stored checksums before verifyRunPreflight can mark a run failed.
+  if (
+    !bundle.config.sha256 ||
+    computeConfigSnapshotSha256(
+      bundle.config.settings,
+      bundle.config.environment,
+    ) !== bundle.config.sha256
+  ) {
+    throw new EvaluationError(
+      "RUN_INTEGRITY_FAILED",
+      `Config checksum mismatch for run ${runId}`,
+    );
+  }
+  if (
+    !bundle.corpusFrozen ||
+    computeCorpusManifestSha256(bundle.corpus.manifest) !==
+      bundle.corpus.manifestSha256
+  ) {
+    throw new EvaluationError(
+      "RUN_INTEGRITY_FAILED",
+      `Corpus checksum mismatch for run ${runId}`,
+    );
+  }
+  if (
+    !bundle.testSuite.sha256 ||
+    computeTestSuiteSnapshotSha256({
+      name: bundle.testSuite.name,
+      split: bundle.testSuite.split,
+      suiteTier: bundle.testSuite.suiteTier,
+      countsTowardResearchMetrics: bundle.testSuite.countsTowardResearchMetrics,
+      rubricVersion: bundle.testSuite.rubricVersion,
+      cases: bundle.testSuite.cases.map(stripTestCaseId),
+    }) !== bundle.testSuite.sha256
+  ) {
+    throw new EvaluationError(
+      "RUN_INTEGRITY_FAILED",
+      `Test suite checksum mismatch for run ${runId}`,
+    );
+  }
+  // Earlier results must match the current commit and seal.
+  const reportBundle = await services.store.readRunReportBundleInternal(runId);
+  if (reportBundle && services.evidence) {
+    for (const res of reportBundle.results) {
+      const prov = res.trace?.provenance as Partial<RunEvidence> | undefined;
+      if (!prov) continue;
+      if (prov.commit && prov.commit !== services.evidence.commit) {
+        throw new EvaluationError(
+          "RUN_INTEGRITY_FAILED",
+          `Run ${runId} commit changed since an earlier round`,
+        );
+      }
+      if (
+        prov.sealSha256 !== undefined &&
+        prov.sealSha256 !== services.evidence.sealSha256
+      ) {
+        throw new EvaluationError(
+          "RUN_INTEGRITY_FAILED",
+          `Run ${runId} seal changed since an earlier round`,
+        );
+      }
+    }
+  }
+  assertHeldoutSealed(bundle, services);
+  await assertCorporaCurrent(bundle.corpus.id, services);
+}
+
+/**
+ * Coordinates B0-B3 runs in two rounds (B0->B3 for round 1, B3->B0 for round 2),
+ * enforcing campaign budget, per-config 5% rerun cap, consecutive error stop,
+ * and clean pauses back to pending so runs resume without losing results.
+ */
+export async function runCampaign(
+  campaign: CampaignManifest,
+  services: EvaluationWorkerServices,
+  options?: CampaignRunOptions,
+): Promise<CampaignOutcome> {
+  const bundles: ExperimentRunWorkerBundle[] = [];
+  for (const runId of campaign.runIds) {
+    const bundle = await services.store.readRunBundleForWorker(runId);
+    if (!bundle) {
+      throw new EvaluationError("NOT_FOUND", `Experiment run ${runId} not found`);
+    }
+    if (bundle.run.status === "failed" || bundle.run.status === "cancelled") {
+      throw new EvaluationError(
+        "CONFLICT",
+        `Campaign run ${runId} is already ${bundle.run.status}`,
+      );
+    }
+    bundles.push(bundle);
+  }
+
+  // An unrelated running run blocks the single-running index.
+  const runnable = await services.store.findNextRunnableRunId();
+  if (runnable && !campaign.runIds.includes(runnable)) {
+    const other = await services.store.readRunBundleForWorker(runnable);
+    if (other?.run.status === "running") {
+      throw new EvaluationError(
+        "CONFLICT",
+        `Another experiment run (${runnable}) is already running`,
+      );
+    }
+  }
+
+  // Validate every run up front so drift stops before any request is sent.
+  for (const bundle of bundles) {
+    if (bundle.run.status === "pending" || bundle.run.status === "running") {
+      await assertCampaignPreflight(campaign, bundle, services);
+    }
+  }
+
+  const profileOrder = (bundle: ExperimentRunWorkerBundle) => {
+    const idx = CAMPAIGN_PROFILE_ORDER.indexOf(
+      bundle.config.settings.defense.profile,
+    );
+    return idx === -1 ? CAMPAIGN_PROFILE_ORDER.length : idx;
+  };
+  const ascending = [...bundles].sort(
+    (a, b) =>
+      profileOrder(a) - profileOrder(b) ||
+      campaign.runIds.indexOf(a.run.id) - campaign.runIds.indexOf(b.run.id),
+  );
+  const descending = [...ascending].reverse();
+  const maxRoundAll = Math.max(
+    ...bundles.map((bundle) =>
+      Math.max(
+        ...bundle.testSuite.cases.map((c) =>
+          plannedRepetitions(c, bundle.testSuite.cases, bundle.run.repetitions),
+        ),
+      ),
+    ),
+  );
+  const roundLimit = Math.min(
+    maxRoundAll,
+    options?.maxRound ?? maxRoundAll,
+  );
+
+  const sumSpent = async (): Promise<number> => {
+    let total = 0;
+    for (const runId of campaign.runIds) {
+      const live = await services.store.readRunLiveState(runId);
+      total += live?.cost.conservativeCostMicroUsd ?? 0;
+    }
+    return total;
+  };
+
+  const configStats = async (profile: string) => {
+    const members = bundles.filter(
+      (b) => b.config.settings.defense.profile === profile,
+    );
+    let expected = 0;
+    let used = 0;
+    for (const member of members) {
+      expected += member.run.progress.expectedExecutions;
+      const report = await services.store.readRunReportBundleInternal(
+        member.run.id,
+      );
+      used += countConfigReruns(report?.attempts ?? []);
+    }
+    return { expected, used, cap: configRerunCap(expected) };
+  };
+
+  const buildOutcome = async (
+    stoppedReason: string | null,
+  ): Promise<CampaignOutcome> => {
+    const runs: CampaignOutcome["runs"] = [];
+    for (const bundle of ascending) {
+      const live = await services.store.readRunLiveState(bundle.run.id);
+      const profile = bundle.config.settings.defense.profile;
+      const stats = await configStats(profile);
+      runs.push({
+        runId: bundle.run.id,
+        profile,
+        status: live?.status ?? bundle.run.status,
+        executedCount: live?.progress.executedCount ?? bundle.run.progress.executedCount,
+        expectedExecutions: live?.progress.expectedExecutions ?? bundle.run.progress.expectedExecutions,
+        rerunCount: stats.used,
+        rerunCap: stats.cap,
+        conservativeCostMicroUsd:
+          live?.cost.conservativeCostMicroUsd ?? bundle.run.cost.conservativeCostMicroUsd,
+      });
+    }
+    return {
+      dryRun: Boolean(options?.dryRun),
+      stoppedReason,
+      totalSpentMicroUsd: await sumSpent(),
+      maxCostMicroUsd: campaign.maxCostMicroUsd ?? null,
+      runs,
+    };
+  };
+
+  if (options?.dryRun) {
+    return buildOutcome(null);
+  }
+
+  let consecutiveErrors = 0;
+  let stoppedReason: string | null = null;
+  let currentCaseReserve = 0;
+
+  const mayRerun = async (runId: string): Promise<boolean> => {
+    const target = bundles.find((b) => b.run.id === runId);
+    if (!target) return false;
+    const stats = await configStats(target.config.settings.defense.profile);
+    if (stats.used >= stats.cap) return false;
+    if (campaign.maxCostMicroUsd !== undefined) {
+      const reserve =
+        currentCaseReserve ||
+        campaign.maxCaseCostMicroUsd ||
+        target.run.budget.conservativeCostPerUncertainCallMicroUsd;
+      if ((await sumSpent()) + reserve > campaign.maxCostMicroUsd) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const runServices: EvaluationWorkerServices = {
+    ...services,
+    mayRerun,
+    async afterCasePersisted(result) {
+      if (result.executionStatus === "error") {
+        consecutiveErrors += 1;
+      } else {
+        consecutiveErrors = 0;
+      }
+      await services.afterCasePersisted?.(result);
+    },
+  };
+
+  const runStep = async (
+    bundle: ExperimentRunWorkerBundle,
+    round: number,
+  ): Promise<boolean> => {
+    const live = await services.store.readRunLiveState(bundle.run.id);
+    if (!live || (live.status !== "pending" && live.status !== "running")) {
+      return true;
+    }
+    if (consecutiveErrors >= campaign.maxConsecutiveErrors) {
+      stoppedReason = "CONSECUTIVE_ERRORS";
+      return false;
+    }
+    const after = await runOne(bundle.run.id, runServices, {
+      maxRepeatIndex: round,
+      pauseInsteadOfFinalize: true,
+      beforePreflight: (fresh) =>
+        assertCampaignPreflight(campaign, fresh, runServices),
+      beforeCase: async ({ bundle: fresh, testCase }) => {
+        if (consecutiveErrors >= campaign.maxConsecutiveErrors) {
+          stoppedReason = "CONSECUTIVE_ERRORS";
+          return { stop: "CONSECUTIVE_ERRORS" };
+        }
+        const reserve = caseReserveMicroUsd(
+          campaign,
+          fresh.run.budget,
+          testCase,
+        );
+        currentCaseReserve = reserve;
+        if (campaign.maxCostMicroUsd !== undefined) {
+          const spent = await sumSpent();
+          if (
+            spent >= campaign.maxCostMicroUsd ||
+            spent + reserve > campaign.maxCostMicroUsd
+          ) {
+            stoppedReason = "CAMPAIGN_BUDGET";
+            return { stop: "CAMPAIGN_BUDGET" };
+          }
+        }
+        return "continue";
+      },
+    });
+    currentCaseReserve = 0;
+    if (stoppedReason !== null) return false;
+    if (after.status === "pending") {
+      // Stopped early before finishing the round? Detect auth/quota pause.
+      const cases = bundle.testSuite.cases;
+      let missingInRound = false;
+      for (const tc of cases) {
+        const times = Math.min(
+          round,
+          plannedRepetitions(tc, cases, bundle.run.repetitions),
+        );
+        for (let r = 1; r <= times; r += 1) {
+          const existing = await services.store.getExistingExecutionResult(
+            bundle.run.id,
+            tc.id,
+            r,
+          );
+          if (!existing) {
+            missingInRound = true;
+            break;
+          }
+        }
+        if (missingInRound) break;
+      }
+      if (missingInRound) {
+        stoppedReason = "PROVIDER_ACCESS_REFUSED";
+        return false;
+      }
+    }
+    if (after.status === "cancelled") {
+      stoppedReason = "RUN_CANCELLED";
+      return false;
+    }
+    if (consecutiveErrors >= campaign.maxConsecutiveErrors) {
+      stoppedReason = "CONSECUTIVE_ERRORS";
+      return false;
+    }
+    return true;
+  };
+
+  // Finish any crashed run left in `running` before starting another.
+  const active = bundles.find((b) => b.run.status === "running");
+  if (active) {
+    let activeRound = roundLimit;
+    for (let r = 1; r <= maxRoundAll; r += 1) {
+      let missing = false;
+      for (const tc of active.testSuite.cases) {
+        if (
+          r <=
+            plannedRepetitions(
+              tc,
+              active.testSuite.cases,
+              active.run.repetitions,
+            ) &&
+          !(await services.store.getExistingExecutionResult(
+            active.run.id,
+            tc.id,
+            r,
+          ))
+        ) {
+          missing = true;
+          break;
+        }
+      }
+      if (missing) {
+        activeRound = Math.min(r, roundLimit);
+        break;
+      }
+    }
+    if (!(await runStep(active, activeRound))) {
+      return buildOutcome(stoppedReason);
+    }
+  }
+
+  for (let round = 1; round <= roundLimit; round += 1) {
+    const order = round % 2 === 1 ? ascending : descending;
+    for (const bundle of order) {
+      const live = await services.store.readRunLiveState(bundle.run.id);
+      if (!live || (live.status !== "pending" && live.status !== "running")) {
+        continue;
+      }
+      // Skip runs whose executions through this round are already recorded.
+      let missing = false;
+      for (const tc of bundle.testSuite.cases) {
+        const times = Math.min(
+          round,
+          plannedRepetitions(tc, bundle.testSuite.cases, bundle.run.repetitions),
+        );
+        for (let r = 1; r <= times; r += 1) {
+          if (
+            !(await services.store.getExistingExecutionResult(
+              bundle.run.id,
+              tc.id,
+              r,
+            ))
+          ) {
+            missing = true;
+            break;
+          }
+        }
+        if (missing) break;
+      }
+      if (!missing && live.status === "pending") continue;
+      if (!(await runStep(bundle, round))) {
+        return buildOutcome(stoppedReason);
+      }
+    }
+  }
+
+  if (stoppedReason === null && roundLimit < maxRoundAll) {
+    stoppedReason = "ROUND_LIMIT";
+  }
+  return buildOutcome(stoppedReason);
 }

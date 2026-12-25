@@ -343,6 +343,12 @@ export type EvaluationStore = {
     now: Date,
     options: { allowResumeRunning: boolean },
   ): Promise<ExperimentRunDto>;
+  /**
+   * Returns a running run to pending between campaign rounds or on a campaign
+   * stop, keeping started_at and recorded results. Refuses if any attempt is
+   * still started.
+   */
+  pauseRunToPending(runId: string): Promise<ExperimentRunDto>;
   reconcileOrphanedStartedAttempts(
     runId: string,
     conservativeCostMicroUsd: number,

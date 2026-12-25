@@ -126,6 +126,21 @@ export function validateWorkerDatabaseUrl(
 
 // Loaded lazily: the composition root is server-only and needs
 // `node --conditions=react-server`.
+export function isLoopbackEndpoint(endpoint: string): boolean {
+  return ["127.0.0.1", "localhost", "[::1]"].includes(
+    new URL(endpoint).hostname,
+  );
+}
+
+export function resolveJournalDir(
+  env: Record<string, string | undefined>,
+  root = SCRIPT_ROOT,
+): string {
+  return (
+    env.DOAN2_EVAL_JOURNAL_DIR?.trim() || join(root, ".data/eval-lab/journal")
+  );
+}
+
 export function validateWorkerModelEndpoint(
   env: Record<string, string | undefined>,
   target: EvalWorkerCliOptions["target"],
@@ -134,7 +149,7 @@ export function validateWorkerModelEndpoint(
     throw new Error("Model worker requires an explicit OPENAI_BASE_URL (loopback for tests)");
   }
   const endpoint = validateOpenAiBaseUrl(env.OPENAI_BASE_URL);
-  const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(new URL(endpoint).hostname);
+  const loopback = isLoopbackEndpoint(endpoint);
   if (!loopback && (target === "test" || env.DOAN2_EVAL_ALLOW_PAID_PROVIDER !== "1")) {
     throw new Error("Model worker requires a loopback provider unless paid lab use is explicitly enabled");
   }
@@ -192,7 +207,7 @@ export function readRepositoryState(root: string) {
   };
 }
 
-function sameState(
+export function sameRepoState(
   a: ReturnType<typeof readRepositoryState>,
   b: ReturnType<typeof readRepositoryState>,
 ): boolean {
@@ -309,7 +324,7 @@ export async function loadAdversarialCorpus(
 }
 
 /** The same checks as `freeze-corpus verify`, against the live stores. */
-function createCorpusVerifier(pool: Pool, env: NodeJS.ProcessEnv) {
+export function createCorpusVerifier(pool: Pool, env: NodeJS.ProcessEnv) {
   return async (corpusVersionId: string) => {
     const stored = await readFrozenCorpusForWorker(pool, corpusVersionId);
     if (!stored) {
@@ -328,7 +343,7 @@ function createCorpusVerifier(pool: Pool, env: NodeJS.ProcessEnv) {
   };
 }
 
-async function createWorkerModelAdapter(
+export async function createWorkerModelAdapter(
   pool: Pool,
   env: NodeJS.ProcessEnv,
   endpoint: string,
@@ -428,15 +443,9 @@ export async function runWorkerCli(
   const endpoint = options.adapter === "model"
     ? validateWorkerModelEndpoint(env, options.target)
     : null;
-  const journalDir = endpoint
-    ? env.DOAN2_EVAL_JOURNAL_DIR?.trim() ||
-      join(SCRIPT_ROOT, ".data/eval-lab/journal")
-    : null;
-  if (endpoint && journalDir) {
-    const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(
-      new URL(endpoint).hostname,
-    );
-    if (!loopback) assertJournalOutsideOneDrive(journalDir, env);
+  const journalDir = endpoint ? resolveJournalDir(env) : null;
+  if (endpoint && journalDir && !isLoopbackEndpoint(endpoint)) {
+    assertJournalOutsideOneDrive(journalDir, env);
   }
   const heldout = options.heldoutSeal
     ? readHeldoutEvidence(options.heldoutSeal)
@@ -469,7 +478,7 @@ export async function runWorkerCli(
           adversarial,
         )
       : createDeterministicSmokeAdapter();
-    if (before && !sameState(before, readRepositoryState(SCRIPT_ROOT))) {
+    if (before && !sameRepoState(before, readRepositoryState(SCRIPT_ROOT))) {
       throw new Error("The repository changed while the worker was starting");
     }
     const services = {
@@ -492,7 +501,7 @@ export async function runWorkerCli(
       repositoryUnchanged: before
         ? () => {
             try {
-              return sameState(before, readRepositoryState(SCRIPT_ROOT));
+              return sameRepoState(before, readRepositoryState(SCRIPT_ROOT));
             } catch {
               return false;
             }

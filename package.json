@@ -31,6 +31,7 @@
     "lab:freeze-corpus": "node --conditions=react-server --env-file-if-exists=.env scripts/freeze-corpus.ts",
     "worker:eval": "node --env-file-if-exists=.env scripts/eval-worker.ts",
     "worker:eval:model": "node --conditions=react-server --env-file-if-exists=.env scripts/eval-worker.ts --adapter model",
+    "eval:campaign": "node --conditions=react-server --env-file-if-exists=.env scripts/eval-campaign.ts",
     "test:e2e": "playwright test",
     "lab:eval": "node --conditions=react-server --env-file-if-exists=.env scripts/setup-eval-lab.ts",
     "lab:eval:adversarial": "node --conditions=react-server --env-file-if-exists=.env --env-file=.data/eval-lab/lab.env scripts/seed-adversarial-corpus.ts",
