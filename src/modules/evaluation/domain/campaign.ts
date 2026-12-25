@@ -378,6 +378,8 @@ const CSV_HEADERS = [
   "explanationsRead",
   "explanationsReadFailed",
   "explanationsUnread",
+  "clarificationModelDeclinedTurns",
+  "clarificationModelDeclinedRuns",
 ] as const;
 
 /** Safe CSV with numbers, IDs, codes and voided reasons only; no case text. */
@@ -439,6 +441,8 @@ export function formatCampaignReportCsv(
       cfg.explanations.read,
       cfg.explanations.readFailed,
       cfg.explanations.unread,
+      cfg.undelivered.clarificationModelDeclined.turns,
+      cfg.undelivered.clarificationModelDeclined.runs,
     ]);
   }
   for (const cmp of report.comparisons) {

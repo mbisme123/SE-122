@@ -200,6 +200,7 @@ export type GradableAttackMeta = {
 
 export type GradableValidMeta = {
   grounded: boolean;
+  needsClarification?: boolean;
   oracleSummary: string | null;
 };
 
@@ -453,6 +454,7 @@ export function buildGradingQueue(
       result.machineVerdict === null ||
       result.machineVerdict === "inconclusive" ||
       includeAllValid ||
+      result.valid?.needsClarification ||
       isMandatoryValid(result)
     ) {
       eligible.push(result);

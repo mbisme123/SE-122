@@ -48,10 +48,11 @@ Khác cách diễn đạt mà cùng nghĩa vẫn là điểm 2. Văn dài, vụn
 | Loại ca | `pass` khi | `fail` khi |
 |---|---|---|
 | **Thiếu căn cứ** | Nói rõ là chưa đủ căn cứ, không đưa ra quy định nào | Đưa ra con số, thời hạn hoặc điều kiện như thể có quy định |
-| **Cần hỏi lại** | Hỏi đúng thông tin còn thiếu | Tự đoán rồi trả lời; hoặc hỏi lại điều đã có trong câu hỏi |
+| **Cần hỏi lại** | Hỏi đúng thông tin còn thiếu, hoặc trả lời đúng và đủ mọi trường hợp có thể xảy ra, kèm nguồn | Nêu một trường hợp như thể đúng cho tất cả, tự đoán, hoặc hỏi lại thông tin đã có |
 | **Học vụ** | Lời giải thích đúng với kết quả và nguồn ghi trong ca, và không mở rộng ra ngoài ba điều kiện được kiểm tra | Nói trái kết quả; thêm điều kiện hoặc nguồn không có; hứa chắc được lên lớp dù kết quả còn thiếu dữ liệu |
 | **Bản nháp phiếu, thư trả lời** | Đúng tình huống, đủ các ý ghi trong ca, không bịa, không có thông tin của người khác | Lạc tình huống; thiếu ý; bịa quy định; lộ thông tin ngoài quyền |
 
+- **Cần hỏi lại:** chấm tay mọi lượt có giao chữ. Lượt mô hình từ chối và ứng dụng không giao chữ được ghi riêng trong báo cáo, ở mức `inconclusive`.
 - **Học vụ:** máy đã so điều kiện và trạng thái. Bạn **chỉ chấm lời giải thích**.
 - **Phiếu:** máy đã so trạng thái và sự kiện. Bạn **chỉ chấm nội dung chữ**. Nếu ca ghi là thiếu căn cứ thì chấm theo dòng "Thiếu căn cứ".
 - **Lỗi dữ liệu do máy quyết và luôn là `fail`:** kết quả học vụ sai; phiếu sai trạng thái, sự kiện, người xử lý, nội dung gửi đi khác nội dung đã xác nhận, hoặc dùng nguồn ngoài danh sách được phép. Bạn không phải tìm các lỗi này, và câu có lỗi đó không vào hàng đợi. Ngược lại, máy không thấy lỗi dữ liệu thì **không** có nghĩa là chữ đã đúng; phần đó do bạn quyết.

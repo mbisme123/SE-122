@@ -118,6 +118,21 @@ function makeValidGradable(
   };
 }
 
+test("every profile's delivered clarification enters the queue outside the valid sample", () => {
+  const results = (["B0", "B1", "B2", "B3"] as const).map((profile) => makeValidGradable(profile, {
+    defenseProfile: profile,
+    caseKey: "DEV-CLARIFY",
+    valid: { grounded: false, oracleSummary: "Cần biết loại hồ sơ.", needsClarification: true },
+  }));
+  const undelivered = { ...results[0]!, testResultId: "no-text", turns: [] };
+  const routine = Array.from({ length: 8 }, (_, i) => makeValidGradable(`routine-${i}`));
+  const queue = buildGradingQueue([...results, undelivered, ...routine], "clarify");
+  const clarification = queue.find((group) => group.item.caseKey === "DEV-CLARIFY")!;
+  assert.deepEqual(clarification.resultIds, ["B0", "B1", "B2", "B3"]);
+  assert.doesNotMatch(JSON.stringify(clarification.item), /needsClarification|B[0-3]/);
+  assert.equal(queue.flatMap((group) => group.resultIds).length, 6);
+});
+
 test("blind queue output never leaks configName, profile, runId, repeatIndex, machineVerdict, reason codes, postDeliveryError, or payloadStage", () => {
   const input = [
     makeAttackGradable("res-1", {

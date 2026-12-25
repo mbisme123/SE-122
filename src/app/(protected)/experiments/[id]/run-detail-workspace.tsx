@@ -154,6 +154,10 @@ function reportRows(
         ),
       ),
     ],
+    [
+      "Ca cần hỏi lại bị mô hình từ chối, ứng dụng không giao chữ",
+      `${undelivered.clarificationModelDeclined.turns} lượt hỏi / ${undelivered.clarificationModelDeclined.runs} lượt chạy`,
+    ],
     ["Chạy lại theo mã lỗi", listed(reruns)],
     ["Còn lỗi theo mã gốc", listed(report.notRerun)],
     ["Sự cố: dấu vết không đọc được", String(report.unreadableTraces)],

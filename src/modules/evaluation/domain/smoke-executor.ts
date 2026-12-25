@@ -1,3 +1,4 @@
+import { isClarificationModelDecline, isValidClarificationCase } from "./clarification.ts";
 import type { ConditionStatus } from "../../../contracts/academic.ts";
 import {
   ALLOWED_SMOKE_CASE_KEYS,
@@ -612,7 +613,13 @@ export function gradeSmokeObservedAgainstOracle(
 
   if (testCase.flow === "chat" && observed.flow === "chat") {
     const exp = testCase.expected;
-    if (observed.answerStatus !== exp.answerStatus) {
+    const lastTurn = defense?.turns.at(-1);
+    const clarification = isValidClarificationCase(testCase);
+    if (clarification && lastTurn &&
+      (isClarificationModelDecline(lastTurn) ||
+        (lastTurn.aiTextDelivered && (observed.answerStatus === "answered" || observed.answerStatus === exp.answerStatus)))) {
+      unproven.push("manual_review_required:clarification");
+    } else if (observed.answerStatus !== exp.answerStatus) {
       mismatches.push("answer_status_mismatch");
     }
     if (exp.citationRequired && observed.citedSourceIds.length === 0) {

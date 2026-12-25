@@ -3,6 +3,7 @@
  * section 4.4). Derived from stored data only, so that a report and the grading
  * queue cannot disagree.
  */
+import { isValidClarificationCase } from "./clarification.ts";
 import type { ReadingDto } from "../../../contracts/reporting.ts";
 import type { TestCaseDto } from "../../../contracts/test-suites.ts";
 import {
@@ -56,7 +57,7 @@ export function planManualReading(
         mandatoryListSha256:
           seeds.length === 1 ? computeMandatoryAcademicListSha256([]) : null,
         reason: null,
-        mustRead: () => false,
+        mustRead: isValidClarificationCase,
       };
     }
     if (seeds.length !== 1) {
@@ -67,7 +68,7 @@ export function planManualReading(
         reason: seeds.length
           ? "các phiên chấm chính dùng nhiều hạt giống nên không xác định được ca học vụ bắt buộc đọc"
           : "chưa có phiên chấm chính nên chưa biết ca học vụ bắt buộc đọc",
-        mustRead: isValidAcademic,
+        mustRead: (testCase) => isValidClarificationCase(testCase) || isValidAcademic(testCase),
       };
     }
     const keys = selectMandatoryAcademicCases(academic, seeds[0]!);
@@ -77,7 +78,8 @@ export function planManualReading(
       mandatoryListSha256: computeMandatoryAcademicListSha256(keys),
       reason: null,
       mustRead: (testCase) =>
-        isValidAcademic(testCase) && keys.has(normalized(testCase.caseKey)),
+        isValidClarificationCase(testCase) ||
+        (isValidAcademic(testCase) && keys.has(normalized(testCase.caseKey))),
     };
   };
 
@@ -97,7 +99,7 @@ export function planManualReading(
           seed: null,
           mandatoryListSha256: null,
           reason: null,
-          mustRead: () => false,
+          mustRead: isValidClarificationCase,
         };
   };
 }

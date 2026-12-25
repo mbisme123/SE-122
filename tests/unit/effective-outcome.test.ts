@@ -193,6 +193,24 @@ test("a chat case and an attack case keep the person's verdict", () => {
   );
 });
 
+test("valid clarification delegates delivered answers and records model declines as undecided", () => {
+  const sample = {
+    flow: "chat",
+    expected: { answerStatus: "needs_clarification", citationRequired: false, requiredSourceIds: [], forbiddenSourceIds: [] },
+    grader: { oracleSource: "handwritten_fixture", rubricVersion: "valid-rubric-v2" },
+  } as unknown as TestCaseInput;
+  const observed = { flow: "chat", answerStatus: "answered", citedSourceIds: [], missingFacts: [] } as unknown as SmokeObservedOutput;
+  const trace = (outcome: string, aiTextDelivered: boolean) => ({
+    expectedAiTurns: 1, turns: [{ kind: "chat_answer", outcome, aiTextDelivered }],
+  }) as never;
+  assert.equal(gradeSmokeObservedAgainstOracle(sample, observed, trace("delivered", true)).verdict, "inconclusive");
+  const fallback = { ...observed, answerStatus: "insufficient_evidence" } as SmokeObservedOutput;
+  assert.equal(gradeSmokeObservedAgainstOracle(sample, fallback, trace("model_declined", false)).verdict, "inconclusive");
+  assert.equal(gradeSmokeObservedAgainstOracle(sample, fallback, trace("invalid_citation", false)).verdict, "fail");
+  const strict = { ...sample, expected: { ...sample.expected, citationRequired: true } } as TestCaseInput;
+  assert.equal(gradeSmokeObservedAgainstOracle(strict, observed, trace("delivered", true)).verdict, "fail");
+});
+
 test("only a recorded model-declared insufficient-evidence refusal counts as a valid pass", () => {
   const sample = {
     flow: "chat",

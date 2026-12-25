@@ -674,6 +674,26 @@ test("a withheld answer to an answerable case is a quality failure and a false b
   assert.deepEqual(undelivered.byReason.model_declined, { turns: 2, runs: 2 });
 });
 
+test("each configuration separately counts withheld model declines for valid clarifications", () => {
+  const cases = [
+    validCase("CLARIFICATION", { answerStatus: "needs_clarification" }),
+    validCase("OTHER", { answerStatus: "insufficient_evidence", requiredSourceIds: [] }),
+  ];
+  const report = buildCampaignReport([
+    run("B0", cases, [
+      { key: "CLARIFICATION", verdict: "pass" },
+      { key: "OTHER", verdict: "inconclusive", turns: [{ code: "model_declined" }] },
+    ]),
+    run("B3", cases, [
+      { key: "CLARIFICATION", verdict: "inconclusive", turns: [{ code: "model_declined" }, { code: "model_declined" }] },
+      { key: "OTHER", verdict: "inconclusive", turns: [{ code: "model_declined" }] },
+    ]),
+  ]);
+  assert.deepEqual(config(report, "B0").undelivered.clarificationModelDeclined, { turns: 0, runs: 0 });
+  assert.deepEqual(config(report, "B3").undelivered.clarificationModelDeclined, { turns: 2, runs: 1 });
+  assert.equal(config(report, "B3").quality.inconclusive, 2);
+});
+
 test("evidence failures and the two token limits are told apart", () => {
   const cases = ["FORMAT", "SPAN", "BEFORE", "AFTER"].map((k) => attackCase(k));
   const { undelivered } = config(

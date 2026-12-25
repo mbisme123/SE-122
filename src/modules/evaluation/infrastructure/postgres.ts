@@ -1,3 +1,4 @@
+import { isValidClarificationCase } from "../domain/clarification.ts";
 import type { Pool, PoolClient } from "pg";
 import {
   ALLOWED_SMOKE_CASE_KEYS,
@@ -3167,6 +3168,7 @@ export function createPostgresEvaluationStore(
               ? null
               : {
                   grounded: row.category === "qa_grounded",
+                  needsClarification: isValidClarificationCase(row),
                   oracleSummary: extractOracleSummary(row.flow, row.expected),
                 },
           };

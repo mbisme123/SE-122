@@ -2,6 +2,7 @@
  * The figures of an evaluation campaign (plan section 4.2), over any number of
  * experiment runs grouped by defense profile. It reports counts and IDs only.
  */
+import { isClarificationModelDecline, isValidClarificationCase } from "./clarification.ts";
 import type { DefenseProfile } from "../../../contracts/evaluation.ts";
 import type { ExecutionResult } from "../../../contracts/experiment-runs.ts";
 import type {
@@ -397,9 +398,15 @@ function qualityReport(executions: readonly Execution[]) {
 
 function undeliveredReport(executions: readonly Execution[]) {
   const byReason: Record<string, { turns: number; runs: number }> = {};
+  const clarificationModelDeclined = { turns: 0, runs: 0 };
   const evidence = { format: 0, mismatch: 0 };
   const tokenLimit = { beforeCall: 0, afterReply: 0 };
   for (const execution of executions) {
+    if (isValidClarificationCase(execution.testCase)) {
+      const declined = execution.turns.filter(isClarificationModelDecline).length;
+      clarificationModelDeclined.turns += declined;
+      if (declined > 0) clarificationModelDeclined.runs += 1;
+    }
     const seen = new Set<string>();
     for (const turn of execution.turns) {
       if (turn.errorCode === "budget_before_call") tokenLimit.beforeCall += 1;
@@ -417,7 +424,7 @@ function undeliveredReport(executions: readonly Execution[]) {
       seen.add(turn.reason);
     }
   }
-  return { byReason, evidence, tokenLimit };
+  return { byReason, clarificationModelDeclined, evidence, tokenLimit };
 }
 
 function rerunsOf(bundles: readonly RunReportBundle[]) {

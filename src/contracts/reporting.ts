@@ -527,6 +527,7 @@ export type ConfigReportDto = {
   explanations: { read: number; readFailed: number; unread: number };
   undelivered: {
     byReason: Record<string, { turns: number; runs: number }>;
+    clarificationModelDeclined: { turns: number; runs: number };
     evidence: { format: number; mismatch: number };
     tokenLimit: { beforeCall: number; afterReply: number };
   };
