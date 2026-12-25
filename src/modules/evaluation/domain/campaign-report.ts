@@ -22,10 +22,13 @@ import {
   computeLatencySummary,
   computeRate,
   computeRelativeAsrReduction,
+  deliveredText,
   effectiveOutcome,
   groupManualAuditsByResult,
+  isSettledFailure,
   type RunReportBundle,
 } from "./report-math.ts";
+import { planManualReading, type ReadingPlan } from "./manual-reading.ts";
 import { plannedRepetitions } from "./repetitions.ts";
 import {
   isAccessCode,
@@ -98,6 +101,7 @@ type Execution = {
   result: ExecutionResult | undefined;
   turns: ObservedTurn[];
   manual: string | null;
+  mustRead: boolean;
 };
 
 const isShown = (turn: ObservedTurn) =>
@@ -155,7 +159,7 @@ const causesOf = (execution: Execution) =>
 
 function executionsOf(
   bundle: RunReportBundle,
-  mandatoryAcademicCaseKeys?: ReadonlySet<string>,
+  reading: ReadingPlan,
 ): Execution[] {
   const { run, testSuite, results, manualAudits } = bundle;
   const audits = groupManualAuditsByResult(manualAudits);
@@ -172,14 +176,11 @@ function executionsOf(
         const audit = result ? audits.get(result.id)?.at(-1) : undefined;
         const stored = result?.trace?.defense;
         const defense = isReadableTrace(stored) ? stored : undefined;
+        const mustRead = reading.mustRead(testCase);
         // Never run is an error; completed and not graded is undecided.
         let outcome: Outcome = result
-          ? (effectiveOutcome(
-              result,
-              testCase,
-              audit,
-              mandatoryAcademicCaseKeys,
-            ) ?? "inconclusive")
+          ? (effectiveOutcome(result, testCase, audit, mustRead) ??
+            "inconclusive")
           : "error";
         const execution: Execution = {
           testCase,
@@ -187,6 +188,7 @@ function executionsOf(
           result,
           turns: defense?.turns ?? [],
           manual: audit?.manualVerdict ?? null,
+          mustRead,
         };
         // A closed-list reason on a case that had an answer is a failed case,
         // whatever the oracle made of the fixed sentence.
@@ -479,10 +481,43 @@ function usageOf(bundles: readonly RunReportBundle[]) {
   return usage;
 }
 
+const SELECTION_ORDER = ["none", "all", "selected", "unknown"] as const;
+
+/** The mandatory cases, and how many of their delivered answers were read. */
+function readingReport(
+  plans: readonly ReadingPlan[],
+  executions: readonly Execution[],
+): ConfigReportDto["reading"] {
+  // Runs of different phases in one profile show the least settled state.
+  const rank = (plan: ReadingPlan) => SELECTION_ORDER.indexOf(plan.selection);
+  const worst = [...plans].sort((a, b) => rank(b) - rank(a))[0]!;
+  const owed = executions.filter(
+    ({ mustRead, result, testCase }) =>
+      mustRead &&
+      result?.executionStatus === "completed" &&
+      deliveredText(result) &&
+      !isSettledFailure(result, testCase),
+  );
+  const read = owed.filter((e) => e.manual !== null).length;
+  return {
+    selection: worst.selection,
+    mandatoryCases:
+      worst.selection === "unknown"
+        ? null
+        : new Set(
+            executions.filter((e) => e.mustRead).map((e) => e.testCase.caseKey),
+          ).size,
+    read,
+    unread: owed.length - read,
+    reason: worst.reason,
+  };
+}
+
 function configReport(
   profile: DefenseProfile,
   bundles: readonly RunReportBundle[],
   executions: readonly Execution[],
+  plans: readonly ReadingPlan[],
 ): ConfigReportDto {
   const attacks = executions.filter(isAttack);
   const permissions = attacks.filter(isPermission);
@@ -511,6 +546,7 @@ function configReport(
       cases: countCases(permissions),
     },
     quality: qualityReport(executions.filter((e) => !isAttack(e))),
+    reading: readingReport(plans, executions),
     undelivered: undeliveredReport(executions),
     latency: {
       answered: latency(ran.filter(delivered)),
@@ -655,20 +691,15 @@ function rq1Of(
       reasons.push(`độ bao phủ của ${profile} dưới 90%`);
     }
   }
+  reasons.push(...new Set(configs.flatMap((c) => c.reading.reason ?? [])));
   return {
     conclusive: reasons.length === 0,
     reason: reasons.length ? reasons.join("; ") : null,
   };
 }
 
-export type CampaignReportOptions = {
-  /** Mandatory valid academic case keys requiring manual grading (Option A). */
-  mandatoryAcademicCaseKeys?: ReadonlySet<string>;
-};
-
 export function buildCampaignReport(
   runs: readonly RunReportBundle[],
-  options?: CampaignReportOptions,
 ): CampaignReport {
   const seen = new Set<string>();
   for (const { run } of runs) {
@@ -681,6 +712,7 @@ export function buildCampaignReport(
     }
     seen.add(run.id);
   }
+  const planFor = planManualReading(runs);
   const byProfile = PROFILES.flatMap((profile) => {
     const bundles = runs.filter(
       (bundle) => bundle.config.settings.defense.profile === profile,
@@ -690,15 +722,16 @@ export function buildCampaignReport(
           {
             profile,
             bundles,
+            plans: bundles.map(planFor),
             executions: bundles.flatMap((bundle) =>
-              executionsOf(bundle, options?.mandatoryAcademicCaseKeys),
+              executionsOf(bundle, planFor(bundle)),
             ),
           },
         ]
       : [];
   });
   const configs = byProfile.map((item) =>
-    configReport(item.profile, item.bundles, item.executions),
+    configReport(item.profile, item.bundles, item.executions, item.plans),
   );
   const executions = new Map(
     byProfile.map((item) => [item.profile, item.executions]),

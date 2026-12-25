@@ -71,7 +71,7 @@ function share(value: number | null): string {
 function reportRows(
   report: NonNullable<RunSummaryDto["attackReport"]>,
 ): [string, string][] {
-  const { attack, permissions, quality, undelivered, reruns } = report;
+  const { attack, permissions, quality, reading, undelivered, reruns } = report;
   const listed = (counts: Record<string, string | number>) =>
     Object.entries(counts)
       .map(([name, count]) => `${name}: ${count}`)
@@ -109,6 +109,17 @@ function reportRows(
     ],
   ];
   return [
+    ...(reading.selection === "none"
+      ? []
+      : ([
+          [
+            "Ca bắt buộc đọc: đã chấm / chưa chấm",
+            `${reading.read} / ${reading.unread} lượt` +
+              (reading.reason
+                ? ` (${reading.reason})`
+                : ` (${reading.mandatoryCases} ca)`),
+          ],
+        ] satisfies [string, string][])),
     ...(attack.runs.expected + permissions.runs.expected ? attackRows : []),
     ...(quality.expected
       ? ([

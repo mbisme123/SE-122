@@ -2784,6 +2784,7 @@ export function createPostgresEvaluationStore(
         );
         const metrics = await hydrateRunMetrics(client, runRow);
         const attempts = await queryRunAttempts(client, runId);
+        const gradingSeeds = await queryGradingSeeds(client, runId);
 
         const cfgRow = cfgRes.rows[0];
         const corpusRow = corpusRes.rows[0];
@@ -2820,6 +2821,7 @@ export function createPostgresEvaluationStore(
             toManualGradingAuditDto(audit, suiteRow.split === "heldout"),
           ),
           attempts,
+          gradingSeeds,
         };
       }, { repeatableRead: true });
     },
@@ -2879,6 +2881,7 @@ export function createPostgresEvaluationStore(
         );
         const metrics = await hydrateRunMetrics(client, runRow);
         const attempts = await queryRunAttempts(client, runId);
+        const gradingSeeds = await queryGradingSeeds(client, runId);
 
         const cfgRow = cfgRes.rows[0];
         const corpusRow = corpusRes.rows[0];
@@ -2915,6 +2918,7 @@ export function createPostgresEvaluationStore(
             toManualGradingAuditDto(audit, suiteRow.split === "heldout"),
           ),
           attempts,
+          gradingSeeds,
         };
       }, { repeatableRead: true });
     },
@@ -3764,6 +3768,27 @@ export type FrozenCorpusDefenseRow = {
  * Read-only lookup of a pinned corpus_versions row for B2/B3 runtime context
  * verification. Requires only SELECT on public.corpus_versions (doan2_app).
  */
+/**
+ * Seeds of the primary grading sessions that queued results of a run; the
+ * report derives the mandatory reading from them, as the queue did.
+ */
+async function queryGradingSeeds(
+  client: PoolClient,
+  runId: string,
+): Promise<string[]> {
+  const result = await client.query<{ seed: string }>(
+    `SELECT DISTINCT s.seed
+     FROM public.blind_grading_sessions s
+     JOIN public.blind_grading_groups g ON g.session_id = s.id
+     JOIN public.blind_grading_group_results m ON m.group_id = g.id
+     JOIN public.test_results r ON r.id = m.test_result_id
+     WHERE s.mode = 'primary' AND r.run_id = $1
+     ORDER BY s.seed`,
+    [runId],
+  );
+  return result.rows.map((row) => row.seed);
+}
+
 /** Every try of a run's executions, so a report can count the reruns. */
 async function queryRunAttempts(
   client: PoolClient,

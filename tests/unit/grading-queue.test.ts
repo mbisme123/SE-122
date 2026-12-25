@@ -664,7 +664,7 @@ test("selectMandatoryAcademicCases: 25-case split (7 met / 9 not_met / 9 insuffi
   } as never;
 
   assert.equal(
-    effectiveOutcome(baseResult, fakeCase, null, selected1),
+    effectiveOutcome(baseResult, fakeCase, null, true),
     "inconclusive",
   );
   assert.equal(
@@ -672,7 +672,7 @@ test("selectMandatoryAcademicCases: 25-case split (7 met / 9 not_met / 9 insuffi
       { ...baseResult, grading: { mismatches: ["overall_status_mismatch"] } },
       fakeCase,
       null,
-      selected1,
+      true,
     ),
     "fail",
   );

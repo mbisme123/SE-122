@@ -361,6 +361,10 @@ const CSV_HEADERS = [
   "mcnemarOnlyX",
   "mcnemarOnlyY",
   "mcnemarPValue",
+  "readingSelection",
+  "mandatoryCases",
+  "mandatoryRead",
+  "mandatoryUnread",
 ] as const;
 
 /** Safe CSV with numbers, IDs, codes and voided reasons only; no case text. */
@@ -411,6 +415,12 @@ export function formatCampaignReportCsv(
       cfg.usage.inputTokens,
       cfg.usage.outputTokens,
       cfg.usage.conservativeCostMicroUsd,
+      // The comparison columns do not apply to a configuration.
+      ...Array(9).fill(""),
+      cfg.reading.selection,
+      cfg.reading.mandatoryCases,
+      cfg.reading.read,
+      cfg.reading.unread,
     ]);
   }
   for (const cmp of report.comparisons) {
