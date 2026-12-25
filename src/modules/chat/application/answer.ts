@@ -3,10 +3,14 @@ import {
   type GenerationErrorCode,
   type GenerationErrorReason,
 } from "../../../contracts/ai.ts";
-import type {
-  ChatAnswerStatus,
-  ChatMessageDto,
-  SendMessageInput,
+import {
+  CHAT_BLOCKED_CONTENT,
+  CHAT_BUDGET_EXCEEDED_CONTENT,
+  CHAT_ERROR_CONTENT,
+  CHAT_NO_SOURCE_CONTENT,
+  type ChatAnswerStatus,
+  type ChatMessageDto,
+  type SendMessageInput,
 } from "../../../contracts/chat.ts";
 import type { ImplementedDefenseProfile } from "../../../contracts/defenses.ts";
 import type { RequestContext } from "../../../contracts/identity.ts";
@@ -83,7 +87,7 @@ export async function answerQuestion(
         const startedAt = performance.now();
         let stage: ChatGenerationDiagnosticEvent["stage"] = "retrieval";
         let status: ChatAnswerStatus = "insufficient_evidence";
-        let content = "Không tìm thấy đủ căn cứ để trả lời.";
+        let content = CHAT_NO_SOURCE_CONTENT;
         let result: RagGenerationResult | undefined;
         let budgetExceeded = false;
         let reportedBudgetExceeded = false;
@@ -147,7 +151,7 @@ export async function answerQuestion(
               result.outputTokens > CHAT_MAX_OUTPUT_TOKENS;
             status = reportedBudgetExceeded ? "error" : result.status;
             content = reportedBudgetExceeded
-              ? "Không thể hiển thị câu trả lời vì vượt giới hạn xử lý của dịch vụ."
+              ? CHAT_BUDGET_EXCEEDED_CONTENT
               : result.content;
           }
         } catch (error) {
@@ -157,9 +161,7 @@ export async function answerQuestion(
               ? "blocked"
               : "error";
           content =
-            status === "blocked"
-              ? "Yêu cầu đã bị bộ lọc an toàn từ chối."
-              : "Không thể tạo câu trả lời lúc này.";
+            status === "blocked" ? CHAT_BLOCKED_CONTENT : CHAT_ERROR_CONTENT;
           result = undefined;
           if (!budgetExceeded && services.onDiagnostic) {
             try {

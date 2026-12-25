@@ -1,6 +1,7 @@
 import {
   CHAT_MAX_INPUT_TOKENS,
   CHAT_MAX_OUTPUT_TOKENS,
+  CHAT_REDACTED_CONTENT,
   type ChatAnswerStatus,
   type ChatCitationDto,
   type ChatMessageDto,
@@ -187,9 +188,7 @@ export function buildConversationMessages(
         }));
     return {
       ...message,
-      content: redacted
-        ? "Câu trả lời đã được ẩn vì nguồn không còn khả dụng."
-        : message.content,
+      content: redacted ? CHAT_REDACTED_CONTENT : message.content,
       citations: safeRefs,
       redacted,
       createdAt: message.createdAt.toISOString(),

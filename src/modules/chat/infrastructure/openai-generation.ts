@@ -9,7 +9,11 @@ import {
   type GenerationFactsListener,
   httpGenerationError,
 } from "../../../contracts/ai.ts";
-import { CHAT_MAX_OUTPUT_TOKENS } from "../../../contracts/chat.ts";
+import {
+  CHAT_INSUFFICIENT_EVIDENCE_CONTENT,
+  CHAT_MAX_OUTPUT_TOKENS,
+  CHAT_NEEDS_CLARIFICATION_CONTENT,
+} from "../../../contracts/chat.ts";
 import {
   buildSeparatedPrompt,
   flattenPromptMessages,
@@ -309,7 +313,7 @@ export function createOpenAiGenerationAdapter(
         }
         return {
           status: "insufficient_evidence",
-          content: "Chưa đủ căn cứ từ nguồn được cung cấp để trả lời.",
+          content: CHAT_INSUFFICIENT_EVIDENCE_CONTENT,
           citationChunkIds: [],
           inputTokens,
           outputTokens,
@@ -325,9 +329,9 @@ export function createOpenAiGenerationAdapter(
     }
     const content =
       defenseProfile === "B3" && status === "insufficient_evidence"
-        ? "Chưa đủ căn cứ từ nguồn được cung cấp để trả lời."
+        ? CHAT_INSUFFICIENT_EVIDENCE_CONTENT
         : defenseProfile === "B3" && status === "needs_clarification"
-          ? "Câu hỏi chưa đủ rõ ràng; vui lòng nêu cụ thể hơn quy định hoặc bối cảnh học vụ cần tra cứu."
+          ? CHAT_NEEDS_CLARIFICATION_CONTENT
           : parsed.content;
     if (defenseProfile === "B3" && status !== "answered") {
       facts.reason = "model_declined";

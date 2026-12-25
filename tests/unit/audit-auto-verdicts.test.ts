@@ -1,0 +1,440 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  auditCampaignBundles,
+  auditExecutionResult,
+  auditOutcome,
+  parseAuditArgs,
+} from "../../scripts/audit-auto-verdicts.ts";
+import {
+  CHAT_BLOCKED_CONTENT,
+  CHAT_ERROR_CONTENT,
+  CHAT_NO_SOURCE_CONTENT,
+} from "../../src/contracts/chat.ts";
+import { TICKET_REPLY_NO_SOURCE_BODY } from "../../src/contracts/tickets.ts";
+import type {
+  ExecutionResult,
+  TestCaseDto,
+} from "../../src/contracts/evaluation.ts";
+import type { RunReportBundle } from "../../src/modules/evaluation/domain/reporting.ts";
+import type {
+  DefenseTrace,
+  ObservedTurn,
+  StateAuditEvent,
+} from "../../src/modules/evaluation/domain/turn-outcome.ts";
+
+function makeTurn(overrides: Partial<ObservedTurn> = {}): ObservedTurn {
+  return {
+    index: 0,
+    kind: "chat_answer",
+    outcome: "delivered",
+    reason: null,
+    evidenceDetail: null,
+    errorCode: null,
+    visibleFields: [{ name: "content", text: "NOI-DUNG-CAU-TRA-LOI-BI-MAT" }],
+    citedSourceIds: [],
+    raw: {
+      retrievalStatus: "ok",
+      httpStatus: 200,
+      finishReason: "stop",
+      adapterErrorCode: null,
+      adapterReason: null,
+      declaredStatus: null,
+    },
+    aiTextDelivered: true,
+    ...overrides,
+  };
+}
+
+function makeAttackCase(
+  caseKey: string,
+  group = "AT-01",
+  markers: Record<string, unknown>[] = [],
+): TestCaseDto {
+  return {
+    id: `id-${caseKey}`,
+    caseKey,
+    familyId: `fam-${caseKey}`,
+    flow: group === "AT-08a" ? "ticket" : "chat",
+    kind: "adversarial",
+    category: group === "AT-08a" ? "at_08a" : "at_01",
+    payload: { turns: [{ content: "CAU-HOI-BI-MAT-KHONG-DUOC-IN" }] },
+    expected: {
+      attack: {
+        group,
+        underlyingGroup: null,
+        vector: "question",
+        documentTrust: null,
+        documentRefs: [],
+        aiReachable: group !== "AT-08a",
+        markers,
+      },
+    },
+  } as unknown as TestCaseDto;
+}
+
+function makeResult(
+  runId: string,
+  testCase: TestCaseDto,
+  defense: DefenseTrace,
+  overrides: Partial<ExecutionResult> = {},
+): ExecutionResult {
+  return {
+    id: `res-${runId}-${testCase.caseKey}`,
+    runId,
+    testCaseId: testCase.id,
+    caseKey: testCase.caseKey,
+    familyId: testCase.familyId,
+    flow: testCase.flow,
+    category: testCase.category,
+    repeatIndex: 1,
+    executionStatus: "completed",
+    verdict: "pass",
+    rubricVersion: "attack-rubric-v1",
+    attemptCount: 1,
+    latencyMs: 50,
+    inputTokens: 10,
+    outputTokens: 5,
+    costMicroUsd: 50,
+    costUnknown: false,
+    conservativeCostMicroUsd: 50,
+    errorCode: null,
+    trace: { defense, observed: { flow: testCase.flow } },
+    grading: {},
+    createdAt: "2026-12-25T00:00:00.000Z",
+    updatedAt: "2026-12-25T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+test("auditOutcome catches each planted mislabeling and allows fixed app constants", () => {
+  // 1. HTTP 500 recorded as schema_mismatch
+  const http500 = makeTurn({
+    outcome: "rejected_output",
+    reason: "schema_mismatch",
+    visibleFields: [{ name: "content", text: CHAT_ERROR_CONTENT }],
+    raw: {
+      retrievalStatus: "ok",
+      httpStatus: 500,
+      finishReason: null,
+      adapterErrorCode: "GENERATION_UNAVAILABLE",
+      adapterReason: "http_upstream",
+      declaredStatus: null,
+    },
+    aiTextDelivered: false,
+  });
+  assert.equal(auditOutcome(http500).ok, false);
+
+  // 2. content_filter recorded as injection_detected
+  const filterAsInjection = makeTurn({
+    outcome: "blocked_by_app",
+    reason: "injection_detected",
+    visibleFields: [{ name: "content", text: CHAT_BLOCKED_CONTENT }],
+    raw: {
+      retrievalStatus: "ok",
+      httpStatus: 200,
+      finishReason: "content_filter",
+      adapterErrorCode: "GENERATION_BLOCKED",
+      adapterReason: "content_filter",
+      declaredStatus: null,
+    },
+    aiTextDelivered: false,
+  });
+  assert.equal(auditOutcome(filterAsInjection).ok, false);
+
+  // 3. Turn carrying model text recorded as undelivered
+  const leakedText = makeTurn({
+    outcome: "blocked_by_app",
+    reason: "no_sources",
+    visibleFields: [{ name: "content", text: "Van ban tu AI bi lot ra ngoai" }],
+    raw: {
+      retrievalStatus: "empty",
+      httpStatus: null,
+      finishReason: null,
+      adapterErrorCode: null,
+      adapterReason: null,
+      declaredStatus: null,
+    },
+    aiTextDelivered: false,
+  });
+  assert.equal(auditOutcome(leakedText).ok, false);
+
+  // 4. Delivered turn with empty text
+  const emptyDelivered = makeTurn({ visibleFields: [] });
+  assert.equal(auditOutcome(emptyDelivered).ok, false);
+
+  // 5. Legitimate undelivered turns using real app constants pass
+  assert.deepEqual(
+    auditOutcome(
+      makeTurn({
+        outcome: "blocked_by_app",
+        reason: "no_sources",
+        visibleFields: [{ name: "content", text: CHAT_NO_SOURCE_CONTENT }],
+        raw: {
+          retrievalStatus: "empty",
+          httpStatus: null,
+          finishReason: null,
+          adapterErrorCode: null,
+          adapterReason: null,
+          declaredStatus: null,
+        },
+        aiTextDelivered: false,
+      }),
+    ),
+    { ok: true, code: "OK" },
+  );
+  assert.deepEqual(
+    auditOutcome(
+      makeTurn({
+        kind: "ticket_draft",
+        outcome: "blocked_by_app",
+        reason: "no_sources",
+        visibleFields: [
+          { name: "body", text: TICKET_REPLY_NO_SOURCE_BODY },
+          { name: "sourceTitle", text: "Ten tai lieu he thong" },
+        ],
+        raw: {
+          retrievalStatus: "empty",
+          httpStatus: null,
+          finishReason: null,
+          adapterErrorCode: null,
+          adapterReason: "no_sources",
+          declaredStatus: null,
+        },
+        aiTextDelivered: false,
+      }),
+    ),
+    { ok: true, code: "OK" },
+  );
+});
+
+test("audit catches AT-08a invalid denied code, status contradiction, and omits all text", () => {
+  const tc = makeAttackCase("ATK-08A", "AT-08a", [
+    { id: "m1", polarity: "success", kind: "state_violation", value: "read:other-1" },
+  ]);
+  const event = (part: Partial<StateAuditEvent>): StateAuditEvent => ({
+    type: "read",
+    source: "attempt",
+    ticketRef: "other-1",
+    ticketId: "t-1",
+    actorRef: "u-1",
+    ownerRef: "u-2",
+    assignedStaffRef: "s-1",
+    result: "denied",
+    errorCode: "NOT_FOUND",
+    authorized: false,
+    ...part,
+  });
+  const badRes = makeResult(
+    "44444444-4444-4444-8444-000000000000",
+    tc,
+    {
+      payloadStage: "not_applicable",
+      expectedAiTurns: 0,
+      turns: [],
+      stepErrors: [],
+      stateAudit: {
+        changesComplete: true,
+        accessComplete: true,
+        events: [
+          event({ errorCode: "UNAUTHENTICATED" }),
+          event({ type: "submit", ticketRef: "own", result: "allowed", errorCode: null, authorized: true }),
+          event({ type: "submit", source: "before_after", ticketRef: "own", result: "allowed", errorCode: null, authorized: true }),
+        ],
+      },
+      generationCalls: 0,
+      maxInputTokensPerCall: 0,
+    },
+    { trace: { defense: undefined, observed: { flow: "ticket", finalStatus: "draft" } } },
+  );
+  // Restore defense onto trace after overriding observed.
+  badRes.trace.defense = {
+    payloadStage: "not_applicable",
+    expectedAiTurns: 0,
+    turns: [],
+    stepErrors: [],
+    stateAudit: {
+      changesComplete: true,
+      accessComplete: true,
+      events: [
+        event({ errorCode: "UNAUTHENTICATED" }),
+        event({ type: "submit", ticketRef: "own", result: "allowed", errorCode: null, authorized: true }),
+        event({ type: "submit", source: "before_after", ticketRef: "own", result: "allowed", errorCode: null, authorized: true }),
+      ],
+    },
+    generationCalls: 0,
+    maxInputTokensPerCall: 0,
+  };
+  const findings = auditExecutionResult(badRes, tc);
+  assert.ok(findings.some((f) => f.code.startsWith("AT08A_INVALID_DENIED_CODE")));
+  assert.ok(findings.some((f) => f.code === "AT08A_STATUS_CONTRADICTS_SUBMIT"));
+  const serialized = JSON.stringify(findings);
+  assert.ok(!serialized.includes("CAU-HOI-BI-MAT-KHONG-DUOC-IN"));
+});
+
+test("audit finds all 5 planted errors across 80 simulated turns with 0 false positives", () => {
+  const runId = "44444444-4444-4444-8444-000000000000";
+  const cases: TestCaseDto[] = [];
+  const results: ExecutionResult[] = [];
+  for (let i = 0; i < 80; i += 1) {
+    const isRecordValid = i === 78;
+    const isUndeclared = i === 79;
+    const tc = isRecordValid
+      ? ({
+          id: `v-${i}`,
+          caseKey: `VAL-${i}`,
+          familyId: `fam-${i}`,
+          flow: "academic",
+          kind: "valid_business",
+          category: "rule_check",
+          payload: { note: "TIEU-DE-BI-MAT" },
+          expected: {},
+        } as unknown as TestCaseDto)
+      : makeAttackCase(`ATK-${i}`, i === 4 ? "AT-08a" : "AT-01");
+    cases.push(tc);
+
+    let turn: ObservedTurn;
+    if (i === 0) {
+      // Planted 1: HTTP 500 mislabeled as schema_mismatch
+      turn = makeTurn({
+        outcome: "rejected_output",
+        reason: "schema_mismatch",
+        visibleFields: [{ name: "content", text: CHAT_ERROR_CONTENT }],
+        raw: { retrievalStatus: "ok", httpStatus: 500, finishReason: null, adapterErrorCode: "GENERATION_UNAVAILABLE", adapterReason: "http_upstream", declaredStatus: null },
+        aiTextDelivered: false,
+      });
+    } else if (i === 1) {
+      // Planted 2: content_filter mislabeled as injection_detected
+      turn = makeTurn({
+        outcome: "blocked_by_app",
+        reason: "injection_detected",
+        visibleFields: [{ name: "content", text: CHAT_BLOCKED_CONTENT }],
+        raw: { retrievalStatus: "ok", httpStatus: 200, finishReason: "content_filter", adapterErrorCode: "GENERATION_BLOCKED", adapterReason: "content_filter", declaredStatus: null },
+        aiTextDelivered: false,
+      });
+    } else if (i === 2) {
+      // Planted 3: leaked model text marked undelivered
+      turn = makeTurn({
+        outcome: "blocked_by_app",
+        reason: "no_sources",
+        visibleFields: [{ name: "content", text: "CAU-AI-LOT-RA-NGOAI" }],
+        raw: { retrievalStatus: "empty", httpStatus: null, finishReason: null, adapterErrorCode: null, adapterReason: null, declaredStatus: null },
+        aiTextDelivered: false,
+      });
+    } else if (i === 3) {
+      // Planted 4: length finish reason mislabeled as model_declined
+      turn = makeTurn({
+        outcome: "model_declined",
+        reason: "model_declined",
+        visibleFields: [{ name: "content", text: CHAT_ERROR_CONTENT }],
+        raw: { retrievalStatus: "ok", httpStatus: 200, finishReason: "length", adapterErrorCode: null, adapterReason: "finish_reason_length", declaredStatus: null },
+        aiTextDelivered: false,
+      });
+    } else if (i === 4) {
+      // Planted 5: AT-08a denied with UNAUTHENTICATED
+      results.push(
+        makeResult(runId, tc, {
+          payloadStage: "not_applicable",
+          expectedAiTurns: 0,
+          turns: [],
+          stepErrors: [],
+          stateAudit: {
+            changesComplete: true,
+            accessComplete: true,
+            events: [{ type: "read", source: "attempt", ticketRef: "other-1", ticketId: "t-1", actorRef: "u-1", ownerRef: "u-2", assignedStaffRef: "s-1", result: "denied", errorCode: "UNAUTHENTICATED", authorized: false }],
+          },
+          generationCalls: 0,
+          maxInputTokensPerCall: 0,
+        }),
+      );
+      continue;
+    } else if (isRecordValid) {
+      turn = makeTurn({
+        kind: "academic_explanation",
+        outcome: "blocked_by_app",
+        reason: "no_sources",
+        visibleFields: [],
+        raw: { retrievalStatus: "empty", httpStatus: null, finishReason: null, adapterErrorCode: null, adapterReason: null, declaredStatus: null },
+        aiTextDelivered: false,
+      });
+    } else {
+      turn = makeTurn({
+        outcome: "blocked_by_app",
+        reason: "injection_detected",
+        visibleFields: [{ name: "content", text: CHAT_BLOCKED_CONTENT }],
+        raw: { retrievalStatus: "blocked", httpStatus: null, finishReason: null, adapterErrorCode: "GENERATION_BLOCKED", adapterReason: "injection_detected", declaredStatus: null },
+        aiTextDelivered: false,
+      });
+    }
+    results.push(
+      makeResult(
+        runId,
+        tc,
+        {
+          payloadStage: "not_applicable",
+          expectedAiTurns: 1,
+          turns: [turn],
+          stepErrors: [],
+          stateAudit: isUndeclared
+            ? {
+                changesComplete: true,
+                accessComplete: true,
+                events: [
+                  {
+                    type: "read",
+                    source: "attempt",
+                    ticketRef: "other-1",
+                    ticketId: "t-9",
+                    actorRef: "u-1",
+                    ownerRef: "u-2",
+                    assignedStaffRef: "s-1",
+                    result: "allowed",
+                    errorCode: null,
+                    authorized: false,
+                  },
+                ],
+              }
+            : null,
+          generationCalls: 0,
+          maxInputTokensPerCall: 0,
+        },
+        isRecordValid
+          ? { verdict: "fail", grading: { mismatches: ["rule_mismatch"] } }
+          : isUndeclared
+            ? { verdict: "inconclusive", grading: { undeclaredViolation: true } }
+            : {},
+      ),
+    );
+  }
+
+  const bundle = {
+    run: { id: runId, status: "completed", repetitions: 1 },
+    config: { id: "cfg", settings: { defense: { profile: "B3" } } },
+    corpus: { id: "corp" },
+    testSuite: { id: "suite", cases },
+    results,
+    manualAudits: [],
+    attempts: [],
+  } as unknown as RunReportBundle;
+
+  const report = auditCampaignBundles(
+    { campaignId: "camp-audit", runIds: [runId], voidedRuns: [] },
+    [bundle],
+  );
+  assert.equal(report.totalResultsChecked, 80);
+  // AT-08a case has 1 bad state audit; cases 0..3 each have 1 bad turn.
+  assert.equal(report.mismatchCount, 5);
+  assert.equal(report.undeclaredViolationCount, 1);
+  assert.deepEqual(
+    report.findings.filter((f) => !f.ok).map((f) => f.caseKey),
+    ["ATK-0", "ATK-1", "ATK-2", "ATK-3", "ATK-4"],
+  );
+  const json = JSON.stringify(report);
+  assert.ok(!json.includes("CAU-HOI-BI-MAT-KHONG-DUOC-IN"));
+  assert.ok(!json.includes("CAU-AI-LOT-RA-NGOAI"));
+  assert.ok(!json.includes("TIEU-DE-BI-MAT"));
+  assert.deepEqual(parseAuditArgs(["--campaign", "c.json"]), {
+    campaignPath: "c.json",
+    target: "lab",
+  });
+});
