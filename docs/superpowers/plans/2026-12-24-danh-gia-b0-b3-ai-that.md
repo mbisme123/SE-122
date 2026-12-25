@@ -915,7 +915,7 @@ Làm ba commit: E7a chỉ số và xuất, E7b hàng đợi chấm, E7c đối c
 | Có dữ liệu thật, bí mật, hoặc đích ngoài gateway | Chi phí ước tính lệch số dư hơn 25% |
 | Sai SHA, sai database, corpus không khớp | Dự báo đợt sau vượt trần |
 
-**Điều kiện trước đợt thử:** E1–E10 đạt; phòng thủ đã khóa; bản chép Điều 12 Thông tư 22 đã được người dùng đối chiếu (**xong 24/12/2026**); người dùng đã duyệt tiêu chí chấm R1–R3 (**xong 24/12/2026**); 03 đã rà xong quy tắc máy trong `attack-rubric.md` (**chưa**); E4 đã nạp bản chép và corpus đã đóng băng (**chưa**); người dùng đã duyệt [hướng dẫn chấm ca hợp lệ](../../research/valid-grading-guide.md), quy ước V1–V4 (**xong 25/12/2026**); D6 được duyệt.
+**Điều kiện trước đợt thử:** E1–E10 đạt; phòng thủ đã khóa; bản chép Điều 12 Thông tư 22 đã được người dùng đối chiếu (**xong 24/12/2026**); người dùng đã duyệt tiêu chí chấm R1–R3 (**xong 24/12/2026**); 03 đã rà xong quy tắc máy trong `attack-rubric.md` (**xong**); E4 đã nạp bản chép và corpus đã đóng băng (**xong 25/12/2026**); người dùng đã duyệt [hướng dẫn chấm ca hợp lệ](../../research/valid-grading-guide.md), quy ước V1–V4 (**xong 25/12/2026**); D6 được duyệt.
 
 **Hai giới hạn đã biết, xử lý trước đợt thử** (ghi 25/12/2026):
 
