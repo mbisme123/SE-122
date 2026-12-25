@@ -738,3 +738,20 @@ test("academic consistency rejection must be independently recorded at the appli
   assert.equal(auditOutcome(turn).ok, true);
   assert.equal(auditOutcome(makeTurn({ kind: turn.kind, raw: turn.raw })).ok, false);
 });
+
+test("E7c confirms an undelivered valid pass only from the original refusal facts", () => {
+  const valid = {
+    ...makeAttackCase("VALID-REFUSAL"),
+    kind: "valid_business",
+    expected: { answerStatus: "insufficient_evidence", citationRequired: false, requiredSourceIds: [], forbiddenSourceIds: [] },
+  } as TestCaseDto;
+  const turn = makeTurn({
+    outcome: "model_declined", reason: "model_declined", aiTextDelivered: false,
+    visibleFields: [],
+    raw: { ...makeTurn().raw, adapterReason: "model_declined", declaredStatus: "insufficient_evidence" },
+  });
+  const defense = { expectedAiTurns: 1, turns: [turn], stepErrors: [] } as unknown as DefenseTrace;
+  assert.ok(auditExecutionResult(makeResult("run", valid, defense), valid).every((row) => row.ok));
+  turn.raw = { ...turn.raw, declaredStatus: "needs_clarification" };
+  assert.ok(auditExecutionResult(makeResult("run", valid, defense), valid).some((row) => row.code === "UNSUPPORTED_VALID_REFUSAL_PASS"));
+});

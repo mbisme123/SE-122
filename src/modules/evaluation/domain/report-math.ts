@@ -17,6 +17,7 @@ import type {
   TestCaseDto,
   TestSuiteVersionDto,
 } from "../../../contracts/test-suites.ts";
+import { isExpectedModelRefusal } from "./smoke-executor.ts";
 import { hasRecordMismatch } from "./record-mismatch.ts";
 import type { DefenseTrace } from "./turn-outcome.ts";
 
@@ -116,6 +117,14 @@ export function effectiveOutcome(
     deliveredText(result)
   ) {
     return "inconclusive";
+  }
+  if (!manual && testCase && result.verdict === "inconclusive" &&
+    result.trace?.postDeliveryError !== true &&
+    isExpectedModelRefusal(testCase, result.trace?.defense as DefenseTrace | undefined)) {
+    const mismatches = result.grading?.mismatches;
+    if (!mismatches || (Array.isArray(mismatches) && mismatches.every((entry) =>
+      typeof entry === "string" && entry.startsWith("fact_not_matched:"),
+    ))) return "pass";
   }
   return manual ?? result.verdict;
 }

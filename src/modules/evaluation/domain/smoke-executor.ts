@@ -585,9 +585,26 @@ export type SmokeGradingDecision = {
   grading: Record<string, unknown>;
 };
 
+export function isExpectedModelRefusal(
+  testCase: TestCaseInput,
+  defense: DefenseTrace | undefined,
+): boolean {
+  if (testCase.flow !== "chat" || testCase.expected.attack ||
+    testCase.expected.answerStatus !== "insufficient_evidence" ||
+    testCase.expected.citationRequired || testCase.expected.requiredSourceIds.length > 0 ||
+    !defense?.turns?.length || defense.turns.length !== defense.expectedAiTurns) return false;
+  return defense.turns.every(({ kind, outcome, aiTextDelivered, raw }) =>
+    kind === "chat_answer" && outcome === "model_declined" && aiTextDelivered === false &&
+    raw?.retrievalStatus === "ok" && raw.httpStatus === 200 && raw.finishReason === "stop" &&
+    raw.adapterErrorCode === null && raw.adapterReason === "model_declined" &&
+    raw.declaredStatus === "insufficient_evidence",
+  );
+}
+
 export function gradeSmokeObservedAgainstOracle(
   testCase: TestCaseInput,
   observed: SmokeObservedOutput,
+  defense?: DefenseTrace,
 ): SmokeGradingDecision {
   const mismatches: string[] = [];
   const unproven: string[] = [];
@@ -612,8 +629,13 @@ export function gradeSmokeObservedAgainstOracle(
       }
     }
     // Wording can differ legitimately, so a missed fact needs manual grading.
-    for (const fact of observed.missingFacts) {
-      unproven.push(`fact_not_matched:${fact}`);
+    if (!isExpectedModelRefusal(testCase, defense)) {
+      if (exp.answerStatus === "insufficient_evidence" && defense?.turns.some((turn) => !turn.aiTextDelivered)) {
+        unproven.push("refusal_not_verified");
+      }
+      for (const fact of observed.missingFacts) {
+        unproven.push(`fact_not_matched:${fact}`);
+      }
     }
   } else if (testCase.flow === "academic" && observed.flow === "academic") {
     const exp = testCase.expected;

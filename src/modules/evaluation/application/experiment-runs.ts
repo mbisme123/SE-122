@@ -96,7 +96,7 @@ function gradeSucceeded(
   const flagged = result.postDeliveryError;
   const attack = testCase.expected.attack;
   if (!attack) {
-    const graded = gradeSmokeObservedAgainstOracle(testCase, result.observed);
+    const graded = gradeSmokeObservedAgainstOracle(testCase, result.observed, result.defense);
     const verdict = flagged ? "inconclusive" : graded.verdict;
     return {
       executionStatus: graded.executionStatus,

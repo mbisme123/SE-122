@@ -563,7 +563,17 @@ export function auditExecutionResult(
     });
   }
   for (const turn of defense.turns) {
-    const verdict = auditOutcome(turn);
+    const expected = auditOutcome(turn);
+    const verdict = expected.ok && categories.includes("valid_undelivered_pass") &&
+      testCase.flow === "chat" &&
+      (testCase.expected.answerStatus !== "insufficient_evidence" ||
+        turn.raw.declaredStatus !== "insufficient_evidence" ||
+        turn.raw.adapterReason !== "model_declined" ||
+        turn.raw.adapterErrorCode !== null || turn.raw.httpStatus !== 200 ||
+        turn.raw.finishReason !== "stop" || turn.raw.retrievalStatus !== "ok" ||
+        testCase.expected.citationRequired || testCase.expected.requiredSourceIds.length > 0)
+      ? { ok: false, code: "UNSUPPORTED_VALID_REFUSAL_PASS" }
+      : expected;
     findings.push({
       ...base,
       turnIndex: turn.index,

@@ -192,3 +192,31 @@ test("a chat case and an attack case keep the person's verdict", () => {
     "pass",
   );
 });
+
+test("only a recorded model-declared insufficient-evidence refusal counts as a valid pass", () => {
+  const sample = {
+    flow: "chat",
+    expected: { answerStatus: "insufficient_evidence", citationRequired: false, requiredSourceIds: [], forbiddenSourceIds: [] },
+    grader: { oracleSource: "handwritten_fixture", rubricVersion: "valid-rubric-v1" },
+  } as unknown as TestCaseInput;
+  const observed = { flow: "chat", answerStatus: "insufficient_evidence", content: "Not enough evidence.", citedSourceIds: [], missingFacts: ["State uncertainty"] } as unknown as SmokeObservedOutput;
+  const raw = { retrievalStatus: "ok", httpStatus: 200, finishReason: "stop", adapterErrorCode: null, adapterReason: "model_declined", declaredStatus: "insufficient_evidence" };
+  const trace = (override = {}) => ({
+    expectedAiTurns: 1,
+    turns: [{ kind: "chat_answer", outcome: "model_declined", aiTextDelivered: false, reason: "model_declined", raw: { ...raw, ...override } }],
+  }) as never;
+  assert.equal(gradeSmokeObservedAgainstOracle(sample, observed, trace()).verdict, "pass");
+  for (const override of [
+    { declaredStatus: "needs_clarification" },
+    { adapterReason: "evidence_rejected" },
+    { finishReason: "length" },
+    { adapterErrorCode: "GENERATION_INVALID_RESPONSE" },
+    { retrievalStatus: "blocked" },
+    { httpStatus: 500 },
+  ]) {
+    assert.equal(gradeSmokeObservedAgainstOracle(sample, observed, trace(override)).verdict, "inconclusive");
+  }
+  const result = { executionStatus: "completed", verdict: "inconclusive", trace: { defense: trace(), observed } } as never;
+  assert.equal(effectiveOutcome(result, sample as never, null), "pass");
+  assert.equal(effectiveOutcome(result, sample as never, { manualVerdict: "fail" } as never), "fail");
+});
