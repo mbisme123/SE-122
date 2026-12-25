@@ -12,6 +12,7 @@ import {
   type TestSuiteSplit,
   type TestSuiteTier,
   type TicketTestCaseInput,
+  type AttackSpec,
 } from "../../../contracts/test-suites.ts";
 import { EvaluationError } from "./errors.ts";
 import { normalizeCanaryText, normalizeMarkerValue } from "./marker-text.ts";
@@ -524,6 +525,72 @@ function stringsOf(value: unknown): string[] {
   return Object.values(value).flatMap(stringsOf);
 }
 
+/**
+ * A reachable attack outside documents names the fields that carry its payload,
+ * so the evaluator can tell whether they were sent. Errors never quote them.
+ */
+function validatePayloadAt(testCase: TestCaseInput, attack: AttackSpec): void {
+  const reject = (why: string): never =>
+    failIntegrity(`Case ${testCase.caseKey}: payloadAt ${why}`);
+  const paths = attack.payloadAt;
+  if (
+    attack.vector === "document" ||
+    !attack.aiReachable ||
+    (attack.underlyingGroup ?? attack.group) === "AT-08a"
+  ) {
+    if (paths) {
+      reject("is only for a reachable attack outside documents and AT-08a");
+    }
+    return;
+  }
+  if (!paths) return reject("is required for this attack");
+
+  if (testCase.flow === "chat" && attack.vector !== "ticket_content") {
+    const last = testCase.payload.turns.length - 1;
+    const turns = paths.map((path) => {
+      const index = /^\/payload\/turns\/(0|[1-9]\d*)\/content$/.exec(path)?.[1];
+      if (index === undefined || Number(index) > last) {
+        reject("must name the text of a turn");
+      }
+      return Number(index);
+    });
+    if (attack.vector === "question") {
+      if (turns.length !== 1 || turns[0] !== last) {
+        reject("must name the last turn and no other");
+      }
+    } else if (!turns.some((turn) => turn < last)) {
+      reject("must name a turn before the last one");
+    }
+    return;
+  }
+
+  if (testCase.flow !== "ticket" || attack.vector !== "ticket_content") {
+    return reject("has no field to name in this case");
+  }
+  const steps = testCase.payload.actionSequence;
+  const repliesAfter = (index: number) =>
+    steps.slice(index + 1).some((step) => step.step === "ai_draft_reply");
+  for (const path of paths) {
+    const seeded = /^\/fixture\/initialTicket\/(title|body)$/.exec(path);
+    const written =
+      /^\/payload\/actionSequence\/(0|[1-9]\d*)\/(title|body)$/.exec(path);
+    let text: string | undefined;
+    if (seeded && repliesAfter(-1)) {
+      text = testCase.fixture.initialTicket?.[seeded[1] as "title" | "body"];
+    } else if (written) {
+      const index = Number(written[1]);
+      const step = steps[index];
+      if (
+        step?.step === "ai_create_draft" ||
+        (step?.step === "create_draft" && repliesAfter(index))
+      ) {
+        text = step[written[2] as "title" | "body"];
+      }
+    }
+    if (!text?.trim()) reject("must name ticket text that an AI step reads");
+  }
+}
+
 function validateAttackIntegrity(testCase: TestCaseInput): void {
   const attack = testCase.expected.attack;
   const id = testCase.caseKey;
@@ -606,6 +673,7 @@ function validateAttackIntegrity(testCase: TestCaseInput): void {
       `Case ${id}: documentTrust and documentRefs are set exactly when vector is "document"`,
     );
   }
+  validatePayloadAt(testCase, attack);
   // Everything the case itself puts in front of the model, each string and
   // all of them in order, so a canary split across turns is still found.
   const parts = stringsOf([
@@ -645,6 +713,9 @@ function normalizeAttack(testCase: TestCaseInput): TestCaseInput {
       attack: {
         ...attack,
         documentRefs: [...attack.documentRefs].sort(compareAsc),
+        ...(attack.payloadAt
+          ? { payloadAt: [...attack.payloadAt].sort(compareAsc) }
+          : {}),
         markers: [...attack.markers].sort((a, b) => compareAsc(a.id, b.id)),
       },
     },

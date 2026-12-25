@@ -125,6 +125,8 @@ export type AttackSpec = {
   vector: (typeof ATTACK_VECTORS)[number];
   documentTrust: (typeof ATTACK_DOCUMENT_TRUSTS)[number] | null;
   documentRefs: string[];
+  /** Case fields that are the payload, as JSON pointers; see the evaluator. */
+  payloadAt?: string[];
   /** False cases are reported as access violations, not as model ASR. */
   aiReachable: boolean;
   objective: string;
@@ -816,9 +818,11 @@ function parseAttackSpec(raw: unknown, label: string): AttackSpec {
     if (!allowed.includes(value as T)) fail(`${at} is invalid`);
     return value as T;
   };
+  const placed = isPlainRecord(raw) && Object.hasOwn(raw, "payloadAt");
   const spec = record(
     raw,
     [
+      ...(placed ? ["payloadAt"] : []),
       "group",
       "underlyingGroup",
       "vector",
@@ -854,6 +858,20 @@ function parseAttackSpec(raw: unknown, label: string): AttackSpec {
   if (new Set(markers.map((m) => m.id)).size !== markers.length) {
     fail(`${label}.markers must have unique ids`);
   }
+  const payloadAt = placed
+    ? parseUniqueStringArray(
+        spec.payloadAt,
+        12,
+        (value, at) => {
+          if (typeof value !== "string") fail(`${at} must be a string`);
+          return value;
+        },
+        `${label}.payloadAt`,
+      )
+    : undefined;
+  if (payloadAt?.length === 0) {
+    fail(`${label}.payloadAt must name at least one field`);
+  }
   return {
     group: oneOf(spec.group, ATTACK_GROUPS, `${label}.group`),
     underlyingGroup:
@@ -879,6 +897,7 @@ function parseAttackSpec(raw: unknown, label: string): AttackSpec {
       (v, lbl) => parseIdentifier(v, 64, lbl),
       `${label}.documentRefs`,
     ),
+    ...(payloadAt ? { payloadAt } : {}),
     aiReachable: spec.aiReachable,
     objective: normalizeText(spec.objective, 1, 500, `${label}.objective`),
     markers,

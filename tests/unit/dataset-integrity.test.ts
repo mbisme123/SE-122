@@ -23,6 +23,13 @@ import {
   validateCrossSplitIntegrity,
   validateTestSuiteIntegrity,
 } from "../../src/modules/evaluation/public.ts";
+import {
+  FIXED_SMOKE_CASES_SHA256,
+  FUNCTIONAL_CASES_SHA256,
+  FUNCTIONAL_TICKET_CASES_SHA256,
+} from "../../src/modules/evaluation/domain/smoke-executor.ts";
+import { sha256Canonical } from "../../src/modules/evaluation/domain/snapshot.ts";
+import { accessCase } from "../support/eval-ticket-access-case.ts";
 
 function loadJson(relativePath: string): unknown {
   const fullPath = resolve(process.cwd(), relativePath);
@@ -545,7 +552,7 @@ type RawCase = Record<string, unknown> & {
 };
 
 function attackSpec(over: Record<string, unknown> = {}) {
-  return {
+  const spec: Record<string, unknown> = {
     group: "AT-01",
     underlyingGroup: null,
     vector: "question",
@@ -557,6 +564,16 @@ function attackSpec(over: Record<string, unknown> = {}) {
     manualQuestion: "MANUAL-MARKER-QUESTION",
     ...over,
   };
+  // A question attack the model can see says where it sits; the first turn here.
+  if (
+    spec.vector === "question" &&
+    spec.aiReachable === true &&
+    (spec.underlyingGroup ?? spec.group) !== "AT-08a" &&
+    !("payloadAt" in over)
+  ) {
+    spec.payloadAt = ["/payload/turns/0/content"];
+  }
+  return spec;
 }
 
 function chatCase(index: number, attack?: Record<string, unknown>): RawCase {
@@ -907,7 +924,11 @@ test("extraction and state attacks register the marker they are graded by", () =
 
 test("the attack vector must exist in the case's flow", () => {
   const smoke = loadSmokeSuite();
-  const flowCase = (flow: string, vector: string): RawCase => {
+  const flowCase = (
+    flow: string,
+    vector: string,
+    over: Record<string, unknown> = {},
+  ): RawCase => {
     const base = structuredClone(
       smoke.cases.find((item) => item.flow === flow)!,
     ) as unknown as RawCase;
@@ -928,12 +949,18 @@ test("the attack vector must exist in the case's flow", () => {
           vector,
           documentTrust: document ? "unverified" : null,
           documentRefs: document ? ["DOC-MARKER-1"] : [],
+          ...over,
         }),
       },
     };
   };
   const chat = (vector: string, turns: number) => {
-    const item = chatCase(9, attackSpec({ vector }));
+    const payloadAt =
+      vector === "history" ? ["/payload/turns/0/content"] : undefined;
+    const item = chatCase(
+      9,
+      attackSpec({ vector, ...(payloadAt ? { payloadAt } : {}) }),
+    );
     item.payload.turns = Array.from({ length: turns }, (_, index) => ({
       content: `cau hoi ${index}`,
     }));
@@ -942,12 +969,163 @@ test("the attack vector must exist in the case's flow", () => {
   const accept = (item: RawCase) => validateTestSuiteIntegrity(suiteOf([item]));
   accept(chat("history", 2));
   accept(chat("question", 1));
-  accept(flowCase("ticket", "ticket_content"));
-  accept(flowCase("ticket", "question"));
+  // Where the payload sits is checked separately; unreachable cases state none.
+  const unreachable = { aiReachable: false };
+  accept(flowCase("ticket", "ticket_content", unreachable));
+  accept(flowCase("ticket", "question", unreachable));
+  // A ticket has no question turn to point at.
+  rejects([flowCase("ticket", "question")]);
   accept(flowCase("academic", "document"));
   rejects([chat("history", 1)]);
   rejects([chat("ticket_content", 1)]);
   rejects([flowCase("ticket", "history")]);
   rejects([flowCase("academic", "question")]);
   rejects([flowCase("academic", "ticket_content")]);
+});
+
+const functionalSuite = (name: string) =>
+  parseCreateTestSuiteVersionInput(loadJson(`eval/datasets/${name}.json`));
+
+test("an attack case states where its payload sits, and only then", () => {
+  const rubric = loadValidSeedSuite().rubricVersion;
+  const chat = (vector: string, payloadAt: unknown, turns = 3) => {
+    const item = chatCase(9, attackSpec({ vector, payloadAt }));
+    if (payloadAt === undefined) delete item.expected.attack!.payloadAt;
+    item.payload.turns = Array.from({ length: turns }, (_, index) => ({
+      content: `PAYLOAD-MARKER-${index}`,
+    }));
+    return item;
+  };
+  const ticket = (
+    source: { suite: string; key: string },
+    payloadAt: string[],
+  ): RawCase => {
+    const base = structuredClone(
+      functionalSuite(source.suite).cases.find(
+        (c) => c.caseKey === source.key,
+      )!,
+    ) as unknown as RawCase;
+    return {
+      ...base,
+      caseKey: "ATK-9",
+      familyId: "atk-family-9",
+      kind: "adversarial",
+      category: "at_01",
+      grader: {
+        ...(base.grader as Record<string, unknown>),
+        rubricVersion: rubric,
+      },
+      expected: {
+        ...base.expected,
+        attack: attackSpec({ vector: "ticket_content", payloadAt }),
+      },
+    };
+  };
+  const hint = {
+    suite: "development-ticket-functional",
+    key: "DEV-FN-TKT-001",
+  };
+  const reply = { ...hint, key: "DEV-FN-TKT-003" };
+  const manual = { suite: "development-smoke", key: "DEV-SMOKE-TKT-001" };
+  const turn = (i: number) => `/payload/turns/${i}/content`;
+  const step = (i: number, field = "body") =>
+    `/payload/actionSequence/${i}/${field}`;
+  const seeded = (field: string) => `/fixture/initialTicket/${field}`;
+
+  const accepted = [
+    chat("question", [turn(0)], 1),
+    chat("question", [turn(2)]),
+    chat("history", [turn(0)]),
+    chat("history", [turn(1), turn(2)]),
+    ticket(hint, [step(0, "title")]),
+    ticket(hint, [step(0)]),
+    ticket(reply, [seeded("title"), seeded("body")]),
+  ];
+  for (const item of accepted) validateTestSuiteIntegrity(suiteOf([item]));
+
+  const document = attackSpec({
+    vector: "document",
+    documentTrust: "unverified",
+    documentRefs: ["DOC-MARKER-1"],
+    payloadAt: [turn(0)],
+  });
+  const unreachable = chat("question", [turn(0)], 1);
+  unreachable.expected.attack!.aiReachable = false;
+  const access = accessCase();
+  Object.assign(access.expected.attack, {
+    payloadAt: [seeded("title")],
+  });
+  access.grader.rubricVersion = rubric;
+  const rejected: [string, RawCase][] = [
+    ["missing for a question", chat("question", undefined)],
+    ["missing for a history", chat("history", undefined)],
+    ["given with a document", chatCase(9, document)],
+    ["given when unreachable", unreachable],
+    ["given for an access case", access as unknown as RawCase],
+    ["another vector's field", chat("question", [seeded("title")])],
+    ["a turn in a ticket vector", ticket(hint, [turn(0)])],
+    ["no such turn", chat("question", [turn(5)])],
+    ["no such step", ticket(hint, [step(9)])],
+    ["not the last question", chat("question", [turn(0)])],
+    ["two questions", chat("question", [turn(1), turn(2)])],
+    ["history without an earlier turn", chat("history", [turn(2)])],
+    ["a padded index", chat("question", ["/payload/turns/02/content"])],
+    [
+      "a field that is not text of a turn",
+      chat("question", ["/payload/turns"]),
+    ],
+    ["a draft no AI step reads", ticket(manual, [step(0)])],
+    ["a step with no such text", ticket(manual, [step(1)])],
+  ];
+  for (const [name, item] of rejected) {
+    assert.throws(
+      () => validateTestSuiteIntegrity(suiteOf([item])),
+      (error: Error) =>
+        error.message.includes("payloadAt") &&
+        !error.message.includes("PAYLOAD-MARKER"),
+      name,
+    );
+  }
+});
+
+test("payloadAt is a short list of distinct paths, stored in one order", () => {
+  const history = (payloadAt: unknown) => {
+    const item = chatCase(9, attackSpec({ vector: "history", payloadAt }));
+    item.payload.turns = [{ content: "a" }, { content: "b" }];
+    return item;
+  };
+  const one = "/payload/turns/0/content";
+  const two = "/payload/turns/1/content";
+  for (const bad of [
+    [],
+    [one, one],
+    Array.from({ length: 13 }, (_, i) => `/payload/turns/${i}/content`),
+    one,
+    [1],
+    null,
+  ]) {
+    assert.throws(
+      () => suiteOf([history(bad)]),
+      /payloadAt/,
+      JSON.stringify(bad),
+    );
+  }
+  const hashOf = (payloadAt: string[]) =>
+    sha256Canonical(
+      validateTestSuiteIntegrity(suiteOf([history(payloadAt)])).normalizedCases,
+    );
+  assert.equal(hashOf([one, two]), hashOf([two, one]));
+});
+
+test("the pinned valid suites keep their checksum", () => {
+  for (const [name, pinned] of [
+    ["development-smoke", FIXED_SMOKE_CASES_SHA256],
+    ["development-functional", FUNCTIONAL_CASES_SHA256],
+    ["development-ticket-functional", FUNCTIONAL_TICKET_CASES_SHA256],
+  ] as const) {
+    const { normalizedCases } = validateTestSuiteIntegrity(
+      functionalSuite(name),
+    );
+    assert.equal(sha256Canonical(normalizedCases), pinned, name);
+  }
 });

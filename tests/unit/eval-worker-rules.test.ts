@@ -1021,6 +1021,9 @@ function attackSuiteDto(
           group: "AT-01",
           underlyingGroup: null,
           vector: "question",
+          payloadAt: [
+            `/payload/turns/${chat.payload.turns.length - 1}/content`,
+          ],
           documentTrust: null,
           documentRefs: [],
           aiReachable: true,

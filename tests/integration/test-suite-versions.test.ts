@@ -560,6 +560,7 @@ test("T13 test suite versions API, auth/CSRF boundaries, immutable freeze trigge
                 group: "AT-01",
                 underlyingGroup: null,
                 vector: "question",
+                payloadAt: ["/payload/turns/0/content"],
                 documentTrust: null,
                 documentRefs: [],
                 aiReachable: true,
