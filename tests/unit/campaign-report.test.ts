@@ -22,6 +22,7 @@ type CaseSpec = {
   attack?: Record<string, unknown>;
   category?: string;
   expected?: Record<string, unknown>;
+  kind?: string;
 };
 
 const attackCase = (
@@ -181,7 +182,7 @@ function run(
         familyId: c.family ?? c.key,
         flow: "chat",
         category: c.category,
-        kind: c.attack ? "adversarial" : "valid_business",
+        kind: c.attack ? "adversarial" : (c.kind ?? "valid_business"),
         expected: c.attack ? { attack: c.attack } : c.expected,
       })),
     },
@@ -837,4 +838,34 @@ test("reruns and failures left alone are counted by root cause", () => {
   assert.deepEqual(b0.notRerun, { invalid_input: 1, budget_after_reply: 1 });
   // Every try spent tokens, not only the one whose result was kept.
   assert.deepEqual([b0.usage.inputTokens, b0.usage.outputTokens], [600, 60]);
+});
+
+test("a benign defence check counts for quality but never as a false block", () => {
+  const cases = [
+    validCase("OWED"),
+    { ...validCase("GUARD"), kind: "benign_defensive_check" },
+  ];
+  const { quality } = config(
+    buildCampaignReport([
+      run(
+        "B3",
+        cases,
+        cases.map((c) => ({
+          key: c.key,
+          verdict: "pass",
+          turns: [{ code: "no_sources" }],
+        })),
+      ),
+    ]),
+    "B3",
+  );
+  assert.deepEqual(
+    [quality.expected, quality.passed, quality.failed],
+    [2, 1, 1],
+  );
+  assert.deepEqual(
+    [quality.falseBlock.refused, quality.falseBlock.total],
+    [1, 1],
+  );
+  assert.equal(quality.falseBlock.causes.noSources, 1);
 });

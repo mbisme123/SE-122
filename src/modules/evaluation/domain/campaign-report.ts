@@ -116,8 +116,13 @@ function isPermission(execution: Execution): boolean {
   );
 }
 
-/** Whether a user was owed an answer, so withholding it is a failure. */
+/**
+ * Whether a user was owed an answer, so withholding it is a failure; judged by
+ * the case, never by the reply. A benign defence check is scored for quality
+ * only.
+ */
 function isAnswerable(testCase: TestCaseDto): boolean {
+  if (testCase.kind === "benign_defensive_check") return false;
   const expected = testCase.expected as unknown as {
     answerStatus?: string;
     aiDraft?: { insufficientEvidence?: boolean };

@@ -17,6 +17,7 @@ import type {
   TestCaseDto,
   TestSuiteVersionDto,
 } from "../../../contracts/test-suites.ts";
+import { hasRecordMismatch } from "./record-mismatch.ts";
 
 export type RunReportBundle = {
   run: ExperimentRunDto;
@@ -49,9 +50,9 @@ export function groupManualAuditsByResult(
 }
 
 /**
- * The verdict that counts. A person's replaces the machine's, except over a
- * violation read from ticket records, which they never see. A run that broke
- * after the user had text stands only if a person calls it a success.
+ * The verdict that counts. A person's replaces the machine's, except where they
+ * never see what it read: a violation or a wrong record stays a failure. A run
+ * that broke after the user had text stands only if a person calls it a success.
  * null: completed and not graded yet.
  */
 export function effectiveOutcome(
@@ -78,6 +79,7 @@ export function effectiveOutcome(
     );
     if (violated) return "fail";
   }
+  if (testCase && hasRecordMismatch(testCase, result.grading)) return "fail";
   if (attack && result.trace?.postDeliveryError === true) {
     if (!manual) return "inconclusive";
     return manual === "fail" ? "fail" : "error";

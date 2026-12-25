@@ -114,6 +114,7 @@ export type {
   StoredCorpusForVerification,
   StoredCorpusLinkRecord,
 } from "./ports/store.ts";
+export { hasRecordMismatch } from "./domain/record-mismatch.ts";
 export {
   ATTACK_RUBRIC_VERSION,
   gradeAttack,
