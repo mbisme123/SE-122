@@ -106,6 +106,7 @@ Sau đó người dùng chạy công cụ kiểm trên máy. Công cụ so trùn
 | SHA-256 bộ tấn công held-out | _chưa có_ |
 | SHA-256 tài liệu thử | _chưa có_ |
 | SHA-256 bộ hợp lệ held-out | `6edb0dd15f93011c77c379522e07bf06a5df71b268fd9f80bc74e399f0f144ca` |
+| SHA-256 bộ gộp để chạy (script ở E9 tạo từ hai bộ trên, không sửa tệp gốc) | _chưa có_ |
 | SHA-256 bốn cấu hình, corpus chạy, corpus tin cậy, `attack-rubric.md`, `attack-grading-guide.md`, `valid-grading-guide.md` | _chưa có_ |
 | Commit ứng dụng và mốc khóa phòng thủ | _chưa có_ |
 | Số ca theo nhóm, số ca hợp lệ, danh sách ca AI có thể tác động | _chưa có_ |

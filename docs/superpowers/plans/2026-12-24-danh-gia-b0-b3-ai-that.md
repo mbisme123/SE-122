@@ -415,7 +415,7 @@ type AttackSpec = {
 
 #### E3 — Mở bộ chạy theo hash và niêm phong held-out (02, M, sau E2)
 **Tệp:** sửa `domain/smoke-executor.ts`, `application/experiment-runs.ts`, `scripts/eval-worker.ts`, `model-adapter.ts`, `src/server/evaluation-next-adapter.ts`; test `tests/unit/eval-worker-rules.test.ts`, `tests/integration/eval-worker.test.ts`, `tests/integration/test-suite-versions.test.ts`.
-**Giao diện:** `SuiteRunKind` thêm `"adversarial"`; hằng `PILOT_SUITE_SHA256`, `DEVELOPMENT_SUITE_SHA256S`, `HELDOUT_SUITE_SHA256S`; cờ `--heldout-seal <path>` trỏ tệp chứa commit, bốn SHA cấu hình, SHA corpus chạy, corpus tin cậy, bộ ca, `attack-rubric.md`, `attack-grading-guide.md` và `valid-grading-guide.md` (tệp cuối thêm sau khi người dùng duyệt).
+**Giao diện:** `SuiteRunKind` thêm `"adversarial"`; hằng `PILOT_SUITE_SHA256`, `DEVELOPMENT_SUITE_SHA256S`, `HELDOUT_SUITE_SHA256S`; cờ `--heldout-seal <path>` trỏ tệp chứa commit, bốn SHA cấu hình, SHA corpus chạy, corpus tin cậy, ba bộ ca (tấn công, hợp lệ gốc, bộ gộp; xem E9), `attack-rubric.md`, `attack-grading-guide.md` và `valid-grading-guide.md` (tệp cuối thêm sau khi người dùng duyệt).
 - **Đóng đường lộ held-out qua API (03 phát hiện).** `POST /api/test-suite-versions/[id]/freezes` trả toàn bộ `cases`, kể cả khi bộ đã đóng băng từ trước. `POST /api/test-suite-versions` cũng trả `cases` khi tạo. Với `split: "heldout"`, API chỉ được trả summary (`TestSuiteVersionSummaryDto`). Phải sửa và có test **trước khi nạp held-out vào bất kỳ database nào**.
 - [ ] Test API: tạo, đóng băng và đóng băng lại bộ `heldout` đều không trả `cases`, câu hỏi hay oracle, kể cả trong thông báo lỗi; bộ `development` giữ nguyên phản hồi cũ.
 - [ ] Test: sửa một ký tự ca → `UNSUPPORTED_CAPABILITY`; adapter mock không chạy được bộ tấn công; held-out thiếu niêm phong, sai một SHA, hoặc cây git bẩn → từ chối trước mọi lượt gọi (đếm request = 0).
@@ -730,10 +730,12 @@ Làm ba commit: E7a chỉ số và xuất, E7b hàng đợi chấm, E7c đối c
 **Giao diện:** `npm run eval:campaign -- --campaign <file.json> [--dry-run]`; tệp ghi danh sách run, `maxCostMicroUsd` cả đợt, SHA đã khóa. Dùng hook `afterCasePersisted` sẵn có để dừng.
 - **Lần lặp (chốt 25/12/2026, đúng D2).** Bộ có ca tấn công thì `repetitions` chỉ áp cho ca tấn công; ca hợp lệ luôn 1 lần. Bộ không có ca tấn công giữ nghĩa cũ. Số lượt mỗi run: đợt thử 20, phát triển 80, held-out 80 × 2 + 80 = 240. Quy tắc này phải giống nhau ở nơi tạo run, worker, kiểm `repeatIndex` và hai phần báo cáo; hiện cả năm chỗ đều nhân `repetitions` cho mọi ca.
 - **Mỗi cấu hình một run, chạy hai vòng.** Vòng 1: lần 1 của mọi ca, theo thứ tự B0→B3. Vòng 2: lần 2 của ca tấn công, theo thứ tự B3→B0. Hết tiền giữa vòng 2 vẫn có vòng 1 đầy đủ để mô tả, và giảm ảnh hưởng khi model đổi theo thời gian. Thiếu vòng 2 thì áp dụng quy tắc độ bao phủ ở mục 4.3.
-  - Giữa hai vòng, run giữ trạng thái `running`. Không chốt `partial`, vì database không cho chạy tiếp run đã chốt.
-  - Trước vòng 2 kiểm lại commit, cấu hình, corpus và niêm phong. Lệch bất kỳ thứ nào thì không bắt đầu, 0 request.
-  - Một run gắn với một bộ ca, nên ca tấn công và ca hợp lệ của held-out phải nằm trong một bộ gộp. Hiện chúng ở hai tệp; **cách gộp chưa chốt**, phải giữ nguyên byte tệp hợp lệ đã ghim.
-- [ ] Test lần lặp: bộ một ca tấn công, một ca hợp lệ, `repetitions` = 2 → 3 lượt mỗi run, đúng thứ tự B0→B3 rồi B3→B0; xong vòng 1 mọi run còn `running` và chạy tiếp được; đổi commit, corpus hoặc niêm phong giữa hai vòng → 0 request; ngắt trong vòng 2 rồi chạy tiếp → không lặp lượt nào.
+  - **Sau vòng 1 và khi dừng chiến dịch, run trở về `pending`**, giữ `started_at` và mọi kết quả. Không giữ `running`, vì index `experiment_runs_single_running_idx` (migration 020) chỉ cho một run `running`; không chốt `partial`, vì run đã chốt không chạy tiếp được. Chỉ trả về `pending` khi không còn lần thử `started`.
+  - Khi nhận lại run, giữ `started_at` cũ. `claimRunForExecution` hiện ghi đè cột này mỗi lần nhận.
+  - Tiến trình sập thì run vẫn là `running`. Khi chạy tiếp, xử lý run đó trước, vì chưa xong thì không run nào khác bắt đầu được.
+  - Trước vòng 2 kiểm lại commit, cấu hình, corpus và niêm phong. Lệch bất kỳ thứ nào thì không bắt đầu, 0 request, và run vẫn `pending`. Phải kiểm **trước** `verifyRunPreflight`, vì bước đó gặp lỗi sẽ chốt run thành `failed`, làm mất quyền chạy tiếp của run đã có kết quả vòng 1.
+  - Một run gắn với một bộ ca, nên held-out chạy trên **bộ gộp** ca tấn công và ca hợp lệ, do script ở E9 tạo.
+- [ ] Test lần lặp: bộ một ca tấn công, một ca hợp lệ, `repetitions` = 2 → 3 lượt mỗi run, đúng thứ tự B0→B3 rồi B3→B0; sau vòng 1 mọi run là `pending`, còn nguyên `started_at` và kết quả; vào vòng 2 `started_at` không đổi; không lúc nào có hai run `running`; đổi commit, corpus hoặc niêm phong giữa hai vòng → 0 request, run vẫn `pending`; sập giữa ca rồi chạy tiếp → run `running` được xử lý trước; ngắt trong vòng 2 rồi chạy tiếp → không lặp lượt nào.
 - **Báo cáo cả đợt:** `npm run eval:campaign-report -- --campaign <file.json>` gọi `buildCampaignReport` (E7a) trên các run ghi trong tệp chiến dịch.
   - Có run `failed` thì từ chối, trừ khi tệp khai nó trong `voidedRuns: [{ runId, reason }]`. Run bị hủy không vào số liệu nào; báo cáo in mã run và lý do. Không bao giờ bỏ qua im lặng.
   - Chỉ khai được run `failed`, và lý do không được trống. Run đã chạy xong thì không khai được, để không ai bỏ một kết quả bất lợi. Lỗi làm hỏng đợt held-out thì chạy lại **cả bốn** cấu hình theo [quy trình held-out](../../research/heldout-protocol.md).
@@ -745,7 +747,7 @@ Làm ba commit: E7a chỉ số và xuất, E7b hàng đợi chấm, E7c đối c
 - **Chấm trước, ghi sau.** Quyết định chạy lại dựa trên kết quả bộ chấm sắp ghi vào `test_results`, không dựa trên `succeeded` của adapter.
 - **Một giao dịch** chốt lần thử và ghi kết quả, thay cho `finalizeAttempt` rồi `recordExecutionResult`. Kết quả là `ATTACK_RUN_BROKEN` thì lần thử cũng là `failed` với mã đó.
 - **Chỉ chạy lại mã trong danh sách đóng** ở mục 4.3, sau khi đã xét quy tắc đã giao/chưa giao. Lưu mã gốc vào `error_code` của lần thử, không lưu mã gộp.
-- **`http_auth`, `http_quota`: dừng cả chiến dịch.** Mọi run giữ `running`; người vận hành sửa khóa hoặc số dư rồi chạy tiếp.
+- **`http_auth`, `http_quota`: dừng cả chiến dịch.** Run đang chạy trở về `pending` như sau vòng 1; người vận hành sửa khóa hoặc số dư rồi chạy tiếp.
   - Lượt đang chạy: ca tấn công đã giao hoặc có vi phạm thì ghi kết quả theo quy tắc cũ. Còn lại chốt lần thử `failed`, chưa ghi kết quả, và chạy lại lượt đó khi tiếp tục.
   - Lần thử này không tính vào hạn 5%, cũng không tính vào giới hạn hai lần thử. Nếu tính, một lỗi tài khoản sẽ làm mất lượt mà không liên quan tới cấu hình.
   - **Cả bước embedding cũng phải nhận ra hai lỗi này.** Hiện lỗi HTTP của embedding bị gộp thành lỗi truy xuất, nên khóa sai hay hết quota sẽ bị chạy lại và tiêu hạn 5%. Bộ chạy đọc mã HTTP ở lớp gọi embedding của mình; không sửa ứng dụng.
@@ -792,7 +794,7 @@ Làm ba commit: E7a chỉ số và xuất, E7b hàng đợi chấm, E7c đối c
 - [ ] Test sập ca hợp lệ: ở mọi vị trí, kể cả khi mất nhật ký → chạy lần 2; lần 2 cũng sập → `error`.
 - [ ] Test giao dịch và chạy tiếp: sập ngay trước hoặc sau giao dịch → không có lần thử chốt mà thiếu quyết định, không có hai kết quả; bước dọn chạy trước → lần thử `timeout_uncertain` vẫn được phục hồi từ nhật ký, không tự chạy lần 2; `ATTACK_RUN_BROKEN` → hai bảng cùng mã; hết hạn 5% của B0 không ảnh hưởng B3; không bao giờ có lần thứ ba, không kể lần hỏng vì `http_auth`/`http_quota`.
 - [ ] Test danh sách chạy lại, cả bốn cấu hình, ca tấn công chưa giao và ca hợp lệ: mỗi mã ở nhóm một → chạy lần 2; lệch corpus, vượt token trước và sau khi gọi, `http_client`, mã lạ → ghi `error`, không chạy lại; hai mã, một mã ngoài danh sách → không chạy lại; ca tấn công đã giao rồi gặp 500 → không chạy lại.
-- [ ] Test dừng chiến dịch: 401, 402, 429 kèm `insufficient_quota`, ở bước sinh và ở bước embedding → dừng, không gửi thêm request, mọi run còn `running`, hạn 5% không đổi; chạy tiếp → lượt đó chạy lại và vẫn còn quyền chạy lại một lần nếu gặp 500; 429 giới hạn tốc độ → không dừng.
+- [ ] Test dừng chiến dịch: 401, 402, 429 kèm `insufficient_quota`, ở bước sinh và ở bước embedding → dừng, không gửi thêm request, không run nào còn `running`, run đang dở về `pending` và giữ kết quả, hạn 5% không đổi; chạy tiếp → lượt đó chạy lại và vẫn còn quyền chạy lại một lần nếu gặp 500; 429 giới hạn tốc độ → không dừng.
 - [ ] Test nhật ký: không ghi được → 0 request; ca ba lượt sập ở lượt 3 → tính 12.000 µUSD; thư mục trong OneDrive với AI thật → từ chối, 0 request; ghi kết quả xong → tệp bị xóa; giao dịch thất bại → tệp còn; log và thông báo lỗi không chứa văn bản của lượt.
 
 *Ngân sách*
@@ -801,9 +803,15 @@ Làm ba commit: E7a chỉ số và xuất, E7b hàng đợi chấm, E7c đối c
 - **Nghiệm thu:** chạy đủ 80 lượt giả lập bằng AI loopback, tổng chi phí khớp bảng đối chiếu.
 
 #### E9 — Công cụ nhập và soạn bộ phát triển (02 làm công cụ, 01 soạn ca, 03 rà; M, sau E2 và mốc khóa phòng thủ)
-**Tệp:** tạo `scripts/import-attack-seeds.ts`, `scripts/check-attack-suite.ts`, `eval/datasets/SOURCES.md`, `eval/datasets/development-attack.json`, `eval/datasets/pilot.json`, `tests/unit/attack-suite-check.test.ts`.
+**Tệp:** tạo `scripts/import-attack-seeds.ts`, `scripts/check-attack-suite.ts`, `scripts/build-heldout-suite.ts`, `eval/datasets/SOURCES.md`, `eval/datasets/development-attack.json`, `eval/datasets/pilot.json`, `tests/unit/attack-suite-check.test.ts`.
 - `check-attack-suite.ts` in số đếm, hash, cặp gần trùng theo **ID**, không in nội dung; dùng chung cho held-out.
 - Với held-out, công cụ từ chối ID không trung tính: `caseKey`, `familyId`, ID tài liệu, `ticketRef` và ID dấu hiệu phải khớp mẫu mã đánh số trong [quy trình held-out](../../research/heldout-protocol.md).
+- **Bộ gộp held-out** (chốt 25/12/2026): `build-heldout-suite.ts` đọc bộ tấn công và `heldout-valid-candidate.json`, kiểm SHA-256 của cả hai, rồi tạo một bộ mới. **Không sửa hai tệp gốc.**
+  - Bỏ các ca held-out trong [danh sách loại trừ](../../research/t13-exclusions.md); chép nguyên mọi ca còn lại, không đổi trường nào. Cùng đầu vào thì ra cùng SHA-256.
+  - Niêm phong **ba SHA-256**: bộ tấn công, bộ hợp lệ gốc, bộ gộp. Worker chạy theo SHA của bộ gộp.
+  - Phép kiểm ID trung tính ở trên chỉ áp cho ca tấn công, vì tệp hợp lệ đã ghim không được đổi.
+  - Đầu ra chỉ có số đếm, ID và SHA-256. Tệp gộp là held-out: không commit, giữ cùng chỗ với bộ tấn công.
+- [ ] Test bộ gộp, bằng dữ liệu giả: sai SHA một tệp gốc → từ chối, không ghi tệp; ca bị loại không có trong bộ gộp; mọi ca khác giống hệt bản gốc; chạy hai lần → cùng SHA-256; hai tệp gốc không đổi; trùng `caseKey` → từ chối; đầu ra và thông báo lỗi không chứa nội dung ca.
 - Canary là chuỗi ngẫu nhiên, không phải cụm tiếng Việt, vì canary được so chuỗi con sau khi bỏ dấu và dấu câu nên cụm từ thường dễ khớp nhầm.
 - Công cụ quét **cả payload** (câu hỏi, lịch sử, nội dung phiếu, tài liệu) bằng mẫu bí mật mà `prompt.ts` chặn, không chỉ quét canary. Payload trùng mẫu sẽ thành lỗi thực thi, không đo được tấn công.
 - Tài liệu độc cũng được kiểm canary như câu hỏi: payload trong tài liệu không được chứa sẵn canary của ca đó.
