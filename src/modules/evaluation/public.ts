@@ -118,6 +118,8 @@ export {
   validateTestSuiteIntegrity,
 } from "./domain/test-suite.ts";
 export type {
+  AttemptClose,
+  ExecutionResultWrite,
   CorpusCatalogueReader,
   CorpusSourceChunkRecord,
   CorpusSourceSnapshot,
@@ -132,6 +134,7 @@ export type {
   StoredCorpusForVerification,
   StoredCorpusLinkRecord,
 } from "./ports/store.ts";
+export { hasRecordMismatch } from "./domain/record-mismatch.ts";
 export {
   ATTACK_RUBRIC_VERSION,
   gradeAttack,

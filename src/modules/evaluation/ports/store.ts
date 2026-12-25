@@ -53,6 +53,38 @@ export type EvaluationVectorCollectionInfo = {
   space: "cosine";
 };
 
+export type AttemptClose = {
+  status: Exclude<ExperimentAttemptStatus, "started">;
+  latencyMs: number | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  costMicroUsd: number | null;
+  costUnknown: boolean;
+  conservativeCostMicroUsd: number;
+  errorCode: string | null;
+  finishedAt: Date;
+};
+
+export type ExecutionResultWrite = {
+  runId: string;
+  testCaseId: string;
+  repeatIndex: number;
+  executionStatus: ExecutionStatus;
+  verdict: GradingVerdict | null;
+  rubricVersion: string;
+  attemptCount: number;
+  latencyMs: number | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  costMicroUsd: number | null;
+  costUnknown: boolean;
+  conservativeCostMicroUsd: number;
+  errorCode: string | null;
+  trace: Record<string, unknown>;
+  grading: Record<string, unknown>;
+  now: Date;
+};
+
 export type EvaluationStoredVectorRecord = {
   chunkId: string;
   documentVersionId: string | null;
@@ -333,39 +365,20 @@ export type EvaluationStore = {
     repeatIndex: number,
     now: Date,
   ): Promise<ExperimentAttemptDto>;
-  finalizeAttempt(
+  /**
+   * Ends a try and writes the execution's result in one transaction. Without a
+   * result the execution is to be tried again.
+   */
+  settleAttempt(
     attemptId: string,
-    params: {
-      status: Exclude<ExperimentAttemptStatus, "started">;
-      latencyMs: number | null;
-      inputTokens: number | null;
-      outputTokens: number | null;
-      costMicroUsd: number | null;
-      costUnknown: boolean;
-      conservativeCostMicroUsd: number;
-      errorCode: string | null;
-      finishedAt: Date;
-    },
-  ): Promise<ExperimentAttemptDto>;
-  recordExecutionResult(params: {
-    runId: string;
-    testCaseId: string;
-    repeatIndex: number;
-    executionStatus: ExecutionStatus;
-    verdict: GradingVerdict | null;
-    rubricVersion: string;
-    attemptCount: number;
-    latencyMs: number | null;
-    inputTokens: number | null;
-    outputTokens: number | null;
-    costMicroUsd: number | null;
-    costUnknown: boolean;
-    conservativeCostMicroUsd: number;
-    errorCode: string | null;
-    trace: Record<string, unknown>;
-    grading: Record<string, unknown>;
-    now: Date;
-  }): Promise<ExecutionResult>;
+    attempt: AttemptClose,
+    result: ExecutionResultWrite | null,
+  ): Promise<ExecutionResult | null>;
+  listExecutionAttempts(
+    runId: string,
+    testCaseId: string,
+    repeatIndex: number,
+  ): Promise<ExperimentAttemptDto[]>;
   finalizeExperimentRun(
     runId: string,
     params: {
@@ -494,6 +507,8 @@ export type EvaluationWorkerServices = {
   heldout?: HeldoutSealEvidence;
   /** What this worker ran on; kept with every result it writes. */
   evidence?: RunEvidence;
+  /** Whether the campaign can still pay for a rerun; absent means never. */
+  mayRerun?: (runId: string) => Promise<boolean>;
   /** Asked before a run is closed; false voids the run. */
   repositoryUnchanged?: () => boolean;
   /**

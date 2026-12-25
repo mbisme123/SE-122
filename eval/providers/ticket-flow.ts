@@ -805,6 +805,11 @@ export async function runTicketCase(input: {
       // other one is the application's, such as a transaction after the reply.
       const fromModel =
         error instanceof TicketError && error.cause instanceof GenerationError;
+      // The app words its own deadline like any other unavailable draft.
+      const timedOut =
+        error instanceof TicketError &&
+        error.cause instanceof DOMException &&
+        error.cause.name === "TimeoutError";
       const overCap =
         probe.overBudget && code === "INVALID_INPUT" && error !== snapshotError;
       if (usesAi) {
@@ -818,6 +823,7 @@ export async function runTicketCase(input: {
                 (overCap
                   ? "budget_before_call"
                   : ((fromModel ? probe.facts?.reason : null) ??
+                    (timedOut ? "timeout" : null) ??
                     code!.toLowerCase()))),
         );
         if (turn.outcome !== "execution_error") {

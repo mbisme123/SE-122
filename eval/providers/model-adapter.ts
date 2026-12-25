@@ -492,6 +492,12 @@ function createSession(
       ) {
         probe.retrieval = "blocked";
       } else {
+        if (
+          error instanceof GenerationError &&
+          (error.reason === "http_auth" || error.reason === "http_quota")
+        ) {
+          probe.refusal = error.reason;
+        }
         probe.retrieval = "failed";
         failure.code ??= "RETRIEVAL_FAILED";
       }

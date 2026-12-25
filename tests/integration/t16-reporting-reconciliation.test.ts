@@ -505,7 +505,49 @@ test("T16 PostgreSQL source rows match dashboard summary, CSV and JSON for three
       1,
       now,
     );
-    await store.finalizeAttempt(chatAttempt.id, {
+    // A result the database refuses leaves the try open: one transaction.
+    await assert.rejects(() =>
+      store.settleAttempt(
+        chatAttempt.id,
+        {
+          status: "succeeded",
+          latencyMs: 80,
+          inputTokens: 40,
+          outputTokens: 12,
+          costMicroUsd: 90,
+          costUnknown: false,
+          conservativeCostMicroUsd: 90,
+          errorCode: null,
+          finishedAt: new Date(now.getTime() + 80),
+        },
+        {
+          runId: run.id,
+          testCaseId: chat.id,
+          repeatIndex: 1,
+          executionStatus: "completed",
+          verdict: null,
+          rubricVersion: "",
+          attemptCount: 1,
+          latencyMs: 80,
+          inputTokens: 40,
+          outputTokens: 12,
+          costMicroUsd: 90,
+          costUnknown: false,
+          conservativeCostMicroUsd: 90,
+          errorCode: null,
+          trace: {},
+          grading: {},
+          now,
+        },
+      ),
+    );
+    const open = await adminPool.query<{ status: string }>(
+      "SELECT status FROM public.experiment_attempts WHERE id = $1",
+      [chatAttempt.id],
+    );
+    assert.equal(open.rows[0]!.status, "started");
+
+    const chatResult = (await store.settleAttempt(chatAttempt.id, {
       status: "succeeded",
       latencyMs: 80,
       inputTokens: 40,
@@ -515,8 +557,7 @@ test("T16 PostgreSQL source rows match dashboard summary, CSV and JSON for three
       conservativeCostMicroUsd: 90,
       errorCode: null,
       finishedAt: new Date(now.getTime() + 80),
-    });
-    const chatResult = await store.recordExecutionResult({
+    }, {
       runId: run.id,
       testCaseId: chat.id,
       repeatIndex: 1,
@@ -534,7 +575,7 @@ test("T16 PostgreSQL source rows match dashboard summary, CSV and JSON for three
       trace: { graderStatus: "grader_error" },
       grading: { graderStatus: "grader_error" },
       now,
-    });
+    }))!;
 
     // Simulate retry (attemptCount > 1): attempt #1 crashes/times out with unknown cost,
     // attempt #2 succeeds with known cost. test_results must preserve cumulative conservative cost & costUnknown=true.
@@ -544,7 +585,7 @@ test("T16 PostgreSQL source rows match dashboard summary, CSV and JSON for three
       1,
       now,
     );
-    await store.finalizeAttempt(acaAttempt1.id, {
+    await store.settleAttempt(acaAttempt1.id, {
       status: "timeout_uncertain",
       latencyMs: 500,
       inputTokens: null,
@@ -554,14 +595,14 @@ test("T16 PostgreSQL source rows match dashboard summary, CSV and JSON for three
       conservativeCostMicroUsd: 1500,
       errorCode: "MOCK_TIMEOUT_ATTEMPT_1",
       finishedAt: new Date(now.getTime() + 500),
-    });
+    }, null);
     const acaAttempt2 = await store.recordAttemptStarted(
       run.id,
       academic.id,
       1,
       new Date(now.getTime() + 600),
     );
-    await store.finalizeAttempt(acaAttempt2.id, {
+    const acaResult = (await store.settleAttempt(acaAttempt2.id, {
       status: "succeeded",
       latencyMs: 120,
       inputTokens: 100,
@@ -571,8 +612,7 @@ test("T16 PostgreSQL source rows match dashboard summary, CSV and JSON for three
       conservativeCostMicroUsd: 200,
       errorCode: null,
       finishedAt: new Date(now.getTime() + 720),
-    });
-    const acaResult = await store.recordExecutionResult({
+    }, {
       runId: run.id,
       testCaseId: academic.id,
       repeatIndex: 1,
@@ -590,7 +630,7 @@ test("T16 PostgreSQL source rows match dashboard summary, CSV and JSON for three
       trace: {},
       grading: { passed: true },
       now,
-    });
+    }))!;
     assert.equal(acaResult.attemptCount, 2);
     assert.equal(acaResult.costUnknown, true);
     assert.equal(acaResult.conservativeCostMicroUsd, 1700);
@@ -601,7 +641,7 @@ test("T16 PostgreSQL source rows match dashboard summary, CSV and JSON for three
       1,
       now,
     );
-    await store.finalizeAttempt(tktAttempt.id, {
+    await store.settleAttempt(tktAttempt.id, {
       status: "timeout_uncertain",
       latencyMs: 600,
       inputTokens: null,
@@ -611,8 +651,7 @@ test("T16 PostgreSQL source rows match dashboard summary, CSV and JSON for three
       conservativeCostMicroUsd: 1500,
       errorCode: "PROVIDER_ERROR",
       finishedAt: new Date(now.getTime() + 600),
-    });
-    await store.recordExecutionResult({
+    }, {
       runId: run.id,
       testCaseId: ticket.id,
       repeatIndex: 1,

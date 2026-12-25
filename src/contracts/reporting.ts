@@ -513,6 +513,8 @@ export type ConfigReportDto = {
   };
   /** Attempts after the first, by the error that caused them. */
   reruns: Record<string, number>;
+  /** Results that stayed an error, by root cause. */
+  notRerun: Record<string, number>;
 };
 
 export type ComparisonRangeDto = {

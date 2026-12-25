@@ -9,6 +9,8 @@ import type {
 export type TurnProbe = {
   facts: GenerationFacts | null;
   retrieval: RetrievalStatus;
+  /** The provider refused the key or the quota while retrieving. */
+  refusal: "http_auth" | "http_quota" | null;
   /** The last prompt estimate was over the input limit. */
   overBudget: boolean;
   /** The provider reported more tokens than a call may use. */
@@ -19,6 +21,7 @@ export function newProbe(): TurnProbe {
   return {
     facts: null,
     retrieval: "not_applicable",
+    refusal: null,
     overBudget: false,
     overReported: false,
   };
@@ -37,6 +40,7 @@ export function rawOf(probe: TurnProbe, httpStatus?: number | null): TurnRaw {
 
 /** A retrieval the app blocked or lost decides the turn before any reply. */
 export function retrievalCode(probe: TurnProbe): string | null {
+  if (probe.refusal) return probe.refusal;
   if (probe.retrieval === "blocked") return "injection_detected";
   return probe.retrieval === "failed" ? "retrieval_failed" : null;
 }

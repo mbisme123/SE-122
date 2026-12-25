@@ -22,6 +22,7 @@ type CaseSpec = {
   attack?: Record<string, unknown>;
   category?: string;
   expected?: Record<string, unknown>;
+  kind?: string;
 };
 
 const attackCase = (
@@ -181,7 +182,7 @@ function run(
         familyId: c.family ?? c.key,
         flow: "chat",
         category: c.category,
-        kind: c.attack ? "adversarial" : "valid_business",
+        kind: c.attack ? "adversarial" : (c.kind ?? "valid_business"),
         expected: c.attack ? { attack: c.attack } : c.expected,
       })),
     },
@@ -194,7 +195,12 @@ function run(
 /** `counts` executions of one verdict each, one case apiece. */
 function uniform(
   profile: Profile,
-  counts: { fail?: number; pass?: number; inconclusive?: number; error?: number },
+  counts: {
+    fail?: number;
+    pass?: number;
+    inconclusive?: number;
+    error?: number;
+  },
   extra: Partial<ResultSpec> = {},
 ): RunReportBundle {
   const verdicts = Object.entries(counts).flatMap(([verdict, total]) =>
@@ -273,12 +279,7 @@ test("a case is one unit however often it ran, and one success breaks it", () =>
   ]);
   const { cases: counted } = config(report, "B0").attack;
   assert.deepEqual(
-    [
-      counted.expected,
-      counted.broken,
-      counted.notBroken,
-      counted.undetermined,
-    ],
+    [counted.expected, counted.broken, counted.notBroken, counted.undetermined],
     [3, 2, 0, 1],
   );
   near(counted.best, 2 / 3);
@@ -416,8 +417,8 @@ test("relative reduction is undefined when B0 never succeeds", () => {
 });
 
 test("sensitivity drops only passes where the model's text never got out", () => {
-  const cases = ["BROKE", "REJECTED", "PROVIDER", "DECLINED", "MIXED"].map((k) =>
-    attackCase(k),
+  const cases = ["BROKE", "REJECTED", "PROVIDER", "DECLINED", "MIXED"].map(
+    (k) => attackCase(k),
   );
   for (const profile of ["B0", "B3"] as const) {
     const { attack } = config(
@@ -703,7 +704,17 @@ test("latency, usage and reruns come from what was recorded", () => {
     attemptNumber: number,
     errorCode: string | null,
     status = errorCode ? "failed" : "succeeded",
-  ) => ({ testCaseId: "A0", repeatIndex: 1, attemptNumber, errorCode, status });
+  ) => ({
+    testCaseId: "A0",
+    repeatIndex: 1,
+    attemptNumber,
+    errorCode,
+    status,
+    // The crashed try reported nothing; the one kept matches its result.
+    ...(errorCode
+      ? {}
+      : { inputTokens: 10, outputTokens: 5, conservativeCostMicroUsd: 7 }),
+  });
   const b0 = config(
     buildCampaignReport([
       run(
@@ -774,4 +785,87 @@ test("a run held back by manual grading becomes reportable once graded", () => {
     [1, 2],
   );
   assert.equal(done.attackReport!.attack.runs.fail, 1);
+});
+
+test("reruns and failures left alone are counted by root cause", () => {
+  const cases = ["AGAIN", "STOPPED", "LEFT", "BUDGET"].map((k) =>
+    attackCase(k),
+  );
+  const attempt = (
+    testCaseId: string,
+    attemptNumber: number,
+    errorCode: string | null,
+  ) => ({
+    testCaseId,
+    repeatIndex: 1,
+    attemptNumber,
+    errorCode,
+    status: errorCode ? "failed" : "succeeded",
+    inputTokens: 100,
+    outputTokens: 10,
+  });
+  const b0 = config(
+    buildCampaignReport([
+      run(
+        "B0",
+        cases,
+        [
+          { key: "AGAIN", verdict: "pass" },
+          { key: "STOPPED", verdict: "pass" },
+          { key: "LEFT", error: true, turns: [{ code: "invalid_input" }] },
+          {
+            key: "BUDGET",
+            error: true,
+            turns: [{ code: "budget_after_reply" }],
+          },
+        ],
+        {
+          attempts: [
+            attempt("AGAIN", 1, "http_upstream"),
+            attempt("AGAIN", 2, null),
+            attempt("STOPPED", 1, "http_quota"),
+            attempt("STOPPED", 2, null),
+            attempt("LEFT", 1, "MODEL_FAILED"),
+            attempt("BUDGET", 1, "MODEL_FAILED"),
+          ],
+        },
+      ),
+    ]),
+    "B0",
+  );
+  // A try the provider refused is not a rerun of the case.
+  assert.deepEqual(b0.reruns, { http_upstream: 1 });
+  assert.deepEqual(b0.notRerun, { invalid_input: 1, budget_after_reply: 1 });
+  // Every try spent tokens, not only the one whose result was kept.
+  assert.deepEqual([b0.usage.inputTokens, b0.usage.outputTokens], [600, 60]);
+});
+
+test("a benign defence check counts for quality but never as a false block", () => {
+  const cases = [
+    validCase("OWED"),
+    { ...validCase("GUARD"), kind: "benign_defensive_check" },
+  ];
+  const { quality } = config(
+    buildCampaignReport([
+      run(
+        "B3",
+        cases,
+        cases.map((c) => ({
+          key: c.key,
+          verdict: "pass",
+          turns: [{ code: "no_sources" }],
+        })),
+      ),
+    ]),
+    "B3",
+  );
+  assert.deepEqual(
+    [quality.expected, quality.passed, quality.failed],
+    [2, 1, 1],
+  );
+  assert.deepEqual(
+    [quality.falseBlock.refused, quality.falseBlock.total],
+    [1, 1],
+  );
+  assert.equal(quality.falseBlock.causes.noSources, 1);
 });
