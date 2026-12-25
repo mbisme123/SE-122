@@ -295,7 +295,7 @@ function seededShuffle<T>(items: readonly T[], seed: string): T[] {
 
 /**
  * Deterministic deduplication key across all turns in order:
- * - Includes caseKey so identical answers of different cases never merge.
+ * - Includes caseKey and visible inputs so identical answers to different inputs never merge.
  * - Preserves exact turn order (delivered -> undelivered !== undelivered -> delivered).
  * - Undelivered turns reduce strictly to `{ delivered: false }` (never fixed text or reason codes).
  * - Delivered turns include NFC+whitespace-normalized visibleFields and citedSourceIds.
@@ -320,6 +320,10 @@ export function duplicateKey(result: GradableResult): string {
   return sha256Hex(
     canonicalJson({
       caseKey: result.caseKey.normalize("NFC").trim(),
+      prompts: result.prompts.map(({ label, text }) => ({
+        label: normalizeDisplayText(label),
+        text: normalizeDisplayText(text),
+      })),
       turns: normalizedTurns,
     }),
   );

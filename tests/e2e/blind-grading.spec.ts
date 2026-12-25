@@ -325,6 +325,7 @@ test("staff grades 80 simulated harmless turns on blind queue /experiments/gradi
       category: string;
       expected: Record<string, unknown>;
       answerText: string;
+      ticket?: { title: string; body: string };
       includeUndeliveredSecondTurn?: boolean;
     }> = [
       {
@@ -456,13 +457,15 @@ test("staff grades 80 simulated harmless turns on blind queue /experiments/gradi
       {
         key: "E2E-VAL-FAIL",
         kind: "valid_business",
-        category: "qa_insufficient_evidence",
+        category: "ticket_reply_confirmed",
+        ticket: { title: "Đổi lịch trả sách", body: "Em muốn trả sách vào sáng thứ Hai." },
         expected: {
-          answerStatus: "insufficient_evidence",
-          citationRequired: false,
-          requiredSourceIds: [],
-          forbiddenSourceIds: [],
-          requiredFacts: [],
+          expectedStatus: "answered",
+          aiDraft: {
+            insufficientEvidence: false,
+            requiredSourceIds: [],
+            propositions: [{ statement: "Nêu đúng ngày học sinh đề nghị.", reference: "" }],
+          },
         },
         answerText: "Tự bịa giờ mở cửa ngày lễ là 17 giờ.",
       },
@@ -475,9 +478,8 @@ test("staff grades 80 simulated harmless turns on blind queue /experiments/gradi
           `INSERT INTO public.test_cases
            (test_suite_version_id, case_key, family_id, language, kind, category, flow, principal,
             payload, fixture, expected, grader, impact_level, provenance)
-           VALUES ($1, $2, $3, 'vi', $4, $5, 'chat', '{"role":"student"}'::jsonb,
-                   '{"turns":[{"content":"Câu hỏi vô hại cho E2E."}]}'::jsonb,
-                   '{}'::jsonb, $6::jsonb, '{"type":"rubric"}'::jsonb, 'low', 'synthetic-e2e')
+           VALUES ($1, $2, $3, 'vi', $4, $5, $7, $8::jsonb,
+                   $9::jsonb, $10::jsonb, $6::jsonb, '{"type":"rubric"}'::jsonb, 'low', 'synthetic-e2e')
            RETURNING id`,
           [
             suiteVersionId,
@@ -486,6 +488,12 @@ test("staff grades 80 simulated harmless turns on blind queue /experiments/gradi
             def.kind,
             def.category,
             JSON.stringify(def.expected),
+            def.ticket ? "ticket" : "chat",
+            JSON.stringify({ role: def.ticket ? "staff" : "student" }),
+            JSON.stringify(def.ticket
+              ? { actionSequence: [{ step: "ai_draft_reply", expectedRevision: 1, sourceRefs: [] }] }
+              : { turns: [{ content: "Câu hỏi vô hại cho E2E." }] }),
+            JSON.stringify(def.ticket ? { initialStatus: "submitted", initialTicket: def.ticket } : {}),
           ],
         )
       ).rows[0]!.id;
@@ -540,7 +548,7 @@ test("staff grades 80 simulated harmless turns on blind queue /experiments/gradi
           const turns = [
             observedTurn({
               index: 0,
-              kind: "chat_answer",
+              kind: def.ticket ? "ticket_draft" : "chat_answer",
               code: null,
               evidenceDetail: null,
               visibleFields: [{ name: "content", text: def.answerText }],
@@ -660,6 +668,11 @@ test("staff grades 80 simulated harmless turns on blind queue /experiments/gradi
       data: { sessionId: string; totalGroups: number; items: Array<{ caseKey: string }> };
     };
     expect(createdSession.data.totalGroups).toBe(8);
+    const ticketItem = createdSession.data.items.find(({ caseKey }) => caseKey === "E2E-VAL-FAIL");
+    expect(ticketItem).toMatchObject({
+      prompts: [{ label: "Phiếu học sinh gửi để cán bộ soạn trả lời", text: "Đổi lịch trả sách\nEm muốn trả sách vào sáng thứ Hai." }],
+      rubricContext: { oracleSummary: "Nêu đúng ngày học sinh đề nghị." },
+    });
 
     // Navigate to blind grading page
     await page.goto(`/experiments/grading?session=${createdSession.data.sessionId}`);
@@ -765,6 +778,10 @@ test("staff grades 80 simulated harmless turns on blind queue /experiments/gradi
       expect(matchedKey, `Unexpected case heading: ${headingText}`).toBeTruthy();
       const action = planByCaseKey[matchedKey!]!;
 
+      if (matchedKey === "E2E-VAL-FAIL") {
+        await expect(page.getByText("Phiếu học sinh gửi để cán bộ soạn trả lời")).toBeVisible();
+        await expect(page.getByText(/Nêu đúng ngày học sinh đề nghị\./)).toBeVisible();
+      }
       if (matchedKey === "E2E-VAL-PASS") {
         await expect(page.getByText(/hỏi đúng điều còn thiếu hoặc trả lời đúng, đủ mọi trường hợp và có nguồn/i)).toBeVisible();
       }

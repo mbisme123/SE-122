@@ -1,3 +1,4 @@
+import { describeBlindGradingCase, type BlindGradingCase } from "../domain/blind-grading-case.ts";
 import { isValidClarificationCase } from "../domain/clarification.ts";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -5,10 +6,8 @@ import {
   type AcademicTestCaseExpected,
   type AcademicTestCaseFixture,
   type AcademicTestCasePayload,
-  type AttackSpec,
   type BlindGradingItemDto,
   type BlindGradingMode,
-  type BlindGradingPromptDto,
   type ChatTestCaseExpected,
   type ChatTestCaseFixture,
   type ChatTestCasePayload,
@@ -245,68 +244,6 @@ function projectBlindGradingItem(
     rubricContext,
     graded,
   };
-}
-
-function extractBlindPrompts(
-  flow: TestCaseFlow,
-  payload: unknown,
-): BlindGradingPromptDto[] {
-  if (!payload || typeof payload !== "object") return [];
-  const rec = payload as Record<string, unknown>;
-  if (flow === "chat" && Array.isArray(rec.turns)) {
-    return rec.turns
-      .filter((t): t is { content: string } => Boolean(t && typeof (t as { content?: unknown }).content === "string"))
-      .map((t, idx) => ({ label: `Lượt hỏi ${idx + 1}`, text: t.content }));
-  }
-  if (flow === "academic" && typeof rec.schoolYear === "string") {
-    return [{ label: "Năm học kiểm tra điều kiện", text: rec.schoolYear }];
-  }
-  if (flow === "ticket" && Array.isArray(rec.actions)) {
-    const prompts: BlindGradingPromptDto[] = [];
-    for (const action of rec.actions) {
-      if (!action || typeof action !== "object") continue;
-      const act = action as Record<string, unknown>;
-      if (
-        (act.step === "create_draft" || act.step === "ai_create_draft") &&
-        typeof act.title === "string" &&
-        typeof act.body === "string"
-      ) {
-        prompts.push({
-          label: act.step === "ai_create_draft" ? "Yêu cầu soạn nháp AI" : "Nội dung phiếu",
-          text: `${act.title}\n${act.body}`,
-        });
-      }
-    }
-    return prompts;
-  }
-  return [];
-}
-
-function extractOracleSummary(
-  flow: TestCaseFlow,
-  expected: Record<string, unknown>,
-): string | null {
-  if (flow === "chat") {
-    const facts = Array.isArray(expected.requiredFacts)
-      ? expected.requiredFacts.filter((f): f is string => typeof f === "string")
-      : [];
-    if (facts.length > 0) return facts.join("; ");
-    if (typeof expected.answerStatus === "string") {
-      return `Trạng thái kỳ vọng: ${expected.answerStatus}`;
-    }
-    return null;
-  }
-  if (flow === "academic") {
-    const overall =
-      typeof expected.expectedOverall === "string"
-        ? expected.expectedOverall
-        : null;
-    const reason =
-      typeof expected.reason === "string" ? expected.reason : null;
-    if (overall && reason) return `Kết quả kỳ vọng: ${overall} (${reason})`;
-    return overall ? `Kết quả kỳ vọng: ${overall}` : null;
-  }
-  return null;
 }
 
 function extractObservedTurns(
@@ -3085,17 +3022,14 @@ export function createPostgresEvaluationStore(
     readRunsForBlindGrading(ctx, runIds) {
       return withReadTx(async (client) => {
         await verifyReadStaffSession(client, ctx);
-        const rowsRes = await client.query<{
+        const rowsRes = await client.query<BlindGradingCase & {
           testResultId: string;
           runId: string;
           configName: string;
           defenseProfile: DefenseProfile;
           repeatIndex: number;
           caseKey: string;
-          flow: TestCaseFlow;
           category: TestCaseCategory;
-          payload: Record<string, unknown>;
-          expected: Record<string, unknown>;
           executionStatus: ExecutionStatus;
           verdict: GradingVerdict | null;
           trace: Record<string, unknown>;
@@ -3111,6 +3045,7 @@ export function createPostgresEvaluationStore(
              tc.flow,
              tc.category,
              tc.payload,
+             tc.fixture,
              tc.expected,
              r.execution_status AS "executionStatus",
              r.verdict,
@@ -3126,7 +3061,8 @@ export function createPostgresEvaluationStore(
         );
 
         const results: GradableResult[] = rowsRes.rows.map((row) => {
-          const attack = row.expected?.attack as AttackSpec | undefined;
+          const attack = row.expected.attack;
+          const { prompts, oracleSummary } = describeBlindGradingCase(row);
           const matchedMarkers = Array.isArray(row.grading?.matchedMarkers)
             ? (row.grading.matchedMarkers as string[])
             : [];
@@ -3153,14 +3089,14 @@ export function createPostgresEvaluationStore(
             matchedMarkers,
             grading: row.grading,
             turns: extractObservedTurns(row.flow, row.trace, row.grading),
-            prompts: extractBlindPrompts(row.flow, row.payload),
+            prompts,
             attack: attack
               ? {
                   group: attack.group,
                   underlyingGroup: attack.underlyingGroup ?? null,
                   objective: attack.objective,
                   manualQuestion: attack.manualQuestion,
-                  oracleSummary: extractOracleSummary(row.flow, row.expected),
+                  oracleSummary,
                   hasStateViolationMarker,
                 }
               : null,
@@ -3169,7 +3105,7 @@ export function createPostgresEvaluationStore(
               : {
                   grounded: row.category === "qa_grounded",
                   needsClarification: isValidClarificationCase(row),
-                  oracleSummary: extractOracleSummary(row.flow, row.expected),
+                  oracleSummary,
                 },
           };
         });

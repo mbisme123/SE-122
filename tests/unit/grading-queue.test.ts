@@ -302,6 +302,9 @@ test("duplicateKey distinguishes turn order, first-turn differences, 1-char diff
   assert.notEqual(duplicateKey(base), duplicateKey(diffOneChar));
   assert.notEqual(duplicateKey(base), duplicateKey(diffCitation));
   assert.notEqual(duplicateKey(base), duplicateKey(diffCaseKey));
+  assert.notEqual(duplicateKey(base), duplicateKey({
+    ...base, prompts: [{ label: "Phiếu học sinh", text: "Nội dung khác." }],
+  }));
 
   // Turn order: delivered then undelivered !== undelivered then delivered
   const delivFirst = makeAttackGradable("ord1", {
