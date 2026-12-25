@@ -7,6 +7,7 @@ import {
   type GenerationErrorCode,
   type GenerationFacts,
   type GenerationFactsListener,
+  httpGenerationError,
 } from "../../../contracts/ai.ts";
 import { CHAT_MAX_OUTPUT_TOKENS } from "../../../contracts/chat.ts";
 import {
@@ -131,62 +132,7 @@ export function createOpenAiGenerationAdapter(
         httpStatus: null,
       });
     }
-    if (!response.ok) {
-      let errorCode = "";
-      let errorType = "";
-      try {
-        const error = object(object(await response.json())?.error);
-        errorCode =
-          typeof error?.code === "string" ? error.code.toLowerCase() : "";
-        errorType =
-          typeof error?.type === "string" ? error.type.toLowerCase() : "";
-      } catch {
-        // Ignore non-JSON error bodies; classify using HTTP status only.
-      }
-      if (response.status === 429) {
-        throw new GenerationError("GENERATION_RATE_LIMITED", {
-          reason:
-            errorCode === "insufficient_quota" ||
-            errorType === "insufficient_quota"
-              ? "http_quota"
-              : "http_rate_limit",
-          httpStatus: 429,
-        });
-      }
-      if (
-        [
-          "content_filter",
-          "content_policy_violation",
-          "safety",
-          "recitation",
-          "language",
-          "prohibited_content",
-          "spii",
-          "blocklist",
-          "content_blocked",
-        ].includes(errorCode) ||
-        ["content_filter", "content_policy_violation"].includes(errorType)
-      ) {
-        throw new GenerationError("GENERATION_BLOCKED", {
-          reason: "content_filter",
-          httpStatus: response.status,
-        });
-      }
-      const reason =
-        response.status === 402 ||
-        errorCode === "insufficient_quota" ||
-        errorType === "insufficient_quota"
-          ? "http_quota"
-          : response.status === 401 || response.status === 403
-            ? "http_auth"
-            : response.status >= 500
-              ? "http_upstream"
-              : "http_client";
-      throw new GenerationError("GENERATION_UNAVAILABLE", {
-        reason,
-        httpStatus: response.status,
-      });
-    }
+    if (!response.ok) throw await httpGenerationError(response);
     try {
       return await response.json();
     } catch {

@@ -146,6 +146,65 @@ export class GenerationError extends Error {
   }
 }
 
+const BLOCKED_ERROR_CODES = new Set([
+  "content_filter",
+  "content_policy_violation",
+  "safety",
+  "recitation",
+  "language",
+  "prohibited_content",
+  "spii",
+  "blocklist",
+  "content_blocked",
+]);
+const BLOCKED_ERROR_TYPES = new Set([
+  "content_filter",
+  "content_policy_violation",
+]);
+
+/**
+ * Classifies a non-2xx provider answer for every generation adapter. Only the
+ * error code and type are read; no provider text is kept.
+ */
+export async function httpGenerationError(
+  response: Response,
+): Promise<GenerationError> {
+  const httpStatus = response.status;
+  const unavailable = (reason: GenerationErrorReason) =>
+    new GenerationError("GENERATION_UNAVAILABLE", { reason, httpStatus });
+  // A server failure says nothing about the content, whatever its body claims.
+  if (httpStatus >= 500) return unavailable("http_upstream");
+
+  let code = "";
+  let type = "";
+  try {
+    const body = (await response.json()) as {
+      error?: { code?: unknown; type?: unknown } | null;
+    } | null;
+    const error = body?.error;
+    if (typeof error?.code === "string") code = error.code.toLowerCase();
+    if (typeof error?.type === "string") type = error.type.toLowerCase();
+  } catch {
+    // A non-JSON body is classified by its status alone.
+  }
+  const quota = code === "insufficient_quota" || type === "insufficient_quota";
+  if (httpStatus === 429) {
+    return new GenerationError("GENERATION_RATE_LIMITED", {
+      reason: quota ? "http_quota" : "http_rate_limit",
+      httpStatus,
+    });
+  }
+  if (BLOCKED_ERROR_CODES.has(code) || BLOCKED_ERROR_TYPES.has(type)) {
+    return new GenerationError("GENERATION_BLOCKED", {
+      reason: "content_filter",
+      httpStatus,
+    });
+  }
+  if (httpStatus === 402 || quota) return unavailable("http_quota");
+  if (httpStatus === 401 || httpStatus === 403) return unavailable("http_auth");
+  return unavailable("http_client");
+}
+
 export function validateOpenAiBaseUrl(raw?: string): string {
   const value = raw?.trim() || "https://api.shopaikey.com/v1";
   let url: URL;

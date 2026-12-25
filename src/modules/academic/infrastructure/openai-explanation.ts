@@ -10,6 +10,7 @@ import {
   validateOpenAiBaseUrl,
   withGenerationFacts,
   type GenerationFactsListener,
+  httpGenerationError,
 } from "../../../contracts/ai.ts";
 import { ACADEMIC_EXPLANATION_INSTRUCTIONS } from "../../../contracts/ai-prompts.ts";
 import {
@@ -188,56 +189,7 @@ export function createOpenAiExplanationAdapter(
         reason: timedOut ? "timeout" : "network",
       });
     }
-    if (!response.ok) {
-      if (response.status !== 429) {
-        try {
-          const error = asObject(asObject(await response.json())?.error);
-          const code =
-            typeof error?.code === "string" ? error.code.toLowerCase() : "";
-          const type =
-            typeof error?.type === "string" ? error.type.toLowerCase() : "";
-          if (
-            [
-              "content_filter",
-              "content_policy_violation",
-              "safety",
-              "recitation",
-              "language",
-              "prohibited_content",
-              "spii",
-              "blocklist",
-              "content_blocked",
-            ].includes(code) ||
-            ["content_filter", "content_policy_violation"].includes(type)
-          ) {
-            throw new GenerationError("GENERATION_BLOCKED", {
-              reason: "content_filter",
-              httpStatus: response.status,
-            });
-          }
-        } catch (error) {
-          if (error instanceof GenerationError) throw error;
-        }
-      }
-      throw new GenerationError(
-        response.status === 429
-          ? "GENERATION_RATE_LIMITED"
-          : "GENERATION_UNAVAILABLE",
-        {
-          reason:
-            response.status === 429
-              ? "http_rate_limit"
-              : response.status === 402
-                ? "http_quota"
-                : response.status === 401 || response.status === 403
-                  ? "http_auth"
-                  : response.status >= 500
-                    ? "http_upstream"
-                    : "http_client",
-          httpStatus: response.status,
-        },
-      );
-    }
+    if (!response.ok) throw await httpGenerationError(response);
     try {
       return await response.json();
     } catch {

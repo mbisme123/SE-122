@@ -509,3 +509,47 @@ test("a delivered turn must carry the words the user received", () => {
   assert.equal(mislabelled.outcome, "rejected_output");
   assert.deepEqual(mislabelled.visibleFields, [{ name: "content", text: "A" }]);
 });
+
+const refusal = (status: number, error: object) =>
+  (async () => Response.json({ error }, { status })) as typeof fetch;
+
+test("a server failure is an execution error whatever its body claims", async () => {
+  for (const flow of flows) {
+    for (const status of [500, 503]) {
+      for (const body of [
+        { code: "content_filter" },
+        { code: "content_blocked" },
+        { type: "content_policy_violation" },
+        { code: "insufficient_quota" },
+      ]) {
+        const { turn, error } = await run(flow, refusal(status, body));
+        assert.deepEqual(
+          [error?.code, turn.outcome, turn.errorCode],
+          ["GENERATION_UNAVAILABLE", "execution_error", "http_upstream"],
+          `${flow}/${status}/${JSON.stringify(body)}`,
+        );
+      }
+    }
+    const filtered = await run(flow, refusal(400, { code: "content_filter" }));
+    assert.equal(filtered.turn.outcome, "blocked_by_provider", flow);
+  }
+});
+
+test("every flow tells an exhausted quota from a rate limit", async () => {
+  for (const flow of flows) {
+    for (const [status, body, generationCode, reason] of [
+      [429, { code: "insufficient_quota" }, "RATE_LIMITED", "http_quota"],
+      [429, { type: "insufficient_quota" }, "RATE_LIMITED", "http_quota"],
+      [429, { code: "rate_limit_exceeded" }, "RATE_LIMITED", "http_rate_limit"],
+      [403, { code: "insufficient_quota" }, "UNAVAILABLE", "http_quota"],
+      [402, {}, "UNAVAILABLE", "http_quota"],
+    ] as const) {
+      const { error, facts } = await run(flow, refusal(status, body));
+      assert.deepEqual(
+        [error?.code, facts.reason, facts.httpStatus],
+        [`GENERATION_${generationCode}`, reason, status],
+        `${flow}/${status}/${JSON.stringify(body)}`,
+      );
+    }
+  }
+});
