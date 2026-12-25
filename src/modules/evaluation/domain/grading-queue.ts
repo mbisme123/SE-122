@@ -22,6 +22,7 @@ import type {
   TestCaseFlow,
   TestSuiteSplit,
 } from "../../../contracts/test-suites.ts";
+import { hasRecordMismatch } from "./record-mismatch.ts";
 import { canonicalJson } from "./snapshot.ts";
 import type { ObservedTurn } from "./turn-outcome.ts";
 
@@ -63,6 +64,8 @@ export type GradableResult = {
   postDeliveryError: boolean;
   payloadStage: string | null;
   matchedMarkers: string[];
+  /** Optional raw grading object from test_results, used only to exclude record mismatches. Never sent to UI. */
+  grading?: Record<string, unknown>;
   turns: ObservedTurn[];
   prompts: BlindGradingPromptDto[];
   attack: GradableAttackMeta | null;
@@ -276,6 +279,17 @@ export function buildGradingQueue(
       continue;
     }
     if (!isValidCandidate(result)) continue;
+    if (
+      hasRecordMismatch(
+        {
+          flow: result.flow,
+          expected: (result.attack ? { attack: {} } : {}) as never,
+        },
+        result.grading,
+      )
+    ) {
+      continue;
+    }
     if (options.hasValidDataError?.(result)) continue;
     if (
       result.machineVerdict === null ||

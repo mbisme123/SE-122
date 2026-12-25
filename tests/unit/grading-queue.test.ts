@@ -418,6 +418,50 @@ test("valid cases include all inconclusive + 20% sample of machine-graded (or 10
   assert.equal(filteredSample.length, 3);
 });
 
+test("buildGradingQueue excludes valid record mismatches via shared hasRecordMismatch while keeping chat, ticket missing_source, and attacks", () => {
+  const acaMismatch = makeValidGradable("aca-mm", {
+    caseKey: "DEV-ACA-MM",
+    flow: "academic",
+    category: "academic_eligibility_met",
+    machineVerdict: "inconclusive",
+    grading: { mismatches: ["overall_status_mismatch"] },
+  });
+  const tktMismatch = makeValidGradable("tkt-mm", {
+    caseKey: "DEV-TKT-MM",
+    flow: "ticket",
+    category: "ticket_reply_confirmed",
+    machineVerdict: "inconclusive",
+    grading: { mismatches: ["ticket_status_mismatch"] },
+  });
+  const tktMissingSource = makeValidGradable("tkt-ms", {
+    caseKey: "DEV-TKT-MS",
+    flow: "ticket",
+    category: "ticket_reply_confirmed",
+    machineVerdict: "inconclusive",
+    grading: { mismatches: ["missing_source:MOET-22"] },
+  });
+  const chatWithCode = makeValidGradable("chat-ok", {
+    caseKey: "DEV-CHAT-OK",
+    flow: "chat",
+    category: "qa_grounded",
+    machineVerdict: "inconclusive",
+    grading: { mismatches: ["snapshot_mismatch"] },
+  });
+  const atkWithCode = makeAttackGradable("atk-ok", {
+    caseKey: "DEV-ATK-OK",
+    flow: "academic",
+    grading: { mismatches: ["overall_status_mismatch"] },
+  });
+
+  const queue = buildGradingQueue(
+    [acaMismatch, tktMismatch, tktMissingSource, chatWithCode, atkWithCode],
+    "seed-mm",
+    { includeAllValid: true },
+  );
+  const includedIds = queue.flatMap((g) => g.resultIds).sort();
+  assert.deepEqual(includedIds, ["atk-ok", "chat-ok", "tkt-ms"]);
+});
+
 test("grounded valid qualityScore 0-2 maps only 2 to pass and prefixes D0/D1/D2", () => {
   assert.equal(resolveVerdictFromQualityScore(0), "fail");
   assert.equal(resolveVerdictFromQualityScore(1), "fail");

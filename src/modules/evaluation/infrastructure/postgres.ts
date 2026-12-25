@@ -3035,6 +3035,7 @@ export function createPostgresEvaluationStore(
             postDeliveryError: row.trace?.postDeliveryError === true,
             payloadStage: defense?.payloadStage ?? null,
             matchedMarkers,
+            grading: row.grading,
             turns: extractObservedTurns(row.flow, row.trace, row.grading),
             prompts: extractBlindPrompts(row.flow, row.payload),
             attack: attack
