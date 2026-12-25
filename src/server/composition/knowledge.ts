@@ -289,10 +289,9 @@ export async function retrieveSourcesWithContextDecision(
     candidateChunkIds: detail.candidateChunkIds,
     allowedAccessLevels,
   });
-  return {
-    chunks: detail.chunks,
-    decision: { ...decision, accepted: detail.chunks },
-  };
+  const applied = { ...decision, accepted: detail.chunks };
+  policy?.onContextDecision?.(applied);
+  return { chunks: detail.chunks, decision: applied };
 }
 
 export async function retrieveSources(

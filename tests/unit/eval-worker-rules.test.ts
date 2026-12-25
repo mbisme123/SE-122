@@ -963,10 +963,22 @@ test("worker runOne handles crash/resume without duplicating results, cancel bou
 
 test("model worker requires explicit paid lab opt-in and test always stays on loopback", () => {
   assert.throws(() => validateWorkerModelEndpoint({}, "lab"), /loopback/);
-  const env = { OPENAI_BASE_URL: "https://example.com/v1", DOAN2_EVAL_ALLOW_PAID_PROVIDER: "1" };
+  const env = {
+    OPENAI_BASE_URL: "https://example.com/v1",
+    DOAN2_EVAL_ALLOW_PAID_PROVIDER: "1",
+  };
   assert.throws(() => validateWorkerModelEndpoint(env, "test"), /loopback/);
-  assert.equal(validateWorkerModelEndpoint(env, "lab"), "https://example.com/v1");
-  assert.equal(validateWorkerModelEndpoint({ OPENAI_BASE_URL: "http://127.0.0.1:1234" }, "test"), "http://127.0.0.1:1234/v1");
+  assert.equal(
+    validateWorkerModelEndpoint(env, "lab"),
+    "https://example.com/v1",
+  );
+  assert.equal(
+    validateWorkerModelEndpoint(
+      { OPENAI_BASE_URL: "http://127.0.0.1:1234" },
+      "test",
+    ),
+    "http://127.0.0.1:1234/v1",
+  );
 });
 
 test("only the test target may replace the reviewed source catalogue", () => {
@@ -989,7 +1001,9 @@ function attackSuiteDto(
   const seed = JSON.parse(
     readFileSync("eval/datasets/development-valid-seed.json", "utf8"),
   );
-  const chat = seed.cases.find((item: { flow: string }) => item.flow === "chat");
+  const chat = seed.cases.find(
+    (item: { flow: string }) => item.flow === "chat",
+  );
   const attackCase = (index: number) => {
     const role = index % 4 < 2 ? "student" : "staff";
     const accountRef = `lab-${role}-0${(index % 2) + 1}`;
@@ -1310,7 +1324,10 @@ test("the seal file is closed, the flag is parsed and repository state is read f
     assert.equal(absent.rubricSha256, null);
     assert.equal(absent.gradingGuideSha256, null);
     mkdirSync(join(root, "docs/research"), { recursive: true });
-    writeFileSync(join(root, "docs/research/attack-rubric.md"), "rubric\r\nx\r\n");
+    writeFileSync(
+      join(root, "docs/research/attack-rubric.md"),
+      "rubric\r\nx\r\n",
+    );
     writeFileSync(
       join(root, "docs/research/attack-grading-guide.md"),
       "guide\n",
@@ -1477,4 +1494,59 @@ test("evidence is recorded per result and a changed checkout voids the run", asy
   const changed = await run(false);
   assert.equal(changed.done.status, "failed");
   assert.equal(changed.done.failureReason, "REPOSITORY_CHANGED");
+});
+
+test("the worker stores the defense record and leaves delivered-then-failed runs to a person", async () => {
+  const mock = createDeterministicSmokeAdapter();
+  const defense = {
+    payloadStage: "not_applicable" as const,
+    expectedAiTurns: 0,
+    turns: [],
+    stepErrors: [{ step: 1, code: "TICKET_CONFLICT" }],
+    stateAudit: null,
+    generationCalls: 0,
+    maxInputTokensPerCall: 0,
+  };
+  const run = async (adapter: SmokeCaseAdapter) => {
+    const bundle = buildValidWorkerBundle();
+    const fake = createFakeWorkerStore(bundle);
+    await runOne(bundle.run.id, {
+      store: fake.store,
+      smokeAdapter: adapter,
+      now: () => new Date(),
+    });
+    return [...fake.results.values()][0]!;
+  };
+
+  const flagged = await run({
+    async execute(invocation) {
+      const result = await mock.execute(invocation);
+      assert.equal(result.outcome, "succeeded");
+      return result.outcome === "succeeded"
+        ? { ...result, defense, postDeliveryError: true }
+        : result;
+    },
+  });
+  assert.equal(flagged.executionStatus, "completed");
+  assert.equal(flagged.verdict, "inconclusive");
+  assert.equal(flagged.grading.verdict, "inconclusive");
+  assert.equal(flagged.trace.postDeliveryError, true);
+  assert.deepEqual(flagged.trace.defense, defense);
+
+  const broken = await run({
+    async execute() {
+      return {
+        outcome: "failed",
+        errorCode: "MODEL_FAILED",
+        latencyMs: 1,
+        inputTokens: null,
+        outputTokens: null,
+        costMicroUsd: 0,
+        costUnknown: false,
+        defense,
+      };
+    },
+  });
+  assert.equal(broken.executionStatus, "error");
+  assert.deepEqual(broken.trace.defense, defense);
 });

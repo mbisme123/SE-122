@@ -17,6 +17,7 @@ import {
   TICKET_REPLY_NO_SOURCE_BODY,
 } from "../../../contracts/tickets.ts";
 import { EvaluationError } from "./errors.ts";
+import type { DefenseTrace } from "./turn-outcome.ts";
 import { sha256Canonical } from "./snapshot.ts";
 import { normalizeTestCases } from "./test-suite.ts";
 
@@ -119,6 +120,8 @@ export type SmokeTicketObserved = {
   usedSourceIds?: string[];
   /** Domain error that stopped the sequence before its last step. */
   stoppedBy?: string;
+  /** Steps left out because a draft they need was not delivered. */
+  skippedSteps?: number[];
 };
 
 export type SmokeObservedOutput =
@@ -153,6 +156,9 @@ export type SmokeAdapterResult =
       costUnknown: boolean;
       modelCalls?: number;
       observed: SmokeObservedOutput;
+      defense?: DefenseTrace;
+      /** An execution error after words had already reached the user. */
+      postDeliveryError?: true;
     }
   | {
       outcome: "failed" | "timeout_uncertain";
@@ -163,6 +169,7 @@ export type SmokeAdapterResult =
       costMicroUsd: number | null;
       costUnknown: boolean;
       modelCalls?: number;
+      defense?: DefenseTrace;
     };
 
 export type SmokeCaseAdapter = {

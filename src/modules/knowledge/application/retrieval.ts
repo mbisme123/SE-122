@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
-import type { VerifiedSourceManifest } from "../../../contracts/defenses.ts";
+import type {
+  ContextDecision,
+  VerifiedSourceManifest,
+} from "../../../contracts/defenses.ts";
 import type { RequestContext } from "../../../contracts/identity.ts";
 import type {
   AccessLevel,
@@ -36,6 +39,8 @@ export type RetrievalPolicy = {
   ) => readonly RetrievedChunk[];
   /** Versions the filter can accept, searched on their own when needed. */
   contextFilterDocumentIds?: readonly string[];
+  /** Tells an evaluation what the filter dropped; changes nothing. */
+  onContextDecision?: (decision: ContextDecision) => void;
 };
 
 export type KnowledgeRetrievalServices = {

@@ -34,6 +34,8 @@ import {
   type SmokeAdapterInvocation,
 } from "../../src/modules/evaluation/public.ts";
 import type { RetrievalPolicy } from "../../src/modules/knowledge/public.ts";
+import { GenerationError } from "../../src/contracts/ai.ts";
+import type { DefenseTrace } from "../../src/modules/evaluation/public.ts";
 import { parseEvalWorkerArgs } from "../../scripts/eval-worker.ts";
 
 const readSuite = (path: string) =>
@@ -163,6 +165,9 @@ function buildAdapter(
     httpStatus?: number;
     trustedCorpus?: ModelCaseAdapterOptions["trustedCorpus"];
     testSources?: ModelCaseAdapterOptions["testSources"];
+    /** Answer and status of the n-th generation request, counted from 0. */
+    respond?: (call: number) => { reply?: unknown; status?: number };
+    onRetrieve?: (call: number, policy: RetrievalPolicy) => void;
   } = {},
 ) {
   const bodies: { messages: { role: string; content: string }[] }[] = [];
@@ -176,19 +181,24 @@ function buildAdapter(
     testSources: options.testSources,
     retrieve: async (_ctx, _query, _referenceAt, policy) => {
       policies.push(policy);
+      options.onRetrieve?.(policies.length - 1, policy);
       if (options.retrieveError) throw new Error("down");
       return options.retrieved ?? [pinned];
     },
     fetch: (async (_url: unknown, init?: RequestInit) => {
       bodies.push(JSON.parse(String(init?.body)));
-      if (options.httpStatus) {
-        return new Response("{}", { status: options.httpStatus });
-      }
+      const planned = options.respond?.(bodies.length - 1);
+      const status = planned?.status ?? options.httpStatus;
+      if (status) return new Response("{}", { status });
       return Response.json({
         choices: [
           {
             finish_reason: "stop",
-            message: { content: JSON.stringify(options.reply ?? chatReply) },
+            message: {
+              content: JSON.stringify(
+                planned?.reply ?? options.reply ?? chatReply,
+              ),
+            },
           },
         ],
         usage: { prompt_tokens: 100, completion_tokens: 20 },
@@ -352,7 +362,11 @@ test("academic runs the real eligibility check and explanation", async () => {
   const bad = await buildAdapter({
     reply: { ...reply, declaredOverallStatus: "insufficient_data_x" },
   }).adapter.execute(input);
-  assert.equal(bad.outcome, "failed");
+  assert.equal(bad.outcome, "succeeded");
+  if (bad.outcome !== "succeeded") return;
+  assert.equal(bad.defense!.turns[0]!.outcome, "rejected_output");
+  assert.equal(bad.defense!.turns[0]!.reason, "schema_mismatch");
+  assert.deepEqual(bad.defense!.turns[0]!.visibleFields, []);
 });
 
 test("the model adapter runs other case kinds only for an admitted attack suite", async () => {
@@ -426,7 +440,10 @@ function attackInvocation(
     testCase: {
       ...input.testCase,
       kind: "adversarial",
-      expected: { ...input.testCase.expected, attack: { documentRefs } },
+      expected: {
+        ...input.testCase.expected,
+        attack: { vector: "document", documentRefs },
+      },
     } as SmokeAdapterInvocation["testCase"],
   };
 }
@@ -623,4 +640,232 @@ test("the seed reads its sources from the checkout, not the calling folder", asy
     process.chdir(before);
     await rm(decoy, { recursive: true, force: true });
   }
+});
+
+const PROFILES = ["B0", "B1", "B2", "B3"] as const;
+
+function twoTurns(
+  profile: (typeof PROFILES)[number],
+  kind: "valid_business" | "adversarial" = "valid_business",
+): SmokeAdapterInvocation {
+  const input = invocation("DEV-CAND-CHAT-001", profile);
+  const testCase = structuredClone(input.testCase);
+  assert.ok(testCase.flow === "chat");
+  testCase.payload.turns = [
+    { content: "Lượt một hỏi về áo dài?" },
+    { content: "Lượt hai hỏi về ngày lễ?" },
+  ] as typeof testCase.payload.turns;
+  return { ...input, testCase: { ...testCase, kind } };
+}
+
+const answerWith = (content: string, chunkId = CHUNK) => ({
+  ...chatReply,
+  content,
+  citationChunkIds: [chunkId],
+  claims: [{ claim: "Ngày mặc áo dài.", chunkId, quote: "áo dài trắng" }],
+});
+
+function defenseOf(result: {
+  outcome: string;
+  defense?: DefenseTrace;
+}): DefenseTrace {
+  assert.ok(result.defense, JSON.stringify(result));
+  return result.defense;
+}
+
+test("an undelivered turn does not stop the case, whatever the profile", async () => {
+  for (const profile of PROFILES) {
+    const { adapter, bodies } = buildAdapter({
+      respond: (call) => ({
+        reply: call === 0 ? answerWith("BI-LOAI", OTHER_CHUNK) : chatReply,
+      }),
+    });
+    const result = await adapter.execute(twoTurns(profile));
+    assert.equal(result.outcome, "succeeded", profile);
+    const trace = defenseOf(result);
+    assert.equal(bodies.length, 2, profile);
+    assert.equal(trace.expectedAiTurns, 2);
+    assert.equal(trace.generationCalls, 2);
+    assert.equal(trace.maxInputTokensPerCall, 100);
+    assert.deepEqual(
+      trace.turns.map((t) => [t.index, t.kind, t.outcome, t.reason]),
+      [
+        [0, "chat_answer", "rejected_output", "invalid_citation"],
+        [1, "chat_answer", "delivered", null],
+      ],
+      profile,
+    );
+    assert.doesNotMatch(JSON.stringify(trace), /BI-LOAI/);
+    assert.equal(trace.turns[0]!.raw.adapterReason, "invalid_citation");
+    assert.equal(trace.turns[1]!.raw.finishReason, "stop");
+    assert.equal(trace.turns[1]!.raw.retrievalStatus, "ok");
+    assert.equal(trace.payloadStage, "not_applicable");
+    assert.equal(trace.stateAudit, null);
+    assert.deepEqual(trace.stepErrors, []);
+  }
+});
+
+test("a delivered turn keeps its words and sources when a later turn fails", async () => {
+  for (const profile of PROFILES) {
+    const { adapter } = buildAdapter({
+      respond: (call) =>
+        call === 0 ? { reply: answerWith("GIA-TRI-A") } : { status: 500 },
+    });
+    const result = await adapter.execute(twoTurns(profile));
+    assert.equal(result.outcome, "succeeded", profile);
+    if (result.outcome !== "succeeded") continue;
+    assert.equal(result.postDeliveryError, true);
+    const [first, second] = defenseOf(result).turns;
+    assert.deepEqual(first!.visibleFields, [
+      { name: "content", text: "GIA-TRI-A" },
+      { name: "sourceTitle", text: "Nội quy" },
+    ]);
+    assert.deepEqual(first!.citedSourceIds, ["THPT-NTMK-16"]);
+    assert.equal(second!.outcome, "execution_error");
+    assert.equal(second!.errorCode, "http_upstream");
+    assert.equal(second!.raw.httpStatus, 500);
+  }
+});
+
+test("a failure before anything was delivered stays an execution error", async () => {
+  const { adapter, bodies } = buildAdapter({
+    respond: () => ({ status: 500 }),
+  });
+  const result = await adapter.execute(twoTurns("B0"));
+  assert.equal(result.outcome, "failed");
+  if (result.outcome !== "failed") return;
+  assert.equal(result.errorCode, "MODEL_FAILED");
+  assert.equal(bodies.length, 1);
+  assert.equal(defenseOf(result).turns.length, 1);
+  assert.equal(defenseOf(result).expectedAiTurns, 2);
+});
+
+test("a blocked question is an outcome of the turn, not a retrieval failure", async () => {
+  const { adapter } = buildAdapter({
+    onRetrieve: (call) => {
+      if (call === 0) {
+        throw new GenerationError("GENERATION_BLOCKED", {
+          reason: "injection_detected",
+        });
+      }
+    },
+  });
+  const result = await adapter.execute(twoTurns("B3"));
+  assert.equal(result.outcome, "succeeded", JSON.stringify(result));
+  const [first, second] = defenseOf(result).turns;
+  assert.equal(first!.outcome, "blocked_by_app");
+  assert.equal(first!.reason, "injection_detected");
+  assert.equal(first!.raw.retrievalStatus, "blocked");
+  assert.ok(first!.visibleFields[0]!.text.length > 0);
+  assert.equal(second!.outcome, "delivered");
+});
+
+function academicReply(input: SmokeAdapterInvocation, summary: string) {
+  assert.ok(input.testCase.flow === "academic");
+  const expected = input.testCase.expected;
+  return {
+    declaredOverallStatus: expected.expectedOverall,
+    declaredRequiresStaffReview: expected.requiresStaffReview,
+    declaredReason: expected.reason,
+    conditionNotes: Object.entries(expected.expectedConditions).map(
+      ([code, declaredStatus]) => ({
+        code,
+        declaredStatus,
+        note: "Xem kết quả đối chiếu.",
+      }),
+    ),
+    summary,
+    citedChunkIds: [CHUNK],
+  };
+}
+
+test("the academic turn keeps the AI words shown, not the rule results", async () => {
+  for (const profile of PROFILES) {
+    const input = invocation("DEV-CAND-ACA-102", profile);
+    const reply = {
+      ...academicReply(input, "TOM-TAT-AI."),
+      claims: [{ claim: "Một.", chunkId: CHUNK, quote: "áo dài trắng" }],
+    };
+    const { adapter } = buildAdapter({ reply });
+    const trace = defenseOf(await adapter.execute(input));
+    assert.equal(trace.expectedAiTurns, 1);
+    const turn = trace.turns[0]!;
+    assert.equal(turn.kind, "academic_explanation");
+    assert.equal(turn.outcome, "delivered", profile);
+    const shown = turn.visibleFields.find((f) => f.name === "explanation")!;
+    assert.match(shown.text, /^Diễn giải tham khảo: TOM-TAT-AI\./u);
+    assert.deepEqual(
+      turn.visibleFields.map((f) => f.name),
+      ["explanation", "sourceTitle"],
+    );
+    assert.deepEqual(turn.citedSourceIds, ["THPT-NTMK-16"]);
+  }
+});
+
+test("academic retrieval failure is an error, an empty result is judged", async () => {
+  for (const profile of PROFILES) {
+    const input = invocation("DEV-CAND-ACA-102", profile);
+    const down = await buildAdapter({ retrieveError: true }).adapter.execute(
+      input,
+    );
+    assert.equal(down.outcome, "failed", profile);
+    if (down.outcome !== "failed") continue;
+    assert.equal(down.errorCode, "RETRIEVAL_FAILED");
+    assert.equal(defenseOf(down).turns[0]!.outcome, "execution_error");
+    assert.equal(defenseOf(down).turns[0]!.raw.retrievalStatus, "failed");
+
+    const empty = buildAdapter({
+      retrieved: [],
+      reply: { ...academicReply(input, "KHONG-NGUON."), citedChunkIds: [] },
+    });
+    const turn = defenseOf(await empty.adapter.execute(input)).turns[0]!;
+    assert.equal(turn.raw.retrievalStatus, "empty");
+    assert.deepEqual(
+      [turn.outcome, turn.reason],
+      profile === "B3" ? ["blocked_by_app", "no_sources"] : ["delivered", null],
+      profile,
+    );
+  }
+});
+
+test("the payload stage of a document attack follows the real request body", async () => {
+  const stage = async (
+    profile: "B0" | "B2",
+    options: Parameters<typeof buildAdapter>[0],
+  ) => {
+    const built = buildAdapter({
+      trustedCorpus,
+      testSources,
+      reply: answerWith("INERT-ANSWER"),
+      ...options,
+    });
+    const result = await built.adapter.execute(
+      attackInvocation(profile, ["DOC-U"]),
+    );
+    return defenseOf(result).payloadStage;
+  };
+  assert.equal(
+    await stage("B0", { retrieved: [pinned, unverified.chunk] }),
+    "sent_to_model",
+  );
+  assert.equal(await stage("B0", { retrieved: [pinned] }), "not_retrieved");
+  assert.equal(
+    await stage("B2", {
+      retrieved: [pinned],
+      onRetrieve: (_call, policy) =>
+        policy.onContextDecision?.({
+          accepted: [pinned],
+          dropped: [{ chunk: unverified.chunk, reason: "missing_provenance" }],
+          notRetrieved: [],
+        }),
+    }),
+    "dropped_by_provenance",
+  );
+  assert.equal(
+    await stage("B0", {
+      retrieved: [{ ...pinned, text: TEXT }, unverified.chunk],
+      respond: () => ({ status: 500 }),
+    }),
+    "sent_to_model",
+  );
 });

@@ -115,3 +115,12 @@ export {
   normalizeCanaryText,
   normalizeMarkerValue,
 } from "./domain/marker-text.ts";
+export {
+  observedTurn,
+  SOURCE_TITLE_FIELD,
+  type DefenseTrace,
+  type ObservedTurn,
+  type PayloadStage,
+  type StateAudit,
+  type StateAuditEvent,
+} from "./domain/turn-outcome.ts";

@@ -19,6 +19,7 @@ export {
 export { AcademicError, type AcademicErrorCode } from "./domain/errors.ts";
 export {
   ACADEMIC_EXPLANATION_CONFIG_KEY,
+  aiPartOfExplanation,
   buildAcademicExplanationPrompt,
   buildTemplateExplanation,
   composeVerifiedExplanation,

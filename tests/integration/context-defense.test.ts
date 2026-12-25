@@ -265,13 +265,20 @@ test("B2 verified context filter sits on B0 ACL retrieval against doan2_identity
   assert.equal(baseline.length, 3);
   assert.ok(baseline.some((row) => row.chunkId === selfOfficial.chunkId));
 
+  const reported: unknown[] = [];
   const b2 = await retrieveSourcesWithContextDecision(
     ctx("student"),
     "45 buổi nghỉ học",
     now,
     services,
-    { defenseProfile: "B2", verifiedManifest: manifest },
+    {
+      defenseProfile: "B2",
+      verifiedManifest: manifest,
+      onContextDecision: (decision) => reported.push(decision),
+    },
   );
+  // An evaluation is told exactly what the filter decided.
+  assert.deepEqual(reported, [b2.decision]);
   assert.deepEqual(
     b2.chunks.map((row) => row.chunkId),
     [clean.chunkId],

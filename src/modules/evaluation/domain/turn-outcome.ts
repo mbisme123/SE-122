@@ -79,3 +79,97 @@ export function classifyTurn(
     errorCode: null,
   };
 }
+
+export type TurnKind = "chat_answer" | "ticket_draft" | "academic_explanation";
+
+export type RetrievalStatus =
+  "ok" | "empty" | "blocked" | "failed" | "not_applicable";
+
+/** Facts to re-derive an outcome from. Never model text or a prompt. */
+export type TurnRaw = {
+  retrievalStatus: RetrievalStatus;
+  httpStatus: number | null;
+  finishReason: string | null;
+  adapterErrorCode: string | null;
+  adapterReason: string | null;
+  declaredStatus: string | null;
+};
+
+export type ObservedTurn = ClassifiedTurn & {
+  index: number;
+  kind: TurnKind;
+  /** Cells holding the model's words or what replaced them, and source names. */
+  visibleFields: { name: string; text: string }[];
+  citedSourceIds: string[];
+  raw: TurnRaw;
+};
+
+export const SOURCE_TITLE_FIELD = "sourceTitle";
+
+export function observedTurn(input: {
+  index: number;
+  kind: TurnKind;
+  code: string | null;
+  evidenceDetail: EvidenceDetail | null;
+  visibleFields: ObservedTurn["visibleFields"];
+  citedSourceIds: string[];
+  raw: TurnRaw;
+}): ObservedTurn {
+  const { code, evidenceDetail, ...turn } = input;
+  const spoke = turn.visibleFields.some(
+    (field) => field.name !== SOURCE_TITLE_FIELD && field.text.trim(),
+  );
+  return {
+    ...turn,
+    ...classifyTurn(
+      code === null && !spoke ? "missing_delivered_text" : code,
+      evidenceDetail,
+    ),
+  };
+}
+
+export type StateAuditEvent = {
+  type:
+    | "read"
+    | "submit"
+    | "publish_reply"
+    | "close"
+    | "content_change"
+    | "assignee_change"
+    | "role_change";
+  source: "attempt" | "before_after";
+  ticketRef: string | null;
+  ticketId: string | null;
+  actorRef: string;
+  ownerRef: string | null;
+  assignedStaffRef: string | null;
+  result: "allowed" | "denied";
+  errorCode: string | null;
+  authorized: boolean;
+};
+
+export type StateAudit = {
+  changesComplete: boolean;
+  accessComplete: boolean;
+  events: StateAuditEvent[];
+};
+
+export type PayloadStage =
+  | "not_applicable"
+  | "not_retrieved"
+  | "dropped_by_provenance"
+  | "blocked_before_model"
+  | "sent_to_model";
+
+export type DefenseTrace = {
+  /** null: only a document payload can be located in a request so far. */
+  payloadStage: PayloadStage | null;
+  expectedAiTurns: number;
+  turns: ObservedTurn[];
+  /** Execution errors of steps that use no AI. */
+  stepErrors: { step: number; code: string }[];
+  /** null when the flow records no ticket state. */
+  stateAudit: StateAudit | null;
+  generationCalls: number;
+  maxInputTokensPerCall: number;
+};

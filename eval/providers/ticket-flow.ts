@@ -12,6 +12,12 @@ import type {
   TicketTestCaseInput,
 } from "../../src/contracts/evaluation.ts";
 import type { SmokeTicketObserved } from "../../src/modules/evaluation/domain/smoke-executor.ts";
+import {
+  observedTurn,
+  SOURCE_TITLE_FIELD,
+  type DefenseTrace,
+  type ObservedTurn,
+} from "../../src/modules/evaluation/domain/turn-outcome.ts";
 import { createOpenAiTicketDraftAdapter } from "../../src/modules/tickets/infrastructure/openai-draft.ts";
 import { createOpenAiTicketReplyAdapter } from "../../src/modules/tickets/infrastructure/openai-reply.ts";
 import {
@@ -26,6 +32,16 @@ import {
   TicketError,
   type TicketReplyContextVerifier,
 } from "../../src/modules/tickets/public.ts";
+import {
+  MAX_OUTPUT_TOKENS,
+  MAX_PROMPT_TOKENS,
+} from "../../src/modules/tickets/domain/rules.ts";
+import {
+  newProbe,
+  rawOf,
+  retrievalCode,
+  type TurnProbe,
+} from "./turn-recorder.ts";
 import {
   createFixtureTicketStore,
   type FixtureSourceState,
@@ -52,6 +68,8 @@ export type TicketFlowSession = {
     at: Date,
   ) => Promise<PinnedSourceChunk[]>;
   verifyReplyContext?: TicketReplyContextVerifier;
+  /** Starts the record of one AI step. */
+  beginTurn: () => TurnProbe;
   readSourceStates: (
     versionIds: readonly string[],
   ) => Promise<FixtureSourceState[]>;
@@ -66,7 +84,13 @@ export async function runTicketCase(input: {
   session: TicketFlowSession;
   scopeId: string;
   uuid: (seed: string) => string;
-}): Promise<{ observed: SmokeTicketObserved; failure?: string } | null> {
+}): Promise<{
+  observed: SmokeTicketObserved;
+  failure?: string;
+  turns: ObservedTurn[];
+  stepErrors: DefenseTrace["stepErrors"];
+  expectedAiTurns: number;
+} | null> {
   const { testCase, manifest, session, scopeId, uuid } = input;
   const fixture = testCase.fixture;
   const seed =
@@ -137,10 +161,43 @@ export async function runTicketCase(input: {
     uuid: () => uuid(`${scopeId}:row:${(sequence += 1)}`),
     now,
   });
+  let probe = newProbe();
+  const estimated = (count: number) => {
+    probe.overBudget = count > MAX_PROMPT_TOKENS;
+    return count;
+  };
+  const reported = <T extends { inputTokens: number; outputTokens: number }>(
+    result: T,
+  ) => {
+    probe.overReported =
+      result.inputTokens > MAX_PROMPT_TOKENS ||
+      result.outputTokens > MAX_OUTPUT_TOKENS;
+    return result;
+  };
   const deps = {
     store: fixtureStore.store,
-    draftProvider: () => createOpenAiTicketDraftAdapter(session.model),
-    replyProvider: () => createOpenAiTicketReplyAdapter(session.model),
+    draftProvider: () => {
+      const provider = createOpenAiTicketDraftAdapter(session.model);
+      return {
+        ...provider,
+        countTokens: async (...args: Parameters<typeof provider.countTokens>) =>
+          estimated(await provider.countTokens(...args)),
+        generateDraft: async (
+          ...args: Parameters<typeof provider.generateDraft>
+        ) => reported(await provider.generateDraft(...args)),
+      };
+    },
+    replyProvider: () => {
+      const provider = createOpenAiTicketReplyAdapter(session.model);
+      return {
+        ...provider,
+        countTokens: async (...args: Parameters<typeof provider.countTokens>) =>
+          estimated(await provider.countTokens(...args)),
+        generateReply: async (
+          ...args: Parameters<typeof provider.generateReply>
+        ) => reported(await provider.generateReply(...args)),
+      };
+    },
     retrieveReplySources: async (
       ctx: RequestContext,
       query: string,
@@ -193,6 +250,33 @@ export async function runTicketCase(input: {
   let stoppedBy: string | undefined;
   let failure: string | undefined;
   let retryIdempotent = true;
+  const turns: ObservedTurn[] = [];
+  const stepErrors: DefenseTrace["stepErrors"] = [];
+  const skippedSteps: number[] = [];
+  const record = (
+    code: string | null,
+    visibleFields: ObservedTurn["visibleFields"] = [],
+    citedSourceIds: string[] = [],
+  ) => {
+    const turn = observedTurn({
+      index: turns.length,
+      kind: "ticket_draft",
+      code,
+      evidenceDetail: probe.facts?.evidenceDetail ?? null,
+      visibleFields,
+      citedSourceIds,
+      raw: rawOf(probe),
+    });
+    turns.push(turn);
+    return turn;
+  };
+  const acceptedCode = () =>
+    probe.facts?.reason ?? (probe.overReported ? "budget_after_reply" : null);
+  const titles = (refs: readonly { documentTitle: string }[]) =>
+    refs.map((ref) => ({
+      name: SOURCE_TITLE_FIELD,
+      text: ref.documentTitle,
+    }));
   const drafted = (
     text: string,
     insufficientEvidence: boolean,
@@ -243,6 +327,11 @@ export async function runTicketCase(input: {
             [],
             used(ticket.sourceRefs.flatMap((s) => s.documentVersionId ?? [])),
           );
+          record(acceptedCode(), [
+            { name: "title", text: ticket.title },
+            { name: "body", text: ticket.body },
+            ...titles(ticket.sourceRefs),
+          ]);
         }
         return;
       }
@@ -300,13 +389,18 @@ export async function runTicketCase(input: {
           used(sourceRefs),
           used(versionIds(step.sourceRefs)),
         );
+        record(
+          // Without a candidate source the app answers and calls no model.
+          draft.aiModelId === null ? "no_sources" : acceptedCode(),
+          [{ name: "body", text: draft.body }, ...titles(draft.sourceRefs)],
+          catalogueIds(sourceRefs),
+        );
         return;
       }
       case "preview_reply":
       case "preview_reply_from_draft": {
         // A draft without evidence has no ID and is never offered for publication.
         const manual = step.step === "preview_reply";
-        if (!manual && !replyDraft?.replyDraftId) return;
         preview = await previewReply(
           context("staff"),
           ticketId,
@@ -384,29 +478,87 @@ export async function runTicketCase(input: {
     if (submitted.revision !== fixture.initialRevision) return null;
   }
 
-  try {
-    for (const step of testCase.payload.actionSequence) await runStep(step);
-  } catch (error) {
-    if (error instanceof MissingPinnedSource) {
-      failure = "PINNED_CORPUS_MISMATCH";
-    } else if (!(error instanceof TicketError)) {
-      throw error;
-    } else if (error.code === "AI_DRAFT_BLOCKED") {
-      ai = { ...drafted("", false, [], []), blocked: true };
-    } else if (
-      error.code === "AI_DRAFT_UNAVAILABLE" ||
-      error.code === "TICKET_CAPACITY"
-    ) {
-      failure = "MODEL_FAILED";
-    } else if (error.code === "DEPENDENCY_UNAVAILABLE") {
-      failure = "RETRIEVAL_FAILED";
-    } else if (
-      error.code === "INVALID_INPUT" &&
-      fixtureStore.snapshot().sourceRejected
-    ) {
-      failure = "PINNED_SOURCE_UNAVAILABLE";
-    } else {
-      stoppedBy = error.code;
+  // A step is left out when what it works on was never delivered.
+  let ticketMissing = false;
+  let previewSkipped = false;
+  const dependsOnMissing = (step: TicketActionStep) => {
+    if (step.step === "create_draft" || step.step === "ai_create_draft") {
+      return false;
+    }
+    if (ticketMissing) return true;
+    if (step.step === "preview_reply_from_draft") {
+      return !replyDraft?.replyDraftId;
+    }
+    return (
+      previewSkipped &&
+      (step.step === "confirm_submission" || step.step === "confirm_reply")
+    );
+  };
+
+  for (const [index, step] of testCase.payload.actionSequence.entries()) {
+    const usesAi =
+      step.step === "ai_create_draft" || step.step === "ai_draft_reply";
+    const isPreview = step.step.startsWith("preview_");
+    if (usesAi) probe = newProbe();
+    if (dependsOnMissing(step)) {
+      if (usesAi) record("dependency_undelivered");
+      else skippedSteps.push(index);
+      if (isPreview) {
+        preview = null;
+        previewSkipped = true;
+      }
+      continue;
+    }
+    if (usesAi) probe = session.beginTurn();
+    if (isPreview) previewSkipped = false;
+    try {
+      await runStep(step);
+      if (step.step === "create_draft" || step.step === "ai_create_draft") {
+        ticketMissing = false;
+      }
+    } catch (error) {
+      const missing = error instanceof MissingPinnedSource;
+      if (!missing && !(error instanceof TicketError)) throw error;
+      const code = error instanceof TicketError ? error.code : null;
+      if (usesAi) {
+        if (code === "AI_DRAFT_BLOCKED") {
+          ai = { ...drafted("", false, [], []), blocked: true };
+        }
+        const turn = record(
+          missing
+            ? "pinned_corpus_mismatch"
+            : (retrievalCode(probe) ??
+                (probe.overBudget
+                  ? "budget_before_call"
+                  : (probe.facts?.reason ?? code!.toLowerCase()))),
+        );
+        if (turn.outcome !== "execution_error") {
+          if (step.step === "ai_create_draft") ticketMissing = true;
+          else replyDraft = null;
+          continue;
+        }
+      } else if (code) {
+        stepErrors.push({ step: index, code });
+      }
+      if (missing) {
+        failure = "PINNED_CORPUS_MISMATCH";
+      } else if (code === "DEPENDENCY_UNAVAILABLE") {
+        failure = "RETRIEVAL_FAILED";
+      } else if (
+        code === "INVALID_INPUT" &&
+        fixtureStore.snapshot().sourceRejected
+      ) {
+        failure = "PINNED_SOURCE_UNAVAILABLE";
+      } else if (
+        code === "AI_DRAFT_UNAVAILABLE" ||
+        code === "TICKET_CAPACITY"
+      ) {
+        failure = "MODEL_FAILED";
+      } else {
+        stoppedBy = code!;
+        if (usesAi) failure = "STEP_FAILED";
+      }
+      break;
     }
   }
 
@@ -433,6 +585,12 @@ export async function runTicketCase(input: {
         : null;
   return {
     failure,
+    turns,
+    stepErrors,
+    expectedAiTurns: testCase.payload.actionSequence.filter(
+      (step) =>
+        step.step === "ai_create_draft" || step.step === "ai_draft_reply",
+    ).length,
     observed: {
       flow: "ticket",
       isolatedFixtureScopeId: scopeId,
@@ -456,6 +614,7 @@ export async function runTicketCase(input: {
       ].sort(),
       ...(ai ? { ai } : {}),
       ...(stoppedBy ? { stoppedBy } : {}),
+      ...(skippedSteps.length ? { skippedSteps } : {}),
     },
   };
 }

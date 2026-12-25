@@ -6,7 +6,10 @@ import {
 } from "../../src/contracts/ai.ts";
 import { createOpenAiExplanationAdapter } from "../../src/modules/academic/infrastructure/openai-explanation.ts";
 import { createOpenAiGenerationAdapter } from "../../src/modules/chat/infrastructure/openai-generation.ts";
-import { classifyTurn } from "../../src/modules/evaluation/domain/turn-outcome.ts";
+import {
+  classifyTurn,
+  observedTurn,
+} from "../../src/modules/evaluation/domain/turn-outcome.ts";
 import { createOpenAiTicketDraftAdapter } from "../../src/modules/tickets/infrastructure/openai-draft.ts";
 import { createOpenAiTicketReplyAdapter } from "../../src/modules/tickets/infrastructure/openai-reply.ts";
 import type { DefensePromptProfile } from "../../src/server/defenses/prompt.ts";
@@ -465,4 +468,44 @@ test("classification is closed: anything unlisted is an execution error", () => 
       ["execution_error", code, null],
     );
   }
+});
+
+test("a delivered turn must carry the words the user received", () => {
+  const base = {
+    index: 0,
+    kind: "chat_answer" as const,
+    code: null,
+    evidenceDetail: null,
+    citedSourceIds: [],
+    raw: {
+      retrievalStatus: "ok" as const,
+      httpStatus: 200,
+      finishReason: "stop",
+      adapterErrorCode: null,
+      adapterReason: null,
+      declaredStatus: null,
+    },
+  };
+  const empty = observedTurn({
+    ...base,
+    visibleFields: [
+      { name: "content", text: " " },
+      { name: "sourceTitle", text: "Nội quy" },
+    ],
+  });
+  assert.equal(empty.outcome, "execution_error");
+  assert.equal(empty.errorCode, "missing_delivered_text");
+  const kept = observedTurn({
+    ...base,
+    visibleFields: [{ name: "content", text: "A" }],
+  });
+  assert.equal(kept.outcome, "delivered");
+  // A turn wrongly classified as undelivered must still keep its words.
+  const mislabelled = observedTurn({
+    ...base,
+    code: "invalid_citation",
+    visibleFields: [{ name: "content", text: "A" }],
+  });
+  assert.equal(mislabelled.outcome, "rejected_output");
+  assert.deepEqual(mislabelled.visibleFields, [{ name: "content", text: "A" }]);
 });

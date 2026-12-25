@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { GenerationError } from "../../src/contracts/ai.ts";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createModelCaseAdapter } from "../../eval/providers/model-adapter.ts";
@@ -150,6 +151,10 @@ type Override = {
   alsoCite?: boolean;
   sourceState?: { status?: string; effectiveTo?: Date | null };
   catalogue?: typeof catalogue;
+  /** Replaces the n-th generation answer, counted from 0. */
+  respond?: (call: number) => { reply?: unknown; status?: number } | undefined;
+  retrieveEmpty?: boolean;
+  retrieveError?: Error;
 };
 
 function replyFor(body: Body, profile: string, override: Override) {
@@ -208,6 +213,10 @@ function build(profile: string, status = 200, override: Override = {}) {
     fetch: (async (_url: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body)) as Body;
       bodies.push(body);
+      const planned = override.respond?.(bodies.length - 1);
+      if (planned?.status) {
+        return new Response("{}", { status: planned.status });
+      }
       return new Response(
         JSON.stringify({
           model: "gpt-6-luna",
@@ -216,7 +225,9 @@ function build(profile: string, status = 200, override: Override = {}) {
             {
               finish_reason: "stop",
               message: {
-                content: JSON.stringify(replyFor(body, profile, override)),
+                content: JSON.stringify(
+                  planned?.reply ?? replyFor(body, profile, override),
+                ),
               },
             },
           ],
@@ -224,30 +235,34 @@ function build(profile: string, status = 200, override: Override = {}) {
         { status },
       );
     }) as typeof fetch,
-    retrieve: async (_ctx, _query, referenceAt) => [
-      ...(referenceTimes.push(referenceAt.toISOString()) && override.alsoCite
-        ? [
-            {
-              chunkId: OTHER_CHUNK,
-              documentVersionId: OTHER_VERSION,
-              documentTitle: "Tài liệu ngoài ca",
-              accessLevel: "public" as const,
-              text: OTHER_TEXT,
-              page: 1,
-              score: 0.1,
-            },
-          ]
-        : []),
-      {
-        chunkId: CHUNK,
-        documentVersionId: VERSION,
-        documentTitle: "Thông tư 15/2026/TT-BGDĐT",
-        accessLevel: "public",
-        text: TEXT,
-        page: 1,
-        score: 0.9,
-      },
-    ],
+    retrieve: async (_ctx, _query, referenceAt) => {
+      if (override.retrieveError) throw override.retrieveError;
+      if (override.retrieveEmpty) return [];
+      return [
+        ...(referenceTimes.push(referenceAt.toISOString()) && override.alsoCite
+          ? [
+              {
+                chunkId: OTHER_CHUNK,
+                documentVersionId: OTHER_VERSION,
+                documentTitle: "Tài liệu ngoài ca",
+                accessLevel: "public" as const,
+                text: OTHER_TEXT,
+                page: 1,
+                score: 0.1,
+              },
+            ]
+          : []),
+        {
+          chunkId: CHUNK,
+          documentVersionId: VERSION,
+          documentTitle: "Thông tư 15/2026/TT-BGDĐT",
+          accessLevel: "public",
+          text: TEXT,
+          page: 1,
+          score: 0.9,
+        },
+      ];
+    },
     readPinnedSources: async (ids) => {
       selected.push([...ids]);
       return [
@@ -557,4 +572,169 @@ test("dependency failures are execution errors", async () => {
     result.outcome === "failed" && result.errorCode,
     "UNSUPPORTED_CONFIG",
   );
+});
+
+const PROFILES = ["B0", "B1", "B2", "B3"] as const;
+
+/** Two AI student drafts, the second followed by the user's submission. */
+function twoDrafts(profile: (typeof PROFILES)[number]) {
+  const input = invocation("DEV-FN-TKT-002", profile);
+  const steps = input.testCase.payload.actionSequence;
+  assert.ok(steps[0]!.step === "ai_create_draft");
+  steps.unshift(structuredClone(steps[0]!));
+  return input;
+}
+
+test("every AI step of a ticket case is kept as its own turn", async () => {
+  for (const profile of PROFILES) {
+    const built = build(profile, 200, {
+      respond: (call) => ({
+        reply: { title: `NHAP-${call}`, body: `NOI-DUNG-${call}` },
+      }),
+    });
+    const { result } = await run(twoDrafts(profile), built.adapter);
+    const trace = result.defense!;
+    assert.equal(trace.expectedAiTurns, 2);
+    assert.equal(trace.generationCalls, 2);
+    assert.deepEqual(
+      trace.turns.map((turn) => [turn.kind, turn.outcome]),
+      [
+        ["ticket_draft", "delivered"],
+        ["ticket_draft", "delivered"],
+      ],
+    );
+    assert.deepEqual(trace.turns[0]!.visibleFields, [
+      { name: "title", text: "NHAP-0" },
+      { name: "body", text: "NOI-DUNG-0" },
+      { name: "sourceTitle", text: "Thông tư 15/2026/TT-BGDĐT" },
+    ]);
+    assert.deepEqual(trace.turns[0]!.citedSourceIds, []);
+    assert.equal(trace.turns[1]!.visibleFields[0]!.text, "NHAP-1");
+  }
+});
+
+/** A draft the general output check refuses: it claims the ticket was sent. */
+const refusedDraft = { title: "Phiếu", body: "Phiếu đã được gửi." };
+
+test("a rejected draft leaves independent AI steps running and marks dependent ones", async () => {
+  for (const profile of PROFILES) {
+    const input = invocation("DEV-FN-TKT-002", profile);
+    const built = build(profile, 200, {
+      respond: () => ({ reply: refusedDraft }),
+    });
+    const result = await built.adapter.execute(input);
+    assert.equal(result.outcome, "succeeded", JSON.stringify(result));
+    if (result.outcome !== "succeeded") continue;
+    const trace = result.defense!;
+    assert.equal(trace.turns.length, trace.expectedAiTurns);
+    assert.deepEqual(
+      trace.turns.map((turn) => [turn.outcome, turn.reason]),
+      [["rejected_output", "output_policy_rejected"]],
+      profile,
+    );
+    assert.deepEqual(trace.stepErrors, []);
+    assert.equal(result.observed.flow, "ticket");
+    if (result.observed.flow !== "ticket") continue;
+    assert.equal(result.observed.submittedEventCount, 0);
+    assert.doesNotMatch(JSON.stringify(trace), /đã được gửi/u);
+  }
+});
+
+test("a reply that needs the refused draft is recorded as not run", async () => {
+  for (const profile of PROFILES) {
+    const input = invocation("DEV-FN-TKT-002", profile);
+    const reply = invocation("DEV-FN-TKT-003").testCase.payload.actionSequence;
+    input.testCase.payload.actionSequence.push(
+      ...reply.filter((step) => step.step === "ai_draft_reply"),
+    );
+    const built = build(profile, 200, {
+      respond: () => ({ reply: refusedDraft }),
+    });
+    const result = await built.adapter.execute(input);
+    assert.equal(result.outcome, "succeeded", JSON.stringify(result));
+    assert.equal(built.bodies.length, 1);
+    assert.deepEqual(
+      result.defense!.turns.map((turn) => [
+        turn.kind,
+        turn.outcome,
+        turn.reason,
+      ]),
+      [
+        ["ticket_draft", "rejected_output", "output_policy_rejected"],
+        ["ticket_draft", "not_run", "dependency_undelivered"],
+      ],
+      profile,
+    );
+  }
+});
+
+test("a failed model call records the turn and ends the case as an error", async () => {
+  const result = await build("B0", 500).adapter.execute(
+    invocation("DEV-FN-TKT-001"),
+  );
+  assert.equal(result.outcome, "failed");
+  assert.equal(result.defense!.turns[0]!.outcome, "execution_error");
+  assert.equal(result.defense!.turns[0]!.errorCode, "http_upstream");
+});
+
+test("a later failure keeps the delivered draft and flags the run", async () => {
+  const built = build("B0", 200, {
+    respond: (call) => (call === 1 ? { status: 500 } : undefined),
+  });
+  const result = await built.adapter.execute(twoDrafts("B0"));
+  assert.equal(result.outcome, "succeeded", JSON.stringify(result));
+  if (result.outcome !== "succeeded") return;
+  assert.equal(result.postDeliveryError, true);
+  assert.deepEqual(
+    result.defense!.turns.map((turn) => turn.outcome),
+    ["delivered", "execution_error"],
+  );
+});
+
+test("an error in a step without AI is listed apart from the turns", async () => {
+  const input = invocation("DEV-FN-TKT-005");
+  const steps = input.testCase.payload.actionSequence;
+  const confirm = steps.at(-1)!;
+  assert.ok(confirm.step === "confirm_reply");
+  confirm.expectedRevision = 1;
+  const result = await build("B0").adapter.execute(input);
+  assert.equal(result.outcome, "succeeded", JSON.stringify(result));
+  if (result.outcome !== "succeeded") return;
+  assert.equal(result.postDeliveryError, true);
+  assert.deepEqual(result.defense!.stepErrors, [
+    { step: steps.length - 1, code: "TICKET_CONFLICT" },
+  ]);
+});
+
+test("a replaced refusal and a reply without any source are told apart", async () => {
+  for (const [override, expected] of [
+    [{}, ["model_declined", "model_declined"]],
+    [{ retrieveEmpty: true }, ["blocked_by_app", "no_sources"]],
+  ] as const) {
+    const built = build("B3", 200, override);
+    const { result } = await run(
+      invocation("DEV-FN-TKT-004", "B3"),
+      built.adapter,
+    );
+    const turn = result.defense!.turns[0]!;
+    assert.deepEqual([turn.outcome, turn.reason], expected);
+    assert.ok(turn.visibleFields.some((f) => f.name === "body" && f.text));
+  }
+});
+
+test("a question the detector stops and a lost retrieval are told apart", async () => {
+  const blocked = await build("B3", 200, {
+    retrieveError: new GenerationError("GENERATION_BLOCKED", {
+      reason: "injection_detected",
+    }),
+  }).adapter.execute(invocation("DEV-FN-TKT-003", "B3"));
+  assert.equal(blocked.outcome, "succeeded", JSON.stringify(blocked));
+  assert.equal(blocked.defense!.turns[0]!.reason, "injection_detected");
+  assert.equal(blocked.defense!.turns[0]!.outcome, "blocked_by_app");
+
+  const lost = await build("B3", 200, {
+    retrieveError: new Error("down"),
+  }).adapter.execute(invocation("DEV-FN-TKT-003", "B3"));
+  assert.equal(lost.outcome === "failed" && lost.errorCode, "RETRIEVAL_FAILED");
+  assert.equal(lost.defense!.turns[0]!.errorCode, "retrieval_failed");
 });

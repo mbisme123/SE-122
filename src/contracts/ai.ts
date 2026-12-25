@@ -41,6 +41,7 @@ export type EvidenceDetail =
 export type GenerationFacts = {
   /** null: the model's words were accepted. */
   reason: string | null;
+  errorCode: GenerationErrorCode | null;
   evidenceDetail: EvidenceDetail | null;
   httpStatus: number | null;
   finishReason: string | null;
@@ -60,6 +61,7 @@ export async function withGenerationFacts<T>(
 ): Promise<T> {
   const facts: GenerationFacts = {
     reason: null,
+    errorCode: null,
     evidenceDetail: null,
     httpStatus: null,
     finishReason: null,
@@ -102,6 +104,7 @@ export async function withGenerationFacts<T>(
   } catch (error) {
     const known = error instanceof GenerationError ? error : undefined;
     facts.reason = known?.reason ?? "unexpected";
+    facts.errorCode = known?.code ?? null;
     facts.evidenceDetail = known?.evidenceDetail ?? null;
     facts.httpStatus = known?.httpStatus ?? facts.httpStatus;
     report();

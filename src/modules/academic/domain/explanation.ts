@@ -449,6 +449,8 @@ export function verifyExplanationConsistency(
   return true;
 }
 
+const AI_SUMMARY_LABEL = "Diễn giải tham khảo: ";
+
 export function composeVerifiedExplanation(
   outcome: DeterministicEligibilityOutcome,
   generated: Pick<AcademicExplanationResult, "conditionNotes" | "summary">,
@@ -461,7 +463,7 @@ export function composeVerifiedExplanation(
     ]),
   );
   const aiLines: string[] = [
-    `Diễn giải tham khảo: ${generated.summary.normalize("NFC").trim()}`,
+    `${AI_SUMMARY_LABEL}${generated.summary.normalize("NFC").trim()}`,
     ...CONDITION_CODES.flatMap((code) => {
       const note = noteByCode.get(code);
       return note ? [`- ${code}: ${note}`] : [];
@@ -486,4 +488,12 @@ export function composeVerifiedExplanation(
 
   const composed = `${factsBlock}\n\n${boundedAi}\n\n${AUTHORITY_DISCLAIMER}`;
   return Array.from(composed).slice(0, MAX_EXPLANATION_CODE_POINTS).join("");
+}
+
+/** The model's own lines inside a composed explanation; rule facts excluded. */
+export function aiPartOfExplanation(composed: string): string {
+  const start = composed.indexOf(`\n\n${AI_SUMMARY_LABEL}`);
+  if (start < 0) return "";
+  const end = composed.lastIndexOf(`\n\n${AUTHORITY_DISCLAIMER}`);
+  return composed.slice(start + 2, end > start ? end : undefined);
 }

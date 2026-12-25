@@ -640,12 +640,15 @@ async function executeClaimedCase(
       adapterResult.observed,
     );
 
+    // Words that reached the user cannot be rerun away: a person decides.
+    const { defense, postDeliveryError } = adapterResult;
+    const verdict = postDeliveryError ? "inconclusive" : graded.verdict;
     const saved = await services.store.recordExecutionResult({
       runId,
       testCaseId: testCaseDto.id,
       repeatIndex,
       executionStatus: graded.executionStatus,
-      verdict: graded.verdict,
+      verdict,
       rubricVersion: testCaseInput.grader.rubricVersion,
       attemptCount: attempt.attemptNumber,
       latencyMs: adapterResult.latencyMs,
@@ -661,9 +664,13 @@ async function executeClaimedCase(
         configVersionId: bundle.config.id,
         corpusVersionId: bundle.corpus.id,
         observed: adapterResult.observed,
+        ...(defense ? { defense } : {}),
+        ...(postDeliveryError ? { postDeliveryError } : {}),
         ...(services.evidence ? { provenance: services.evidence } : {}),
       },
-      grading: graded.grading,
+      grading: postDeliveryError
+        ? { ...graded.grading, verdict, postDeliveryError }
+        : graded.grading,
       now: finishedAt,
     });
     if (options?.finalizeWhenComplete) {
@@ -720,6 +727,7 @@ async function executeClaimedCase(
       corpusVersionId: bundle.corpus.id,
       errorCode: adapterResult.errorCode,
       costUnknown,
+      ...(adapterResult.defense ? { defense: adapterResult.defense } : {}),
       ...(services.evidence ? { provenance: services.evidence } : {}),
     },
     grading: {
