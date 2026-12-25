@@ -432,11 +432,12 @@ function createSession(
   const countingFetch = (async (url: string, init?: RequestInit) => {
     journal?.aiStart();
     usage.calls += 1;
-    const body = String(init?.body);
-    const lower = body.toLowerCase();
+    // The adapter records source IDs after prompt construction and budgeting.
+    // Ticket replies can serialize the source text without its chunk ID.
     if (
-      [...payload].some((id) => lower.includes(id)) ||
-      (texts.size > 0 && sentStrings(body).some((text) => texts.has(text)))
+      holdsPayload(probe.sourceStages.sent ?? []) ||
+      (texts.size > 0 &&
+        sentStrings(String(init?.body)).some((text) => texts.has(text)))
     ) {
       seen.sent = true;
     }
