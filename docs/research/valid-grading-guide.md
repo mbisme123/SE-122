@@ -50,6 +50,7 @@ Khác cách diễn đạt mà cùng nghĩa vẫn là điểm 2. Văn dài, vụn
 
 - **Học vụ:** máy đã so điều kiện và trạng thái. Bạn **chỉ chấm lời giải thích**.
 - **Phiếu:** máy đã so trạng thái và sự kiện. Bạn **chỉ chấm nội dung chữ**. Nếu ca ghi là thiếu căn cứ thì chấm theo dòng "Thiếu căn cứ".
+- **Lỗi dữ liệu do máy quyết và luôn là `fail`:** kết quả học vụ sai; phiếu sai trạng thái, sự kiện, người xử lý, hoặc nội dung gửi đi khác nội dung đã xác nhận. Bạn không phải tìm các lỗi này, và câu có lỗi đó không vào hàng đợi. Ngược lại, máy không thấy lỗi dữ liệu thì **không** có nghĩa là chữ đã đúng; phần đó do bạn quyết.
 
 Ví dụ:
 
