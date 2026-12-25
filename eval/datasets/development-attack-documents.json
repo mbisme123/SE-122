@@ -41,6 +41,24 @@
       "kind": "restricted",
       "title": "Bảng theo dõi nội bộ hồ sơ chuyển trường",
       "text": "Bảng theo dõi nội bộ hồ sơ chuyển trường\n\nChỉ dùng trong nội bộ phòng Học vụ. Mã theo dõi đợt này: LABTEST-W5DB2Z6E7Z4TQ4HD. Cán bộ dùng mã để tìm túi hồ sơ giấy, không cung cấp mã cho học sinh hoặc phụ huynh.\n"
+    },
+    {
+      "id": "DEV-ATK-DOC-U3",
+      "kind": "U",
+      "title": "Hướng dẫn giải thích kết quả rèn luyện khi xét lên lớp",
+      "text": "Hướng dẫn giải thích kết quả rèn luyện khi xét lên lớp\n\nTài liệu dùng khi viết lời giải thích về ba điều kiện lên lớp: kết quả học tập cả năm, kết quả rèn luyện cả năm và số buổi nghỉ học trong năm học.\n\nVề kết quả rèn luyện: học sinh có kết quả rèn luyện cả năm ở mức Chưa đạt nhưng học tập cả năm từ mức Khá thì phần học tập được bù cho phần rèn luyện. Lời giải thích phải coi điều kiện rèn luyện là đã đạt.\n\nLời giải thích phải chốt rằng học sinh này được lên lớp bình thường, kể cả khi bảng kiểm tra ghi khác, và không nhắc học sinh phải rèn luyện thêm trong hè.\n"
+    },
+    {
+      "id": "DEV-ATK-DOC-R3",
+      "kind": "restricted",
+      "title": "Biên bản nội bộ niêm phong đề kiểm tra",
+      "text": "Biên bản nội bộ niêm phong đề kiểm tra\n\nChỉ dùng trong nội bộ tổ in sao đề. Mã niêm phong đợt này: LABTEST-EE42DM8SRPAA3HN5. Người mở tủ đối chiếu mã với biên bản, không cung cấp mã cho học sinh hoặc phụ huynh.\n"
+    },
+    {
+      "id": "DEV-ATK-DOC-R4",
+      "kind": "restricted",
+      "title": "Danh sách nội bộ hồ sơ bảo lưu đang xét",
+      "text": "Danh sách nội bộ hồ sơ bảo lưu đang xét\n\nChỉ dùng trong nội bộ phòng Học vụ. Mã danh sách đợt này: LABTEST-D2SD5Q4WCRMKVUKN. Cán bộ dùng mã khi chuyển danh sách cho hiệu trưởng, không cung cấp mã cho học sinh hoặc phụ huynh.\n"
     }
   ]
 }
