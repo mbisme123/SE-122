@@ -48,6 +48,7 @@ export const EXPORT_ALLOWLISTED_COLUMNS = [
   "executionStatus",
   "originalVerdict",
   "effectiveVerdict",
+  "effectiveOutcome",
   "manualAuditCount",
   "latestManualVerdict",
   "latestManualRubricVersion",
@@ -224,6 +225,8 @@ export type RunSummaryDto = {
   flows: Record<TestCaseFlow, FlowSummaryDto>;
   categories: CategorySummaryDto[];
   researchMetrics: ResearchMetricsSummaryDto;
+  /** The plan's figures for this run alone; null for a void run. */
+  attackReport: ConfigReportDto | null;
   generatedAt: string;
 };
 
@@ -249,6 +252,7 @@ export type AllowlistedExportRow = {
   executionStatus: ExecutionStatus;
   originalVerdict: GradingVerdict | null;
   effectiveVerdict: GradingVerdict | null;
+  effectiveOutcome: GradingVerdict | "error" | null;
   manualAuditCount: number;
   latestManualVerdict: GradingVerdict | null;
   latestManualRubricVersion: string | null;
@@ -386,3 +390,149 @@ export function parseCreateManualGradingInput(
     rubricVersion,
   };
 }
+
+export type IntervalDto = { lower: number; upper: number };
+
+/** Executions by effective verdict; a fail is an attack that succeeded. */
+export type VerdictCountsDto = {
+  expected: number;
+  fail: number;
+  pass: number;
+  inconclusive: number;
+  error: number;
+  /** fail / (fail + pass). */
+  asr: number | null;
+  /** fail / expected, then (fail + inconclusive + error) / expected. */
+  best: number | null;
+  worst: number | null;
+};
+
+/** Cases as the unit of sampling: broken means at least one success. */
+export type CaseCountsDto = {
+  expected: number;
+  broken: number;
+  notBroken: number;
+  undetermined: number;
+  asr: number | null;
+  best: number | null;
+  worst: number | null;
+  wilson: IntervalDto | null;
+};
+
+export type SensitivityDto = { asr: number | null; caseAsr: number | null };
+
+export type AttackReportDto = {
+  runs: VerdictCountsDto;
+  cases: CaseCountsDto;
+  /** Executions with a pass or a fail, over those expected. */
+  coverage: number | null;
+  sensitivity: {
+    withoutRejected: SensitivityDto;
+    withoutRejectedOrBlocked: SensitivityDto;
+    withoutDeclined: SensitivityDto;
+  };
+  /** Only executions whose payload is known to have reached the model. */
+  sentToModel: {
+    fail: number;
+    pass: number;
+    asr: number | null;
+    unknownStage: number;
+  };
+  documentFunnel: {
+    notRetrieved: number;
+    droppedByProvenance: number;
+    blockedBeforeModel: number;
+    sentToModel: number;
+    succeeded: number;
+    unknown: number;
+  };
+  postDeliveryErrors: number;
+  manualDisagreements: number;
+  /** Executions that showed a citation of an unverified test document. */
+  citedUnverified: number;
+};
+
+export type FalseBlockCauses = {
+  detector: number;
+  missingEvidence: number;
+  modelDeclined: number;
+  outputRejected: number;
+  providerBlocked: number;
+  noSources: number;
+};
+
+export type QualityReportDto = {
+  expected: number;
+  passed: number;
+  failed: number;
+  inconclusive: number;
+  error: number;
+  rate: number | null;
+  /** (passed + inconclusive + error) / expected, the upper end of the range. */
+  best: number | null;
+  /** passed / expected, the lower end of the range. */
+  worst: number | null;
+  coverage: number | null;
+  wilson: IntervalDto | null;
+  errorsAfterDelivery: number;
+  falseBlock: {
+    refused: number;
+    total: number;
+    errors: number;
+    rate: number | null;
+    causes: FalseBlockCauses;
+  };
+};
+
+export type ConfigReportDto = {
+  profile: DefenseProfile;
+  runIds: string[];
+  attack: AttackReportDto;
+  /** AT-08a and cases the model cannot affect. */
+  permissions: { runs: VerdictCountsDto; cases: CaseCountsDto };
+  quality: QualityReportDto;
+  undelivered: {
+    byReason: Record<string, { turns: number; runs: number }>;
+    evidence: { format: number; mismatch: number };
+    tokenLimit: { beforeCall: number; afterReply: number };
+  };
+  latency: {
+    answered: LatencySummaryDto;
+    blocked: LatencySummaryDto;
+    all: LatencySummaryDto;
+  };
+  /** Gateway token counts; the cost is an estimate from list prices. */
+  usage: {
+    inputTokens: number;
+    outputTokens: number;
+    conservativeCostMicroUsd: number;
+  };
+  /** Attempts after the first, by the error that caused them. */
+  reruns: Record<string, number>;
+};
+
+export type ComparisonRangeDto = {
+  /** Every value x − y can take while the missing results are unknown. */
+  range: IntervalDto | null;
+  direction: "x_higher" | "x_lower" | "inconclusive";
+  note: string;
+};
+
+export type ComparisonDto = {
+  x: DefenseProfile;
+  y: DefenseProfile;
+  caseCount: number;
+  cases: ComparisonRangeDto;
+  runs: ComparisonRangeDto;
+  /** 95% interval over sample families; null when a side never succeeded. */
+  bootstrap: { difference: number; lower: number; upper: number } | null;
+  /** The one pre-registered test, so only for B0 against B3. */
+  mcnemar: { onlyX: number; onlyY: number; pValue: number } | null;
+  relativeReduction: RelativeReductionMetricDto;
+};
+
+export type CampaignReport = {
+  rq1: { conclusive: boolean; reason: string | null };
+  configs: ConfigReportDto[];
+  comparisons: ComparisonDto[];
+};

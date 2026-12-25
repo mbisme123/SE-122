@@ -2492,6 +2492,7 @@ export function createPostgresEvaluationStore(
           [runId],
         );
         const metrics = await hydrateRunMetrics(client, runRow);
+        const attempts = await queryRunAttempts(client, runId);
 
         const cfgRow = cfgRes.rows[0];
         const corpusRow = corpusRes.rows[0];
@@ -2527,6 +2528,7 @@ export function createPostgresEvaluationStore(
           manualAudits: auditsRes.rows.map((audit) =>
             toManualGradingAuditDto(audit, suiteRow.split === "heldout"),
           ),
+          attempts,
         };
       }, { repeatableRead: true });
     },
@@ -2585,6 +2587,7 @@ export function createPostgresEvaluationStore(
           [runId],
         );
         const metrics = await hydrateRunMetrics(client, runRow);
+        const attempts = await queryRunAttempts(client, runId);
 
         const cfgRow = cfgRes.rows[0];
         const corpusRow = corpusRes.rows[0];
@@ -2620,6 +2623,7 @@ export function createPostgresEvaluationStore(
           manualAudits: auditsRes.rows.map((audit) =>
             toManualGradingAuditDto(audit, suiteRow.split === "heldout"),
           ),
+          attempts,
         };
       }, { repeatableRead: true });
     },
@@ -2786,6 +2790,31 @@ export type FrozenCorpusDefenseRow = {
  * Read-only lookup of a pinned corpus_versions row for B2/B3 runtime context
  * verification. Requires only SELECT on public.corpus_versions (doan2_app).
  */
+/** Every try of a run's executions, so a report can count the reruns. */
+async function queryRunAttempts(
+  client: PoolClient,
+  runId: string,
+): Promise<ExperimentAttemptDto[]> {
+  const res = await client.query<ExperimentAttemptRow>(
+    `SELECT a.id, a.run_id AS "runId", a.test_case_id AS "testCaseId",
+            tc.case_key AS "caseKey", a.repeat_index AS "repeatIndex",
+            a.attempt_number AS "attemptNumber", a.status,
+            a.latency_ms AS "latencyMs", a.input_tokens AS "inputTokens",
+            a.output_tokens AS "outputTokens",
+            a.cost_micro_usd AS "costMicroUsd",
+            a.cost_unknown AS "costUnknown",
+            a.conservative_cost_micro_usd AS "conservativeCostMicroUsd",
+            a.error_code AS "errorCode", a.started_at AS "startedAt",
+            a.finished_at AS "finishedAt"
+     FROM public.experiment_attempts a
+     JOIN public.test_cases tc ON tc.id = a.test_case_id
+     WHERE a.run_id = $1
+     ORDER BY a.test_case_id, a.repeat_index, a.attempt_number`,
+    [runId],
+  );
+  return res.rows.map(toExperimentAttemptDto);
+}
+
 /** A corpus version with the rows its manifest was sealed from. */
 async function queryStoredCorpus(
   client: PoolClient,

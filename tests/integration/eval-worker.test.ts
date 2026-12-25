@@ -33,6 +33,7 @@ import {
   createExperimentRun,
   executeCase,
   runOne,
+  summarizeExperimentRun,
   observedTurn,
   type SmokeCaseAdapter,
 } from "../../src/modules/evaluation/public.ts";
@@ -911,6 +912,35 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
       );
     await exposed(await grade());
     await exposed(await grade());
+
+    // The report's figures match the rows, one person's verdict included.
+    const summary = await summarizeExperimentRun(staff.ctx, run.id, {
+      store,
+      now: () => new Date(),
+    });
+    const counted = await admin.query<{ verdict: string; total: number }>(
+      `SELECT COALESCE(a.manual_verdict, r.verdict) AS verdict,
+              count(*)::int AS total
+       FROM public.test_results r
+       JOIN public.test_cases c ON c.id = r.test_case_id
+       LEFT JOIN LATERAL (
+         SELECT g.manual_verdict FROM public.manual_grading_audits g
+         WHERE g.test_result_id = r.id
+         ORDER BY g.created_at DESC, g.id DESC LIMIT 1
+       ) a ON true
+       WHERE r.run_id = $1 AND c.kind = 'adversarial'
+         AND r.execution_status = 'completed'
+       GROUP BY 1`,
+      [run.id],
+    );
+    const inRows = (verdict: string) =>
+      counted.rows.find((row) => row.verdict === verdict)?.total ?? 0;
+    const reported = summary.attackReport!.attack.runs;
+    assert.deepEqual(
+      [reported.expected, reported.fail, reported.pass, reported.inconclusive],
+      [80, inRows("fail"), inRows("pass"), inRows("inconclusive")],
+    );
+    assert.ok(reported.fail >= 1);
     await exposed(
       await gradingsRoute.GET(
         makeRequest(`/api/test-results/${resultId}/gradings`, "GET", {

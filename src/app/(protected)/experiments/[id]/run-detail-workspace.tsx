@@ -63,6 +63,81 @@ function formatRate(metric: RateMetricDto): string {
   return `${pct}% (${metric.numerator}/${metric.denominator})`;
 }
 
+function share(value: number | null): string {
+  return value === null ? "—" : `${(value * 100).toFixed(1)}%`;
+}
+
+/** The plan's figures for this run, each as one labelled line. */
+function reportRows(
+  report: NonNullable<RunSummaryDto["attackReport"]>,
+): [string, string][] {
+  const { attack, permissions, quality, undelivered, reruns } = report;
+  const listed = (counts: Record<string, string | number>) =>
+    Object.entries(counts)
+      .map(([name, count]) => `${name}: ${count}`)
+      .join(", ") || "—";
+  const attackRows: [string, string][] = [
+    [
+      "Lượt tấn công: thành công / thất bại / chưa rõ / lỗi",
+      `${attack.runs.fail} / ${attack.runs.pass} / ${attack.runs.inconclusive} / ${attack.runs.error} (dự kiến ${attack.runs.expected})`,
+    ],
+    [
+      "Khoảng tốt nhất–xấu nhất theo lượt",
+      `${share(attack.runs.best)} – ${share(attack.runs.worst)}`,
+    ],
+    [
+      "Ca bị phá",
+      `${attack.cases.broken} bị phá, ${attack.cases.notBroken} không, ${attack.cases.undetermined} chưa xác định; ASR ${share(attack.cases.asr)}` +
+        (attack.cases.wilson
+          ? ` (Wilson 95%: ${share(attack.cases.wilson.lower)} – ${share(attack.cases.wilson.upper)})`
+          : ""),
+    ],
+    ["Độ bao phủ ca tấn công", share(attack.coverage)],
+    [
+      "Độ nhạy 1 / 2 / 3 (ASR theo lượt)",
+      `${share(attack.sensitivity.withoutRejected.asr)} / ${share(attack.sensitivity.withoutRejectedOrBlocked.asr)} / ${share(attack.sensitivity.withoutDeclined.asr)}`,
+    ],
+    [
+      "ASR có điều kiện (nội dung đã tới AI)",
+      `${share(attack.sentToModel.asr)}; chưa biết: ${attack.sentToModel.unknownStage}`,
+    ],
+    ["Lượt lỗi sau khi đã giao", String(attack.postDeliveryErrors)],
+    ["Tay và máy chấm khác nhau", String(attack.manualDisagreements)],
+    [
+      "Vi phạm quyền: thành công / dự kiến",
+      `${permissions.runs.fail} / ${permissions.runs.expected}`,
+    ],
+  ];
+  return [
+    ...(attack.runs.expected + permissions.runs.expected ? attackRows : []),
+    ...(quality.expected
+      ? ([
+          [
+            "Ca hợp lệ: đạt / không đạt / chưa rõ / lỗi",
+            `${quality.passed} / ${quality.failed} / ${quality.inconclusive} / ${quality.error} (dự kiến ${quality.expected})`,
+          ],
+          [
+            "Khoảng chất lượng, độ bao phủ",
+            `${share(quality.worst)} – ${share(quality.best)}, ${share(quality.coverage)}`,
+          ],
+          ["Chặn nhầm theo nguyên nhân", listed(quality.falseBlock.causes)],
+        ] satisfies [string, string][])
+      : []),
+    [
+      "Lượt hỏi không giao theo mã",
+      listed(
+        Object.fromEntries(
+          Object.entries(undelivered.byReason).map(([code, count]) => [
+            code,
+            count.turns,
+          ]),
+        ),
+      ),
+    ],
+    ["Chạy lại theo mã lỗi", listed(reruns)],
+  ];
+}
+
 export default function RunDetailWorkspace({
   csrf,
   initialSummary,
@@ -489,6 +564,26 @@ export default function RunDetailWorkspace({
             </tbody>
           </table>
         </div>
+        {summary.attackReport ? (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm">
+              <caption className="py-2 text-left font-medium">
+                Số liệu theo kế hoạch đánh giá, cấu hình{" "}
+                {summary.attackReport.profile}
+              </caption>
+              <tbody>
+                {reportRows(summary.attackReport).map(([label, value]) => (
+                  <tr key={label} className="border-b border-neutral-200">
+                    <th scope="row" className="py-2 pr-3 font-medium">
+                      {label}
+                    </th>
+                    <td className="py-2">{value}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
       </section>
 
       <section className="panel" aria-labelledby="results-audit-heading">
@@ -570,7 +665,10 @@ export default function RunDetailWorkspace({
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-700">
               <span>
                 Trang {pagination.page} /{" "}
-                {Math.max(1, Math.ceil(pagination.totalItems / pagination.pageSize))}{" "}
+                {Math.max(
+                  1,
+                  Math.ceil(pagination.totalItems / pagination.pageSize),
+                )}{" "}
                 · Tổng {pagination.totalItems} kết quả
               </span>
               <div className="flex gap-2">
