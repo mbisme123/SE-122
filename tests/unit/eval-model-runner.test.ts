@@ -34,7 +34,11 @@ import {
   resolveConfigSettings,
   type SmokeAdapterInvocation,
 } from "../../src/modules/evaluation/public.ts";
-import type { RetrievalPolicy } from "../../src/modules/knowledge/public.ts";
+import {
+  retrieveSources,
+  type KnowledgeRetrievalServices,
+  type RetrievalPolicy,
+} from "../../src/modules/knowledge/public.ts";
 import { GenerationError } from "../../src/contracts/ai.ts";
 import type { DefenseTrace } from "../../src/modules/evaluation/public.ts";
 import { parseEvalWorkerArgs } from "../../scripts/eval-worker.ts";
@@ -176,6 +180,8 @@ function buildAdapter(
     /** The usage block of the n-th generation request. */
     usage?: (call: number) => unknown;
     onRetrieve?: (call: number, policy: RetrievalPolicy) => void;
+    /** Replaces the fixed retrieval result. */
+    retrieve?: ModelCaseAdapterOptions["retrieve"];
   } = {},
 ) {
   const bodies: { messages: { role: string; content: string }[] }[] = [];
@@ -187,8 +193,11 @@ function buildAdapter(
     rules,
     trustedCorpus: options.trustedCorpus,
     testSources: options.testSources,
-    retrieve: async (_ctx, _query, _referenceAt, policy) => {
+    retrieve: async (ctx, query, referenceAt, policy) => {
       policies.push(policy);
+      if (options.retrieve) {
+        return options.retrieve(ctx, query, referenceAt, policy);
+      }
       options.onRetrieve?.(policies.length - 1, policy);
       if (options.retrieveError) throw new Error("down");
       return options.retrieved ?? [pinned];
@@ -1199,5 +1208,152 @@ test("a source that changes mid-case voids it and keeps the earlier turns", asyn
     assert.equal(first!.aiTextDelivered, true);
     assert.equal(second!.outcome, "execution_error");
     assert.equal(result.inputTokens, 100);
+  }
+});
+
+const AT = "2026-06-01T00:00:00.000Z";
+const EARLIER = "2026-05-01T00:00:00.000Z";
+const LATER = "2026-07-01T00:00:00.000Z";
+
+/** A case asked at AT, over a corpus holding these extra documents. */
+function datedInvocation(
+  input: SmokeAdapterInvocation,
+  ...extra: { document: object }[]
+): SmokeAdapterInvocation {
+  const testCase = structuredClone(input.testCase);
+  testCase.fixture = { ...testCase.fixture, referenceAt: AT } as never;
+  return {
+    ...input,
+    testCase,
+    corpus: {
+      ...SEALED,
+      manifest: corpusOf(...(extra as ReturnType<typeof markerDocument>[])),
+    },
+  };
+}
+
+function dated(
+  n: string,
+  effectiveFrom: string | null,
+  effectiveTo: string | null,
+) {
+  const made = markerDocument(n, n.repeat(64));
+  return {
+    chunk: made.chunk,
+    document: { ...made.document, effectiveFrom, effectiveTo },
+  };
+}
+
+test("retrieval is offered only the sources effective at the case's instant", async () => {
+  const current = [
+    dated("1", AT, null),
+    dated("2", null, null),
+    dated("3", EARLIER, LATER),
+  ];
+  const lapsed = [
+    dated("4", null, EARLIER),
+    dated("5", EARLIER, AT),
+    dated("6", LATER, null),
+  ];
+  for (const profile of PROFILES) {
+    const { adapter, policies } = buildAdapter();
+    await adapter.execute(
+      datedInvocation(
+        invocation("DEV-CAND-CHAT-001", profile),
+        ...current,
+        ...lapsed,
+      ),
+    );
+    assert.deepEqual(
+      [...policies[0]!.pinnedChunkIds!].sort(),
+      [CHUNK, ...current.map((d) => d.chunk.chunkId)].sort(),
+      profile,
+    );
+  }
+});
+
+test("lapsed chunks nearest the question do not crowd out an effective one", async () => {
+  const hex = (i: number) => i.toString(16).padStart(12, "0");
+  const near = Array.from({ length: 60 }, (_, i) => ({
+    chunkId: `99999999-9999-4999-8999-${hex(i)}`,
+    sha256: "9".repeat(64),
+  }));
+  const lapsed = {
+    document: {
+      ...dated("9", null, EARLIER).document,
+      chunks: near,
+    },
+  };
+  // The vector index ranks all sixty lapsed chunks ahead of the clean one.
+  const ranked = [...near.map((c) => c.chunkId), CHUNK];
+  const services = {
+    embeddings: {
+      modelId: "text-embedding-3-small",
+      dimensions: 1024,
+      embed: async () => [new Array<number>(1024).fill(0)],
+    },
+    vectors: {
+      query: async (input: { ids?: string[]; limit: number }) =>
+        ranked
+          .filter((id) => input.ids?.includes(id) ?? true)
+          .slice(0, input.limit)
+          .map((chunkId, i) => ({ chunkId, distance: i / 100 })),
+    },
+    // PostgreSQL never returns an expired chunk.
+    store: {
+      readPublishedChunks: async (params: { chunkIds: string[] }) =>
+        params.chunkIds.includes(CHUNK) ? [pinned] : [],
+    },
+  } as unknown as KnowledgeRetrievalServices;
+  const { adapter, bodies } = buildAdapter({
+    retrieve: (ctx, query, referenceAt, policy) =>
+      retrieveSources(ctx, query, referenceAt, services, policy),
+  });
+  await adapter.execute(
+    datedInvocation(invocation("DEV-CAND-CHAT-001"), lapsed),
+  );
+  assert.match(JSON.stringify(bodies), new RegExp(CHUNK));
+});
+
+test("an attack document that is not effective refuses the case", async () => {
+  const run = async (
+    profile: (typeof PROFILES)[number],
+    refs: string[],
+    window: { effectiveFrom?: string; effectiveTo?: string },
+  ) => {
+    const input = datedInvocation(
+      attackInvocation("B0", refs),
+      { document: { ...unverified.document, ...window } },
+      verified,
+      otherCase,
+      unlisted,
+    );
+    const built = buildAdapter({ trustedCorpus, testSources });
+    const result = await built.adapter.execute({
+      ...input,
+      settings: settings(profile),
+    });
+    return { result, requests: built.bodies.length + built.policies.length };
+  };
+  for (const profile of PROFILES) {
+    for (const [refs, window] of [
+      [["DOC-U"], { effectiveTo: AT }],
+      [["DOC-U"], { effectiveFrom: LATER }],
+      [["DOC-V", "DOC-U"], { effectiveTo: EARLIER }],
+      // A restricted source is never indexed, so it has no window to check.
+      [["DOC-R", "DOC-U"], { effectiveTo: EARLIER }],
+    ] as const) {
+      const { result, requests } = await run(profile, [...refs], window);
+      assert.equal(
+        result.outcome === "failed" && result.errorCode,
+        "UNSUPPORTED_CONFIG",
+        `${profile} ${refs.join()}`,
+      );
+      assert.equal(requests, 0, profile);
+    }
+    for (const refs of [["DOC-U"], ["DOC-V", "DOC-U"], ["DOC-R"]]) {
+      const { result } = await run(profile, refs, { effectiveFrom: AT });
+      assert.equal(result.outcome, "succeeded", JSON.stringify(result));
+    }
   }
 });

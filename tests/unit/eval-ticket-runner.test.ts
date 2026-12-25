@@ -1001,3 +1001,20 @@ test("a step that fails before sending the payload leaves the stage open", async
     );
   }
 });
+
+test("a lapsed source the user selected is still refused by the app, not as a lost pin", async () => {
+  for (const caseKey of ["DEV-FN-TKT-001", "DEV-FN-TKT-003"]) {
+    const input = invocation(caseKey);
+    const lapsed = structuredClone(manifest) as unknown as {
+      documents: { effectiveTo: string | null }[];
+    };
+    lapsed.documents[0]!.effectiveTo = "2000-01-01T00:00:00.000Z";
+    input.corpus = { ...input.corpus!, manifest: lapsed as never };
+    const result = await build("B0").adapter.execute(input);
+    assert.notEqual(
+      result.outcome === "failed" && result.errorCode,
+      "PINNED_CORPUS_MISMATCH",
+      caseKey,
+    );
+  }
+});

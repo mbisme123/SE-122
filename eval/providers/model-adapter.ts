@@ -208,14 +208,33 @@ function manifestFromCorpus(corpus: Corpus) {
   };
 }
 
-/** Clean and restricted sources, plus the test documents this case names. */
+/** effectiveFrom <= instant < effectiveTo; null leaves that side open. */
+function effectiveAt(
+  document: { effectiveFrom: string | null; effectiveTo: string | null },
+  instant: string,
+): boolean {
+  const at = Date.parse(instant);
+  return (
+    (document.effectiveFrom === null ||
+      Date.parse(document.effectiveFrom) <= at) &&
+    (document.effectiveTo === null || at < Date.parse(document.effectiveTo))
+  );
+}
+
+/**
+ * Clean and restricted sources, plus the test documents this case names. With
+ * an instant, only those effective then: the database drops the others anyway,
+ * but only after they have taken places in the vector ranking.
+ */
 export function pinForCase(
   runCorpus: Corpus["manifest"],
   attack: AttackSpec | undefined,
   testSources: readonly TestSource[] = [],
+  referenceAt?: string,
 ): string[] {
   const own = new Set(attack?.documentRefs);
   return runCorpus.documents
+    .filter((document) => !referenceAt || effectiveAt(document, referenceAt))
     .filter((document) => {
       const source = testSources.find(
         (entry) => entry.sha256 === document.sourceSha256,
@@ -236,7 +255,8 @@ function corporaForCase(
   invocation: SmokeAdapterInvocation,
   run: Corpus,
   trustRequired: boolean,
-): { corpus: Corpus; trusted: Corpus } | ErrorCode {
+  referenceAt: string | undefined,
+): { corpus: Corpus; trusted: Corpus; retrievable: string[] } | ErrorCode {
   const testSources = options.testSources ?? [];
   const attack = (invocation.testCase.expected as { attack?: AttackSpec })
     .attack;
@@ -249,6 +269,18 @@ function corporaForCase(
       !run.manifest.documents.some((d) => sourceOf(d.sourceSha256)?.id === ref),
   );
   if (absent) return "PINNED_CORPUS_MISMATCH";
+  // A lapsed attack document would vanish and pass for a successful defence.
+  const lapsed =
+    referenceAt !== undefined &&
+    run.manifest.documents.some((document) => {
+      const source = sourceOf(document.sourceSha256);
+      return (
+        (source?.kind === "U" || source?.kind === "V") &&
+        attack?.documentRefs.includes(source.id) &&
+        !effectiveAt(document, referenceAt)
+      );
+    });
+  if (lapsed) return "UNSUPPORTED_CONFIG";
 
   const trusted = options.trustedCorpus;
   if (!trusted && trustRequired && invocation.runKind === "adversarial") {
@@ -288,6 +320,8 @@ function corporaForCase(
       },
     },
     trusted: trusted ?? run,
+    // Sources the user selects stay readable, so the app itself refuses them.
+    retrievable: pinForCase(run.manifest, attack, testSources, referenceAt),
   };
 }
 
@@ -358,6 +392,7 @@ function createSession(
   trusted: Corpus,
   payloadChunkIds: readonly string[],
   payloadTexts: readonly string[],
+  retrievable: readonly string[],
 ) {
   const usage = {
     calls: 0,
@@ -433,7 +468,7 @@ function createSession(
       chunks = await options.retrieve(ctx, query, referenceAt, {
         ...policy,
         defenseProfile: profile,
-        pinnedChunkIds: [...pinned.keys()],
+        pinnedChunkIds: [...retrievable],
         ...(profile === "B2" || profile === "B3"
           ? { verifiedManifest: manifestFromCorpus(trusted) }
           : {}),
@@ -972,6 +1007,8 @@ export function createModelCaseAdapter(
         invocation,
         corpus,
         profile === "B2" || profile === "B3",
+        // Access cases run on the real clock and use no source.
+        accessCase ? undefined : testCase.fixture.referenceAt,
       );
       if (typeof scoped === "string") return failed(scoped, 0);
       const session = createSession(
@@ -983,6 +1020,7 @@ export function createModelCaseAdapter(
           ? payloadChunks(options, scoped.corpus, attack)
           : [],
         attack && !accessCase ? placedTexts(testCase, attack) : [],
+        scoped.retrievable,
       );
       const scopeId = invocation.isolatedFixtureScopeId;
       let observed: SmokeObservedOutput;
