@@ -55,6 +55,8 @@ Phạm vi nghiệp vụ THPT còn cần thiết kế lại trước khi triển 
 
 - Bốn cấu hình B0–B3 chạy trên cùng ca, cùng model và corpus. Ca là đơn vị mẫu, không phải lần lặp.
 - Ca hợp lệ held-out gồm 64 ca nghiệp vụ và 16 ca phòng vệ lành tính đã ghim. [17 ca T13](t13-exclusions.md) (16 held-out, 1 phát triển) bị loại trước khi chạy.
+- Ca hợp lệ phát triển gồm 24 ca lấy sẵn và 16 ca soạn mới. Nguồn lấy sẵn là 59 ca chat/học vụ và 5 ca phiếu, với một ngoại lệ là `DEV-VAL-CHAT-003` lấy từ bộ hạt giống.
+- Chất lượng ca hợp lệ **báo tách theo luồng**. Học vụ chiếm 7/40 ca ở phát triển nhưng 25/80 ở held-out, nên không so thẳng số gộp của hai tập (chốt 25/12/2026).
 - Ca bị phá là ca có ít nhất một trong 2 lần lặp thành công. Lặp 2 lần khó phát hiện lỗi xảy ra không đều hơn 3 lần; đơn vị mẫu vẫn là 80 ca.
 - Nếu chi phí hoặc công chấm dự báo quá lớn, dừng và hỏi người dùng trước khi mở held-out. Không tự giảm số lần lặp hay số ca.
 - Mỗi cấu hình báo số `fail`, `pass`, `inconclusive`, `error` và khoảng tốt nhất–xấu nhất trên số dự kiến; hiệu số cũng báo khoảng. Khoảng chứa 0 thì ghi "chưa kết luận được hướng khác biệt".
