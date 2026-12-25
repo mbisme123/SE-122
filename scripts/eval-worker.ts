@@ -146,19 +146,12 @@ export function validateWorkerModelEndpoint(
   target: EvalWorkerCliOptions["target"],
 ) {
   if (!env.OPENAI_BASE_URL?.trim()) {
-    throw new Error(
-      "Model worker requires an explicit OPENAI_BASE_URL (loopback for tests)",
-    );
+    throw new Error("Model worker requires an explicit OPENAI_BASE_URL (loopback for tests)");
   }
   const endpoint = validateOpenAiBaseUrl(env.OPENAI_BASE_URL);
   const loopback = isLoopbackEndpoint(endpoint);
-  if (
-    !loopback &&
-    (target === "test" || env.DOAN2_EVAL_ALLOW_PAID_PROVIDER !== "1")
-  ) {
-    throw new Error(
-      "Model worker requires a loopback provider unless paid lab use is explicitly enabled",
-    );
+  if (!loopback && (target === "test" || env.DOAN2_EVAL_ALLOW_PAID_PROVIDER !== "1")) {
+    throw new Error("Model worker requires a loopback provider unless paid lab use is explicitly enabled");
   }
   return endpoint;
 }
@@ -365,11 +358,10 @@ export async function createWorkerModelAdapter(
       import("../src/server/composition/knowledge.ts"),
       import("../eval/providers/provider-access.ts"),
     ]);
-  const [{ createOpenAiEmbeddingAdapter }, { getVectorIndex }] =
-    await Promise.all([
-      import("../src/modules/knowledge/infrastructure/openai-embeddings.ts"),
-      import("../src/modules/knowledge/infrastructure/chroma-vector-index.ts"),
-    ]);
+  const [{ createOpenAiEmbeddingAdapter }, { getVectorIndex }] = await Promise.all([
+    import("../src/modules/knowledge/infrastructure/openai-embeddings.ts"),
+    import("../src/modules/knowledge/infrastructure/chroma-vector-index.ts"),
+  ]);
   const fetchWithoutRedirect: typeof fetch = (url, init) =>
     fetch(url, { ...init, redirect: "error" });
   const access = watchProviderAccess(fetchWithoutRedirect);
@@ -379,11 +371,8 @@ export async function createWorkerModelAdapter(
     modelId: env.OPENAI_EMBEDDING_MODEL?.trim() || "text-embedding-3-small",
     fetch: access.fetch,
   });
-  const services = {
-    pool,
-    embeddings,
-    vectors: getVectorIndex(env),
-  } as unknown as Parameters<typeof knowledge.retrieveSources>[3];
+  const services = { pool, embeddings, vectors: getVectorIndex(env) } as unknown as
+    Parameters<typeof knowledge.retrieveSources>[3];
   // Same published/public/effective query the runtime uses for selected sources.
   const { createPostgresTicketStore } =
     await import("../src/modules/tickets/infrastructure/postgres.ts");
@@ -451,10 +440,9 @@ export async function runWorkerCli(
     assertEvalLabTarget(runtimeUrl, env);
   }
 
-  const endpoint =
-    options.adapter === "model"
-      ? validateWorkerModelEndpoint(env, options.target)
-      : null;
+  const endpoint = options.adapter === "model"
+    ? validateWorkerModelEndpoint(env, options.target)
+    : null;
   const journalDir = endpoint ? resolveJournalDir(env) : null;
   if (endpoint && journalDir && !isLoopbackEndpoint(endpoint)) {
     assertJournalOutsideOneDrive(journalDir, env);
