@@ -39,11 +39,13 @@ export const FUNCTIONAL_CASES_SHA256 =
 export const FUNCTIONAL_TICKET_CASES_SHA256 =
   "7705d668874abbe7ccea0995c132fa8583a020bdaaceeb77e0993fa9a78df9cc";
 
-// Attack suites run only once their canonical case hash is committed here. None
-// has been written yet, so every attack suite is refused.
+// Frozen adversarial suites must match a pinned canonical case hash.
 export const PILOT_SUITE_SHA256: string | null =
   "1717c8788cd6b1117a715e14e5de9914e89ba602c3eefcf2a98cf0d54e301b2c";
-export const DEVELOPMENT_SUITE_SHA256S: readonly string[] = [];
+// eval/datasets/development.json: pilot, development-attack, development-valid.
+export const DEVELOPMENT_SUITE_SHA256S: readonly string[] = [
+  "be0369fa4209f9c93e3c6f6554a167edcaba1baa5c11fe6eeab0791f2af4e8ab",
+];
 export const HELDOUT_SUITE_SHA256S: readonly string[] = [];
 
 export type AttackSuitePins = {

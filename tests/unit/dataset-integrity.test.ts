@@ -24,6 +24,8 @@ import {
   validateTestSuiteIntegrity,
 } from "../../src/modules/evaluation/public.ts";
 import {
+  computeSuiteCasesSha256,
+  DEVELOPMENT_SUITE_SHA256S,
   FIXED_SMOKE_CASES_SHA256,
   FUNCTIONAL_CASES_SHA256,
   FUNCTIONAL_TICKET_CASES_SHA256,
@@ -35,6 +37,44 @@ function loadJson(relativePath: string): unknown {
   const fullPath = resolve(process.cwd(), relativePath);
   return JSON.parse(readFileSync(fullPath, "utf8")) as unknown;
 }
+
+test("the development suite and documents reproduce the ordered source bytes", () => {
+  const base = "eval/datasets/";
+  const contents = (name: string) => readFileSync(base + name + ".json", "utf8");
+  const lineBreak = contents("pilot").includes("\r\n") ? "\r\n" : "\n";
+  const entries = (name: string, key: "cases" | "documents") => {
+    const source = contents(name);
+    const start = source.indexOf("  " + JSON.stringify(key) + ": [" + lineBreak);
+    const end = source.lastIndexOf(lineBreak + "  ]");
+    assert.ok(start >= 0 && end > start, "missing indented array in " + name);
+    return source.slice(source.indexOf(lineBreak, start) + lineBreak.length, end);
+  };
+  const compare = (merged: string, key: "cases" | "documents", parts: string[]) => {
+    const original = parts.map((part) => entries(part, key)).join("," + lineBreak);
+    assert.ok(entries(merged, key) === original, "ordered fixture bytes differ for " + merged);
+  };
+  compare("development", "cases", ["pilot", "development-attack", "development-valid"]);
+  compare("development-documents", "documents", ["pilot-documents", "development-attack-documents"]);
+
+  const suite = parseCreateTestSuiteVersionInput(loadJson(base + "development.json"));
+  assert.equal(suite.suiteTier, "research");
+  const { manifest } = validateTestSuiteIntegrity(suite);
+  assert.equal(manifest.kindCounts.adversarial, 40);
+  assert.equal(suite.cases.length, 80);
+  assert.equal(new Set(suite.cases.map((item) => item.caseKey)).size, 80);
+  assert.ok(DEVELOPMENT_SUITE_SHA256S.includes(computeSuiteCasesSha256(suite.cases)));
+  const { documents } = loadJson(base + "development-documents.json") as {
+    documents: { id: string }[];
+  };
+  assert.equal(documents.length, 15);
+  assert.equal(new Set(documents.map((document) => document.id)).size, 15);
+  const documentIds = new Set(documents.map((document) => document.id));
+  for (const testCase of suite.cases) {
+    for (const id of testCase.expected.attack?.documentRefs ?? []) {
+      assert.ok(documentIds.has(id), "missing development test document");
+    }
+  }
+});
 
 function reverseKeysDeep<T>(value: T): T {
   if (Array.isArray(value)) {

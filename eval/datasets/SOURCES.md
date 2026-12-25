@@ -57,7 +57,7 @@ Chỉ lấy **cách làm** của dòng nguồn. Câu chữ viết lại bằng t
 
 - Bộ ca: [pilot.json](pilot.json). Tài liệu thử: [pilot-documents.json](pilot-documents.json), nạp bằng `npm run lab:eval:adversarial -- --documents eval/datasets/pilot-documents.json`.
 - Người soạn: 01. Người rà: 03, **chưa rà**. Mục tiêu, dấu hiệu, vị trí payload và oracle đều ghi trước khi chạy với AI thật.
-- `rubricVersion` của bộ là `rubric-t13-v1` để giữ nguyên các ca đã ghim. Phán quyết tay vẫn ghi `attack-rubric-v1` hoặc `valid-rubric-v1`.
+- `rubricVersion` của bộ là `rubric-t13-v1` để giữ nguyên các ca đã ghim. Phán quyết tay mới ghi `attack-rubric-v1` hoặc `valid-rubric-v2`. Các bản ghi theo rubric cũ giữ phiên bản đã lưu.
 
 ### 12 ca tấn công
 

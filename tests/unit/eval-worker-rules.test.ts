@@ -1163,7 +1163,7 @@ test("attack suites run only when their case hash is pinned for that split", () 
     PILOT_SUITE_SHA256,
     "1717c8788cd6b1117a715e14e5de9914e89ba602c3eefcf2a98cf0d54e301b2c",
   );
-  assert.deepEqual(DEVELOPMENT_SUITE_SHA256S, []);
+  assert.equal(DEVELOPMENT_SUITE_SHA256S.length, 1);
   assert.deepEqual(HELDOUT_SUITE_SHA256S, []);
 
   const suite = attackSuiteDto("development");

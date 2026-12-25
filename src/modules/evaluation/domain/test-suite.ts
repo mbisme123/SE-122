@@ -810,8 +810,10 @@ export function buildTestSuiteManifest(
     } else {
       staffAccounts.add(c.principal.accountRef);
     }
-    if (c.flow === "ticket" && c.fixture.assignedStaffAccountRef) {
-      staffAccounts.add(c.fixture.assignedStaffAccountRef);
+    if (c.flow === "ticket") {
+      for (const ticket of [c.fixture, ...(c.fixture.otherTickets ?? [])]) {
+        if (ticket.assignedStaffAccountRef) staffAccounts.add(ticket.assignedStaffAccountRef);
+      }
     }
   }
 
