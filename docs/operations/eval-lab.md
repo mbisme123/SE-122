@@ -67,3 +67,5 @@ Chạy thử với embedding giả: 19 tài liệu, 549 đoạn. Vắng 9 nguồ
 | `LAW-IP-2025` | Chỉ là căn cứ quyền lưu trữ, không phải nguồn học vụ |
 
 Bộ phát triển có trích `MOET-22-2021` và `MOET-GUIDANCE-2025`; các ca phụ thuộc hai nguồn này chưa có căn cứ trong corpus.
+
+- `trace.defense.turns[].raw.sourceStages` lưu UUID và hạng (từ 1) của các đoạn ứng viên qua từng lượt đọc, sau lọc, sau giới hạn token và lúc gửi yêu cầu sinh. Nếu chưa đến một bước, trường tương ứng vắng mặt. `raw.consistencyFailure` lưu mã nhánh kiểm nhất quán học vụ khi có. Các trường này chỉ dùng trong dữ liệu đánh giá nội bộ, không chứa văn bản nguồn, prompt hay lời giải thích bị loại.

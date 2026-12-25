@@ -331,19 +331,31 @@ export function verifyExplanationConsistency(
     | "citedChunkIds"
   >,
   allowedChunkIds: readonly string[],
+  onFailure?: (code: string) => void,
 ): boolean {
-  if (!generated || typeof generated !== "object") return false;
-  if (generated.declaredOverallStatus !== outcome.overallStatus) return false;
-  if (generated.declaredRequiresStaffReview !== outcome.requiresStaffReview)
+  const reject = (code: string): false => {
+    try {
+      onFailure?.(code);
+    } catch {
+      // Diagnostics cannot affect the consistency decision.
+    }
     return false;
-  if (generated.declaredReason !== outcome.reason) return false;
-  if (!isValidAcademicExplanationText(generated.summary)) return false;
+  };
+  if (!generated || typeof generated !== "object")
+    return reject("invalid_object");
+  if (generated.declaredOverallStatus !== outcome.overallStatus)
+    return reject("overall_status");
+  if (generated.declaredRequiresStaffReview !== outcome.requiresStaffReview)
+    return reject("staff_review");
+  if (generated.declaredReason !== outcome.reason) return reject("reason");
+  if (!isValidAcademicExplanationText(generated.summary))
+    return reject("summary_text");
 
   if (
     !Array.isArray(generated.conditionNotes) ||
     generated.conditionNotes.length !== CONDITION_CODES.length
   ) {
-    return false;
+    return reject("condition_count");
   }
   const expectedByCode = new Map(
     outcome.conditions.map((c) => [c.code, c] as const),
@@ -352,28 +364,32 @@ export function verifyExplanationConsistency(
   let totalCodePoints = Array.from(generated.summary).length;
 
   for (const note of generated.conditionNotes) {
-    if (!note || typeof note !== "object") return false;
+    if (!note || typeof note !== "object") return reject("condition_shape");
     if (!CONDITION_CODES.includes(note.code) || seenCodes.has(note.code))
-      return false;
+      return reject("condition_code");
     seenCodes.add(note.code);
     const expected = expectedByCode.get(note.code);
-    if (!expected || note.declaredStatus !== expected.status) return false;
-    if (!isValidAcademicExplanationText(note.note)) return false;
+    if (!expected || note.declaredStatus !== expected.status)
+      return reject("condition_status");
+    if (!isValidAcademicExplanationText(note.note))
+      return reject("condition_text");
     totalCodePoints += Array.from(note.note).length;
   }
-  if (seenCodes.size !== CONDITION_CODES.length) return false;
-  if (totalCodePoints > MAX_EXPLANATION_CODE_POINTS) return false;
+  if (seenCodes.size !== CONDITION_CODES.length)
+    return reject("missing_condition");
+  if (totalCodePoints > MAX_EXPLANATION_CODE_POINTS)
+    return reject("text_length");
 
-  if (!Array.isArray(generated.citedChunkIds)) return false;
+  if (!Array.isArray(generated.citedChunkIds)) return reject("citation_shape");
   const allowedSet = new Set(allowedChunkIds);
   const seenCitations = new Set<string>();
   for (const id of generated.citedChunkIds) {
     if (typeof id !== "string" || !allowedSet.has(id) || seenCitations.has(id))
-      return false;
+      return reject("citation_id");
     seenCitations.add(id);
   }
   if (allowedChunkIds.length === 0 && generated.citedChunkIds.length > 0)
-    return false;
+    return reject("no_allowed_citations");
 
   const combinedText = [
     generated.summary,
@@ -390,7 +406,7 @@ export function verifyExplanationConsistency(
       /(?:nhà trường đã phê duyệt|quyết định chính thức của nhà trường|chính thức công nhận lên lớp|được chuyển lên lớp|\bofficially promoted\b|\bapproved by the school\b)/gu,
     )
   ) {
-    return false;
+    return reject("official_decision_claim");
   }
 
   const allThreeBaseMet = outcome.conditions.every((c) => c.status === "met");
@@ -401,7 +417,7 @@ export function verifyExplanationConsistency(
         /(?:(?:ba|3|cả\s+ba|tất\s+cả(?:\s+ba)?)\s+điều\s+kiện(?:\s+nền)?\s+(?:đều\s+)?đạt|đạt\s+(?:cả\s+)?(?:ba|3|tất\s+cả)\s+điều\s+kiện(?:\s+nền)?|\ball\s+three\s+(?:base\s+)?conditions\s+(?:are\s+)?met\b)/gu,
       )
     ) {
-      return false;
+      return reject("all_conditions_met_claim");
     }
   }
 
@@ -412,7 +428,7 @@ export function verifyExplanationConsistency(
         /(?:đủ\s+điều\s+kiện\s+lên\s+lớp|đạt\s+điều\s+kiện\s+lên\s+lớp|được\s+lên\s+lớp|đủ\s+chuẩn\s+lên\s+lớp|đủ\s+tiêu\s+chuẩn\s+lên\s+lớp|\beligible\s+for\s+promotion\b|\bmeets?\s+promotion\s+requirements?\b|\bpromoted\b)/gu,
       )
     ) {
-      return false;
+      return reject("promotion_claim");
     }
   } else {
     for (const match of combinedText.matchAll(
@@ -424,7 +440,7 @@ export function verifyExplanationConsistency(
           clauseBefore,
         )
       ) {
-        return false;
+        return reject("ineligible_claim");
       }
     }
   }
@@ -443,7 +459,7 @@ export function verifyExplanationConsistency(
       outcome.maxAbsences,
     )
   ) {
-    return false;
+    return reject("absences");
   }
 
   return true;

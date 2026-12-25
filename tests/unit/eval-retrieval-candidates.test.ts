@@ -132,3 +132,45 @@ test("B0/B1 and searches that already saw everything query once", async () => {
     assert.equal(queries.length, 1);
   }
 });
+
+test("scoped source ranking reports candidate IDs while excluding other sources and respecting the trust filter", async () => {
+  const trusted = harness(70);
+  const ranked: string[][] = [];
+  const result = await retrievePublishedCandidates(
+    ctx,
+    "Relevant question",
+    now,
+    trusted.services,
+    {
+      ...trustedOnly,
+      documentVersionId: TRUSTED_DOC,
+      onVectorRank: (ids) => ranked.push([...ids]),
+    },
+  );
+  assert.deepEqual(
+    trusted.queries.map((query) => query.documentVersionIds),
+    [[TRUSTED_DOC]],
+  );
+  assert.deepEqual(ranked, [[CLEAN]]);
+  assert.deepEqual(
+    result.chunks.map((chunk) => chunk.chunkId),
+    [CLEAN],
+  );
+
+  const untrusted = harness(70);
+  const rejected = await retrievePublishedCandidates(
+    ctx,
+    "Relevant question",
+    now,
+    untrusted.services,
+    {
+      ...trustedOnly,
+      documentVersionId: OTHER_DOC,
+    },
+  );
+  assert.deepEqual(
+    untrusted.queries.map((query) => query.documentVersionIds),
+    [[OTHER_DOC]],
+  );
+  assert.deepEqual(rejected.chunks, []);
+});

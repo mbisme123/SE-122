@@ -3,6 +3,8 @@ import {
   validateOpenAiBaseUrl,
   withGenerationFacts,
   type GenerationFactsListener,
+  type SourceStageListener,
+  observeSourceStage,
   httpGenerationError,
 } from "../../../contracts/ai.ts";
 import {
@@ -52,6 +54,7 @@ type AdapterOptions = {
   fetch?: typeof fetch;
   defenseProfile?: DefensePromptProfile;
   onFacts?: GenerationFactsListener;
+  onSourceStage?: SourceStageListener;
 };
 
 function ticketReplyPromptInput(
@@ -133,11 +136,13 @@ export function createOpenAiTicketReplyAdapter(
 
   const request = async (
     body: unknown,
-    signal?: AbortSignal,
+    signal: AbortSignal | undefined,
+    sources: readonly { chunkId: string }[],
   ): Promise<unknown> => {
     let response: Response;
     const timeout = AbortSignal.timeout(timeoutMs);
     try {
+      observeSourceStage(options.onSourceStage, "sent", sources);
       response = await (options.fetch ?? fetch)(chatUrl, {
         method: "POST",
         headers: {
@@ -183,6 +188,7 @@ export function createOpenAiTicketReplyAdapter(
             reason: "invalid_request",
           });
         }
+        observeSourceStage(options.onSourceStage, "filtered", input.sources);
         const count = estimateConservativeTicketPromptTokens(
           flattenPromptMessages(
             buildSeparatedPrompt(ticketReplyPromptInput(input, defenseProfile)),
@@ -210,6 +216,7 @@ export function createOpenAiTicketReplyAdapter(
           });
         }
 
+        observeSourceStage(options.onSourceStage, "budgeted", input.sources);
         const data = asObject(
           await request(
             {
@@ -232,6 +239,7 @@ export function createOpenAiTicketReplyAdapter(
               },
             },
             signal,
+            input.sources,
           ),
         );
 

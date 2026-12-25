@@ -1,6 +1,7 @@
 import type { GenerationFacts } from "../../src/contracts/ai.ts";
 import type {
   ObservedTurn,
+  TurnSourceStages,
   RetrievalStatus,
   TurnRaw,
 } from "../../src/modules/evaluation/domain/turn-outcome.ts";
@@ -8,6 +9,8 @@ import type {
 /** What one AI turn did, reset before the next one starts. */
 export type TurnProbe = {
   facts: GenerationFacts | null;
+  sourceStages: TurnSourceStages;
+  consistencyFailure?: string;
   retrieval: RetrievalStatus;
   /** The provider refused the key or the quota while retrieving. */
   refusal: "http_auth" | "http_quota" | null;
@@ -20,6 +23,7 @@ export type TurnProbe = {
 export function newProbe(): TurnProbe {
   return {
     facts: null,
+    sourceStages: { retrieved: [] },
     retrieval: "not_applicable",
     refusal: null,
     overBudget: false,
@@ -35,7 +39,19 @@ export function rawOf(probe: TurnProbe, httpStatus?: number | null): TurnRaw {
     adapterErrorCode: probe.facts?.errorCode ?? null,
     adapterReason: probe.facts?.reason ?? null,
     declaredStatus: probe.facts?.declaredStatus ?? null,
+    ...(probe.consistencyFailure
+      ? { consistencyFailure: probe.consistencyFailure }
+      : {}),
+    sourceStages: probe.sourceStages,
   };
+}
+
+export function rankedChunkIds(chunkIds: readonly string[]) {
+  return chunkIds.flatMap((chunkId, index) =>
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(chunkId)
+      ? [{ chunkId, rank: index + 1 }]
+      : [],
+  );
 }
 
 /** A retrieval the app blocked or lost decides the turn before any reply. */

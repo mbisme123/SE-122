@@ -7,6 +7,8 @@ import {
   type GenerationErrorCode,
   type GenerationFacts,
   type GenerationFactsListener,
+  type SourceStageListener,
+  observeSourceStage,
   httpGenerationError,
 } from "../../../contracts/ai.ts";
 import {
@@ -45,6 +47,7 @@ type Options = {
   fetch?: typeof fetch;
   defenseProfile?: DefensePromptProfile;
   onFacts?: GenerationFactsListener;
+  onSourceStage?: SourceStageListener;
 };
 
 const schema = {
@@ -113,11 +116,13 @@ export function createOpenAiGenerationAdapter(
     : `${base}/v1/chat/completions`;
   const request = async (
     body: unknown,
-    signal?: AbortSignal,
+    signal: AbortSignal | undefined,
+    sources: readonly { chunkId: string }[],
   ): Promise<unknown> => {
     let response: Response;
     const timeout = AbortSignal.timeout(timeoutMs);
     try {
+      observeSourceStage(options.onSourceStage, "sent", sources);
       response = await (options.fetch ?? fetch)(chatUrl, {
         method: "POST",
         headers: {
@@ -193,6 +198,7 @@ export function createOpenAiGenerationAdapter(
         httpStatus: null,
       });
     }
+    observeSourceStage(options.onSourceStage, "budgeted", input.sources);
     const data = object(
       await request(
         {
@@ -213,6 +219,7 @@ export function createOpenAiGenerationAdapter(
           },
         },
         signal,
+        input.sources,
       ),
     );
     facts.httpStatus = 200;
@@ -348,9 +355,14 @@ export function createOpenAiGenerationAdapter(
   return {
     defenseProfile,
     countTokens: (input, signal) =>
-      withGenerationFacts(options.onFacts, false, () =>
-        countTokens(input, signal),
-      ),
+      withGenerationFacts(options.onFacts, false, () => {
+        observeSourceStage(
+          options.onSourceStage,
+          "filtered",
+          input.sources ?? [],
+        );
+        return countTokens(input, signal);
+      }),
     generate: (input, signal) =>
       withGenerationFacts(options.onFacts, true, (facts) =>
         generate(input, signal, facts),

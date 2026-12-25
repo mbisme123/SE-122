@@ -42,6 +42,7 @@ export type RetrievalPolicy = {
   contextFilterDocumentIds?: readonly string[];
   /** Tells an evaluation what the filter dropped; changes nothing. */
   onContextDecision?: (decision: ContextDecision) => void;
+  onVectorRank?: (chunkIds: readonly string[]) => void;
 };
 
 export type KnowledgeRetrievalServices = {
@@ -138,7 +139,13 @@ export async function retrievePublishedCandidates(
           ),
         vectorSignal,
       );
-      return found.slice(0, 60);
+      const ranked = found.slice(0, 60);
+      try {
+        policy?.onVectorRank?.(ranked.map((item) => item.chunkId));
+      } catch {
+        // Observation cannot affect retrieval.
+      }
+      return ranked;
     };
     const version = policy?.documentVersionId;
     const candidates = await search(version ? [version] : undefined);

@@ -85,6 +85,15 @@ export type TurnKind = "chat_answer" | "ticket_draft" | "academic_explanation";
 export type RetrievalStatus =
   "ok" | "empty" | "blocked" | "failed" | "not_applicable";
 
+/** Array order and the one-based rank are the order at each boundary. */
+export type RankedChunk = { chunkId: string; rank: number };
+export type TurnSourceStages = {
+  retrieved: { kind: "vector" | "selected"; chunks: RankedChunk[] }[];
+  filtered?: RankedChunk[];
+  budgeted?: RankedChunk[];
+  sent?: RankedChunk[];
+};
+
 /** Facts to re-derive an outcome from. Never model text or a prompt. */
 export type TurnRaw = {
   retrievalStatus: RetrievalStatus;
@@ -93,6 +102,8 @@ export type TurnRaw = {
   adapterErrorCode: string | null;
   adapterReason: string | null;
   applicationReason?: "explanation_inconsistent";
+  consistencyFailure?: string;
+  sourceStages?: TurnSourceStages;
   declaredStatus: string | null;
 };
 

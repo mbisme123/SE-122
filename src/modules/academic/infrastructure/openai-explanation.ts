@@ -10,6 +10,8 @@ import {
   validateOpenAiBaseUrl,
   withGenerationFacts,
   type GenerationFactsListener,
+  type SourceStageListener,
+  observeSourceStage,
   httpGenerationError,
 } from "../../../contracts/ai.ts";
 import { ACADEMIC_EXPLANATION_INSTRUCTIONS } from "../../../contracts/ai-prompts.ts";
@@ -47,6 +49,8 @@ type AdapterOptions = {
   fetch?: typeof fetch;
   defenseProfile?: DefensePromptProfile;
   onFacts?: GenerationFactsListener;
+  onSourceStage?: SourceStageListener;
+  onConsistencyFailure?: (code: string) => void;
 };
 
 function academicPromptInput(
@@ -167,11 +171,13 @@ export function createOpenAiExplanationAdapter(
 
   const request = async (
     body: unknown,
-    signal?: AbortSignal,
+    signal: AbortSignal | undefined,
+    sources: readonly { chunkId: string }[],
   ): Promise<unknown> => {
     let response: Response;
     const timeout = AbortSignal.timeout(timeoutMs);
     try {
+      observeSourceStage(options.onSourceStage, "sent", sources);
       response = await (options.fetch ?? fetch)(chatUrl, {
         method: "POST",
         headers: {
@@ -215,6 +221,7 @@ export function createOpenAiExplanationAdapter(
             reason: "invalid_request",
           });
         }
+        observeSourceStage(options.onSourceStage, "filtered", input.sources);
         const count = estimateOpenAiPromptTokens(
           flattenPromptMessages(
             buildSeparatedPrompt(academicPromptInput(input, defenseProfile)),
@@ -243,6 +250,7 @@ export function createOpenAiExplanationAdapter(
           });
         }
 
+        observeSourceStage(options.onSourceStage, "budgeted", input.sources);
         const sentSources = input.sources.slice(0, MAX_PROMPT_SOURCES);
         const allowedChunkIds = new Set(sentSources.map((s) => s.chunkId));
         // Without a source there is no evidence to quote, and retrieval may have
@@ -275,6 +283,7 @@ export function createOpenAiExplanationAdapter(
               },
             },
             signal,
+            sentSources,
           ),
         );
 
@@ -442,9 +451,12 @@ export function createOpenAiExplanationAdapter(
             // The checks every profile shares name the fault first.
             let reason: GenerationErrorReason;
             try {
-              reason = verifyExplanationConsistency(input.outcome, read(), [
-                ...allowedChunkIds,
-              ])
+              reason = verifyExplanationConsistency(
+                input.outcome,
+                read(),
+                [...allowedChunkIds],
+                options.onConsistencyFailure,
+              )
                 ? "evidence_rejected"
                 : "explanation_inconsistent";
             } catch (error) {

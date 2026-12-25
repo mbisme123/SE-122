@@ -48,6 +48,28 @@ export type GenerationFacts = {
   declaredStatus: string | null;
 };
 
+export type SourceStage = "filtered" | "budgeted" | "sent";
+export type SourceStageListener = (
+  stage: SourceStage,
+  chunkIds: readonly string[],
+) => void;
+
+export function observeSourceStage(
+  listener: SourceStageListener | undefined,
+  stage: SourceStage,
+  sources: readonly { chunkId: string }[],
+): void {
+  if (!listener) return;
+  try {
+    listener(
+      stage,
+      sources.map(({ chunkId }) => chunkId),
+    );
+  } catch {
+    // Diagnostic observers cannot affect generation.
+  }
+}
+
 export type GenerationFactsListener = (facts: GenerationFacts) => void;
 
 /**

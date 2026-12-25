@@ -47,6 +47,7 @@ export type AcademicModuleServices = {
    * adapter cannot see it. For the evaluation runner; never part of the DTO.
    */
   onAiRejection?: (reason: string) => void;
+  onConsistencyFailure?: (code: string) => void;
 };
 
 async function awaitWithSignal<T>(
@@ -296,6 +297,7 @@ export async function checkEligibility(
                   outcome,
                   generated,
                   allowedChunkIds,
+                  services.onConsistencyFailure,
                 )
               ) {
                 services.onAiRejection?.(

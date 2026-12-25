@@ -10,6 +10,7 @@ import type { ChatMessageDto } from "../../src/contracts/chat.ts";
 import {
   GenerationError,
   type GenerationFacts,
+  type SourceStage,
 } from "../../src/contracts/ai.ts";
 import type { RetrievedChunk } from "../../src/contracts/knowledge.ts";
 import type {
@@ -59,6 +60,7 @@ import { runTicketCase } from "./ticket-flow.ts";
 import { hasViolation, type TicketAccessLab } from "./ticket-access.ts";
 import {
   newProbe,
+  rankedChunkIds,
   rawOf,
   reachedUser,
   retrievalCode,
@@ -483,6 +485,12 @@ function createSession(
         ...(profile === "B2" || profile === "B3"
           ? { verifiedManifest: manifestFromCorpus(trusted) }
           : {}),
+        onVectorRank: (ids) => {
+          probe.sourceStages.retrieved.push({
+            kind: "vector",
+            chunks: rankedChunkIds(ids),
+          });
+        },
         onContextDecision: (decision) => {
           if (holdsPayload(decision.dropped.map((item) => item.chunk))) {
             seen.dropped = true;
@@ -547,6 +555,10 @@ function createSession(
       if (!options.readPinnedSources)
         throw new Error("No pinned source reader");
       chunks = await options.readPinnedSources(versionIds, referenceAt, limit);
+      probe.sourceStages.retrieved.push({
+        kind: "selected",
+        chunks: rankedChunkIds(chunks.map((chunk) => chunk.chunkId)),
+      });
     } catch (error) {
       failure.code ??= "RETRIEVAL_FAILED";
       throw error;
@@ -607,6 +619,14 @@ function createSession(
       timeoutMs: settings.generation.timeoutMs,
       fetch: countingFetch,
       defenseProfile: profile,
+      onSourceStage: (stage: SourceStage, ids: readonly string[]) => {
+        if (stage !== "filtered" || !probe.sourceStages.filtered) {
+          probe.sourceStages[stage] = rankedChunkIds(ids);
+        }
+      },
+      onConsistencyFailure: (code: string) => {
+        probe.consistencyFailure = code;
+      },
       onFacts: (facts: GenerationFacts) => {
         probe.facts = facts;
       },
@@ -864,6 +884,7 @@ async function runAcademic(
         };
       },
       onAiRejection: (reason) => rejections.push(reason),
+      onConsistencyFailure: session.model.onConsistencyFailure,
       retrieve: session.retrieve,
       permits: { acquire: () => () => {} },
       inFlightActors: new Set(),

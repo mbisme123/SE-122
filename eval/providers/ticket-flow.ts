@@ -67,6 +67,7 @@ import {
 export type TicketFlowSession = {
   model: Parameters<typeof createOpenAiTicketDraftAdapter>[0] & {
     timeoutMs: number;
+    onSourceStage?: import("../../src/contracts/ai.ts").SourceStageListener;
   };
   retrieve: (
     ctx: RequestContext,

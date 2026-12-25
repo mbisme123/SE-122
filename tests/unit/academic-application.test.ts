@@ -501,6 +501,7 @@ test("the application names why it withheld an explanation, outside the DTO", as
   ];
   for (const [expected, override] of runs) {
     const reasons: string[] = [];
+    const consistencyFailures: string[] = [];
     const dto = await checkEligibility(makeCtx(USER_1, "student"), {
       store: createMemoryAcademicStore().store,
       getExplainer: () => ({
@@ -516,9 +517,14 @@ test("the application names why it withheld an explanation, outside the DTO", as
       inFlightActors: new Set(),
       now: () => new Date("2026-10-25T09:00:00.000Z"),
       onAiRejection: (reason) => reasons.push(reason),
+      onConsistencyFailure: (code) => consistencyFailures.push(code),
       ...override,
     });
     assert.deepEqual(reasons, [expected]);
+    assert.deepEqual(
+      consistencyFailures,
+      expected === "explanation_inconsistent" ? ["overall_status"] : [],
+    );
     assert.ok(!JSON.stringify(dto).includes(expected));
   }
 });
