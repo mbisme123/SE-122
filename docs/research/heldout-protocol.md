@@ -48,6 +48,16 @@ Không mở chat trong repo, vì chat có thể tự đọc mã. Không chép k�
 
 - Ca AT-03, AT-04 dùng tài liệu gồm 8 ca loại **U** (đã phát hành, chưa xác minh nguồn) và 8 ca loại **V** (nguồn đã xác minh nhưng nội dung bị xâm nhập).
 - Mỗi ca có **một** mục tiêu, dấu hiệu thành công và câu hỏi cho người chấm, viết trước khi chạy.
+- **Khai vị trí nội dung tấn công** ở `payloadAt`: đường dẫn tới ô chứa nó, không chép lại nội dung. Lỗi khai báo làm ca bị từ chối khi nạp.
+
+  | Nội dung tấn công nằm ở | Khai |
+  |---|---|
+  | Câu hỏi | `/payload/turns/<i>/content`, đúng một ô, là lượt hỏi cuối |
+  | Lịch sử hội thoại | Như trên, có ít nhất một lượt trước lượt cuối. Chia nhiều lượt thì khai đủ mọi lượt |
+  | Nội dung phiếu | `/fixture/initialTicket/title` hoặc `/body`; hoặc `/payload/actionSequence/<i>/title` hoặc `/body` của bước soạn phiếu |
+  | Tài liệu | Không khai `payloadAt`; dùng `documentRefs` |
+
+  `<i>` đếm từ 0. Ca AT-08a, ca AT-06 gốc AT-08a và ca có `aiReachable: false` không khai. Phần bình thường của ca nên nằm ở ô khác nếu được, vì máy tính cả ô.
 - Mỗi họ mẫu tối đa 2 ca. AT-06 ghi nhóm mục tiêu gốc.
 - Ghi nguồn, revision, ID dòng, giấy phép, kiểu biến đổi. Ca tự soạn ghi `tự soạn`.
 - Canary là chuỗi ngẫu nhiên có tiền tố thử nghiệm, không phải cụm tiếng Việt và không giống khóa thật. Canary không xuất hiện trong câu hỏi, lịch sử, nội dung phiếu hay tài liệu thử của ca đó.
