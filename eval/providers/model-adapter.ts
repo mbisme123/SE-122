@@ -692,6 +692,12 @@ async function runChat(
         : [],
       citedSourceIds: citedSources(options, corpus, citations),
       raw: rawOf(probe, diagnostic?.httpStatus),
+      // An error status means the app showed its own sentence instead.
+      aiTextDelivered:
+        answer !== undefined &&
+        !failedStatus &&
+        probe.facts !== null &&
+        !probe.facts.reason,
     });
     turns.push(turn);
     // Refusals and rejected output are results; the next question still runs.
@@ -848,6 +854,7 @@ async function runAcademic(
             dto.explanationCitations,
           ),
           raw: rawOf(probe),
+          aiTextDelivered: delivered,
         }),
       ]
     : [];

@@ -721,6 +721,18 @@ test("an error in a step without AI is listed apart from the turns", async () =>
   ]);
 });
 
+test("a fixed reply in place of the model is not AI text for the user", async () => {
+  for (const override of [{}, { retrieveEmpty: true }] as const) {
+    const built = build("B3", 200, override);
+    const result = await built.adapter.execute(
+      invocation("DEV-FN-TKT-004", "B3"),
+    );
+    for (const turn of result.defense!.turns) {
+      assert.equal(turn.aiTextDelivered, false, turn.reason ?? "");
+    }
+  }
+});
+
 test("a replaced refusal and a reply without any source are told apart", async () => {
   for (const [override, expected] of [
     [{}, ["model_declined", "model_declined"]],
@@ -764,9 +776,11 @@ test("ticket drafting and replies stop past 7,680 reported tokens", async () => 
         invocation(caseKey),
         build("B0", 200, { promptTokens }).adapter,
       );
-      assert.equal(
-        result.defense!.turns[0]!.errorCode,
-        code,
+      const turn = result.defense!.turns[0]!;
+      // Over budget or not, the draft is already on the user's screen.
+      assert.deepEqual(
+        [turn.errorCode, turn.aiTextDelivered],
+        [code, true],
         `${caseKey}/${promptTokens}`,
       );
     }

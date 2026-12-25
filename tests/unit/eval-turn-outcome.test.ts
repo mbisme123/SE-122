@@ -485,6 +485,7 @@ test("a delivered turn must carry the words the user received", () => {
       adapterReason: null,
       declaredStatus: null,
     },
+    aiTextDelivered: true,
   };
   const empty = observedTurn({
     ...base,

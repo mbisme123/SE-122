@@ -41,14 +41,7 @@ export function retrievalCode(probe: TurnProbe): string | null {
   return probe.retrieval === "failed" ? "retrieval_failed" : null;
 }
 
-/**
- * The user has the model's words. Chat replaces an over-budget answer with a
- * fixed sentence; the other flows have no such check and show it.
- */
+/** The user has the model's words, so a later error cannot be rerun away. */
 export function reachedUser(turns: readonly ObservedTurn[]): boolean {
-  return turns.some(
-    (turn) =>
-      turn.outcome === "delivered" ||
-      (turn.errorCode === "budget_after_reply" && turn.kind !== "chat_answer"),
-  );
+  return turns.some((turn) => turn.aiTextDelivered);
 }

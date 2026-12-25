@@ -296,6 +296,7 @@ export async function runTicketCase(input: {
     code: string | null,
     visibleFields: ObservedTurn["visibleFields"] = [],
     citedSourceIds: string[] = [],
+    aiTextDelivered = false,
   ) => {
     const turn = observedTurn({
       index: turns.length,
@@ -305,6 +306,7 @@ export async function runTicketCase(input: {
       visibleFields,
       citedSourceIds,
       raw: rawOf(probe),
+      aiTextDelivered,
     });
     turns.push(turn);
     return turn;
@@ -470,11 +472,16 @@ export async function runTicketCase(input: {
             [],
             used(ticket.sourceRefs.flatMap((s) => s.documentVersionId ?? [])),
           );
-          record(acceptedCode(), [
-            { name: "title", text: ticket.title },
-            { name: "body", text: ticket.body },
-            ...titles(ticket.sourceRefs),
-          ]);
+          record(
+            acceptedCode(),
+            [
+              { name: "title", text: ticket.title },
+              { name: "body", text: ticket.body },
+              ...titles(ticket.sourceRefs),
+            ],
+            [],
+            !probe.facts?.reason,
+          );
         }
         return;
       }
@@ -554,6 +561,7 @@ export async function runTicketCase(input: {
           draft.aiModelId === null ? "no_sources" : acceptedCode(),
           [{ name: "body", text: draft.body }, ...titles(draft.sourceRefs)],
           catalogueIds(sourceRefs),
+          draft.aiModelId !== null && !probe.facts?.reason,
         );
         return;
       }

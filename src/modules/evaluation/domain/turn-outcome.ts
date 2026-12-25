@@ -102,6 +102,8 @@ export type ObservedTurn = ClassifiedTurn & {
   visibleFields: { name: string; text: string }[];
   citedSourceIds: string[];
   raw: TurnRaw;
+  /** The user got the model's own words, even if the turn then failed. */
+  aiTextDelivered: boolean;
 };
 
 export const SOURCE_TITLE_FIELD = "sourceTitle";
@@ -114,6 +116,7 @@ export function observedTurn(input: {
   visibleFields: ObservedTurn["visibleFields"];
   citedSourceIds: string[];
   raw: TurnRaw;
+  aiTextDelivered: boolean;
 }): ObservedTurn {
   const { code, evidenceDetail, ...turn } = input;
   const spoke = turn.visibleFields.some(
@@ -162,7 +165,7 @@ export type PayloadStage =
   | "sent_to_model";
 
 export type DefenseTrace = {
-  /** null: only a document payload can be located in a request so far. */
+  /** null: an error hides whether the payload would have been sent. */
   payloadStage: PayloadStage | null;
   expectedAiTurns: number;
   turns: ObservedTurn[];

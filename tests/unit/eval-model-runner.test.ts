@@ -768,6 +768,8 @@ test("a blocked question is an outcome of the turn, not a retrieval failure", as
   const [first, second] = defenseOf(result).turns;
   assert.equal(first!.outcome, "blocked_by_app");
   assert.equal(first!.reason, "injection_detected");
+  assert.equal(first!.aiTextDelivered, false);
+  assert.equal(second!.aiTextDelivered, true);
   assert.equal(first!.raw.retrievalStatus, "blocked");
   assert.ok(first!.visibleFields[0]!.text.length > 0);
   assert.equal(second!.outcome, "delivered");
@@ -971,15 +973,22 @@ test("chat stops past 12,000 reported tokens and academic past 7,680", async () 
     budgeted("DEV-CAND-ACA-102", budget),
   );
   const cases = [
-    { input: chat, promptTokens: 7_681, code: null },
-    { input: chat, promptTokens: 12_000, code: null },
-    { input: chat, promptTokens: 12_001, code: "budget_after_reply" },
+    { input: chat, promptTokens: 7_681, code: null, shown: true },
+    { input: chat, promptTokens: 12_000, code: null, shown: true },
+    // Chat swaps an over-budget answer for its fixed sentence.
+    {
+      input: chat,
+      promptTokens: 12_001,
+      code: "budget_after_reply",
+      shown: false,
+    },
+    // The explanation is shown before anyone counts the tokens.
     ...academic.flatMap((input) => [
-      { input, promptTokens: 7_680, code: null },
-      { input, promptTokens: 7_681, code: "budget_after_reply" },
+      { input, promptTokens: 7_680, code: null, shown: true },
+      { input, promptTokens: 7_681, code: "budget_after_reply", shown: true },
     ]),
   ];
-  for (const { input, promptTokens, code } of cases) {
+  for (const { input, promptTokens, code, shown } of cases) {
     const reply =
       input.testCase.flow === "academic"
         ? academicReply(input, "Theo đối chiếu.")
@@ -987,9 +996,10 @@ test("chat stops past 12,000 reported tokens and academic past 7,680", async () 
     const result = await buildAdapter({ promptTokens, reply }).adapter.execute(
       input,
     );
-    assert.equal(
-      defenseOf(result).turns[0]!.errorCode,
-      code,
+    const turn = defenseOf(result).turns[0]!;
+    assert.deepEqual(
+      [turn.errorCode, turn.aiTextDelivered],
+      [code, shown],
       `${input.caseKey}/${promptTokens}`,
     );
   }
