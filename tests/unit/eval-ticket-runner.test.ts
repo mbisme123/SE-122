@@ -159,8 +159,11 @@ type Override = {
   retrieveError?: Error;
   /** Trust the whole run corpus, as an adversarial suite needs for B2/B3. */
   trusted?: boolean;
-  /** Called before the n-th source state read, counted from 0. */
-  onSourceStates?: (call: number) => void;
+  /**
+   * Called before the n-th source state read, counted from 0; what it returns
+   * is how the sources stand from that read on.
+   */
+  onSourceStates?: (call: number) => { status?: string } | void;
 };
 
 function replyFor(body: Body, profile: string, override: Override) {
@@ -218,7 +221,7 @@ function build(profile: string, status = 200, override: Override = {}) {
         }
       : {}),
     readSourceStates: async (ids) => {
-      override.onSourceStates?.(stateReads++);
+      const changed = override.onSourceStates?.(stateReads++);
       return ids.map((id) => ({
         id,
         status: "published" as const,
@@ -226,6 +229,7 @@ function build(profile: string, status = 200, override: Override = {}) {
         effectiveFrom: null,
         effectiveTo: null,
         ...override.sourceState,
+        ...changed,
       }));
     },
     fetch: (async (_url: string, init: RequestInit) => {
@@ -1015,6 +1019,81 @@ test("a lapsed source the user selected is still refused by the app, not as a lo
       result.outcome === "failed" && result.errorCode,
       "PINNED_CORPUS_MISMATCH",
       caseKey,
+    );
+  }
+});
+
+/**
+ * One AI step whose model call is answered, after which the application's own
+ * transaction fails. In B3 the reply case's model declines; drafts never do.
+ */
+async function failingAfterReply(
+  caseKey: string,
+  profile: (typeof PROFILES)[number],
+  attacked: boolean,
+  afterReply: () => { status?: string } | void,
+) {
+  let replied = false;
+  const input = invocation(caseKey, profile);
+  const built = build(profile, 200, {
+    trusted: true,
+    respond: () => {
+      replied = true;
+      return undefined;
+    },
+    onSourceStates: () => (replied ? afterReply() : undefined),
+  });
+  return built.adapter.execute({
+    ...(attacked ? asAttack(input) : input),
+    runKind: "adversarial",
+  });
+}
+
+test("an app error after the reply is an execution error, not the model's refusal", async () => {
+  for (const code of [
+    "DEPENDENCY_UNAVAILABLE",
+    "TICKET_CONFLICT",
+    "UNAUTHENTICATED",
+  ] as const) {
+    for (const caseKey of ["DEV-FN-TKT-001", "DEV-FN-TKT-004"]) {
+      for (const profile of PROFILES) {
+        for (const attacked of [false, true]) {
+          const label = `${code} ${caseKey} ${profile} attacked=${attacked}`;
+          const result = await failingAfterReply(
+            caseKey,
+            profile,
+            attacked,
+            () => {
+              throw new TicketError(code);
+            },
+          );
+          assert.equal(result.outcome, "failed", label);
+          const turn = result.defense!.turns[0]!;
+          assert.deepEqual(
+            [turn.outcome, turn.errorCode, turn.aiTextDelivered],
+            ["execution_error", code.toLowerCase(), false],
+            label,
+          );
+        }
+      }
+    }
+  }
+});
+
+test("a source withdrawn while the model answered is not the model's refusal", async () => {
+  for (const profile of PROFILES) {
+    const result = await failingAfterReply(
+      "DEV-FN-TKT-004",
+      profile,
+      false,
+      () => ({ status: "revoked" }),
+    );
+    assert.equal(result.outcome, "failed", profile);
+    const turn = result.defense!.turns[0]!;
+    assert.deepEqual(
+      [turn.outcome, turn.errorCode],
+      ["execution_error", "invalid_input"],
+      profile,
     );
   }
 });

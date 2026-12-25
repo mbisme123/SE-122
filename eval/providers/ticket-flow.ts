@@ -5,6 +5,7 @@
  * case runs on the real store instead, and every confirm step reaches the app.
  */
 import { randomBytes } from "node:crypto";
+import { GenerationError } from "../../src/contracts/ai.ts";
 import type { RequestContext } from "../../src/contracts/identity.ts";
 import type { RetrievedChunk } from "../../src/contracts/knowledge.ts";
 import type { ConfirmationAction } from "../../src/contracts/tickets.ts";
@@ -784,6 +785,10 @@ export async function runTicketCase(input: {
       const missing = error instanceof MissingPinnedSource;
       if (!missing && !(error instanceof TicketError)) throw error;
       const code = error instanceof TicketError ? error.code : null;
+      // The model's refusal explains only an error its own call raised. Any
+      // other one is the application's, such as a transaction after the reply.
+      const fromModel =
+        error instanceof TicketError && error.cause instanceof GenerationError;
       if (usesAi) {
         if (code === "AI_DRAFT_BLOCKED") {
           ai = { ...drafted("", false, [], []), blocked: true };
@@ -794,7 +799,8 @@ export async function runTicketCase(input: {
             : (retrievalCode(probe) ??
                 (probe.overBudget
                   ? "budget_before_call"
-                  : (probe.facts?.reason ?? code!.toLowerCase()))),
+                  : ((fromModel ? probe.facts?.reason : null) ??
+                    code!.toLowerCase()))),
         );
         if (turn.outcome !== "execution_error") {
           if (step.step === "ai_create_draft") ticketMissing = true;
