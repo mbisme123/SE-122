@@ -8,6 +8,7 @@ import { validateOpenAiBaseUrl } from "../src/contracts/ai.ts";
 import { isValidUuid } from "../src/contracts/evaluation.ts";
 import {
   createPostgresEvaluationStore,
+  readFrozenCorpusForWorker,
   readFrozenCorpusVersionForDefense,
 } from "../src/modules/evaluation/infrastructure/postgres.ts";
 import {
@@ -17,6 +18,7 @@ import {
   parseHeldoutSeal,
   runNextPendingOrInterrupted,
   runOne,
+  verifyStoredCorpus,
 } from "../src/modules/evaluation/public.ts";
 import type { AdversarialRegistry } from "./seed-adversarial-corpus.ts";
 import { assertEvalLabTarget } from "./setup-eval-lab.ts";
@@ -271,7 +273,12 @@ export async function loadAdversarialCorpus(
   ) as AdversarialRegistry;
   const testSources = registry.sources;
   if (runCorpusVersionId !== registry.runCorpusVersionId) {
-    return { testSources, trustedCorpus: undefined, sha256: null };
+    return {
+      testSources,
+      trustedCorpus: undefined,
+      trustedCorpusVersionId: null,
+      sha256: null,
+    };
   }
   const row = await readFrozenCorpusVersionForDefense(
     pool,
@@ -292,7 +299,28 @@ export async function loadAdversarialCorpus(
       createdBy: row.createdBy,
       frozenAt: row.frozenAt.toISOString(),
     },
+    trustedCorpusVersionId: registry.trustedCorpusVersionId,
     sha256: row.manifestSha256,
+  };
+}
+
+/** The same checks as `freeze-corpus verify`, against the live stores. */
+function createCorpusVerifier(pool: Pool, env: NodeJS.ProcessEnv) {
+  return async (corpusVersionId: string) => {
+    const stored = await readFrozenCorpusForWorker(pool, corpusVersionId);
+    if (!stored) {
+      throw new EvaluationError("NOT_FOUND", "Corpus version not found");
+    }
+    const [{ getVectorIndex }, { createFileDocumentStorage }] =
+      await Promise.all([
+        import("../src/modules/knowledge/infrastructure/chroma-vector-index.ts"),
+        import("../src/modules/knowledge/infrastructure/file-storage.ts"),
+      ]);
+    const root = env.DOCUMENT_STORAGE_ROOT?.trim();
+    return verifyStoredCorpus(stored, {
+      vectors: getVectorIndex(env),
+      storage: root ? createFileDocumentStorage(root) : undefined,
+    });
   };
 }
 
@@ -428,6 +456,8 @@ export async function runWorkerCli(
     }
     const services = {
       store,
+      verifyCorpus: endpoint ? createCorpusVerifier(pool, env) : undefined,
+      trustedCorpusVersionId: adversarial?.trustedCorpusVersionId,
       heldout: heldout && {
         ...heldout,
         trustedCorpusSha256: adversarial?.sha256 ?? null,

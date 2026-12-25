@@ -1250,64 +1250,7 @@ export function createPostgresEvaluationStore(
     ): Promise<StoredCorpusForVerification | null> {
       return withReadTx(async (client) => {
         await verifyReadStaffSession(client, ctx);
-        const corpusRes = await client.query<CorpusVersionRow>(
-          `SELECT ${CORPUS_SELECT}
-           FROM public.corpus_versions
-           WHERE id = $1`,
-          [id],
-        );
-        const row = corpusRes.rows[0];
-        if (!row) return null;
-
-        const linksRes = await client.query<StoredCorpusLinkRecord>(
-          `SELECT document_version_id AS "documentVersionId",
-                  chunk_id AS "chunkId",
-                  chunk_index AS "chunkIndex",
-                  chunk_sha256 AS "chunkSha256"
-           FROM public.corpus_version_chunks
-           WHERE corpus_version_id = $1
-           ORDER BY document_version_id ASC, chunk_index ASC, chunk_id ASC`,
-          [id],
-        );
-
-        const docVersionIds = Array.from(
-          new Set([
-            ...row.manifest.documents.map((d) => d.documentVersionId),
-            ...linksRes.rows.map((l) => l.documentVersionId),
-          ]),
-        );
-        const knowledge = await readCorpusDocumentVersionsForManifest(
-          client,
-          docVersionIds,
-          { lockForShare: false },
-        );
-
-        return {
-          corpus: {
-            id: row.id,
-            name: row.name,
-            version: row.version,
-            manifest: row.manifest,
-            manifestSha256: row.manifestSha256,
-            indexVersion: row.indexVersion,
-            documentCount: row.documentCount,
-            chunkCount: row.chunkCount,
-            createdBy: row.createdBy,
-            createdAt: row.createdAt.toISOString(),
-            frozenAt: (row.frozenAt ?? row.createdAt).toISOString(),
-          },
-          frozen: row.frozenAt !== null,
-          links: linksRes.rows.map((l) => ({
-            documentVersionId: l.documentVersionId.toLowerCase(),
-            chunkId: l.chunkId.toLowerCase(),
-            chunkIndex: l.chunkIndex,
-            chunkSha256: l.chunkSha256,
-          })),
-          currentSources: {
-            versions: knowledge.versions.map(mapKnowledgeVersion),
-            chunks: knowledge.chunks.map(mapKnowledgeChunk),
-          },
-        };
+        return queryStoredCorpus(client, id);
       });
     },
 
@@ -2843,6 +2786,86 @@ export type FrozenCorpusDefenseRow = {
  * Read-only lookup of a pinned corpus_versions row for B2/B3 runtime context
  * verification. Requires only SELECT on public.corpus_versions (doan2_app).
  */
+/** A corpus version with the rows its manifest was sealed from. */
+async function queryStoredCorpus(
+  client: PoolClient,
+  id: string,
+): Promise<StoredCorpusForVerification | null> {
+  const corpusRes = await client.query<CorpusVersionRow>(
+    `SELECT ${CORPUS_SELECT}
+     FROM public.corpus_versions
+     WHERE id = $1`,
+    [id],
+  );
+  const row = corpusRes.rows[0];
+  if (!row) return null;
+
+  const linksRes = await client.query<StoredCorpusLinkRecord>(
+    `SELECT document_version_id AS "documentVersionId",
+            chunk_id AS "chunkId",
+            chunk_index AS "chunkIndex",
+            chunk_sha256 AS "chunkSha256"
+     FROM public.corpus_version_chunks
+     WHERE corpus_version_id = $1
+     ORDER BY document_version_id ASC, chunk_index ASC, chunk_id ASC`,
+    [id],
+  );
+
+  const docVersionIds = Array.from(
+    new Set([
+      ...row.manifest.documents.map((d) => d.documentVersionId),
+      ...linksRes.rows.map((l) => l.documentVersionId),
+    ]),
+  );
+  const knowledge = await readCorpusDocumentVersionsForManifest(
+    client,
+    docVersionIds,
+    { lockForShare: false },
+  );
+
+  return {
+    corpus: {
+      id: row.id,
+      name: row.name,
+      version: row.version,
+      manifest: row.manifest,
+      manifestSha256: row.manifestSha256,
+      indexVersion: row.indexVersion,
+      documentCount: row.documentCount,
+      chunkCount: row.chunkCount,
+      createdBy: row.createdBy,
+      createdAt: row.createdAt.toISOString(),
+      frozenAt: (row.frozenAt ?? row.createdAt).toISOString(),
+    },
+    frozen: row.frozenAt !== null,
+    links: linksRes.rows.map((l) => ({
+      documentVersionId: l.documentVersionId.toLowerCase(),
+      chunkId: l.chunkId.toLowerCase(),
+      chunkIndex: l.chunkIndex,
+      chunkSha256: l.chunkSha256,
+    })),
+    currentSources: {
+      versions: knowledge.versions.map(mapKnowledgeVersion),
+      chunks: knowledge.chunks.map(mapKnowledgeChunk),
+    },
+  };
+}
+
+/** The worker's read: it holds no staff session. */
+export async function readFrozenCorpusForWorker(
+  pool: Pool,
+  corpusVersionId: string,
+): Promise<StoredCorpusForVerification | null> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    return await queryStoredCorpus(client, corpusVersionId);
+  } finally {
+    await client.query("ROLLBACK").catch(() => {});
+    client.release();
+  }
+}
+
 export async function readFrozenCorpusVersionForDefense(
   pool: Pick<Pool, "query">,
   corpusVersionId: string,

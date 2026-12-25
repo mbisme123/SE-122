@@ -414,6 +414,15 @@ export type EvaluationWorkerServices = {
   evidence?: RunEvidence;
   /** Asked before a run is closed; false voids the run. */
   repositoryUnchanged?: () => boolean;
+  /**
+   * Rechecks a sealed corpus against what is stored now. Model runs set it, and
+   * it is asked for the run corpus and the trusted one before a run is claimed.
+   */
+  verifyCorpus?: (corpusVersionId: string) => Promise<{
+    ok: boolean;
+    issues: readonly { code: string }[];
+  }>;
+  trustedCorpusVersionId?: string | null;
   now: () => Date;
   nodeVersion?: string;
   afterAttemptStarted?: (attempt: ExperimentAttemptDto) => Promise<void>;

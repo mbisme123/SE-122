@@ -38,6 +38,7 @@ import type {
   CorpusSourceSnapshot,
   CorpusSourceVersionRecord,
   EvaluationModuleServices,
+  StoredCorpusForVerification,
 } from "../ports/store.ts";
 
 function assertStaffContext(ctx: RequestContext): void {
@@ -551,7 +552,17 @@ export async function verifyFrozenCorpus(
   if (!stored) {
     throw new EvaluationError("NOT_FOUND", "Corpus version not found");
   }
+  return verifyStoredCorpus(stored, services, options);
+}
 
+/**
+ * The checks alone, for a caller that read the corpus without a staff session.
+ */
+export async function verifyStoredCorpus(
+  stored: StoredCorpusForVerification,
+  services: Pick<EvaluationModuleServices, "vectors" | "storage">,
+  options?: { verifySourceFiles?: boolean },
+): Promise<CorpusVerificationResult> {
   const issues: CorpusVerificationIssue[] = [];
   const { corpus, frozen, links, currentSources } = stored;
   const manifest = corpus.manifest;

@@ -27,6 +27,7 @@ import {
   EvaluationError,
   computeCorpusIndexVersion,
   computeCorpusManifestSha256,
+  computeVectorEmbeddingDigest,
   computeSuiteCasesSha256,
   createDeterministicSmokeAdapter,
   createExperimentRun,
@@ -318,7 +319,9 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
   const sourceSha = sha256Hex(`synthetic-eval-worker-document:${runToken}`);
   const catalogueFile = join(tmpdir(), `doan2-synthetic-${runToken}.json`);
   const indexManifestSha = sha256Hex(`t14-index-${chunkId}`);
-  const vectorSha = sha256Hex(`t14-vector-${chunkId}`);
+  // The vector the CLI runs index below, so the model worker can verify it.
+  const vector = [1, ...Array<number>(1023).fill(0)];
+  const vectorSha = computeVectorEmbeddingDigest(vector, 1024);
   createdDocumentIds.push(docId);
 
   const corpusClient = await admin.connect();
@@ -1268,7 +1271,6 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
       port: Number(new URL(chromaUrl).port),
       ssl: false,
     });
-    const vector = [1, ...Array<number>(1023).fill(0)];
     const index = createChromaVectorIndex({
       origin: chromaUrl,
       collection,
@@ -1795,6 +1797,63 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
       }
       // Ticket cases run on a per-case in-memory store.
       assert.equal(await ticketRows(), ticketsBefore);
+
+      // A document withdrawn after the freeze stops the next model run.
+      await admin.query(
+        `UPDATE public.document_versions
+         SET status = 'revoked', revoked_by = published_by, revoked_at = now(),
+             revision = revision + 1
+         WHERE id = $1`,
+        [docVerId],
+      );
+      const lateRes = await runsRoute.POST(
+        makeRequest("/api/experiment-runs", "POST", {
+          cookie: staff.cookie,
+          origin: staff.origin,
+          csrf: staff.csrf,
+          idempotencyKey: `idem-revoked-${runToken}`,
+          contentType: "application/json",
+          body: JSON.stringify({
+            ...baseCreateBody,
+            testSuiteVersionId: ticketSuite.id,
+            repetitions: 1,
+          }),
+        }),
+      );
+      assert.equal(lateRes.status, 202);
+      const lateRun = ((await lateRes.json()) as { data: ExperimentRunDto })
+        .data;
+      const requestsBefore = [embeddingCalls, generationCalls];
+      const lateCli = await runWorkerSubprocess(
+        [
+          "--conditions=react-server",
+          "scripts/eval-worker.ts",
+          "--target",
+          "test",
+          "--adapter",
+          "model",
+          "--run-id",
+          lateRun.id,
+          "--once",
+        ],
+        {
+          TEST_DATABASE_URL: runtimeUrl,
+          OPENAI_BASE_URL: `http://127.0.0.1:${address.port}/v1`,
+          OPENAI_API_KEY: "loopback-fixture-key",
+          OPENAI_EMBEDDING_MODEL: "text-embedding-3-small",
+          CHROMA_URL: chromaUrl,
+          CHROMA_COLLECTION: collection,
+          DOAN2_EVAL_TEST_CATALOGUE: catalogueFile,
+        },
+      );
+      assert.notEqual(lateCli.code, 0);
+      assert.match(lateCli.stderr, /DOCUMENT_REVOKED/);
+      assert.deepEqual([embeddingCalls, generationCalls], requestsBefore);
+      const late = await admin.query<{ status: string }>(
+        "SELECT status FROM public.experiment_runs WHERE id = $1",
+        [lateRun.id],
+      );
+      assert.equal(late.rows[0]!.status, "pending");
     } finally {
       await new Promise<void>((resolve, reject) =>
         provider.close((error) => (error ? reject(error) : resolve())),

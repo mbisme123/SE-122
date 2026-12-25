@@ -6,6 +6,7 @@ export {
   getCorpusVersion,
   listConfigVersions,
   verifyFrozenCorpus,
+  verifyStoredCorpus,
 } from "./application/versions.ts";
 export {
   createTestSuiteVersion,

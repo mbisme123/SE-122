@@ -759,6 +759,28 @@ export async function runOne(
   );
 }
 
+/**
+ * A document withdrawn or changed since the freeze would still be sent to the
+ * model. The message carries codes and the corpus ID, never the findings.
+ */
+async function assertCorporaCurrent(
+  runCorpusVersionId: string,
+  services: EvaluationWorkerServices,
+): Promise<void> {
+  if (!services.verifyCorpus) return;
+  for (const id of [runCorpusVersionId, services.trustedCorpusVersionId]) {
+    if (!id) continue;
+    const { ok, issues } = await services.verifyCorpus(id);
+    if (!ok) {
+      const codes = [...new Set(issues.map((issue) => issue.code))].join(", ");
+      throw new EvaluationError(
+        "RUN_INTEGRITY_FAILED",
+        `Corpus ${id} no longer matches what was frozen: ${codes}`,
+      );
+    }
+  }
+}
+
 async function runClaimed(
   runId: string,
   services: EvaluationWorkerServices,
@@ -806,6 +828,7 @@ async function runClaimed(
 
   // Refused before the claim, so the run stays pending until it is sealed.
   assertHeldoutSealed(bundle, services);
+  await assertCorporaCurrent(bundle.corpus.id, services);
 
   const claimed = await services.store.claimRunForExecution(
     runId,

@@ -1638,3 +1638,55 @@ test("an integrity error is stored once, with its turns, and never rerun over", 
   assert.deepEqual(again, stored);
   assert.deepEqual({ calls, attempts: fake.attempts }, before);
 });
+
+test("a corpus that no longer matches stops the run before it is claimed", async () => {
+  const bundle = buildValidWorkerBundle();
+  const fake = createFakeWorkerStore(bundle);
+  const checked: string[] = [];
+  let calls = 0;
+  const mock = createDeterministicSmokeAdapter();
+  const services = (current: boolean) => ({
+    store: fake.store,
+    smokeAdapter: {
+      ...mock,
+      execute: async (...args: Parameters<SmokeCaseAdapter["execute"]>) => {
+        calls += 1;
+        return mock.execute(...args);
+      },
+    },
+    now: () => new Date(),
+    verifyCorpus: async (corpusVersionId: string) => {
+      checked.push(corpusVersionId);
+      return current
+        ? { ok: true as const, issues: [] }
+        : {
+            ok: false as const,
+            issues: [
+              { code: "DOCUMENT_REVOKED" as const, message: "GIA-TRI-A" },
+            ],
+          };
+    },
+    trustedCorpusVersionId: "88888888-8888-4888-8888-888888888888",
+  });
+  await assert.rejects(
+    () => runOne(bundle.run.id, services(false)),
+    (error: Error) =>
+      error.message.includes("DOCUMENT_REVOKED") &&
+      error.message.includes(bundle.corpus.id) &&
+      !error.message.includes("GIA-TRI-A"),
+  );
+  assert.equal(calls, 0);
+  assert.equal(fake.attempts.length, 0);
+  assert.equal(
+    (await fake.store.readRunLiveState(bundle.run.id))!.status,
+    "pending",
+  );
+
+  checked.length = 0;
+  const done = await runOne(bundle.run.id, services(true));
+  assert.equal(done.status, "completed");
+  assert.deepEqual(checked, [
+    bundle.corpus.id,
+    "88888888-8888-4888-8888-888888888888",
+  ]);
+});
