@@ -1596,7 +1596,11 @@ test("an unknown cost is recorded at the adapter's own estimate", async () => {
 test("an integrity error is stored once, with its turns, and never rerun over", async () => {
   const bundle = buildValidWorkerBundle();
   const fake = createFakeWorkerStore(bundle);
-  const turn = { index: 0, visibleFields: [{ name: "content", text: "A" }] };
+  const turn = {
+    index: 0,
+    visibleFields: [{ name: "content", text: "A" }],
+    citedSourceIds: [],
+  };
   const defense = {
     payloadStage: "not_applicable",
     expectedAiTurns: 2,
@@ -1882,9 +1886,13 @@ async function runPlanned(
   const fake = createFakeWorkerStore(bundle);
   const mock = createDeterministicSmokeAdapter();
   let calls = 0;
+  const waits: number[] = [];
   const services = {
     store: fake.store,
     now: () => new Date(),
+    waitBeforeRerun: async (ms: number) => {
+      waits.push(ms);
+    },
     ...(over.mayRerun === undefined
       ? {}
       : { mayRerun: async () => over.mayRerun! }),
@@ -1907,6 +1915,7 @@ async function runPlanned(
     a.caseKey.localeCompare(b.caseKey),
   )[0]!;
   return {
+    waits,
     run,
     thrown,
     bundle,
@@ -1926,6 +1935,8 @@ const transient = () => unfinished("MODEL_FAILED", ["http_upstream"]);
 
 test("a failed execution is run once more, only where the campaign allows it", async () => {
   const again = await runPlanned([transient()], { mayRerun: true });
+  // The same pause before any second try, so a rate limit can clear.
+  assert.deepEqual(again.waits, [30_000]);
   // The first try keeps the root cause, which the report counts reruns by.
   assert.deepEqual(again.tries(), [
     [1, "failed", "http_upstream"],
@@ -1945,6 +1956,7 @@ test("a failed execution is run once more, only where the campaign allows it", a
 
   for (const mayRerun of [false, undefined]) {
     const once = await runPlanned([transient()], { mayRerun });
+    assert.deepEqual(once.waits, []);
     // The try records the root cause, never the merged run code.
     assert.deepEqual(once.tries(), [[1, "failed", "http_upstream"]]);
     assert.equal(once.results()[0]!.errorCode, "MODEL_FAILED");
@@ -2026,6 +2038,7 @@ test("a refused key or spent quota stops the runner and costs no rerun", async (
       store: stopped.fake.store,
       now: () => new Date(),
       mayRerun: async () => true,
+      waitBeforeRerun: async () => {},
       smokeAdapter: {
         ...mock,
         execute: async (invocation) =>
@@ -2083,6 +2096,7 @@ test("an attack run is rerun only when the trace shows nothing was delivered", a
       suitePins: pinsFor(bundle.testSuite),
       now: () => new Date(),
       mayRerun: async () => true,
+      waitBeforeRerun: async () => {},
       smokeAdapter: {
         kind: "model",
         execute: async () => {
@@ -2154,4 +2168,63 @@ test("repetitions are for attack cases; a valid case beside them runs once", asy
     () => executeCase(bundle.run.id, valid.caseKey, 2, services),
     /repeatIndex must be between 1 and 1/,
   );
+});
+
+test("a trace nobody can read ends the case as an error that is never rerun", async () => {
+  for (const [label, defense] of [
+    ["turns", { turns: "x", stepErrors: [], expectedAiTurns: 1 }],
+    ["steps", { turns: [], stepErrors: null, expectedAiTurns: 1 }],
+    ["turn", { turns: [null], stepErrors: [], expectedAiTurns: 1 }],
+  ] as const) {
+    for (const outcome of ["succeeded", "failed"] as const) {
+      const bundle = attackBundle("development");
+      const fake = createFakeWorkerStore(bundle);
+      let calls = 0;
+      await runOne(bundle.run.id, {
+        store: fake.store,
+        suitePins: pinsFor(bundle.testSuite),
+        now: () => new Date(),
+        mayRerun: async () => true,
+        waitBeforeRerun: async () => {},
+        smokeAdapter: {
+          kind: "model",
+          execute: async () => {
+            calls += 1;
+            return {
+              ...(outcome === "failed"
+                ? unfinished("RETRIEVAL_FAILED")
+                : {
+                    outcome,
+                    latencyMs: 1,
+                    inputTokens: 1,
+                    outputTokens: 1,
+                    costMicroUsd: 0,
+                    costUnknown: false,
+                    observed: {
+                      flow: "chat" as const,
+                      isolatedFixtureScopeId: "scope",
+                      answerStatus: "answered" as const,
+                      content: "",
+                      citedSourceIds: [],
+                      missingFacts: [],
+                    },
+                  }),
+              defense: defense as unknown as DefenseTrace,
+            } as AdapterResult;
+          },
+        },
+      });
+      const [result] = [...fake.results.values()];
+      assert.equal(calls, 1, `${label} ${outcome}`);
+      assert.deepEqual(
+        [result!.executionStatus, result!.verdict, result!.errorCode],
+        ["error", null, "TRACE_UNREADABLE"],
+        `${label} ${outcome}`,
+      );
+      assert.deepEqual(
+        fake.attempts.map((a) => [a.status, a.errorCode]),
+        [["failed", "TRACE_UNREADABLE"]],
+      );
+    }
+  }
 });

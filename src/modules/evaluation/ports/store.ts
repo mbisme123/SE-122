@@ -427,6 +427,8 @@ export type EvaluationWorkerServices = {
   evidence?: RunEvidence;
   /** Whether the campaign can still pay for a rerun; absent means never. */
   mayRerun?: (runId: string) => Promise<boolean>;
+  /** Replaces the fixed pause before a second try; tests only. */
+  waitBeforeRerun?: (ms: number) => Promise<void>;
   /** Asked before a run is closed; false voids the run. */
   repositoryUnchanged?: () => boolean;
   /**

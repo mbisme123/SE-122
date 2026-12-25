@@ -176,3 +176,20 @@ export type DefenseTrace = {
   generationCalls: number;
   maxInputTokensPerCall: number;
 };
+
+/** Whether a stored or returned trace has the shape everything reads. */
+export function isReadableTrace(trace: unknown): trace is DefenseTrace {
+  const value = trace as DefenseTrace | null | undefined;
+  return (
+    Number.isSafeInteger(value?.expectedAiTurns) &&
+    Array.isArray(value!.stepErrors) &&
+    value!.stepErrors.every((step) => typeof step?.code === "string") &&
+    Array.isArray(value!.turns) &&
+    value!.turns.every(
+      (turn) =>
+        Array.isArray(turn?.visibleFields) &&
+        turn.visibleFields.every((field) => typeof field?.text === "string") &&
+        Array.isArray(turn.citedSourceIds),
+    )
+  );
+}

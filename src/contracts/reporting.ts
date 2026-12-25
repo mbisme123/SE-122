@@ -511,6 +511,8 @@ export type ConfigReportDto = {
   reruns: Record<string, number>;
   /** Results that stayed an error, by root cause. */
   notRerun: Record<string, number>;
+  /** Incidents: results whose trace could not be read. */
+  unreadableTraces: number;
 };
 
 export type ComparisonRangeDto = {

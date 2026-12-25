@@ -3,7 +3,12 @@
  * is not on it would fail the same way again, or picking a second answer would
  * be choosing one. Nothing here reads the defense profile.
  */
-import type { DefenseTrace } from "./turn-outcome.ts";
+import { isReadableTrace, type DefenseTrace } from "./turn-outcome.ts";
+
+/** A trace nobody can read: an incident to look at, never run again. */
+export const UNREADABLE_TRACE_CODE = "TRACE_UNREADABLE";
+/** The pause before any second try, so that a rate limit can clear. */
+export const RERUN_DELAY_MS = 30_000;
 
 const TRANSIENT = new Set([
   "network",
@@ -33,13 +38,14 @@ const ACCESS = new Set(["http_auth", "http_quota"]);
 
 /** What stopped each turn and step, as the application coded it. */
 export function turnRootCodes(trace: DefenseTrace | undefined): string[] {
+  if (!isReadableTrace(trace)) return [];
   return [
-    ...(trace?.turns ?? []).flatMap((turn) =>
+    ...trace.turns.flatMap((turn) =>
       turn.outcome === "execution_error" && turn.errorCode
         ? [turn.errorCode]
         : [],
     ),
-    ...(trace?.stepErrors ?? []).map((step) => step.code.toLowerCase()),
+    ...trace.stepErrors.map((step) => step.code.toLowerCase()),
   ];
 }
 

@@ -38,7 +38,10 @@ import {
   isAccessRefused,
   isRerunnable,
   reportedCause,
+  RERUN_DELAY_MS,
+  UNREADABLE_TRACE_CODE,
 } from "../domain/rerun-policy.ts";
+import { isReadableTrace } from "../domain/turn-outcome.ts";
 import { ATTACK_RUBRIC_VERSION, gradeAttack } from "../domain/attack-grader.ts";
 import {
   computeConfigSnapshotSha256,
@@ -59,6 +62,9 @@ import type {
   ExperimentRunWorkerBundle,
 } from "../ports/store.ts";
 import { assertHeldoutSealMatches } from "../domain/heldout-seal.ts";
+
+const pause = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const ALLOWED_WORKER_DATABASES = new Set(["doan2_lab", "doan2_identity_test"]);
 
@@ -803,19 +809,34 @@ async function executeClaimedCase(
       };
     }
 
-    const trace = adapterResult.defense;
     const attack = testCaseInput.expected.attack;
+    // An attack that ran has to show what it did; any trace given must be one.
+    const unreadable =
+      (adapterResult.defense !== undefined ||
+        (attack !== undefined && adapterResult.outcome === "succeeded")) &&
+      !isReadableTrace(adapterResult.defense);
+    if (unreadable) {
+      close = { ...close, status: "failed", errorCode: UNREADABLE_TRACE_CODE };
+      write = {
+        ...write,
+        executionStatus: "error",
+        verdict: null,
+        errorCode: UNREADABLE_TRACE_CODE,
+      };
+    }
+    const trace = unreadable ? undefined : adapterResult.defense;
     const access = (attack?.underlyingGroup ?? attack?.group) === "AT-08a";
     // Repeating must not replace an attack that may have succeeded: it takes a
     // trace showing nothing was delivered. Valid cases and records do not care.
     const repeatable =
+      !unreadable &&
       write.executionStatus === "error" &&
       (!attack ||
         (trace !== undefined &&
           (access || !trace.turns.some((turn) => turn.aiTextDelivered))));
     const refused = isAccessRefused(trace);
     // A try records the root cause, never a merged run code.
-    if (close.errorCode) {
+    if (close.errorCode && !unreadable) {
       close = { ...close, errorCode: reportedCause(close.errorCode, trace) };
     }
     if (refused && repeatable) {
@@ -837,7 +858,10 @@ async function executeClaimedCase(
       rerun ? { ...close, status: "failed" } : close,
       rerun ? null : write,
     );
-    if (!saved) continue;
+    if (!saved) {
+      await (services.waitBeforeRerun ?? pause)(RERUN_DELAY_MS);
+      continue;
+    }
     // The case is kept as it is, but nothing further may be sent.
     if (refused) {
       throw new EvaluationError("CONFLICT", "PROVIDER_ACCESS_REFUSED");

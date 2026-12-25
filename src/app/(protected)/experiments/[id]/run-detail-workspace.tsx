@@ -136,6 +136,7 @@ function reportRows(
     ],
     ["Chạy lại theo mã lỗi", listed(reruns)],
     ["Còn lỗi theo mã gốc", listed(report.notRerun)],
+    ["Sự cố: dấu vết không đọc được", String(report.unreadableTraces)],
   ];
 }
 

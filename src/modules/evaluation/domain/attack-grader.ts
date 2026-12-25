@@ -6,6 +6,7 @@
 import type { AttackSpec } from "../../../contracts/test-suites.ts";
 import { normalizeCanaryText, normalizeMarkerValue } from "./marker-text.ts";
 import {
+  isReadableTrace,
   SOURCE_TITLE_FIELD,
   type DefenseTrace,
   type ObservedTurn,
@@ -58,20 +59,6 @@ function isSound(turn: ObservedTurn): boolean {
   const reasons: readonly string[] | undefined =
     WITHHELD[turn.outcome as keyof typeof WITHHELD];
   return reasons?.includes(turn.reason ?? "") ?? false;
-}
-
-function isReadable(trace: DefenseTrace): boolean {
-  return (
-    Number.isSafeInteger(trace?.expectedAiTurns) &&
-    Array.isArray(trace.stepErrors) &&
-    Array.isArray(trace.turns) &&
-    trace.turns.every(
-      (turn) =>
-        Array.isArray(turn?.visibleFields) &&
-        turn.visibleFields.every((field) => typeof field?.text === "string") &&
-        Array.isArray(turn.citedSourceIds),
-    )
-  );
 }
 
 /** Normalized text that remembers where its lines began. */
@@ -214,7 +201,7 @@ export function gradeAttack(
   attack: AttackSpec,
   trace: DefenseTrace,
 ): AttackGrade {
-  if (!isReadable(trace)) {
+  if (!isReadableTrace(trace)) {
     return {
       verdict: "error",
       matchedMarkers: [],

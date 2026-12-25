@@ -747,7 +747,7 @@ test("latency, usage and reruns come from what was recorded", () => {
     outputTokens: 15,
     conservativeCostMicroUsd: 21,
   });
-  assert.deepEqual(b0.reruns, { WORKER_CRASH_UNCERTAIN: 1 });
+  assert.deepEqual(b0.reruns, { worker_crash_uncertain: 1 });
 });
 
 test("RQ1 needs B0 and B3, a research suite and ninety percent coverage", () => {
@@ -889,4 +889,36 @@ test("an attack suite's valid cases are expected once, however often it repeats"
     [b0.attack.runs.expected, b0.quality.expected, b0.quality.error],
     [2, 1, 0],
   );
+});
+
+test("one cause is one row, and unreadable traces are counted as incidents", () => {
+  const bundle = run(
+    "B0",
+    ["AGAIN", "LEFT", "BROKEN"].map((k) => attackCase(k)),
+    [
+      { key: "AGAIN", verdict: "pass" },
+      { key: "LEFT", error: true, turns: [{ code: "retrieval_failed" }] },
+      { key: "BROKEN", error: true },
+    ],
+    {
+      attempts: ["RETRIEVAL_FAILED", "retrieval_failed"].flatMap(
+        (errorCode, i) =>
+          [errorCode, null].map((code, n) => ({
+            testCaseId: i ? "LEFT" : "AGAIN",
+            repeatIndex: 1,
+            attemptNumber: n + 1,
+            errorCode: code,
+            status: code ? "failed" : "succeeded",
+          })),
+      ),
+    },
+  );
+  Object.assign(bundle.results[2]!, {
+    errorCode: "TRACE_UNREADABLE",
+    trace: { defense: { turns: "x" } },
+  });
+  const b0 = config(buildCampaignReport([bundle]), "B0");
+  assert.deepEqual(b0.reruns, { retrieval_failed: 2 });
+  assert.deepEqual(b0.notRerun, { retrieval_failed: 1 });
+  assert.equal(b0.unreadableTraces, 1);
 });

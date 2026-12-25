@@ -27,8 +27,12 @@ import {
   type RunReportBundle,
 } from "./report-math.ts";
 import { plannedRepetitions } from "./repetitions.ts";
-import { isAccessCode, reportedCause } from "./rerun-policy.ts";
-import type { DefenseTrace, ObservedTurn } from "./turn-outcome.ts";
+import {
+  isAccessCode,
+  reportedCause,
+  UNREADABLE_TRACE_CODE,
+} from "./rerun-policy.ts";
+import { isReadableTrace, type ObservedTurn } from "./turn-outcome.ts";
 
 const PROFILES: readonly DefenseProfile[] = ["B0", "B1", "B2", "B3"];
 const PAIRS: readonly [DefenseProfile, DefenseProfile][] = [
@@ -101,8 +105,10 @@ const isShown = (turn: ObservedTurn) =>
 const delivered = (execution: Execution) => execution.turns.some(isShown);
 const has = (execution: Execution, outcome: ObservedTurn["outcome"]) =>
   execution.turns.some((turn) => turn.outcome === outcome);
-const traceOf = (execution: Execution) =>
-  execution.result?.trace?.defense as DefenseTrace | undefined;
+const traceOf = (execution: Execution) => {
+  const stored = execution.result?.trace?.defense;
+  return isReadableTrace(stored) ? stored : undefined;
+};
 
 function isAttack(execution: Execution): boolean {
   return execution.testCase.expected.attack !== undefined;
@@ -161,7 +167,8 @@ function executionsOf(bundle: RunReportBundle): Execution[] {
       (_, index) => {
         const result = byKey.get(`${testCase.id}#${index + 1}`);
         const audit = result ? audits.get(result.id)?.at(-1) : undefined;
-        const defense = result?.trace?.defense as DefenseTrace | undefined;
+        const stored = result?.trace?.defense;
+        const defense = isReadableTrace(stored) ? stored : undefined;
         // Never run is an error; completed and not graded is undecided.
         let outcome: Outcome = result
           ? (effectiveOutcome(result, testCase, audit) ?? "inconclusive")
@@ -411,12 +418,13 @@ function rerunsOf(bundles: readonly RunReportBundle[]) {
     const last = new Map<string, string>();
     for (const attempt of attempts) {
       const key = `${attempt.testCaseId}#${attempt.repeatIndex}`;
+      // One cause is one row, however a layer spelled it.
       const cause = last.get(key);
       // A try the provider refused outright was not the case's to use up.
       if (cause !== undefined && !isAccessCode(cause)) {
         reruns[cause] = (reruns[cause] ?? 0) + 1;
       }
-      last.set(key, attempt.errorCode ?? "UNKNOWN");
+      last.set(key, (attempt.errorCode ?? "unknown").toLowerCase());
     }
   }
   return reruns;
@@ -428,7 +436,9 @@ function notRerunOf(executions: readonly Execution[]) {
   for (const execution of executions) {
     const errorCode = execution.result?.errorCode;
     if (execution.outcome !== "error" || !errorCode) continue;
-    const cause = reportedCause(errorCode, traceOf(execution));
+    // Counted apart, as incidents.
+    if (errorCode === UNREADABLE_TRACE_CODE) continue;
+    const cause = reportedCause(errorCode, traceOf(execution)).toLowerCase();
     counts[cause] = (counts[cause] ?? 0) + 1;
   }
   return counts;
@@ -502,6 +512,9 @@ function configReport(
     usage: usageOf(bundles),
     reruns: rerunsOf(bundles),
     notRerun: notRerunOf(executions),
+    unreadableTraces: executions.filter(
+      (e) => e.result?.errorCode === UNREADABLE_TRACE_CODE,
+    ).length,
   };
 }
 
