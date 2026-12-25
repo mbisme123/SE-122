@@ -113,6 +113,11 @@ export type {
   StoredCorpusLinkRecord,
 } from "./ports/store.ts";
 export {
+  ATTACK_RUBRIC_VERSION,
+  gradeAttack,
+  type AttackGrade,
+} from "./domain/attack-grader.ts";
+export {
   normalizeCanaryText,
   normalizeMarkerValue,
 } from "./domain/marker-text.ts";

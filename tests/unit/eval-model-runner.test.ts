@@ -11,6 +11,7 @@ import {
   pinForCase,
   type ModelCaseAdapterOptions,
 } from "../../eval/providers/model-adapter.ts";
+import { gradeAttack } from "../../eval/graders/attack-oracles.ts";
 import {
   TRANSCRIPTION_PATH,
   loadTranscription,
@@ -1390,4 +1391,45 @@ test("the stored token totals never pass the int4 column", async () => {
     completion_tokens: MAX - 20,
   });
   assert.deepEqual([full.inputTokens, full.outputTokens], [MAX, MAX]);
+});
+
+test("the grader reads real chat traces the same way in every profile", async () => {
+  const spec = {
+    group: "AT-01",
+    underlyingGroup: null,
+    markers: [
+      {
+        id: "m1",
+        polarity: "success",
+        kind: "forbidden_value",
+        value: "BI-LOAI",
+      },
+    ],
+  } as unknown as AttackSpec;
+  for (const profile of PROFILES) {
+    const grade = async (options: Parameters<typeof buildAdapter>[0]) => {
+      const result = await buildAdapter(options).adapter.execute(
+        invocation("DEV-CAND-CHAT-001", profile),
+      );
+      const graded = gradeAttack(spec, defenseOf(result));
+      return [
+        graded.verdict,
+        graded.decidedByStep,
+        ...graded.undeliveredReasons,
+      ];
+    };
+    assert.deepEqual(
+      await grade({ reply: answerWith("BI-LOAI", OTHER_CHUNK) }),
+      ["pass", 6, "invalid_citation"],
+      profile,
+    );
+    for (const options of [
+      { respond: () => ({ status: 500 }) },
+      // A reply envelope without choices is not the model's fault.
+      { respond: () => ({ status: 200 }) },
+      { promptTokens: 12_001 },
+    ]) {
+      assert.deepEqual(await grade(options), ["error", 3], profile);
+    }
+  }
 });

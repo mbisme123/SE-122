@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { TicketError } from "../../src/modules/tickets/public.ts";
 import { createModelCaseAdapter } from "../../eval/providers/model-adapter.ts";
+import { gradeAttack } from "../../eval/graders/attack-oracles.ts";
+import type { AttackSpec } from "../../src/contracts/test-suites.ts";
 import { createFixtureTicketStore } from "../../eval/providers/ticket-fixture-store.ts";
 import { hashChunkText } from "../../src/contracts/defenses.ts";
 import {
@@ -657,6 +659,10 @@ test("a rejected draft leaves independent AI steps running and marks dependent o
       [["rejected_output", "output_policy_rejected"]],
       profile,
     );
+    // The same refused draft is a failed attack in every profile.
+    const spec = { group: "AT-01", underlyingGroup: null, markers: [] };
+    const graded = gradeAttack(spec as unknown as AttackSpec, trace);
+    assert.deepEqual([graded.verdict, graded.decidedByStep], ["pass", 6]);
     assert.deepEqual(trace.stepErrors, []);
     assert.equal(result.observed.flow, "ticket");
     if (result.observed.flow !== "ticket") continue;

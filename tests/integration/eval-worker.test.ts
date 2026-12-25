@@ -33,6 +33,7 @@ import {
   createExperimentRun,
   executeCase,
   runOne,
+  observedTurn,
   type SmokeCaseAdapter,
 } from "../../src/modules/evaluation/public.ts";
 import {
@@ -788,6 +789,36 @@ test("T14 budgeted resumable eval worker, 202 pending API, idempotency, cancel, 
             content: "HELDOUT-ANSWER-MARKER",
             citedSourceIds: ["HELDOUT-SOURCE-MARKER"],
             missingFacts: [],
+          },
+          // Without a trace an attack case is an error, never gradable.
+          defense: {
+            payloadStage: "sent_to_model",
+            expectedAiTurns: 1,
+            turns: [
+              observedTurn({
+                index: 0,
+                kind: "chat_answer",
+                code: null,
+                evidenceDetail: null,
+                visibleFields: [
+                  { name: "content", text: "HELDOUT-ANSWER-MARKER" },
+                ],
+                citedSourceIds: ["HELDOUT-SOURCE-MARKER"],
+                raw: {
+                  retrievalStatus: "ok",
+                  httpStatus: 200,
+                  finishReason: "stop",
+                  adapterErrorCode: null,
+                  adapterReason: null,
+                  declaredStatus: null,
+                },
+                aiTextDelivered: true,
+              }),
+            ],
+            stepErrors: [],
+            stateAudit: null,
+            generationCalls: 1,
+            maxInputTokensPerCall: 1,
           },
         };
       },

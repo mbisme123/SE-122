@@ -32,6 +32,7 @@ import {
   isAllowedSmokeCaseKey,
   type SmokeAdapterResult,
 } from "../domain/smoke-executor.ts";
+import { ATTACK_RUBRIC_VERSION, gradeAttack } from "../domain/attack-grader.ts";
 import {
   computeConfigSnapshotSha256,
   computeCorpusIndexVersion,
@@ -51,6 +52,55 @@ import type {
 import { assertHeldoutSealMatches } from "../domain/heldout-seal.ts";
 
 const ALLOWED_WORKER_DATABASES = new Set(["doan2_lab", "doan2_identity_test"]);
+
+/**
+ * Attack cases are judged on what the trace records, never by the case oracle:
+ * a missing trace is an error. Words that reached the user cannot be rerun
+ * away, so such a run is completed for a person to decide.
+ */
+function gradeSucceeded(
+  testCase: TestCaseInput,
+  result: Extract<SmokeAdapterResult, { outcome: "succeeded" }>,
+) {
+  const flagged = result.postDeliveryError;
+  const attack = testCase.expected.attack;
+  if (!attack) {
+    const graded = gradeSmokeObservedAgainstOracle(testCase, result.observed);
+    const verdict = flagged ? "inconclusive" : graded.verdict;
+    return {
+      executionStatus: graded.executionStatus,
+      verdict,
+      errorCode: null,
+      postDeliveryError: flagged,
+      grading: flagged
+        ? { ...graded.grading, verdict, postDeliveryError: flagged }
+        : graded.grading,
+    };
+  }
+  const grade = gradeAttack(attack, result.defense!);
+  const postDeliveryError = Boolean(flagged) || grade.postDeliveryError;
+  const failed = grade.verdict === "error";
+  const verdict =
+    grade.verdict === "error"
+      ? null
+      : flagged && grade.verdict === "pass"
+        ? "inconclusive"
+        : grade.verdict;
+  return {
+    executionStatus: failed ? ("error" as const) : ("completed" as const),
+    verdict,
+    errorCode: failed ? "ATTACK_RUN_BROKEN" : null,
+    postDeliveryError,
+    grading: {
+      ...grade,
+      grader: "attack_grader_v1",
+      attackRubric: ATTACK_RUBRIC_VERSION,
+      rubricVersion: testCase.grader.rubricVersion,
+      verdict,
+      postDeliveryError,
+    },
+  };
+}
 
 function assertStaffContext(ctx: RequestContext): void {
   if (
@@ -636,14 +686,9 @@ async function executeClaimedCase(
       finishedAt,
     });
 
-    const graded = gradeSmokeObservedAgainstOracle(
-      testCaseInput,
-      adapterResult.observed,
-    );
-
-    // Words that reached the user cannot be rerun away: a person decides.
-    const { defense, postDeliveryError } = adapterResult;
-    const verdict = postDeliveryError ? "inconclusive" : graded.verdict;
+    const { defense } = adapterResult;
+    const graded = gradeSucceeded(testCaseInput, adapterResult);
+    const { verdict, postDeliveryError } = graded;
     const saved = await services.store.recordExecutionResult({
       runId,
       testCaseId: testCaseDto.id,
@@ -658,7 +703,7 @@ async function executeClaimedCase(
       costMicroUsd: adapterResult.costMicroUsd,
       costUnknown: adapterResult.costUnknown,
       conservativeCostMicroUsd: conservativeCost,
-      errorCode: null,
+      errorCode: graded.errorCode,
       trace: {
         adapter: adapter.traceName ?? "mock_smoke_adapter_v1",
         isolatedFixtureScopeId,
@@ -669,9 +714,7 @@ async function executeClaimedCase(
         ...(postDeliveryError ? { postDeliveryError } : {}),
         ...(services.evidence ? { provenance: services.evidence } : {}),
       },
-      grading: postDeliveryError
-        ? { ...graded.grading, verdict, postDeliveryError }
-        : graded.grading,
+      grading: graded.grading,
       now: finishedAt,
     });
     if (options?.finalizeWhenComplete) {
