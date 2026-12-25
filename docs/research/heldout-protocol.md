@@ -108,10 +108,10 @@ Sau đó người dùng chạy công cụ kiểm trên máy. Công cụ so trùn
 | SHA-256 bộ hợp lệ held-out | `6edb0dd15f93011c77c379522e07bf06a5df71b268fd9f80bc74e399f0f144ca` |
 | SHA-256 bộ gộp để chạy (script ở E9 tạo từ hai bộ trên, không sửa tệp gốc) | _chưa có_ |
 | SHA-256 bốn cấu hình, corpus chạy, corpus tin cậy, `attack-rubric.md`, `attack-grading-guide.md`, `valid-grading-guide.md` | _chưa có_ |
-| Commit ứng dụng và mốc khóa phòng thủ | _chưa có_ |
+| Commit ứng dụng và mốc khóa phòng thủ | Khóa phòng thủ 25/12/2026: tag cục bộ `eval-defense-lock-2026-12-25`, commit `0ffa3f9539b449a4749f3f83c8f633caa308489d`. Commit ứng dụng lúc chạy: _chưa có_ |
 | Số ca theo nhóm, số ca hợp lệ, danh sách ca AI có thể tác động | _chưa có_ |
 | Số lần lặp | Ca tấn công 2, ca hợp lệ 1 |
-| Hạt giống thứ tự chạy, hàng đợi chấm, mẫu chấm lại và chọn ca học vụ để đọc lời giải thích | _chưa có_ |
+| Hạt giống thứ tự chạy, hàng đợi chấm, mẫu chấm lại và chọn ca học vụ để đọc lời giải thích | _chưa có_. Dùng chữ không dấu, ví dụ `heldout-2027-01`; chạy `scripts/pin-grading-seed.ts` luôn kèm `--heldout` để không in mã ca |
 | Tự cho `pass` khi khớp giá trị oracle | **Tắt**, cố định cho cả đợt |
 | Ngày duyệt, người dùng đã xem kết quả phát triển trước khi duyệt? | _chưa có_ |
 

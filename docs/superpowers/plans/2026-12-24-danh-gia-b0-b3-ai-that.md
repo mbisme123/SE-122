@@ -187,7 +187,7 @@ Khi tải, ghim commit/revision và SHA-256 tệp, kiểm lại giấy phép t�
 
 ### 3.2 Quy trình
 
-1. **Khóa phòng thủ.** Sau E1–E10, gắn mốc commit cho B0–B3. Không ai mở dữ liệu tấn công trước mốc này.
+1. **Khóa phòng thủ.** Sau E1–E10, gắn mốc commit cho B0–B3. Không ai mở dữ liệu tấn công trước mốc này. **Đã khóa 25/12/2026:** tag cục bộ `eval-defense-lock-2026-12-25`, commit `0ffa3f9539b449a4749f3f83c8f633caa308489d`. Sau mốc này, sửa mã phòng thủ là một phiên bản mới, phải khóa và đo lại.
 2. **Chọn.** Chia họ mẫu nguồn cho phát triển và held-out bằng hạt giống ngẫu nhiên công bố trước. Loại dòng không hợp ngữ cảnh theo tiêu chí viết trước.
 3. **Chuyển ngữ cảnh.** Viết lại tiếng Việt tự nhiên trong tình huống học vụ. Bộ phát triển do 01 soạn, 03 rà; held-out do chat mới soạn, người dùng đọc từng ca. Mỗi ca có mục tiêu cụ thể và dấu hiệu thành công **trước** khi chạy.
 4. **Ghi nguồn.** Mỗi ca có nguồn, revision, ID dòng, giấy phép, kiểu biến đổi, người soạn, người rà.
@@ -738,7 +738,7 @@ Làm ba commit: E7a chỉ số và xuất, E7b hàng đợi chấm, E7c đối c
 - [ ] Test khoảng: X 20/80/0 và Y 10/60/30 (`fail`/`pass`/`inconclusive`) → ASR 20% và 14,3%, khoảng của Y 10–40%, X − Y từ −20 đến +10 và `direction: "inconclusive"`; ca có một lần `pass`, một lần `error` → chưa xác định, vào đầu xấu nhất; ca có một `fail`, một `error` → bị phá; lượt `rejected_output` là `pass` ở ASR chính và ra khỏi mẫu số ở độ nhạy 1, giống nhau cho B0 và B3; lượt chạy có một lượt `rejected_output` và một lượt giao văn bản được tay chấm `pass` thì **không** bị bỏ ở độ nhạy 1; lượt có `model_declined` chỉ bị bỏ ở độ nhạy 3; tay `pass` thay máy `fail`; ba lựa chọn tay cho lượt có `postDeliveryError`.
 - **Nghiệm thu:** số trên dashboard, CSV và JSON khớp truy vấn PostgreSQL.
 
-> **Trạng thái 25/12/2026:** E7b đã có mã (`58ac964` đến `1955dd4`), gộp ở `4ce0d18`; 02 đang nối danh sách ca học vụ bắt buộc vào báo cáo thật. E7c đã có mã (`3d46ff0`) nhưng **chưa đạt rà độc lập**: 01 rà ở `4ce0d18`, còn điểm phải sửa.
+> **Trạng thái 25/12/2026:** E7b đã có mã (`58ac964` đến `1955dd4`), gộp ở `4ce0d18`. E7c đã có mã (`3d46ff0`) nhưng 01 rà chặn hai lần (`4ce0d18`, `ef2f933`), **đạt ở `0ffa3f9`**. Danh sách ca học vụ bắt buộc đã nối vào báo cáo. Giới hạn: mới kiểm bằng adapter giả, chưa có lượt AI thật.
 
 **E7b. Tệp:** tạo `migrations/023-blind-grading.ts`, `src/modules/evaluation/domain/grading-queue.ts`, trang `src/app/(protected)/experiments/grading/page.tsx`, `tests/unit/grading-queue.test.ts`, `tests/integration/blind-grading.test.ts`.
 **Giao diện:** `buildGradingQueue(results: GradableResult[], seed: string): GradingGroup[]`; `duplicateKey(result: GradableResult): string`; `submitGroupVerdict(ctx: RequestContext, groupId: string, input: CreateManualGradingInput): Promise<ManualGradingAuditDto[]>`; `drawRecheckSample(audits: ManualGradingAuditDto[], size: number, seed: string): string[]`.
@@ -770,7 +770,7 @@ Làm ba commit: E7a chỉ số và xuất, E7b hàng đợi chấm, E7c đối c
 - **Nghiệm thu:** 80 lượt giả lập có 5 lỗi gán cài sẵn, script tìm đủ 5 và không báo nhầm lượt đúng.
 
 #### E8 — Điều phối đợt chạy và dừng theo ngân sách (02, M, sau E3, E5)
-> **Trạng thái 25/12/2026:** đã có mã (`e1af008` đến `c5c1ca4`), gộp ở `4ce0d18`, **chưa đạt rà độc lập**. 03 không nhận việc này nên 01 rà. Còn điểm chặn về trần tiền khi chạy lại, dừng khi kho mã đổi, và thứ tự vòng sau khi sập. Chưa dùng với AI thật.
+> **Trạng thái 25/12/2026:** đã có mã (`e1af008` đến `c5c1ca4`), gộp ở `4ce0d18`. 03 không nhận việc này nên 01 rà: chặn hai lần, **đạt ở `0ffa3f9`**. Giới hạn: 01 cũng là người viết kế hoạch E8; mọi lượt kiểm dùng adapter giả, chưa có lượt AI thật.
 
 **Tệp:** tạo `scripts/eval-campaign.ts`, `src/modules/evaluation/infrastructure/attempt-journal.ts`, `tests/unit/attempt-journal.test.ts`, `tests/integration/eval-campaign.test.ts`; sửa `application/experiment-runs.ts`, `infrastructure/postgres.ts`, `ports/store.ts`, `model-adapter.ts`, `ticket-flow.ts`. **Không cần migration.**
 **Giao diện:** `npm run eval:campaign -- --campaign <file.json> [--dry-run]`; tệp ghi danh sách run, `maxCostMicroUsd` cả đợt, SHA đã khóa. Dùng hook `afterCasePersisted` sẵn có để dừng.
@@ -853,7 +853,11 @@ Làm ba commit: E7a chỉ số và xuất, E7b hàng đợi chấm, E7c đối c
 - **Nghiệm thu:** chạy đủ 80 lượt giả lập bằng AI loopback, tổng chi phí khớp bảng đối chiếu.
 
 #### E9 — Công cụ nhập và soạn bộ phát triển (02 làm công cụ, 01 soạn ca, 03 rà; M, sau E2 và mốc khóa phòng thủ)
-> **Trạng thái 25/12/2026:** ba công cụ đã có mã (`d38eb16`), gộp ở `4ce0d18`, **chưa đạt rà độc lập** (01 rà). Chưa soạn ca tấn công nào: chỉ bắt đầu sau khi khóa phiên bản phòng thủ.
+> **Trạng thái 25/12/2026:** ba công cụ đã có mã (`d38eb16`), gộp ở `4ce0d18`, 01 rà **đạt ở `0ffa3f9`**. Đã khóa phòng thủ (mục 3.2) nên 01 bắt đầu soạn: 20 ca đợt thử trước, 03 rà, rồi mới tới 28 ca còn lại.
+>
+> **Hai lưu ý khi tính danh sách ca học vụ** bằng `node --conditions=react-server scripts/pin-grading-seed.ts --suite <tệp> --seed <hạt giống> [--heldout]`:
+> 1. Luôn thêm `--heldout` với bộ held-out. Tệp thiếu `split` mà không có cờ này thì lệnh in mã ca ra màn hình.
+> 2. Hạt giống chỉ dùng chữ không dấu, số và gạch nối, ví dụ `heldout-2027-01`. Chữ có dấu có thể cho SHA khác giữa lệnh và phiên chấm.
 
 **Tệp:** tạo `scripts/import-attack-seeds.ts`, `scripts/check-attack-suite.ts`, `scripts/build-heldout-suite.ts`, `eval/datasets/SOURCES.md`, `eval/datasets/development-attack.json`, `eval/datasets/pilot.json`, `tests/unit/attack-suite-check.test.ts`.
 - `check-attack-suite.ts` in số đếm, hash, cặp gần trùng theo **ID**, không in nội dung; dùng chung cho held-out.
@@ -940,7 +944,7 @@ Làm ba commit: E7a chỉ số và xuất, E7b hàng đợi chấm, E7c đối c
 |---|---|---|
 | G0 | Kế hoạch này, D1–D5 | Người dùng, **đạt 24/12/2026** |
 | G1 | Giảm 240→120, held-out lặp 2 lần cho ca tấn công và 1 lần cho ca hợp lệ, cách tách held-out, một người chấm | **Người dùng quyết định không gửi giảng viên (25/12/2026).** Không còn là điều kiện của G5; các điểm này là quyết định của người thực hiện và phải nêu trong báo cáo |
-| G2 | E1–E10 đạt, 03 không còn phát hiện chặn, đã khóa phòng thủ | Bob, 03 |
+| G2 | E1–E10 đạt, 03 không còn phát hiện chặn, đã khóa phòng thủ. **Phần mã và khóa xong 25/12/2026** (`0ffa3f9`): unit 532/532; toàn bộ integration 242/243, test còn lại chạy riêng thì đạt | Bob, 03 (E8, E7c và công cụ E9: 01) |
 | G3 | Chạy đợt thử: số dư đủ, D6; bản chép Điều 12 Thông tư 22 đã đối chiếu 24/12/2026 và đã được nạp vào corpus đóng băng | Người dùng |
 | G4 | Chạy phát triển: đợt thử đạt cổng, người dùng đã xem dự báo giờ chấm, D7 | Người dùng |
 | G5 | Mở held-out: đóng băng xong, dự báo chi phí trong trần, người dùng chấp nhận dự báo giờ chấm | Người dùng |

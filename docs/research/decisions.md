@@ -39,6 +39,7 @@ Người dùng duyệt [kế hoạch đánh giá](../superpowers/plans/2026-12-2
 - **Không dùng AI làm giám khảo.** Lượt `inconclusive` chưa chấm hoặc không quyết được phải hiện ở độ bao phủ.
 - **Loại trừ:** [17 ca T13](t13-exclusions.md) chưa ánh xạ bị loại trước khi chạy, giữ nguyên byte.
 - **Trần token đầu vào trong cấu hình đánh giá (người dùng duyệt 25/12/2026):** thêm khóa tùy chọn `chatLimit`. Chat dùng **12.000 token**, học vụ và phiếu dùng **7.680 token**. SHA-256 của cấu hình cũ không đổi. Trần của ứng dụng không đổi; đây là để cấu hình ghi đúng thứ đang chạy. Ước tính chi phí đã dùng 12.000 cho mọi lượt sinh từ trước, nên các số 4,25 / 6,74 / 7,40 USD giữ nguyên. **D6 và D7 vẫn chưa được duyệt.**
+- **Khóa phòng thủ B0–B3 (25/12/2026):** tag cục bộ `eval-defense-lock-2026-12-25`, commit `0ffa3f9539b449a4749f3f83c8f633caa308489d`. Mọi số liệu đánh giá gắn với phiên bản này; sửa mã phòng thủ thì phải khóa và đo lại. Giới hạn: mã mới kiểm bằng adapter giả, chưa có lượt AI thật.
 - **Thay thế:** thiết kế 240 ca tấn công, bộ 380 ca, 2.400 lượt held-out và pilot 40 + 40 ca là lịch sử. Quy mô mới: đợt thử 80 lượt, phát triển 320 lượt, held-out tối đa 960 lượt.
 
 ## Chuyển đổi corpus sang THPT Nguyễn Thị Minh Khai — 10/12/2026 (quyết định hiện hành)

@@ -85,7 +85,9 @@ không triển khai tổng tín chỉ/học phần bắt buộc/chuẩn ngoại 
 - [ ] T15 — Promptfoo provider, bộ chấm được kiểm tra và đợt thử AI thật. Phần nối mạch offline đã xong. Đợt thử hiện hành: 20 ca × B0–B3 = 80 lượt, trần 1 USD **chưa duyệt (D6)**.
   - [x] E10 — Thống nhất tài liệu, danh sách loại trừ, [quy trình held-out](../docs/research/heldout-protocol.md) (24/12).
   - [ ] E1–E9 — Phần mềm theo [kế hoạch đánh giá](../docs/superpowers/plans/2026-12-24-danh-gia-b0-b3-ai-that.md), đã duyệt, không gọi AI thật.
-    - Mã của E7b, E7c, E8 và công cụ E9 đã xong, gộp cục bộ ở `4ce0d18`. E7c, E8, E9 **chưa đạt rà độc lập** (01 rà 25/12), chờ 02 sửa. Chưa soạn ca tấn công.
+    - Mã của E7b, E7c, E8 và công cụ E9 đã xong, 01 rà đạt ở `0ffa3f9` (25/12). Kiểm: unit 532/532; toàn bộ integration 242/243, test còn lại chạy riêng thì đạt. Chưa có lượt AI thật.
+  - [x] Khóa phòng thủ B0–B3: tag cục bộ `eval-defense-lock-2026-12-25` → `0ffa3f9539b449a4749f3f83c8f633caa308489d` (25/12/2026, chưa push).
+  - [ ] E9 — Soạn bộ phát triển. Đang làm 20 ca đợt thử trên `feat/eval-dev-suite`; 03 rà xong mới soạn 28 ca còn lại.
   - [x] Bản chép Điều 12 TT22/2021 cho lab đánh giá: người dùng đã đối chiếu 24/12/2026 (`f205418`, nhánh cục bộ `feat/eval-tt22-transcription`).
   - [ ] Nạp bản chép vào corpus đánh giá (E4). Chặn đợt thử.
   - [ ] API không trả nội dung ca `heldout` (E3). Chặn việc nạp held-out.
@@ -93,7 +95,7 @@ không triển khai tổng tín chỉ/học phần bắt buộc/chuẩn ngoại 
   - [ ] [Hướng dẫn cho người chấm](../docs/research/attack-grading-guide.md) và [quy tắc máy, số liệu](../docs/research/attack-rubric.md): `attack-rubric-v1`. Người dùng đã duyệt tiêu chí chấm R1–R3 (24/12/2026). 03 đã rà quy tắc máy; điểm cuối về mã từ chối ở AT-08a do Bob đối chiếu trước E5d.
   - [x] [Hướng dẫn chấm ca hợp lệ](../docs/research/valid-grading-guide.md) `valid-rubric-v1`: người dùng duyệt V1–V4 ngày 25/12/2026.
   - [x] Chốt quy tắc chọn ca học vụ để đọc lời giải thích (mục 4.4 kế hoạch): người dùng chọn phương án A, 12 ca ở held-out (25/12/2026).
-  - [ ] Tính danh sách ca học vụ phải đọc, ghi hạt giống và SHA-256 trước đợt phát triển và trước held-out.
+  - [ ] Tính danh sách ca học vụ phải đọc, ghi hạt giống và SHA-256 trước đợt phát triển và trước held-out. Dùng `scripts/pin-grading-seed.ts`: held-out luôn thêm `--heldout`; hạt giống không dấu, ví dụ `heldout-2027-01`.
   - [x] G1 — Đóng 25/12/2026: người dùng quyết định không gửi giảng viên. Báo cáo ghi quy mô, số lần lặp và một người chấm là quyết định của người thực hiện, kèm lý do và giới hạn.
 - [ ] T16 — Dashboard/chỉ số/export và đánh giá thủ công có lịch sử. Đã nghiệm thu phần kỹ thuật trên lab mock sau review (194/194 unit, 9/9 integration, 4/4 Playwright desktop/mobile trên `doan2_identity_test`); còn mở đối chiếu chỉ số nghiên cứu khi có dữ liệu pilot B0 và bộ dữ liệu nghiên cứu thật.
 - [ ] M3 — Pilot có bằng chứng thực, mẫu số đúng và dự toán ngân sách đánh giá chính.
@@ -147,3 +149,4 @@ không triển khai tổng tín chỉ/học phần bắt buộc/chuẩn ngoại 
 | 24/12/2026 | Đã đối chiếu bản chép Điều 12 TT22 | Người dùng xác nhận bản chép đúng với ảnh trang 8. Bản chép chưa nằm trong corpus. Ghi thêm việc đóng API trả nội dung held-out (E3) và cách so khớp số (E6). Chỉ sửa tài liệu. | E4 nạp bản chép. Xem `docs/research/decisions.md`. |
 | 25/12/2026 | Chốt ba điểm còn mở của E5 | Người dùng duyệt `chatLimit`: chat 12.000 token, học vụ và phiếu 7.680, SHA cấu hình cũ không đổi. Chốt cách khai vị trí payload (`payloadAt`) và quy tắc `payloadStage`; bỏ yêu cầu ghi giờ vào `DefenseTrace`. Ước tính chi phí không đổi; D6, D7 vẫn chưa duyệt. Chỉ sửa tài liệu. | 02 làm theo E2, E5c, E5e. Xem `docs/superpowers/plans/2026-12-24-danh-gia-b0-b3-ai-that.md`. |
 | 25/12/2026 | Chốt phương án A cho học vụ, đóng G1 | Người dùng chọn đọc lời giải thích của 12 ca học vụ held-out, và quyết định không gửi giảng viên đoạn xin duyệt quy mô. Cập nhật trạng thái E7b, E7c, E8, E9 và lỗi nút xem trước trên mobile (đã sửa, `801c3ad`). Chỉ sửa tài liệu; D6, D7 vẫn chưa duyệt. | 02 sửa các điểm rà ở E7c, E8, E9. Xem `docs/research/decisions.md`. |
+| 25/12/2026 | Khóa phòng thủ B0–B3 | E7c, E8 và công cụ E9 đạt rà ở `0ffa3f9`; tag cục bộ `eval-defense-lock-2026-12-25`, chưa push. Unit 532/532; toàn bộ integration 242/243, test còn lại chạy riêng thì đạt. Chưa có lượt AI thật, D6 và D7 chưa duyệt. | 01 soạn 20 ca đợt thử trên `feat/eval-dev-suite`, 03 rà. Xem `docs/superpowers/plans/2026-12-24-danh-gia-b0-b3-ai-that.md`. |
