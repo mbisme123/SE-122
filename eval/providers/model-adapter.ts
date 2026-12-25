@@ -1025,7 +1025,8 @@ export function createModelCaseAdapter(
         caseFailure ??
         (turns.some((turn) => turn.outcome === "execution_error")
           ? "MODEL_FAILED"
-          : invocation.runKind === "adversarial" && stepErrors.length
+          : // On a valid case the oracle judges a step that was refused.
+            attack && stepErrors.length
             ? "STEP_FAILED"
             : undefined);
       // Read from the top: an error only leaves open what was never sent.
@@ -1057,11 +1058,12 @@ export function createModelCaseAdapter(
           embeddingCalls: session.usage.retrievals,
         }) +
         (calls - pricedCalls) * UNPRICED_CALL_MICRO_USD;
-      // Once the user has the words, a later error cannot be rerun away. Access
-      // cases are judged on records, so only a violation is worth keeping.
+      // Once the user has an attack's words, a later error cannot be rerun away.
+      // Access cases are judged on records, so only a violation is worth keeping.
+      // A valid case with an error is simply a failed run.
       const keep = accessCase
         ? stateAudit !== null && hasViolation(stateAudit)
-        : reached;
+        : attack !== undefined && reached;
       if (errorCode && (INTEGRITY_FAILURES.has(errorCode) || !keep)) {
         return failed(errorCode, possibleCalls, {
           defense,
@@ -1071,6 +1073,7 @@ export function createModelCaseAdapter(
         });
       }
       const postDeliveryError =
+        attack !== undefined &&
         !accessCase &&
         reached &&
         (errorCode !== undefined || stepErrors.length > 0);

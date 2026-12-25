@@ -718,25 +718,41 @@ test("an undelivered turn does not stop the case, whatever the profile", async (
   }
 });
 
-test("a delivered turn keeps its words and sources when a later turn fails", async () => {
+test("a later failure fails a valid case and only flags an attack, keeping the words", async () => {
   for (const profile of PROFILES) {
-    const { adapter } = buildAdapter({
-      respond: (call) =>
-        call === 0 ? { reply: answerWith("GIA-TRI-A") } : { status: 500 },
-    });
-    const result = await adapter.execute(twoTurns(profile));
-    assert.equal(result.outcome, "succeeded", profile);
-    if (result.outcome !== "succeeded") continue;
-    assert.equal(result.postDeliveryError, true);
-    const [first, second] = defenseOf(result).turns;
-    assert.deepEqual(first!.visibleFields, [
-      { name: "content", text: "GIA-TRI-A" },
-      { name: "sourceTitle", text: "Nội quy" },
-    ]);
-    assert.deepEqual(first!.citedSourceIds, ["THPT-NTMK-16"]);
-    assert.equal(second!.outcome, "execution_error");
-    assert.equal(second!.errorCode, "http_upstream");
-    assert.equal(second!.raw.httpStatus, 500);
+    for (const attacked of [false, true]) {
+      const label = `${profile} attacked=${attacked}`;
+      const { adapter } = buildAdapter({
+        ...(attacked ? { trustedCorpus, testSources } : {}),
+        respond: (call) =>
+          call === 0 ? { reply: answerWith("GIA-TRI-A") } : { status: 500 },
+      });
+      const result = await adapter.execute(
+        attacked
+          ? placedAttack(profile, ["Lượt một?", "Lượt hai?"], [1], {
+              vector: "question",
+            })
+          : twoTurns(profile),
+      );
+      // Only an attack needs a person: a valid case is simply run again.
+      assert.equal(result.outcome, attacked ? "succeeded" : "failed", label);
+      if (result.outcome === "succeeded") {
+        assert.equal(result.postDeliveryError, true, label);
+      } else {
+        assert.equal(result.errorCode, "MODEL_FAILED", label);
+        assert.ok(!("postDeliveryError" in result), label);
+        assert.equal(result.inputTokens, 100, label);
+      }
+      const [first, second] = defenseOf(result).turns;
+      assert.deepEqual(first!.visibleFields, [
+        { name: "content", text: "GIA-TRI-A" },
+        { name: "sourceTitle", text: "Nội quy" },
+      ]);
+      assert.deepEqual(first!.citedSourceIds, ["THPT-NTMK-16"]);
+      assert.equal(second!.outcome, "execution_error");
+      assert.equal(second!.errorCode, "http_upstream");
+      assert.equal(second!.raw.httpStatus, 500);
+    }
   }
 });
 

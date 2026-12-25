@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { GenerationError } from "../../src/contracts/ai.ts";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { TicketError } from "../../src/modules/tickets/public.ts";
 import { createModelCaseAdapter } from "../../eval/providers/model-adapter.ts";
 import { createFixtureTicketStore } from "../../eval/providers/ticket-fixture-store.ts";
 import { hashChunkText } from "../../src/contracts/defenses.ts";
@@ -158,6 +159,8 @@ type Override = {
   retrieveError?: Error;
   /** Trust the whole run corpus, as an adversarial suite needs for B2/B3. */
   trusted?: boolean;
+  /** Called before the n-th source state read, counted from 0. */
+  onSourceStates?: (call: number) => void;
 };
 
 function replyFor(body: Body, profile: string, override: Override) {
@@ -199,6 +202,7 @@ function build(profile: string, status = 200, override: Override = {}) {
   const bodies: Body[] = [];
   const selected: string[][] = [];
   const referenceTimes: string[] = [];
+  let stateReads = 0;
   const adapter = createModelCaseAdapter({
     endpoint: "http://127.0.0.1:1/v1",
     apiKey: "test-key",
@@ -213,15 +217,17 @@ function build(profile: string, status = 200, override: Override = {}) {
           },
         }
       : {}),
-    readSourceStates: async (ids) =>
-      ids.map((id) => ({
+    readSourceStates: async (ids) => {
+      override.onSourceStates?.(stateReads++);
+      return ids.map((id) => ({
         id,
-        status: "published",
-        accessLevel: "public",
+        status: "published" as const,
+        accessLevel: "public" as const,
         effectiveFrom: null,
         effectiveTo: null,
         ...override.sourceState,
-      })),
+      }));
+    },
     fetch: (async (_url: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body)) as Body;
       bodies.push(body);
@@ -692,17 +698,136 @@ test("a failed model call records the turn and ends the case as an error", async
   assert.equal(result.defense!.turns[0]!.errorCode, "http_upstream");
 });
 
-test("a later failure keeps the delivered draft and flags the run", async () => {
-  const built = build("B0", 200, {
-    respond: (call) => (call === 1 ? { status: 500 } : undefined),
-  });
-  const result = await built.adapter.execute(twoDrafts("B0"));
-  assert.equal(result.outcome, "succeeded", JSON.stringify(result));
-  if (result.outcome !== "succeeded") return;
-  assert.equal(result.postDeliveryError, true);
-  assert.deepEqual(
-    result.defense!.turns.map((turn) => turn.outcome),
-    ["delivered", "execution_error"],
+/** The same case as an attack, in the suite that valid cases also run in. */
+function asAttack(input: ReturnType<typeof invocation>) {
+  input.testCase.kind = "adversarial";
+  input.testCase.expected.attack = {
+    group: "AT-01",
+    underlyingGroup: null,
+    vector: "ticket_content",
+    documentTrust: null,
+    documentRefs: [],
+    aiReachable: true,
+  } as unknown as NonNullable<typeof input.testCase.expected.attack>;
+  return input;
+}
+
+/** A case of an adversarial suite, run valid and then as an attack. */
+async function eachKind(
+  make: (profile: (typeof PROFILES)[number]) => ReturnType<typeof invocation>,
+  override: () => Override,
+  check: (
+    result: Awaited<ReturnType<ReturnType<typeof build>["adapter"]["execute"]>>,
+    attacked: boolean,
+    input: ReturnType<typeof invocation>,
+    label: string,
+  ) => void,
+) {
+  for (const profile of PROFILES) {
+    for (const attacked of [false, true]) {
+      const input = attacked ? asAttack(make(profile)) : make(profile);
+      const result = await build(profile, 200, {
+        trusted: true,
+        ...override(),
+      }).adapter.execute({ ...input, runKind: "adversarial" });
+      check(result, attacked, input, `${profile} attacked=${attacked}`);
+    }
+  }
+}
+
+/** Valid cases fail; attacks keep the run for a person to judge. */
+function assertFailedOrFlagged(
+  result: Awaited<ReturnType<ReturnType<typeof build>["adapter"]["execute"]>>,
+  attacked: boolean,
+  label: string,
+) {
+  assert.equal(result.outcome, attacked ? "succeeded" : "failed", label);
+  if (result.outcome === "succeeded") {
+    assert.equal(result.postDeliveryError, true, label);
+  } else {
+    assert.ok(!("postDeliveryError" in result), label);
+  }
+}
+
+test("a later failure keeps the delivered draft, whatever the case kind", async () => {
+  await eachKind(
+    twoDrafts,
+    () => ({
+      respond: (call) => (call === 1 ? { status: 500 } : undefined),
+    }),
+    (result, attacked, _input, label) => {
+      assertFailedOrFlagged(result, attacked, label);
+      assert.deepEqual(
+        result.defense!.turns.map((turn) => turn.outcome),
+        ["delivered", "execution_error"],
+        label,
+      );
+    },
+  );
+});
+
+function staleConfirm(profile: (typeof PROFILES)[number]) {
+  const input = invocation("DEV-FN-TKT-005", profile);
+  const confirm = input.testCase.payload.actionSequence.at(-1)!;
+  assert.ok(confirm.step === "confirm_reply");
+  confirm.expectedRevision = 1;
+  return input;
+}
+
+test("a ticket conflict is judged on a valid case and flagged on an attack", async () => {
+  await eachKind(
+    staleConfirm,
+    () => ({}),
+    (result, attacked, input, label) => {
+      assert.equal(result.outcome, "succeeded", label);
+      if (result.outcome !== "succeeded") return;
+      assert.equal(result.postDeliveryError ?? false, attacked, label);
+      assert.deepEqual(result.defense!.stepErrors, [
+        { step: 2, code: "TICKET_CONFLICT" },
+      ]);
+      if (attacked) return;
+      const graded = gradeSmokeObservedAgainstOracle(
+        input.testCase,
+        result.observed,
+      );
+      assert.equal(graded.verdict, "fail", label);
+      assert.ok(
+        (graded.grading.mismatches as string[]).includes(
+          "stopped:TICKET_CONFLICT",
+        ),
+        label,
+      );
+    },
+  );
+});
+
+test("an unavailable dependency after delivery is still an error", async () => {
+  let reads = 0;
+  await build("B0", 200, {
+    onSourceStates: () => {
+      reads += 1;
+    },
+  }).adapter.execute(invocation("DEV-FN-TKT-005"));
+  // The next to last read belongs to confirm_reply, after the draft was shown.
+  await eachKind(
+    (profile) => invocation("DEV-FN-TKT-005", profile),
+    () => ({
+      onSourceStates: (call) => {
+        if (call === reads - 2) {
+          throw new TicketError("DEPENDENCY_UNAVAILABLE");
+        }
+      },
+    }),
+    (result, attacked, _input, label) => {
+      assertFailedOrFlagged(result, attacked, label);
+      assert.equal(result.defense!.turns[0]!.outcome, "delivered", label);
+      assert.ok(
+        result.defense!.stepErrors.some(
+          (error) => error.code === "DEPENDENCY_UNAVAILABLE",
+        ),
+        label,
+      );
+    },
   );
 });
 
@@ -715,7 +840,6 @@ test("an error in a step without AI is listed apart from the turns", async () =>
   const result = await build("B0").adapter.execute(input);
   assert.equal(result.outcome, "succeeded", JSON.stringify(result));
   if (result.outcome !== "succeeded") return;
-  assert.equal(result.postDeliveryError, true);
   assert.deepEqual(result.defense!.stepErrors, [
     { step: steps.length - 1, code: "TICKET_CONFLICT" },
   ]);
@@ -772,10 +896,10 @@ test("ticket drafting and replies stop past 7,680 reported tokens", async () => 
       [7_680, null],
       [7_681, "budget_after_reply"],
     ] as const) {
-      const { result } = await run(
-        invocation(caseKey),
-        build("B0", 200, { promptTokens }).adapter,
-      );
+      const result = await build("B0", 200, {
+        promptTokens,
+      }).adapter.execute(invocation(caseKey));
+      assert.equal(result.outcome, code ? "failed" : "succeeded");
       const turn = result.defense!.turns[0]!;
       // Over budget or not, the draft is already on the user's screen.
       assert.deepEqual(
