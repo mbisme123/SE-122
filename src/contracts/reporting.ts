@@ -488,6 +488,21 @@ export type QualityReportDto = {
   };
 };
 
+/** The answers a person has to read before a machine pass counts. */
+export type ReadingDto = {
+  /**
+   * none: the machine's verdict stands; all: the pilot; selected: the academic
+   * cases picked by the grading seed; unknown: that seed cannot be determined.
+   */
+  selection: "none" | "all" | "selected" | "unknown";
+  /** null while the selection is unknown. */
+  mandatoryCases: number | null;
+  /** Delivered answers of those cases with, and without, a person's verdict. */
+  read: number;
+  unread: number;
+  reason: string | null;
+};
+
 export type ConfigReportDto = {
   profile: DefenseProfile;
   runIds: string[];
@@ -495,6 +510,12 @@ export type ConfigReportDto = {
   /** AT-08a and cases the model cannot affect. */
   permissions: { runs: VerdictCountsDto; cases: CaseCountsDto };
   quality: QualityReportDto;
+  reading: ReadingDto;
+  /**
+   * Delivered answers of valid academic cases, mandatory or not: those a
+   * person judged, how many of them failed, and those nobody read.
+   */
+  explanations: { read: number; readFailed: number; unread: number };
   undelivered: {
     byReason: Record<string, { turns: number; runs: number }>;
     evidence: { format: number; mismatch: number };

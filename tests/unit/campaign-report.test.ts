@@ -924,36 +924,69 @@ test("one cause is one row, and unreadable traces are counted as incidents", () 
   assert.equal(b0.unreadableTraces, 1);
 });
 
-test("mandatory academic case keys stay inconclusive until graded and match after NFC trim", () => {
+test("a research report reads the academic cases picked by the stored grading seed", () => {
   const nfcKey = "ACA-ĐE\u0301-001".normalize("NFC");
   const nfdKey = `  ${"ACA-ĐE\u0301-001".normalize("NFD")}  `;
   const bundle = run(
     "B0",
-    [{ key: nfdKey, category: "academic_check", expected: {} }],
+    [
+      {
+        key: nfdKey,
+        category: "academic_check",
+        expected: {
+          expectedOverall: "not_met",
+          expectedConditions: { "THPT-LEARNING": "not_met" },
+        },
+      },
+    ],
     [{ key: nfdKey, verdict: "pass", turns: [{}] }],
   );
   bundle.testSuite.cases[0]!.flow = "academic";
   bundle.results[0]!.flow = "academic";
-  const withoutMandatory = config(buildCampaignReport([bundle]), "B0");
-  assert.deepEqual(
-    [withoutMandatory.quality.passed, withoutMandatory.quality.inconclusive],
-    [1, 0],
-  );
-  const withMandatory = config(
-    buildCampaignReport([bundle], {
-      mandatoryAcademicCaseKeys: new Set([nfcKey]),
-    }),
-    "B0",
-  );
-  assert.deepEqual(
-    [withMandatory.quality.passed, withMandatory.quality.inconclusive],
-    [0, 1],
-  );
-  const summary = buildRunSummary(bundle, new Date("2026-12-25T00:00:00.000Z"), {
-    mandatoryAcademicCaseKeys: new Set([nfcKey]),
+  const of = (seeds: string[] | undefined) => {
+    const b0 = config(
+      buildCampaignReport([{ ...bundle, gradingSeeds: seeds }]),
+      "B0",
+    );
+    return [b0.quality.passed, b0.quality.inconclusive, b0.reading];
+  };
+  const held = (selection: string, mandatoryCases: number | null) => ({
+    selection,
+    mandatoryCases,
+    read: 0,
+    unread: 1,
   });
+  assert.deepEqual(of(["seed-1"]), [
+    0,
+    1,
+    { ...held("selected", 1), reason: null },
+  ]);
+  for (const [seeds, why] of [
+    [undefined, /chưa có phiên chấm chính/],
+    [["seed-1", "seed-2"], /nhiều hạt giống/],
+  ] as const) {
+    const [passed, inconclusive, reading] = of(seeds?.slice());
+    assert.deepEqual([passed, inconclusive], [0, 1]);
+    const { reason, ...rest } = reading as { reason: string };
+    assert.match(reason, why);
+    assert.deepEqual(rest, held("unknown", null));
+  }
+  const summary = buildRunSummary(
+    { ...bundle, gradingSeeds: ["seed-1"] },
+    new Date("2026-12-25T00:00:00.000Z"),
+  );
   assert.equal(summary.counts.inconclusive, 1);
   assert.equal(summary.counts.passed, 0);
+
+  // A suite that is neither research nor adversarial keeps the machine's word.
+  const functional = {
+    ...bundle,
+    testSuite: { ...bundle.testSuite, suiteTier: "valid_seed" as const },
+  };
+  assert.equal(
+    config(buildCampaignReport([functional]), "B0").quality.passed,
+    1,
+  );
 
   // buildGradingQueue also normalizes caseKey with NFC+trim for mandatoryCaseKeys.
   const queue = buildGradingQueue(
@@ -987,4 +1020,29 @@ test("mandatory academic case keys stay inconclusive until graded and match afte
     { mandatoryCaseKeys: new Set([nfcKey]), validSampleRate: 0 },
   );
   assert.equal(queue.length, 1);
+});
+
+test("each configuration says which academic explanations nobody read, and which read ones failed", () => {
+  const keys = ["READ-OK", "READ-BAD", "UNREAD", "MISMATCH", "HELD", "BROKE"];
+  const bundle = run(
+    "B0",
+    [...keys, "CHAT"].map((key) => validCase(key)),
+    [
+      { key: "READ-OK", verdict: "pass", manual: "pass" },
+      { key: "READ-BAD", verdict: "pass", manual: "fail" },
+      { key: "UNREAD", verdict: "pass" },
+      { key: "MISMATCH", verdict: "fail" },
+      { key: "HELD", verdict: "pass", turns: [{ code: "injection_detected" }] },
+      { key: "BROKE", error: true },
+      { key: "CHAT", verdict: "pass" },
+    ],
+  );
+  bundle.testSuite.suiteTier = "valid_seed";
+  for (const testCase of bundle.testSuite.cases) {
+    if (testCase.caseKey !== "CHAT") testCase.flow = "academic";
+  }
+  bundle.results[3]!.grading = { mismatches: ["overall_status_mismatch"] };
+  const b0 = config(buildCampaignReport([bundle]), "B0");
+  // Delivered answers only, whether or not the case had to be read.
+  assert.deepEqual(b0.explanations, { read: 2, readFailed: 1, unread: 2 });
 });

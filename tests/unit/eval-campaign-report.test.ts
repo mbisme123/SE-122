@@ -143,6 +143,25 @@ test("campaign report output prints voided failed runs with reasons and omits al
     new Date("2026-12-25T00:00:00.000Z"),
   );
   assert.ok(csvOut.body.includes(`voided_run,,${B3},Loi corpus luc chay`));
+  // Each configuration says how many mandatory cases were read, per column.
+  const [header, ...rows] = csvOut.body
+    .trimEnd()
+    .split("\r\n")
+    .map((line) => line.split(","));
+  const row = rows.find((cells) => cells[0] === "config")!;
+  assert.equal(row.length, header!.length);
+  assert.deepEqual(
+    [
+      "readingSelection",
+      "mandatoryCases",
+      "mandatoryRead",
+      "mandatoryUnread",
+      "explanationsRead",
+      "explanationsReadFailed",
+      "explanationsUnread",
+    ].map((name) => row[header!.indexOf(name)]),
+    ["all", "1", "0", "0", "0", "0", "0"], // one attack case, nothing delivered
+  );
   assert.ok(!csvOut.body.includes("NOI-DUNG-CAU-HOI-BI-MAT"));
 
   // Completed, partial, and foreign runs cannot be voided.

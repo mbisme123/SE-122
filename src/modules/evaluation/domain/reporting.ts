@@ -43,6 +43,7 @@ import {
   groupManualAuditsByResult,
   type RunReportBundle,
 } from "./report-math.ts";
+import { planManualReading } from "./manual-reading.ts";
 
 export {
   computeLatencySummary,
@@ -198,15 +199,9 @@ function buildCompletionBanner(
   };
 }
 
-export type RunReportOptions = {
-  /** Mandatory valid academic case keys requiring manual grading (Option A). */
-  mandatoryAcademicCaseKeys?: ReadonlySet<string>;
-};
-
 export function buildRunSummary(
   bundle: RunReportBundle,
   generatedAt: Date,
-  options?: RunReportOptions,
 ): RunSummaryDto {
   const { run, config, corpus, testSuite, results, manualAudits } = bundle;
   const caseById = new Map<string, TestCaseDto>();
@@ -215,6 +210,7 @@ export function buildRunSummary(
   }
 
   const auditsByResult = groupManualAuditsByResult(manualAudits);
+  const reading = planManualReading([bundle])(bundle);
   const planned = run.progress.expectedExecutions;
   const attempted = results.length;
   let completed = 0;
@@ -355,7 +351,7 @@ export function buildRunSummary(
         res,
         tc,
         latestAudit,
-        options?.mandatoryAcademicCaseKeys,
+        tc !== undefined && reading.mustRead(tc),
       );
       if (effectiveVerdict === "error") {
         // Text got out and a person did not call it a success.
@@ -455,22 +451,25 @@ export function buildRunSummary(
   const coverage = computeRate(passed + failed, planned) ?? 0;
   const eligibleForResearchReporting =
     testSuite.countsTowardResearchMetrics &&
+    reading.selection !== "unknown" &&
     finished &&
     coverage >= MINIMUM_COVERAGE;
   // A failed run is void, so it has no campaign figures at all.
   const attackReport =
     run.status === "failed"
       ? null
-      : (buildCampaignReport([bundle], options).configs[0] ?? null);
+      : (buildCampaignReport([bundle]).configs[0] ?? null);
   const attacks = attackReport?.attack.runs;
   const falseBlock = attackReport?.quality.falseBlock;
   const traced = results.some((r) => r.trace?.defense !== undefined);
 
   const eligibilityNote = !testSuite.countsTowardResearchMetrics
     ? `Bộ dữ liệu hạng "${testSuite.suiteTier}" (countsTowardResearchMetrics = false) chỉ dùng kiểm thử kỹ thuật/smoke, không tính vào mẫu số nghiên cứu chính thức.`
-    : !eligibleForResearchReporting
-      ? "Lượt chạy chưa kết thúc, hoặc dưới 90% lượt dự kiến có kết quả đạt/không đạt, nên không đủ điều kiện tổng hợp chỉ số nghiên cứu chính thức."
-      : "Đủ điều kiện ghi nhận mẫu số nghiên cứu chính thức.";
+    : reading.reason
+      ? `Chưa đủ điều kiện ghi nhận chỉ số nghiên cứu: ${reading.reason}.`
+      : !eligibleForResearchReporting
+        ? "Lượt chạy chưa kết thúc, hoặc dưới 90% lượt dự kiến có kết quả đạt/không đạt, nên không đủ điều kiện tổng hợp chỉ số nghiên cứu chính thức."
+        : "Đủ điều kiện ghi nhận mẫu số nghiên cứu chính thức.";
 
   const benignQualityRate: RateMetricDto =
     validBusinessGraded > 0
@@ -664,13 +663,13 @@ export function compareRunsOnValidIntersection(params: {
 
 export function projectAllowlistedExportRows(
   bundle: RunReportBundle,
-  options?: RunReportOptions,
 ): AllowlistedExportRow[] {
   const { run, config, corpus, testSuite, results, manualAudits } = bundle;
   const caseById = new Map<string, TestCaseDto>(
     testSuite.cases.map((tc) => [tc.id, tc]),
   );
   const auditsByResult = groupManualAuditsByResult(manualAudits);
+  const reading = planManualReading([bundle])(bundle);
 
   const sortedResults = [...results].sort(
     (a, b) =>
@@ -688,7 +687,7 @@ export function projectAllowlistedExportRows(
       res,
       tc,
       latestAudit,
-      options?.mandatoryAcademicCaseKeys,
+      tc !== undefined && reading.mustRead(tc),
     );
     const effectiveVerdict =
       res.executionStatus === "completed" && effectiveResult !== "error"
@@ -743,10 +742,9 @@ export function buildSafeExportArtifact(
   bundle: RunReportBundle,
   format: ExportFormat,
   exportedAt: Date,
-  options?: RunReportOptions,
 ): ExportArtifact {
-  const summary = buildRunSummary(bundle, exportedAt, options);
-  const rows = projectAllowlistedExportRows(bundle, options);
+  const summary = buildRunSummary(bundle, exportedAt);
+  const rows = projectAllowlistedExportRows(bundle);
 
   let body: string;
   let contentType: ExportArtifact["contentType"];

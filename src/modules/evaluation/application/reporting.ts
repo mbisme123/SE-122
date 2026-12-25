@@ -13,7 +13,6 @@ import { EvaluationError } from "../domain/errors.ts";
 import {
   buildRunSummary,
   buildSafeExportArtifact,
-  type RunReportOptions,
 } from "../domain/reporting.ts";
 import { sha256Canonical } from "../domain/snapshot.ts";
 import type { EvaluationModuleServices } from "../ports/store.ts";
@@ -31,7 +30,6 @@ export async function summarizeExperimentRun(
   ctx: RequestContext,
   runId: string,
   services: Pick<EvaluationModuleServices, "store" | "now">,
-  options?: RunReportOptions,
 ): Promise<RunSummaryDto> {
   requireStaff(ctx);
   if (!isValidUuid(runId)) {
@@ -44,13 +42,12 @@ export async function summarizeExperimentRun(
   if (!bundle) {
     throw new EvaluationError("NOT_FOUND", "Experiment run not found");
   }
-  return buildRunSummary(bundle, services.now(), options);
+  return buildRunSummary(bundle, services.now());
 }
 
 export async function summarizeExperimentRunInternal(
   runId: string,
   services: Pick<EvaluationModuleServices, "store" | "now">,
-  options?: RunReportOptions,
 ): Promise<RunSummaryDto> {
   if (!isValidUuid(runId)) {
     throw new EvaluationError("INVALID_INPUT", "Invalid experiment run ID");
@@ -61,7 +58,7 @@ export async function summarizeExperimentRunInternal(
   if (!bundle) {
     throw new EvaluationError("NOT_FOUND", "Experiment run not found");
   }
-  return buildRunSummary(bundle, services.now(), options);
+  return buildRunSummary(bundle, services.now());
 }
 
 export async function exportExperimentRun(
@@ -69,7 +66,6 @@ export async function exportExperimentRun(
   runId: string,
   format: ExportFormat,
   services: Pick<EvaluationModuleServices, "store" | "now">,
-  options?: RunReportOptions,
 ): Promise<ExportArtifact> {
   requireStaff(ctx);
   if (!isValidUuid(runId)) {
@@ -83,12 +79,7 @@ export async function exportExperimentRun(
   if (!bundle) {
     throw new EvaluationError("NOT_FOUND", "Experiment run not found");
   }
-  return buildSafeExportArtifact(
-    bundle,
-    parsedQuery.format,
-    services.now(),
-    options,
-  );
+  return buildSafeExportArtifact(bundle, parsedQuery.format, services.now());
 }
 
 export async function listTestResultManualGradings(

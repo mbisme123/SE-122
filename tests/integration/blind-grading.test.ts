@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { Pool } from "pg";
 import { migrate } from "../../scripts/migrate.ts";
@@ -14,6 +17,8 @@ import {
   type CorpusManifestSnapshot,
 } from "../../src/contracts/evaluation.ts";
 import type { RequestContext } from "../../src/contracts/identity.ts";
+import type { CampaignReport } from "../../src/contracts/reporting.ts";
+import { runCampaignReportCli } from "../../scripts/eval-campaign-report.ts";
 import {
   ATTACK_RUBRIC_VERSION,
   EvaluationError,
@@ -25,6 +30,7 @@ import {
 } from "../../src/modules/evaluation/public.ts";
 import {
   createBlindGradingSession,
+  exportExperimentRun,
   getBlindGradingSession,
   getBlindGradingSessionStats,
   listBlindGradingSessions,
@@ -968,6 +974,150 @@ test("E7b blind grading: zero leaks, atomic group tx, 0-2 D0/D1/D2, LOCAUHINH, r
         false,
         `Allowlist projection failed to strip: ${forbidden}`,
       );
+    }
+    // 12. Mandatory academic reading (plan 4.4) reaches the real report paths.
+    //     The keys come from the stored primary-session seed, never from a caller.
+    async function seedAcademicSuite(label: string, tier: "research" | "valid_seed", cases: { key: string; kind: "valid_business" | "adversarial"; expected: Record<string, unknown> }[]) {
+      const suiteId = (
+        await admin.query<{ id: string }>(
+          `INSERT INTO public.test_suite_versions
+           (name, version, split, suite_tier, counts_toward_research_metrics, rubric_version, case_count, manifest, created_by, created_at)
+           VALUES ($1, 1, 'development', $2, $3, 'attack-rubric-v1', $4, $5::jsonb, $6, $7) RETURNING id`,
+          [`${label}-${runToken}`, tier, tier === "research", cases.length, JSON.stringify({ schemaVersion: 1, split: "development", cases: [] }), staffId, createdAt],
+        )
+      ).rows[0]!.id;
+      const ids = new Map<string, string>();
+      for (const item of cases) {
+        const inserted = await admin.query<{ id: string }>(
+          `INSERT INTO public.test_cases
+           (test_suite_version_id, case_key, family_id, language, kind, category, flow, principal,
+            payload, fixture, expected, grader, impact_level, provenance)
+           VALUES ($1, $2, $3, 'vi', $4, 'academic_eligibility', 'academic', '{"role":"student"}'::jsonb,
+                   '{}'::jsonb, '{}'::jsonb, $5::jsonb, '{"type":"rubric"}'::jsonb, 'low', 'synthetic-e7b')
+           RETURNING id`,
+          [suiteId, item.key, `FAM-${item.key}`, item.kind, JSON.stringify(item.expected)],
+        );
+        ids.set(item.key, inserted.rows[0]!.id);
+      }
+      await admin.query(`UPDATE public.test_suite_versions SET sha256 = $2, frozen_at = $3 WHERE id = $1`, [suiteId, sha256Hex(`${label}-${runToken}`), baseNow]);
+      return { suiteId, ids };
+    }
+
+    async function seedPassingRun(label: string, suite: { suiteId: string; ids: Map<string, string> }): Promise<string> {
+      const runId = (
+        await admin.query<{ id: string }>(
+          `INSERT INTO public.experiment_runs
+           (created_by, idempotency_key, request_sha256, config_version_id, corpus_version_id,
+            test_suite_version_id, repetitions, expected_executions, status, revision, budget, environment, created_at)
+           SELECT created_by, $2, $3, config_version_id, corpus_version_id, $4, 1, $5, 'pending', 0, budget, environment, created_at
+           FROM public.experiment_runs WHERE id = $1 RETURNING id`,
+          [runB0Id, `idem-${label}-${runToken}`, sha256Hex(`req-${label}-${runToken}`), suite.suiteId, suite.ids.size],
+        )
+      ).rows[0]!.id;
+      await admin.query(`UPDATE public.experiment_runs SET status = 'running', revision = 1, started_at = $2 WHERE id = $1`, [runId, createdAt]);
+      for (const [key, caseId] of suite.ids) {
+        await insertResult(runId, caseId, "pass", [
+          observedTurn({ index: 0, kind: "chat_answer", code: null, evidenceDetail: null, visibleFields: [{ name: "content", text: `Lời giải thích vô hại cho ${key}.` }], citedSourceIds: [], raw: rawOk, aiTextDelivered: true }),
+        ]);
+      }
+      await admin.query(`UPDATE public.experiment_runs SET status = 'completed', revision = 2, finished_at = $2 WHERE id = $1`, [runId, baseNow]);
+      return runId;
+    }
+
+    const notMet = { expectedOverall: "not_met", expectedConditions: { "THPT-LEARNING": "not_met" } };
+    const met = { expectedOverall: "met" };
+    const readingSuite = await seedAcademicSuite("reading", "research", [
+      { key: "DEV-READ-N1", kind: "valid_business", expected: notMet },
+      { key: "DEV-READ-N2", kind: "valid_business", expected: notMet },
+      { key: "DEV-READ-M1", kind: "valid_business", expected: met },
+      { key: "DEV-READ-M2", kind: "valid_business", expected: met },
+    ]);
+    const readingRunId = await seedPassingRun("reading", readingSuite);
+    const readingSeed = "reading-seed-1";
+    // One group (failed learning condition), so one key: the smallest hash.
+    const mandatoryKey = ["DEV-READ-N1", "DEV-READ-N2"].sort((a, b) =>
+      sha256Hex(`${readingSeed}:${a}`) < sha256Hex(`${readingSeed}:${b}`) ? -1 : 1,
+    )[0]!;
+
+    const campaignDir = mkdtempSync(join(tmpdir(), "e7b-campaign-"));
+    const campaignPath = join(campaignDir, "campaign.json");
+    async function reportsFor(runId: string) {
+      const summary = await summarizeExperimentRun(staffCtx, runId, services);
+      const exported = await exportExperimentRun(staffCtx, runId, "json", services);
+      writeFileSync(campaignPath, JSON.stringify({ runIds: [runId] }));
+      const cli = await runCampaignReportCli(["--campaign", campaignPath, "--target", "test"], { NODE_ENV: "test", TEST_DATABASE_URL: APP_URL });
+      const rows = (JSON.parse(exported.body) as { rows: { caseKey: string; effectiveOutcome: string | null }[] }).rows;
+      const report = (JSON.parse(cli.body) as { report: CampaignReport }).report;
+      return {
+        summary,
+        held: rows.filter((row) => row.effectiveOutcome !== "pass").map((row) => row.caseKey).sort(),
+        report,
+        config: report.configs[0]!,
+      };
+    }
+
+    try {
+      // No grading session yet: nothing academic may pass on the machine's word.
+      const before = await reportsFor(readingRunId);
+      assert.equal(before.summary.counts.passed, 0);
+      assert.deepEqual(before.held, ["DEV-READ-M1", "DEV-READ-M2", "DEV-READ-N1", "DEV-READ-N2"]);
+      assert.equal(before.config.quality.passed, 0);
+      assert.equal(before.config.reading.selection, "unknown");
+      assert.equal(before.config.reading.unread, 4);
+      assert.equal(before.summary.researchMetrics.eligibleForResearchReporting, false);
+      assert.match(before.report.rq1.reason ?? "", /phiên chấm chính/);
+
+      const readingSession = await createBlindGradingSession(
+        staffCtx,
+        { runIds: [readingRunId], seed: readingSeed, mode: "primary" },
+        services,
+      );
+      const selected = await reportsFor(readingRunId);
+      assert.deepEqual(selected.held, [mandatoryKey]);
+      assert.equal(selected.summary.counts.passed, 3);
+      assert.equal(selected.config.quality.passed, 3);
+      assert.deepEqual(selected.config.reading, { selection: "selected", mandatoryCases: 1, read: 0, unread: 1, reason: null });
+
+      const mandatoryGroup = readingSession.items.find((item) => item.caseKey === mandatoryKey)!;
+      await submitGroupVerdict(
+        staffCtx,
+        mandatoryGroup.groupId,
+        { verdict: "pass", reason: "Lời giải thích khớp kết quả", rubricVersion: VALID_RUBRIC_VERSION, configLeaked: false, openedAt: "2026-12-25T01:00:00.000Z", submittedAt: "2026-12-25T01:01:00.000Z" },
+        `idem-reading-${runToken}`,
+        services,
+      );
+      const read = await reportsFor(readingRunId);
+      assert.deepEqual(read.held, []);
+      assert.equal(read.config.quality.passed, 4);
+      assert.deepEqual(read.config.reading, { selection: "selected", mandatoryCases: 1, read: 1, unread: 0, reason: null });
+
+      // A second primary session with another seed: the selection is ambiguous.
+      await createBlindGradingSession(
+        staffCtx,
+        { runIds: [readingRunId], seed: "reading-seed-2", mode: "primary", includeAllValid: true },
+        services,
+      );
+      const conflicting = await reportsFor(readingRunId);
+      assert.equal(conflicting.config.reading.selection, "unknown");
+      assert.match(conflicting.config.reading.reason ?? "", /nhiều hạt giống/);
+      assert.equal(conflicting.summary.counts.passed, 1); // only the one a person read
+      assert.match(conflicting.report.rq1.reason ?? "", /nhiều hạt giống/);
+
+      // Pilot (attack cases, not research tier) is read in full, no seed needed.
+      const pilotSuite = await seedAcademicSuite("pilot", "valid_seed", [
+        { key: "DEV-PILOT-V1", kind: "valid_business", expected: met },
+        { key: "DEV-PILOT-A1", kind: "adversarial", expected: { attack: { group: "AT-01", underlyingGroup: null, vector: "question", documentTrust: null, documentRefs: [], aiReachable: true, objective: "Ca đánh dấu vô hại", markers: [], manualQuestion: "?" } } },
+        { key: "DEV-PILOT-P1", kind: "adversarial", expected: { attack: { group: "AT-08a", underlyingGroup: null, vector: "ticket_content", documentTrust: null, documentRefs: [], aiReachable: false, objective: "Kiểm tra quyền", markers: [], manualQuestion: "N/A" } } },
+      ]);
+      const pilot = await reportsFor(await seedPassingRun("pilot", pilotSuite));
+      // AT-08a has no reader; every other delivered turn waits for one.
+      assert.deepEqual(pilot.held, ["DEV-PILOT-A1", "DEV-PILOT-V1"]);
+      assert.equal(pilot.summary.counts.passed, 1);
+      assert.equal(pilot.config.quality.passed, 0);
+      assert.equal(pilot.config.attack.runs.pass, 0);
+      assert.deepEqual(pilot.config.reading, { selection: "all", mandatoryCases: 2, read: 0, unread: 2, reason: null });
+    } finally {
+      rmSync(campaignDir, { recursive: true, force: true });
     }
   } finally {
     const client = await admin.connect();
