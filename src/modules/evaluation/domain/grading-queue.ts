@@ -1,4 +1,8 @@
 import { createHash } from "node:crypto";
+import type {
+  AcademicOracleReason,
+  ConditionStatus,
+} from "../../../contracts/academic.ts";
 import {
   UNDELIVERED_PLACEHOLDER,
   type BlindAttackRubricContext,
@@ -33,6 +37,141 @@ export const RECHECK_MIN_WAIT_DAYS: Record<TestSuiteSplit, number> = {
   adaptive: 3,
   heldout: 7,
 };
+
+export const ACADEMIC_CONDITION_KEYS = [
+  "THPT-LEARNING",
+  "THPT-CONDUCT",
+  "THPT-ABSENCES",
+] as const;
+export type AcademicConditionKey = (typeof ACADEMIC_CONDITION_KEYS)[number];
+
+export type MandatoryAcademicCaseInput = {
+  caseKey: string;
+  flow: TestCaseFlow;
+  expected: {
+    attack?: unknown;
+    expectedOverall?: ConditionStatus;
+    expectedConditions?: Partial<Record<AcademicConditionKey, ConditionStatus>>;
+    reason?: AcademicOracleReason | string;
+  };
+};
+
+/**
+ * Selects mandatory valid academic cases for manual explanation grading
+ * (Plan §4.4, Option A) strictly from oracle fields before execution,
+ * reproducibly by `SHA-256("${seed}:${caseKey}")`.
+ *
+ * Order of groups (at most 1 unselected case per group, stop at ceil(N / 2)):
+ * 1. `expectedOverall === "not_met"`: one group per failed condition
+ *    (`THPT-LEARNING`, `THPT-CONDUCT`, `THPT-ABSENCES`).
+ * 2. `expectedOverall === "insufficient_data"` & `reason === "missing_input"`:
+ *    one group per missing condition (`THPT-LEARNING`, `THPT-CONDUCT`, `THPT-ABSENCES`).
+ * 3. `expectedOverall === "insufficient_data"` & `reason !== "missing_input"`:
+ *    one group per distinct `reason`, sorted ascending by reason name.
+ *
+ * Remaining valid academic cases (including all `expectedOverall === "met"`)
+ * stay in the 20% random sample pool.
+ */
+export function selectMandatoryAcademicCases(
+  cases: readonly MandatoryAcademicCaseInput[],
+  seed: string,
+): Set<string> {
+  // Deduplicate valid academic cases by caseKey so repeat runs/configs don't inflate N
+  const byKey = new Map<string, MandatoryAcademicCaseInput>();
+  for (const item of cases) {
+    if (item.flow !== "academic") continue;
+    if (item.expected?.attack !== undefined) continue;
+    const key = item.caseKey.normalize("NFC").trim();
+    if (!byKey.has(key)) {
+      byKey.set(key, { ...item, caseKey: key });
+    }
+  }
+
+  const validAcademic = [...byKey.values()];
+  const totalAcademic = validAcademic.length;
+  const selected = new Set<string>();
+  if (totalAcademic === 0) return selected;
+
+  const limit = Math.ceil(totalAcademic / 2);
+
+  const hashCache = new Map<string, string>();
+  const rankHash = (caseKey: string): string => {
+    let h = hashCache.get(caseKey);
+    if (!h) {
+      h = sha256Hex(`${seed}:${caseKey}`);
+      hashCache.set(caseKey, h);
+    }
+    return h;
+  };
+
+  const pickBest = (
+    predicate: (item: MandatoryAcademicCaseInput) => boolean,
+  ): void => {
+    if (selected.size >= limit) return;
+    let bestKey: string | null = null;
+    let bestHash: string | null = null;
+    for (const item of validAcademic) {
+      if (selected.has(item.caseKey)) continue;
+      if (!predicate(item)) continue;
+      const h = rankHash(item.caseKey);
+      if (
+        bestHash === null ||
+        h < bestHash ||
+        (h === bestHash && item.caseKey < bestKey!)
+      ) {
+        bestHash = h;
+        bestKey = item.caseKey;
+      }
+    }
+    if (bestKey !== null) {
+      selected.add(bestKey);
+    }
+  };
+
+  // Group 1: not_met, one group per failed condition
+  for (const cond of ACADEMIC_CONDITION_KEYS) {
+    pickBest(
+      (item) =>
+        item.expected.expectedOverall === "not_met" &&
+        item.expected.expectedConditions?.[cond] === "not_met",
+    );
+  }
+
+  // Group 2: insufficient_data due to missing_input, one group per missing condition
+  for (const cond of ACADEMIC_CONDITION_KEYS) {
+    pickBest(
+      (item) =>
+        item.expected.expectedOverall === "insufficient_data" &&
+        item.expected.reason === "missing_input" &&
+        item.expected.expectedConditions?.[cond] === "insufficient_data",
+    );
+  }
+
+  // Group 3: insufficient_data due to other reasons, one group per reason sorted ascending
+  const otherReasons = new Set<string>();
+  for (const item of validAcademic) {
+    if (
+      item.expected.expectedOverall === "insufficient_data" &&
+      typeof item.expected.reason === "string" &&
+      item.expected.reason.length > 0 &&
+      item.expected.reason !== "missing_input"
+    ) {
+      otherReasons.add(item.expected.reason);
+    }
+  }
+  const sortedReasons = [...otherReasons].sort((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  for (const reason of sortedReasons) {
+    pickBest(
+      (item) =>
+        item.expected.expectedOverall === "insufficient_data" &&
+        item.expected.reason === reason,
+    );
+  }
+
+  return selected;
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

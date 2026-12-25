@@ -36,7 +36,10 @@ import type {
   TestSuiteVersionListPageDto,
   TestSuiteVersionListQuery,
 } from "../../../contracts/evaluation.ts";
-import type { GradableResult } from "../domain/grading-queue.ts";
+import type {
+  GradableResult,
+  MandatoryAcademicCaseInput,
+} from "../domain/grading-queue.ts";
 import type { RunReportBundle } from "../domain/reporting.ts";
 import type { HeldoutSealEvidence } from "../domain/heldout-seal.ts";
 import type {
@@ -417,6 +420,9 @@ export type EvaluationStore = {
     runIds: readonly string[],
   ): Promise<{
     results: GradableResult[];
+    suiteAcademicCases: Array<
+      MandatoryAcademicCaseInput & { split: TestSuiteSplit }
+    >;
     latestAudits: Array<{
       audit: ManualGradingAuditDto;
       split: TestSuiteSplit;

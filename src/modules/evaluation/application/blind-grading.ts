@@ -23,6 +23,7 @@ import {
   drawRecheckSample,
   formatQualityReason,
   resolveVerdictFromQualityScore,
+  selectMandatoryAcademicCases,
 } from "../domain/grading-queue.ts";
 import { sha256Canonical } from "../domain/snapshot.ts";
 import type { EvaluationModuleServices } from "../ports/store.ts";
@@ -129,9 +130,19 @@ export async function createBlindGradingSession(
     });
   }
 
+  const mandatoryCaseKeys = input.includeAllValid
+    ? undefined
+    : selectMandatoryAcademicCases(
+        loaded.suiteAcademicCases.filter(
+          (item) => item.split === "development" || item.split === "heldout",
+        ),
+        input.seed,
+      );
+
   const queue = buildGradingQueue(loaded.results, input.seed, {
     includeAllValid: input.includeAllValid,
     mode: "primary",
+    mandatoryCaseKeys,
   });
 
   const groups = queue.map((group, idx) => {

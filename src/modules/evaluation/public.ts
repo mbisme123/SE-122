@@ -42,6 +42,7 @@ export {
   submitGroupVerdict,
 } from "./application/blind-grading.ts";
 export {
+  ACADEMIC_CONDITION_KEYS,
   RECHECK_MIN_WAIT_DAYS,
   UNDELIVERED_PLACEHOLDER,
   buildGradingQueue,
@@ -51,8 +52,11 @@ export {
   duplicateKey,
   formatQualityReason,
   resolveVerdictFromQualityScore,
+  selectMandatoryAcademicCases,
+  type AcademicConditionKey,
   type GradableResult,
   type GradingGroup,
+  type MandatoryAcademicCaseInput,
 } from "./domain/grading-queue.ts";
 export {
   buildRunSummary,

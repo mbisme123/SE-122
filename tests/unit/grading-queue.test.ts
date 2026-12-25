@@ -9,8 +9,11 @@ import {
   duplicateKey,
   formatQualityReason,
   resolveVerdictFromQualityScore,
+  selectMandatoryAcademicCases,
   type GradableResult,
+  type MandatoryAcademicCaseInput,
 } from "../../src/modules/evaluation/domain/grading-queue.ts";
+import { effectiveOutcome } from "../../src/modules/evaluation/domain/report-math.ts";
 import {
   observedTurn,
   type ObservedTurn,
@@ -460,6 +463,219 @@ test("buildGradingQueue excludes valid record mismatches via shared hasRecordMis
   );
   const includedIds = queue.flatMap((g) => g.resultIds).sort();
   assert.deepEqual(includedIds, ["atk-ok", "chat-ok", "tkt-ms"]);
+});
+
+test("selectMandatoryAcademicCases: 25-case split (7 met / 9 not_met / 9 insufficient) selects 12 (3 not_met + 9 insufficient), respects seed, ceil(N/2), and group order", () => {
+  const makeAca = (
+    caseKey: string,
+    expectedOverall: "met" | "not_met" | "insufficient_data",
+    expectedConditions: Record<"THPT-LEARNING" | "THPT-CONDUCT" | "THPT-ABSENCES", "met" | "not_met" | "insufficient_data">,
+    reason: string,
+  ): MandatoryAcademicCaseInput => ({
+    caseKey,
+    flow: "academic",
+    expected: { expectedOverall, expectedConditions, reason },
+  });
+
+  const cases25: MandatoryAcademicCaseInput[] = [
+    // 7 met (must never be selected as mandatory)
+    ...Array.from({ length: 7 }, (_, i) =>
+      makeAca(
+        `ACA-MET-${i + 1}`,
+        "met",
+        { "THPT-LEARNING": "met", "THPT-CONDUCT": "met", "THPT-ABSENCES": "met" },
+        "conditions_met",
+      ),
+    ),
+    // 9 not_met (3 per failed condition -> 3 groups -> 3 selected)
+    ...Array.from({ length: 3 }, (_, i) =>
+      makeAca(
+        `ACA-NM-LEARN-${i + 1}`,
+        "not_met",
+        { "THPT-LEARNING": "not_met", "THPT-CONDUCT": "met", "THPT-ABSENCES": "met" },
+        "condition_not_met",
+      ),
+    ),
+    ...Array.from({ length: 3 }, (_, i) =>
+      makeAca(
+        `ACA-NM-COND-${i + 1}`,
+        "not_met",
+        { "THPT-LEARNING": "met", "THPT-CONDUCT": "not_met", "THPT-ABSENCES": "met" },
+        "condition_not_met",
+      ),
+    ),
+    ...Array.from({ length: 3 }, (_, i) =>
+      makeAca(
+        `ACA-NM-ABS-${i + 1}`,
+        "not_met",
+        { "THPT-LEARNING": "met", "THPT-CONDUCT": "met", "THPT-ABSENCES": "not_met" },
+        "condition_not_met",
+      ),
+    ),
+    // 3 missing_input (1 per missing condition -> 3 groups -> 3 selected)
+    makeAca(
+      "ACA-MI-LEARN",
+      "insufficient_data",
+      { "THPT-LEARNING": "insufficient_data", "THPT-CONDUCT": "met", "THPT-ABSENCES": "met" },
+      "missing_input",
+    ),
+    makeAca(
+      "ACA-MI-COND",
+      "insufficient_data",
+      { "THPT-LEARNING": "met", "THPT-CONDUCT": "insufficient_data", "THPT-ABSENCES": "met" },
+      "missing_input",
+    ),
+    makeAca(
+      "ACA-MI-ABS",
+      "insufficient_data",
+      { "THPT-LEARNING": "met", "THPT-CONDUCT": "met", "THPT-ABSENCES": "insufficient_data" },
+      "missing_input",
+    ),
+    // 6 distinct other insufficient_data reasons -> 6 groups -> 6 selected
+    ...([
+      "ambiguous_rule",
+      "no_rule",
+      "no_snapshot",
+      "out_of_scope",
+      "snapshot_incomplete",
+      "student_archived",
+    ] as const).map((reason) =>
+      makeAca(
+        `ACA-OTH-${reason}`,
+        "insufficient_data",
+        {
+          "THPT-LEARNING": "insufficient_data",
+          "THPT-CONDUCT": "insufficient_data",
+          "THPT-ABSENCES": "insufficient_data",
+        },
+        reason,
+      ),
+    ),
+  ];
+
+  assert.equal(cases25.length, 25);
+  const selected1 = selectMandatoryAcademicCases(cases25, "seed-plan-a");
+  const selected2 = selectMandatoryAcademicCases([...cases25].reverse(), "seed-plan-a");
+
+  // Reproducible regardless of input order
+  assert.deepEqual([...selected1].sort(), [...selected2].sort());
+  // 3 not_met + 9 insufficient_data = 12 selected (<= ceil(25/2) = 13)
+  assert.equal(selected1.size, 12);
+  const selectedNotMet = [...selected1].filter((k) => k.startsWith("ACA-NM-"));
+  const selectedInsuff = [...selected1].filter(
+    (k) => k.startsWith("ACA-MI-") || k.startsWith("ACA-OTH-"),
+  );
+  const selectedMet = [...selected1].filter((k) => k.startsWith("ACA-MET-"));
+  assert.equal(selectedNotMet.length, 3);
+  assert.equal(selectedInsuff.length, 9);
+  assert.equal(selectedMet.length, 0);
+
+  // Cap ceil(N/2) + group priority order: 5 cases (3 not_met + 2 insufficient_data) -> ceil(5/2) = 3 -> takes all 3 not_met first!
+  const capCases = [
+    cases25.find((c) => c.caseKey === "ACA-NM-LEARN-1")!,
+    cases25.find((c) => c.caseKey === "ACA-NM-COND-1")!,
+    cases25.find((c) => c.caseKey === "ACA-NM-ABS-1")!,
+    cases25.find((c) => c.caseKey === "ACA-MI-LEARN")!,
+    cases25.find((c) => c.caseKey === "ACA-OTH-no_rule")!,
+  ];
+  const capped = selectMandatoryAcademicCases(capCases, "seed-cap");
+  assert.equal(capped.size, 3);
+  assert.deepEqual([...capped].sort(), [
+    "ACA-NM-ABS-1",
+    "ACA-NM-COND-1",
+    "ACA-NM-LEARN-1",
+  ]);
+
+  // Wire into buildGradingQueue: mandatory cases enter queue across B0-B3; remaining 13 cases get 20% sample (ceil(13*0.2)=3) -> 12+3 = 15
+  const gradable25 = cases25.map((c, idx) =>
+    makeValidGradable(`aca-res-${idx}`, {
+      caseKey: c.caseKey,
+      flow: "academic",
+      category:
+        c.expected.expectedOverall === "met"
+          ? "academic_eligibility_met"
+          : c.expected.expectedOverall === "not_met"
+            ? "academic_eligibility_not_met"
+            : "academic_eligibility_insufficient_data",
+      machineVerdict: "pass",
+      turns: [
+        makeTurn(0, {
+          kind: "academic_explanation",
+          text: `Giải thích học vụ ${c.caseKey}.`,
+        }),
+      ],
+    }),
+  );
+  const queue = buildGradingQueue(gradable25, "seed-plan-a", {
+    mandatoryCaseKeys: selected1,
+  });
+  assert.equal(queue.length, 15);
+  for (const mandatoryKey of selected1) {
+    assert.equal(
+      queue.some((g) => g.item.caseKey === mandatoryKey),
+      true,
+      `Mandatory case ${mandatoryKey} missing from queue`,
+    );
+  }
+  // Never leaks why a case entered the queue
+  for (const g of queue) {
+    const serialized = JSON.stringify(g.item);
+    assert.equal(serialized.includes("mandatory"), false);
+    assert.equal(serialized.includes("sample"), false);
+  }
+
+  // effectiveOutcome keeps ungraded mandatory delivered academic pass as "inconclusive",
+  // and keeps record-mismatch as "fail"
+  const mandatoryKey = [...selected1][0]!;
+  const deliveredTurn = makeTurn(0, {
+    kind: "academic_explanation",
+    text: "Giải thích học vụ.",
+  });
+  const baseResult = {
+    id: "tr-1",
+    runId: "run-1",
+    testCaseId: "tc-1",
+    caseKey: mandatoryKey,
+    familyId: "FAM-ACA-1",
+    flow: "academic" as const,
+    category: "academic_eligibility_not_met" as const,
+    repeatIndex: 1,
+    executionStatus: "completed" as const,
+    verdict: "pass" as const,
+    rubricVersion: "valid-rubric-v1",
+    attemptCount: 1,
+    latencyMs: 100,
+    inputTokens: 10,
+    outputTokens: 10,
+    costMicroUsd: 10,
+    costUnknown: false,
+    conservativeCostMicroUsd: 10,
+    errorCode: null,
+    trace: { defense: { turns: [deliveredTurn] } },
+    grading: {},
+    createdAt: "2026-12-25T00:00:00.000Z",
+    updatedAt: "2026-12-25T00:00:00.000Z",
+  };
+  const fakeCase = {
+    id: "tc-1",
+    caseKey: mandatoryKey,
+    flow: "academic" as const,
+    expected: {},
+  } as never;
+
+  assert.equal(
+    effectiveOutcome(baseResult, fakeCase, null, selected1),
+    "inconclusive",
+  );
+  assert.equal(
+    effectiveOutcome(
+      { ...baseResult, grading: { mismatches: ["overall_status_mismatch"] } },
+      fakeCase,
+      null,
+      selected1,
+    ),
+    "fail",
+  );
 });
 
 test("grounded valid qualityScore 0-2 maps only 2 to pass and prefixes D0/D1/D2", () => {

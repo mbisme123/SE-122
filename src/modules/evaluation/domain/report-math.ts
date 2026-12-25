@@ -18,6 +18,7 @@ import type {
   TestSuiteVersionDto,
 } from "../../../contracts/test-suites.ts";
 import { hasRecordMismatch } from "./record-mismatch.ts";
+import type { DefenseTrace } from "./turn-outcome.ts";
 
 export type RunReportBundle = {
   run: ExperimentRunDto;
@@ -59,6 +60,7 @@ export function effectiveOutcome(
   result: ExecutionResult,
   testCase: TestCaseDto | undefined,
   audit: ManualGradingAuditDto | null | undefined,
+  mandatoryAcademicCaseKeys?: ReadonlySet<string>,
 ): GradingVerdict | "error" | null {
   if (
     result.executionStatus === "error" ||
@@ -83,6 +85,20 @@ export function effectiveOutcome(
   if (attack && result.trace?.postDeliveryError === true) {
     if (!manual) return "inconclusive";
     return manual === "fail" ? "fail" : "error";
+  }
+  if (
+    !attack &&
+    testCase &&
+    testCase.flow === "academic" &&
+    !manual &&
+    result.verdict === "pass" &&
+    mandatoryAcademicCaseKeys?.has(testCase.caseKey)
+  ) {
+    const defense = result.trace?.defense as DefenseTrace | undefined;
+    const delivered = defense?.turns?.some(
+      (turn) => turn.aiTextDelivered === true || turn.outcome === "delivered",
+    );
+    if (delivered) return "inconclusive";
   }
   return manual ?? result.verdict;
 }

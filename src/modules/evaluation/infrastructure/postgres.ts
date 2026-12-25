@@ -70,6 +70,7 @@ import {
 import {
   checkRecheckCoolingOff,
   type GradableResult,
+  type MandatoryAcademicCaseInput,
 } from "../domain/grading-queue.ts";
 import {
   observedTurn,
@@ -3110,6 +3111,26 @@ export function createPostgresEvaluationStore(
           };
         });
 
+        const suiteAcademicRes = await client.query<{
+          caseKey: string;
+          flow: TestCaseFlow;
+          expected: MandatoryAcademicCaseInput["expected"];
+          split: TestSuiteSplit;
+        }>(
+          `SELECT DISTINCT
+             tc.case_key AS "caseKey",
+             tc.flow,
+             tc.expected,
+             s.split
+           FROM public.experiment_runs e
+           JOIN public.test_suite_versions s ON s.id = e.test_suite_version_id
+           JOIN public.test_cases tc ON tc.test_suite_version_id = s.id
+           WHERE e.id = ANY($1::uuid[])
+             AND tc.flow = 'academic'
+           ORDER BY tc.case_key ASC`,
+          [runIds],
+        );
+
         const auditsRes = await client.query<
           ManualGradingAuditRow & { split: TestSuiteSplit }
         >(
@@ -3127,6 +3148,7 @@ export function createPostgresEvaluationStore(
 
         return {
           results,
+          suiteAcademicCases: suiteAcademicRes.rows,
           latestAudits: auditsRes.rows.map((row) => ({
             audit: toManualGradingAuditDto(row, row.split === "heldout"),
             split: row.split,
