@@ -365,6 +365,9 @@ const CSV_HEADERS = [
   "mandatoryCases",
   "mandatoryRead",
   "mandatoryUnread",
+  "explanationsRead",
+  "explanationsReadFailed",
+  "explanationsUnread",
 ] as const;
 
 /** Safe CSV with numbers, IDs, codes and voided reasons only; no case text. */
@@ -421,6 +424,9 @@ export function formatCampaignReportCsv(
       cfg.reading.mandatoryCases,
       cfg.reading.read,
       cfg.reading.unread,
+      cfg.explanations.read,
+      cfg.explanations.readFailed,
+      cfg.explanations.unread,
     ]);
   }
   for (const cmp of report.comparisons) {

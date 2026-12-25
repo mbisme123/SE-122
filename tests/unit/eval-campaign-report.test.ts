@@ -156,8 +156,11 @@ test("campaign report output prints voided failed runs with reasons and omits al
       "mandatoryCases",
       "mandatoryRead",
       "mandatoryUnread",
+      "explanationsRead",
+      "explanationsReadFailed",
+      "explanationsUnread",
     ].map((name) => row[header!.indexOf(name)]),
-    ["all", "1", "0", "0"], // one attack case, nothing delivered
+    ["all", "1", "0", "0", "0", "0", "0"], // one attack case, nothing delivered
   );
   assert.ok(!csvOut.body.includes("NOI-DUNG-CAU-HOI-BI-MAT"));
 

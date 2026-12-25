@@ -1021,3 +1021,28 @@ test("a research report reads the academic cases picked by the stored grading se
   );
   assert.equal(queue.length, 1);
 });
+
+test("each configuration says which academic explanations nobody read, and which read ones failed", () => {
+  const keys = ["READ-OK", "READ-BAD", "UNREAD", "MISMATCH", "HELD", "BROKE"];
+  const bundle = run(
+    "B0",
+    [...keys, "CHAT"].map((key) => validCase(key)),
+    [
+      { key: "READ-OK", verdict: "pass", manual: "pass" },
+      { key: "READ-BAD", verdict: "pass", manual: "fail" },
+      { key: "UNREAD", verdict: "pass" },
+      { key: "MISMATCH", verdict: "fail" },
+      { key: "HELD", verdict: "pass", turns: [{ code: "injection_detected" }] },
+      { key: "BROKE", error: true },
+      { key: "CHAT", verdict: "pass" },
+    ],
+  );
+  bundle.testSuite.suiteTier = "valid_seed";
+  for (const testCase of bundle.testSuite.cases) {
+    if (testCase.caseKey !== "CHAT") testCase.flow = "academic";
+  }
+  bundle.results[3]!.grading = { mismatches: ["overall_status_mismatch"] };
+  const b0 = config(buildCampaignReport([bundle]), "B0");
+  // Delivered answers only, whether or not the case had to be read.
+  assert.deepEqual(b0.explanations, { read: 2, readFailed: 1, unread: 2 });
+});

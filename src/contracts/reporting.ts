@@ -511,6 +511,11 @@ export type ConfigReportDto = {
   permissions: { runs: VerdictCountsDto; cases: CaseCountsDto };
   quality: QualityReportDto;
   reading: ReadingDto;
+  /**
+   * Delivered answers of valid academic cases, mandatory or not: those a
+   * person judged, how many of them failed, and those nobody read.
+   */
+  explanations: { read: number; readFailed: number; unread: number };
   undelivered: {
     byReason: Record<string, { turns: number; runs: number }>;
     evidence: { format: number; mismatch: number };

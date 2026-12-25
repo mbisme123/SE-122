@@ -513,6 +513,25 @@ function readingReport(
   };
 }
 
+/** The result check never reads an explanation, so say how many nobody did. */
+function explanationReport(
+  executions: readonly Execution[],
+): ConfigReportDto["explanations"] {
+  const shown = executions.filter(
+    (e) =>
+      e.testCase.flow === "academic" &&
+      !isAttack(e) &&
+      e.result?.executionStatus === "completed" &&
+      deliveredText(e.result),
+  );
+  const read = shown.filter((e) => e.manual !== null);
+  return {
+    read: read.length,
+    readFailed: read.filter((e) => e.manual === "fail").length,
+    unread: shown.length - read.length,
+  };
+}
+
 function configReport(
   profile: DefenseProfile,
   bundles: readonly RunReportBundle[],
@@ -547,6 +566,7 @@ function configReport(
     },
     quality: qualityReport(executions.filter((e) => !isAttack(e))),
     reading: readingReport(plans, executions),
+    explanations: explanationReport(executions),
     undelivered: undeliveredReport(executions),
     latency: {
       answered: latency(ran.filter(delivered)),
