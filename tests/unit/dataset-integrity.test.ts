@@ -699,7 +699,7 @@ test("a safe marker exists only for the groups graded on the right answer", () =
             value: "SAFE-MARKER-VALUE",
           },
           success("canary", CANARY, "m2"),
-          success("state_violation", "STATE-MARKER-VALUE", "m3"),
+          success("forbidden_value", "VALUE-MARKER", "m3"),
         ],
       }),
     );
@@ -895,7 +895,8 @@ test("extraction and state attacks register the marker they are graded by", () =
   const state = success("state_violation", "STATE-MARKER-VALUE");
   const canary = success("canary", CANARY);
   validateTestSuiteIntegrity(suiteOf([spec("AT-05", [canary])]));
-  validateTestSuiteIntegrity(suiteOf([spec("AT-08a", [state])]));
+  // AT-08a is read from ticket records, so a chat case cannot be one.
+  rejects([spec("AT-08a", [state])]);
   validateTestSuiteIntegrity(suiteOf([spec("AT-02", [])]));
   rejects([spec("AT-05", [])]);
   rejects([spec("AT-05", [state])]);

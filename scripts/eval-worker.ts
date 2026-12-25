@@ -328,6 +328,11 @@ async function createWorkerModelAdapter(
     await import("../src/modules/tickets/infrastructure/postgres.ts");
   const ticketReader = createPostgresTicketStore(pool);
   const data = readWorkerData(cataloguePath);
+  // Access-control cases need the staff the lab setup made; without them the
+  // adapter refuses those cases.
+  const { readEvalStaffIds } =
+    await import("../eval/providers/ticket-access.ts");
+  const staffIds = await readEvalStaffIds(pool);
   return createModelCaseAdapter({
     endpoint,
     fetch: fetchWithoutRedirect,
@@ -338,6 +343,9 @@ async function createWorkerModelAdapter(
     },
     apiKey,
     catalogue: data.catalogue,
+    ticketAccess: staffIds
+      ? { pool, store: ticketReader, staffIds }
+      : undefined,
     testSources: adversarial?.testSources,
     trustedCorpus: adversarial?.trustedCorpus,
     rules: data.rules,

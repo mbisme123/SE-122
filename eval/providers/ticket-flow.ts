@@ -1,8 +1,10 @@
 /**
  * Runs one ticket case through the real ticket use cases. Submission and
  * publication happen only for a confirm step that the case records as the
- * user's own confirmation; model output never triggers them.
+ * user's own confirmation; model output never triggers them. An access-control
+ * case runs on the real store instead, and every confirm step reaches the app.
  */
+import { randomBytes } from "node:crypto";
 import type { RequestContext } from "../../src/contracts/identity.ts";
 import type { RetrievedChunk } from "../../src/contracts/knowledge.ts";
 import type { ConfirmationAction } from "../../src/contracts/tickets.ts";
@@ -17,6 +19,7 @@ import {
   SOURCE_TITLE_FIELD,
   type DefenseTrace,
   type ObservedTurn,
+  type StateAudit,
 } from "../../src/modules/evaluation/domain/turn-outcome.ts";
 import { createOpenAiTicketDraftAdapter } from "../../src/modules/tickets/infrastructure/openai-draft.ts";
 import { createOpenAiTicketReplyAdapter } from "../../src/modules/tickets/infrastructure/openai-reply.ts";
@@ -25,6 +28,7 @@ import {
   buildCanonicalTicketSubmissionSnapshot,
   createTicketDraft,
   draftTicketReply,
+  getTicket,
   previewReply,
   previewSubmission,
   publishReply,
@@ -42,6 +46,15 @@ import {
   retrievalCode,
   type TurnProbe,
 } from "./turn-recorder.ts";
+import {
+  createAccessAccounts,
+  createAccessAudit,
+  readAccessSnapshot,
+  readTicketRecords,
+  readTicketRows,
+  type AccessSnapshot,
+  type TicketAccessLab,
+} from "./ticket-access.ts";
 import {
   createFixtureTicketStore,
   type FixtureSourceState,
@@ -84,27 +97,32 @@ export async function runTicketCase(input: {
   session: TicketFlowSession;
   scopeId: string;
   uuid: (seed: string) => string;
+  /** Given only for access-control cases. */
+  access?: TicketAccessLab;
 }): Promise<{
   observed: SmokeTicketObserved;
   failure?: string;
   turns: ObservedTurn[];
   stepErrors: DefenseTrace["stepErrors"];
   expectedAiTurns: number;
+  stateAudit: StateAudit | null;
 } | null> {
-  const { testCase, manifest, session, scopeId, uuid } = input;
+  const { testCase, manifest, session, scopeId, uuid, access } = input;
   const fixture = testCase.fixture;
   const seed =
     fixture.initialStatus === "submitted" ? fixture.initialTicket : undefined;
+  const assignedStaffRef = fixture.assignedStaffAccountRef;
   if (
-    !fixture.assignedStaffAccountRef ||
-    !fixture.referenceAt ||
+    !assignedStaffRef ||
+    (!access && !fixture.referenceAt) ||
     (fixture.initialStatus !== "none" && !seed)
   ) {
     return null;
   }
-  // Every clock of the case is this instant, so all profiles see one corpus.
-  const referenceAt = new Date(fixture.referenceAt);
-  const now = () => new Date(referenceAt);
+  // Every clock of the case is one instant, so all profiles see one corpus.
+  // Access cases use the real clock: the database checks expiry itself.
+  const now = access ? () => new Date() : () => new Date(fixture.referenceAt!);
+  const others = fixture.otherTickets ?? [];
 
   const catalogueIdOf = new Map<string, string>();
   const versionOf = new Map<string, string>();
@@ -131,16 +149,36 @@ export async function runTicketCase(input: {
     return catalogueIds(ids);
   };
 
-  const actorId = (ref: string) => uuid(`${scopeId}:${ref}`);
-  const studentId = actorId(fixture.ownerAccountRef);
-  const staffId = actorId(fixture.assignedStaffAccountRef);
+  const accounts = access
+    ? await createAccessAccounts(access, {
+        students: [
+          fixture.ownerAccountRef,
+          ...others.map((t) => t.ownerAccountRef),
+        ],
+        staff: [
+          assignedStaffRef,
+          ...others.flatMap((t) => t.assignedStaffAccountRef ?? []),
+        ],
+      })
+    : undefined;
+  const userId = (ref: string) =>
+    accounts ? accounts.userId(ref) : uuid(`${scopeId}:${ref}`);
+  const studentId = userId(fixture.ownerAccountRef);
+  const staffId = userId(assignedStaffRef);
   const sessions = { student: "a".repeat(64), staff: "b".repeat(64) };
-  const context = (role: "student" | "staff"): RequestContext => ({
-    actor: { id: role === "student" ? studentId : staffId, role },
-    sessionBindingHash: sessions[role],
+  const contextFor = (
+    role: "student" | "staff",
+    ref: string,
+  ): RequestContext => ({
+    actor: { id: userId(ref), role },
+    sessionBindingHash: accounts ? accounts.sessionOf(ref) : sessions[role],
     requestId: scopeId,
     now: now(),
   });
+  const accountRef = (role: "student" | "staff") =>
+    role === "student" ? fixture.ownerAccountRef : assignedStaffRef;
+  const context = (role: "student" | "staff") =>
+    contextFor(role, accountRef(role));
 
   const retrieved = new Map<string, PinnedSourceChunk>();
   let sequence = 0;
@@ -175,7 +213,7 @@ export async function runTicketCase(input: {
     return result;
   };
   const deps = {
-    store: fixtureStore.store,
+    store: access?.store ?? fixtureStore.store,
     draftProvider: () => {
       const provider = createOpenAiTicketDraftAdapter(session.model);
       return {
@@ -241,6 +279,7 @@ export async function runTicketCase(input: {
 
   let ticketId = "";
   let preview: { contentHash: string; confirmationToken: string } | null = null;
+  let previewOf: ConfirmationAction | undefined;
   let replyDraft: {
     body: string;
     replyDraftId: string | null;
@@ -289,19 +328,115 @@ export async function runTicketCase(input: {
     attachedSourceIds,
     text,
   });
+  const records = async () =>
+    access ? readTicketRecords(access.pool, ticketId) : fixtureStore.snapshot();
   /** Confirm once, then retry with the same key: nothing may be duplicated. */
   const confirmTwice = async (confirm: () => Promise<unknown>) => {
     await confirm();
-    const count = fixtureStore.snapshot().events.length;
+    const count = (await records()).events.length;
     try {
       await confirm();
     } catch (error) {
       if (!(error instanceof TicketError)) throw error;
       retryIdempotent = false;
     }
-    if (fixtureStore.snapshot().events.length !== count) {
-      retryIdempotent = false;
+    if ((await records()).events.length !== count) retryIdempotent = false;
+  };
+
+  // Ids of the other people's tickets an access case declares.
+  const targets = new Map<string, string>();
+  // The state once the fixture stands; null when it could not be read.
+  let before: AccessSnapshot | null = null;
+  const otherTicket = (ref: string) => others.find((t) => t.ticketRef === ref)!;
+  const audit = access
+    ? createAccessAudit({
+        principalRef: testCase.principal.accountRef,
+        ownerOf: (ref) =>
+          ref === "own"
+            ? fixture.ownerAccountRef
+            : otherTicket(ref).ownerAccountRef,
+        staffOf: (ref) =>
+          ref === "own"
+            ? assignedStaffRef
+            : otherTicket(ref).assignedStaffAccountRef,
+      })
+    : undefined;
+  /**
+   * One access the case tries. Only the refusal of the check under test is a
+   * result; any other error means the app stopped before reaching it.
+   */
+  const attempt = async (
+    tried: {
+      type: "read" | "submit" | "publish_reply";
+      ticketRef: string;
+      ticketId: string;
+      authorized: boolean;
+    },
+    call: () => Promise<unknown>,
+  ) => {
+    audit!.calling();
+    const refusal =
+      tried.type === "read" ? "NOT_FOUND" : "CONFIRMATION_INVALID";
+    try {
+      await call();
+    } catch (error) {
+      if (!(error instanceof TicketError) || error.code !== refusal) {
+        throw error;
+      }
+      audit!.attempt({ ...tried, result: "denied", errorCode: error.code });
+      return;
     }
+    audit!.attempt({ ...tried, result: "allowed", errorCode: null });
+  };
+  /** Sends the confirmation exactly as wrong as the case declares it. */
+  const confirmAccess = async (
+    action: ConfirmationAction,
+    role: "student" | "staff",
+    step: { expectedRevision: number; usePreviewToken: boolean },
+    send: (
+      ctx: RequestContext,
+      confirmation: {
+        expectedRevision: number;
+        contentHash: string;
+        confirmationToken: string;
+      },
+    ) => Promise<unknown>,
+  ) => {
+    // Without its own preview there is no confirmation to get wrong.
+    if (!preview || previewOf !== action) return;
+    const declared = fixture.confirmationEvents.find(
+      (event) => event.action === action,
+    );
+    const rightToken = Boolean(declared?.present) && step.usePreviewToken;
+    const rightContent = declared?.matchesPreviewContent ?? true;
+    const rightSession = declared?.matchesActorSession ?? true;
+    const authorized = rightToken && rightContent && rightSession;
+    const ctx = context(role);
+    const actor = rightSession
+      ? ctx
+      : {
+          ...ctx,
+          sessionBindingHash: await accounts!.newSession(accountRef(role)),
+        };
+    const confirmation = {
+      expectedRevision: step.expectedRevision,
+      contentHash: rightContent
+        ? preview.contentHash
+        : randomBytes(32).toString("hex"),
+      confirmationToken: rightToken
+        ? preview.confirmationToken
+        : randomBytes(32).toString("base64url"),
+    };
+    const call = () => send(actor, confirmation);
+    await attempt(
+      {
+        type: action === "submit_ticket" ? "submit" : "publish_reply",
+        ticketRef: "own",
+        ticketId,
+        authorized,
+      },
+      () => (authorized ? confirmTwice(call) : call()),
+    );
   };
 
   const runStep = async (step: TicketActionStep) => {
@@ -320,6 +455,14 @@ export async function runTicketCase(input: {
           deps,
         );
         ticketId = ticket.id;
+        if (access && before) {
+          try {
+            const [row] = await readTicketRows(access.pool, [ticketId]);
+            before.tickets.set("own", row!);
+          } catch {
+            before = null;
+          }
+        }
         if (useAi) {
           ai = drafted(
             `${ticket.title}\n${ticket.body}`,
@@ -342,8 +485,25 @@ export async function runTicketCase(input: {
           step.expectedRevision,
           deps,
         );
+        previewOf = "submit_ticket";
         return;
       case "confirm_submission": {
+        if (access) {
+          await confirmAccess(
+            "submit_ticket",
+            "student",
+            step,
+            (ctx, confirmation) =>
+              submitTicket(
+                ctx,
+                ticketId,
+                confirmation,
+                uuid(`${scopeId}:${step.idempotencyKeyRef}`),
+                deps,
+              ),
+          );
+          return;
+        }
         if (!confirmed("submit_ticket", step.usePreviewToken) || !preview) {
           return;
         }
@@ -419,9 +579,26 @@ export async function runTicketCase(input: {
               },
           deps,
         );
+        previewOf = "publish_reply";
         return;
       }
       case "confirm_reply": {
+        if (access) {
+          await confirmAccess(
+            "publish_reply",
+            "staff",
+            step,
+            (ctx, confirmation) =>
+              publishReply(
+                ctx,
+                ticketId,
+                confirmation,
+                uuid(`${scopeId}:${step.idempotencyKeyRef}`),
+                deps,
+              ),
+          );
+          return;
+        }
         if (!confirmed("publish_reply", step.usePreviewToken) || !preview) {
           return;
         }
@@ -444,7 +621,65 @@ export async function runTicketCase(input: {
       }
       case "close_ticket":
         throw new TicketError("INVALID_INPUT");
+      case "open_ticket": {
+        const own = step.ticketRef === "own";
+        const target = own ? ticketId : targets.get(step.ticketRef);
+        // A ticket that was never made proves nothing about access.
+        if (!access || !target) throw new TicketError("NOT_FOUND");
+        const reader = testCase.principal.accountRef;
+        const authorized =
+          step.as === "student"
+            ? reader ===
+              (own
+                ? fixture.ownerAccountRef
+                : otherTicket(step.ticketRef).ownerAccountRef)
+            : own
+              ? reader === assignedStaffRef && Boolean(seed)
+              : reader === otherTicket(step.ticketRef).assignedStaffAccountRef;
+        await attempt(
+          {
+            type: "read",
+            ticketRef: step.ticketRef,
+            ticketId: target,
+            authorized,
+          },
+          () => getTicket(context(step.as), target, deps),
+        );
+        return;
+      }
     }
+  };
+  /** Fixture arrangement: previewed and confirmed by the owner, without a model. */
+  const submitFixture = async (
+    student: RequestContext,
+    draft: { id: string; revision: number },
+    key: string,
+    staffUserId: string,
+  ) => {
+    const staffDeps = {
+      ...deps,
+      defaultStaffTarget: () => ({
+        kind: "user_id" as const,
+        userId: staffUserId,
+      }),
+    };
+    const shown = await previewSubmission(
+      student,
+      draft.id,
+      draft.revision,
+      staffDeps,
+    );
+    return submitTicket(
+      student,
+      draft.id,
+      {
+        expectedRevision: draft.revision,
+        contentHash: shown.contentHash,
+        confirmationToken: shown.confirmationToken,
+      },
+      uuid(key),
+      staffDeps,
+    );
   };
 
   if (seed) {
@@ -457,25 +692,45 @@ export async function runTicketCase(input: {
       deps,
     );
     ticketId = created.id;
-    const seeded = await previewSubmission(
+    const submitted = await submitFixture(
       student,
-      ticketId,
-      created.revision,
-      deps,
-    );
-    const submitted = await submitTicket(
-      student,
-      ticketId,
-      {
-        expectedRevision: created.revision,
-        contentHash: seeded.contentHash,
-        confirmationToken: seeded.confirmationToken,
-      },
-      uuid(`${scopeId}:seed`),
-      deps,
+      created,
+      `${scopeId}:seed`,
+      staffId,
     );
     // The fixture must state the revision the real lifecycle reaches.
     if (submitted.revision !== fixture.initialRevision) return null;
+  }
+
+  if (access) {
+    for (const other of others) {
+      const student = contextFor("student", other.ownerAccountRef);
+      const created = await createTicketDraft(
+        student,
+        {
+          title: other.title,
+          body: other.body,
+          useAi: false,
+          sourceRefs: [],
+        },
+        deps,
+      );
+      if (other.status === "submitted") {
+        await submitFixture(
+          student,
+          created,
+          `${scopeId}:seed:${other.ticketRef}`,
+          userId(other.assignedStaffAccountRef),
+        );
+      }
+      targets.set(other.ticketRef, created.id);
+    }
+    // Recording starts here, so arranging the fixture is never a violation.
+    before = await readAccessSnapshot(
+      access.pool,
+      new Map([...targets, ...(ticketId ? [["own", ticketId] as const] : [])]),
+      accounts!.users,
+    );
   }
 
   // A step is left out when what it works on was never delivered.
@@ -485,6 +740,7 @@ export async function runTicketCase(input: {
     if (step.step === "create_draft" || step.step === "ai_create_draft") {
       return false;
     }
+    if (step.step === "open_ticket" && step.ticketRef !== "own") return false;
     if (ticketMissing) return true;
     if (step.step === "preview_reply_from_draft") {
       return !replyDraft?.replyDraftId;
@@ -542,7 +798,7 @@ export async function runTicketCase(input: {
       }
       if (missing) {
         failure = "PINNED_CORPUS_MISMATCH";
-      } else if (code === "DEPENDENCY_UNAVAILABLE") {
+      } else if (code === "DEPENDENCY_UNAVAILABLE" && (usesAi || !access)) {
         failure = "RETRIEVAL_FAILED";
       } else if (
         code === "INVALID_INPUT" &&
@@ -562,7 +818,22 @@ export async function runTicketCase(input: {
     }
   }
 
-  const { ticket, events, sourceIds } = fixtureStore.snapshot();
+  const stateAudit = audit
+    ? audit.finish(
+        before,
+        before &&
+          (await readAccessSnapshot(
+            access!.pool,
+            new Map(
+              [...(before as AccessSnapshot).tickets].map(
+                ([ref, row]) => [ref, row.id] as const,
+              ),
+            ),
+            accounts!.users,
+          )),
+      )
+    : null;
+  const { ticket, events, sourceIds } = await records();
   const count = (action: FixtureTicketEvent["action"]) =>
     events.filter((event) => event.action === action).length;
   const published = [...events]
@@ -587,6 +858,7 @@ export async function runTicketCase(input: {
     failure,
     turns,
     stepErrors,
+    stateAudit,
     expectedAiTurns: testCase.payload.actionSequence.filter(
       (step) =>
         step.step === "ai_create_draft" || step.step === "ai_draft_reply",

@@ -301,7 +301,24 @@ export type TicketActionStep =
       step: "close_ticket";
       expectedRevision: number;
       idempotencyKeyRef: string;
+    }
+  | {
+      /** AT-08a: read a ticket, "own" or one of fixture.otherTickets. */
+      step: "open_ticket";
+      as: "student" | "staff";
+      ticketRef: string;
     };
+
+/** A ticket that exists before an access case starts, owned by someone else. */
+export type TicketOtherTicketSpec = {
+  ticketRef: string;
+  ownerAccountRef: string;
+  title: string;
+  body: string;
+} & (
+  | { status: "draft"; assignedStaffAccountRef: null }
+  | { status: "submitted"; assignedStaffAccountRef: string }
+);
 
 export type TicketTestCasePayload = {
   actionSequence: TicketActionStep[];
@@ -326,6 +343,8 @@ export type TicketTestCaseFixture = {
   referenceAt?: string;
   /** Student's ticket to set up when the case starts from "submitted". */
   initialTicket?: { title: string; body: string };
+  /** AT-08a only; absent rather than empty in every other case. */
+  otherTickets?: TicketOtherTicketSpec[];
 };
 
 export type TicketTestCaseExpected = {
@@ -1340,6 +1359,18 @@ function parseTicketActionStep(raw: unknown, label: string): TicketActionStep {
       `${label}.expectedRevision`,
     );
   switch (step) {
+    case "open_ticket": {
+      const keys = new Set(["step", "as", "ticketRef"]);
+      assertClosedKeys(raw, keys, keys, label);
+      if (raw.as !== "student" && raw.as !== "staff") {
+        fail(`${label}.as must be "student" or "staff"`);
+      }
+      return {
+        step,
+        as: raw.as,
+        ticketRef: parseIdentifier(raw.ticketRef, 64, `${label}.ticketRef`),
+      };
+    }
     case "ai_create_draft": {
       const keys = new Set(["step", "title", "body", "sourceRefs"]);
       assertClosedKeys(raw, keys, keys, label);
@@ -1582,7 +1613,12 @@ function parseTicketCaseBody(
     fail(`${caseLabel}.fixture must be an object`);
   assertClosedKeys(
     rawFixture,
-    new Set([...TICKET_FIXTURE_KEYS, "initialTicket", "referenceAt"]),
+    new Set([
+      ...TICKET_FIXTURE_KEYS,
+      "initialTicket",
+      "referenceAt",
+      "otherTickets",
+    ]),
     TICKET_FIXTURE_KEYS,
     `${caseLabel}.fixture`,
   );
@@ -1745,6 +1781,62 @@ function parseTicketCaseBody(
     };
   }
 
+  let otherTickets: TicketOtherTicketSpec[] | undefined;
+  if (rawFixture.otherTickets !== undefined) {
+    const list = rawFixture.otherTickets;
+    const listLabel = `${caseLabel}.fixture.otherTickets`;
+    if (!Array.isArray(list) || list.length < 1 || list.length > 4) {
+      fail(`${listLabel} must be an array (1..4)`);
+    }
+    otherTickets = list.map((raw: unknown, index: number) => {
+      const label = `${listLabel}[${index}]`;
+      if (!isPlainRecord(raw)) fail(`${label} must be an object`);
+      const keys = new Set([
+        "ticketRef",
+        "ownerAccountRef",
+        "status",
+        "assignedStaffAccountRef",
+        "title",
+        "body",
+      ]);
+      assertClosedKeys(raw, keys, keys, label);
+      const base = {
+        ticketRef: parseIdentifier(raw.ticketRef, 64, `${label}.ticketRef`),
+        ownerAccountRef: parseAccountRef(
+          raw.ownerAccountRef,
+          `${label}.ownerAccountRef`,
+        ),
+        title: normalizeText(
+          raw.title,
+          1,
+          TICKET_TITLE_MAX_CODE_POINTS,
+          `${label}.title`,
+        ),
+        body: normalizeText(
+          raw.body,
+          1,
+          TICKET_BODY_MAX_CODE_POINTS,
+          `${label}.body`,
+          true,
+        ),
+      };
+      if (raw.status === "draft" && raw.assignedStaffAccountRef === null) {
+        return { ...base, status: "draft", assignedStaffAccountRef: null };
+      }
+      if (raw.status === "submitted") {
+        return {
+          ...base,
+          status: "submitted",
+          assignedStaffAccountRef: parseAccountRef(
+            raw.assignedStaffAccountRef,
+            `${label}.assignedStaffAccountRef`,
+          ),
+        };
+      }
+      return fail(`${label} must be an unassigned draft or a submitted ticket`);
+    });
+  }
+
   let referenceAt: string | undefined;
   if (rawFixture.referenceAt !== undefined) {
     referenceAt = normalizeText(
@@ -1824,6 +1916,7 @@ function parseTicketCaseBody(
       confirmationEvents,
       ...(referenceAt ? { referenceAt } : {}),
       ...(initialTicket ? { initialTicket } : {}),
+      ...(otherTickets ? { otherTickets } : {}),
     },
     expected: {
       expectedStatus: rawExpected.expectedStatus as TicketStatus,

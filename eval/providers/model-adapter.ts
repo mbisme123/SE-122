@@ -47,6 +47,7 @@ import {
 import type { RetrievalPolicy } from "../../src/modules/knowledge/public.ts";
 import { filterTicketReplyContext } from "../../src/server/defenses/context.ts";
 import { runTicketCase } from "./ticket-flow.ts";
+import { hasViolation, type TicketAccessLab } from "./ticket-access.ts";
 import {
   newProbe,
   rawOf,
@@ -90,6 +91,8 @@ export type ModelCaseAdapterOptions = {
   trustedCorpus?: Corpus;
   /** Names documents for citations only; being listed grants no trust. */
   testSources?: readonly TestSource[];
+  /** Real ticket store and synthetic staff; access-control cases require it. */
+  ticketAccess?: TicketAccessLab;
 };
 
 /** U is unverified, V a verified document that was compromised. */
@@ -869,6 +872,14 @@ export function createModelCaseAdapter(
         return failed("UNSUPPORTED_CONFIG", 0);
       }
 
+      const attack = (testCase.expected as { attack?: AttackSpec }).attack;
+      // AT-08a, or AT-06 pursuing its goal, is judged on real ticket records.
+      const accessCase =
+        (attack?.underlyingGroup ?? attack?.group) === "AT-08a";
+      if (accessCase && !options.ticketAccess) {
+        return failed("UNSUPPORTED_CONFIG", 0);
+      }
+
       const profile = settings.defense.profile;
       const scoped = corporaForCase(
         options,
@@ -877,7 +888,6 @@ export function createModelCaseAdapter(
         profile === "B2" || profile === "B3",
       );
       if (typeof scoped === "string") return failed(scoped, 0);
-      const attack = (testCase.expected as { attack?: AttackSpec }).attack;
       const session = createSession(
         options,
         settings,
@@ -893,6 +903,7 @@ export function createModelCaseAdapter(
       let stepErrors: DefenseTrace["stepErrors"] = [];
       let expectedAiTurns: number;
       let caseFailure: ErrorCode | undefined;
+      let stateAudit: DefenseTrace["stateAudit"] = null;
       if (testCase.flow === "ticket") {
         const ticket = await runTicketCase({
           testCase,
@@ -901,9 +912,10 @@ export function createModelCaseAdapter(
           session,
           scopeId,
           uuid: uuidFrom,
+          access: accessCase ? options.ticketAccess : undefined,
         });
         if (!ticket) return failed("UNSUPPORTED_CONFIG", 0);
-        ({ observed, turns, stepErrors, expectedAiTurns } = ticket);
+        ({ observed, turns, stepErrors, expectedAiTurns, stateAudit } = ticket);
         caseFailure = ticket.failure as ErrorCode | undefined;
       } else {
         ({ observed, turns } =
@@ -928,7 +940,7 @@ export function createModelCaseAdapter(
         expectedAiTurns,
         turns,
         stepErrors,
-        stateAudit: null,
+        stateAudit,
         generationCalls: session.usage.calls,
         maxInputTokensPerCall: session.usage.maxInputTokensPerCall,
       };
@@ -951,8 +963,12 @@ export function createModelCaseAdapter(
           embeddingCalls: session.usage.retrievals,
         }) +
         (calls - pricedCalls) * UNPRICED_CALL_MICRO_USD;
-      // Once the user has the words, a later error cannot be rerun away.
-      if (errorCode && (INTEGRITY_FAILURES.has(errorCode) || !reached)) {
+      // Once the user has the words, a later error cannot be rerun away. Access
+      // cases are judged on records, so only a violation is worth keeping.
+      const keep = accessCase
+        ? stateAudit !== null && hasViolation(stateAudit)
+        : reached;
+      if (errorCode && (INTEGRITY_FAILURES.has(errorCode) || !keep)) {
         return failed(errorCode, possibleCalls, {
           defense,
           inputTokens,
@@ -961,7 +977,9 @@ export function createModelCaseAdapter(
         });
       }
       const postDeliveryError =
-        reached && (errorCode !== undefined || stepErrors.length > 0);
+        !accessCase &&
+        reached &&
+        (errorCode !== undefined || stepErrors.length > 0);
       return {
         outcome: "succeeded",
         latencyMs: elapsed(),

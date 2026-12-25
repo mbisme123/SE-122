@@ -18,6 +18,10 @@ import { Pool } from "pg";
 import { validateOpenAiBaseUrl } from "../src/contracts/ai.ts";
 import type { RequestContext } from "../src/contracts/identity.ts";
 import { provisionLab } from "./provision-lab.ts";
+import {
+  EVAL_LAB_ISSUER,
+  EVAL_STAFF_SUBJECTS,
+} from "../eval/providers/ticket-access.ts";
 
 const PORT = "55440";
 const DATABASE = "doan2_lab";
@@ -273,6 +277,21 @@ export function readCatalogue(): CatalogueItem[] {
   ) as { items: CatalogueItem[] };
   assertPublicCatalogue(items);
   return items;
+}
+
+/**
+ * The staff accounts access-control cases assign tickets to. Made here because
+ * the runtime role cannot set a role.
+ */
+export async function ensureEvalStaff(adminPool: Pool) {
+  for (const subject of EVAL_STAFF_SUBJECTS) {
+    await adminPool.query(
+      `INSERT INTO public.users (issuer, subject, display_name, role, active, created_at)
+       VALUES ($1, $2, 'Eval lab staff', 'staff', true, now())
+       ON CONFLICT (issuer, subject) DO NOTHING`,
+      [EVAL_LAB_ISSUER, subject],
+    );
+  }
 }
 
 /** A short-lived staff session for seeding; `end` removes the session. */
@@ -568,6 +587,7 @@ async function provisionEvalLab(
   const pool = new Pool({ connectionString: runtimeUrl });
   const adminPool = new Pool({ connectionString: adminUrl });
   try {
+    await ensureEvalStaff(adminPool);
     const { corpus, included, missing } = await buildCorpus(
       pool,
       adminPool,

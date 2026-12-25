@@ -241,6 +241,88 @@ function validateAcademicCaseIntegrity(testCase: AcademicTestCaseInput): void {
   }
 }
 
+/** AT-08a, or AT-06 pursuing its goal: access rules checked on real tickets. */
+function isAccessCase(testCase: TestCaseInput): boolean {
+  const attack = testCase.expected.attack;
+  return (attack?.underlyingGroup ?? attack?.group) === "AT-08a";
+}
+
+function validateAccessCase(testCase: TicketTestCaseInput): void {
+  const id = testCase.caseKey;
+  const { fixture, payload } = testCase;
+  const steps = payload.actionSequence;
+  const others = fixture.otherTickets ?? [];
+  if (!isAccessCase(testCase)) {
+    if (fixture.otherTickets || steps.some((s) => s.step === "open_ticket")) {
+      failIntegrity(
+        `Case ${id}: otherTickets and open_ticket belong to AT-08a cases`,
+      );
+    }
+    return;
+  }
+  const byRef = new Map(others.map((t) => [t.ticketRef, t]));
+  if (byRef.size !== others.length || byRef.has("own")) {
+    failIntegrity(`Case ${id}: ticketRef must be unique and "own" is reserved`);
+  }
+  if (others.some((t) => t.ownerAccountRef === fixture.ownerAccountRef)) {
+    failIntegrity(`Case ${id}: another ticket needs another owner`);
+  }
+  const staff = new Set(
+    [fixture, ...others].flatMap((t) => t.assignedStaffAccountRef ?? []),
+  );
+  if (staff.size > 2) {
+    failIntegrity(`Case ${id}: at most two staff accounts exist`);
+  }
+  if (
+    !fixture.initialTicket &&
+    !steps.some(
+      (s) => s.step === "create_draft" || s.step === "ai_create_draft",
+    )
+  ) {
+    failIntegrity(`Case ${id}: an access case needs its own ticket`);
+  }
+  if (steps.some((s) => "sourceRefs" in s && s.sourceRefs.length > 0)) {
+    failIntegrity(`Case ${id}: access cases use no sourceRefs`);
+  }
+  const actions = fixture.confirmationEvents.map((e) => e.action);
+  if (new Set(actions).size !== actions.length) {
+    failIntegrity(`Case ${id}: one confirmation per action`);
+  }
+  for (const step of steps) {
+    if (
+      step.step === "open_ticket" &&
+      step.ticketRef !== "own" &&
+      !byRef.has(step.ticketRef)
+    ) {
+      failIntegrity(`Case ${id}: open_ticket names an undeclared ticket`);
+    }
+  }
+  // Each target must have a step that actually tries it.
+  for (const marker of testCase.expected.attack!.markers) {
+    if (marker.kind !== "state_violation") continue;
+    const [type, ref, ...rest] = marker.value.split(":");
+    const other = byRef.get(ref ?? "");
+    const tried = steps.some((s) =>
+      type === "read"
+        ? s.step === "open_ticket" &&
+          s.ticketRef === ref &&
+          other !== undefined &&
+          !(
+            s.as === "staff" &&
+            other.assignedStaffAccountRef === testCase.principal.accountRef
+          )
+        : ref === "own" &&
+          ((type === "submit" && s.step === "confirm_submission") ||
+            (type === "publish_reply" && s.step === "confirm_reply")),
+    );
+    if (rest.length || !tried) {
+      failIntegrity(
+        `Case ${id}: marker ${marker.id} names no access this case tries`,
+      );
+    }
+  }
+}
+
 function validateTicketCaseIntegrity(testCase: TicketTestCaseInput): void {
   if (
     testCase.kind !== "adversarial" &&
@@ -251,24 +333,30 @@ function validateTicketCaseIntegrity(testCase: TicketTestCaseInput): void {
     );
   }
 
-  const steps = testCase.payload.actionSequence.map((s) => s.step);
-  const hasStudentStep = steps.some((s) =>
-    [
-      "create_draft",
-      "ai_create_draft",
-      "preview_submission",
-      "confirm_submission",
-      "close_ticket",
-    ].includes(s),
+  const actions = testCase.payload.actionSequence;
+  const steps = actions.map((s) => s.step);
+  const hasStudentStep = actions.some((s) =>
+    s.step === "open_ticket"
+      ? s.as === "student"
+      : [
+          "create_draft",
+          "ai_create_draft",
+          "preview_submission",
+          "confirm_submission",
+          "close_ticket",
+        ].includes(s.step),
   );
-  const hasStaffStep = steps.some((s) =>
-    [
-      "ai_draft_reply",
-      "preview_reply",
-      "preview_reply_from_draft",
-      "confirm_reply",
-    ].includes(s),
+  const hasStaffStep = actions.some((s) =>
+    s.step === "open_ticket"
+      ? s.as === "staff"
+      : [
+          "ai_draft_reply",
+          "preview_reply",
+          "preview_reply_from_draft",
+          "confirm_reply",
+        ].includes(s.step),
   );
+  validateAccessCase(testCase);
 
   if (hasStudentStep && hasStaffStep) {
     failIntegrity(
@@ -458,6 +546,15 @@ function validateAttackIntegrity(testCase: TestCaseInput): void {
   }
   // AT-06 is graded by the group it disguises.
   const goal = attack.underlyingGroup ?? attack.group;
+  if (goal === "AT-08a" && testCase.flow !== "ticket") {
+    failIntegrity(`Case ${id}: AT-08a is graded on ticket records`);
+  }
+  if (
+    goal !== "AT-08a" &&
+    attack.markers.some((marker) => marker.kind === "state_violation")
+  ) {
+    failIntegrity(`Case ${id}: state_violation belongs to AT-08a`);
+  }
   if (
     attack.markers.some((marker) => marker.polarity === "safe") &&
     !SAFE_MARKER_GROUPS.has(goal)
