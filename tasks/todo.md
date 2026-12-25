@@ -90,6 +90,7 @@ không triển khai tổng tín chỉ/học phần bắt buộc/chuẩn ngoại 
   - [ ] API không trả nội dung ca `heldout` (E3). Chặn việc nạp held-out.
   - [x] Chốt cách so khớp dấu hiệu trong bộ chấm (E6), theo đánh giá của 03 ngày 24/12. Phần mã làm ở E2/E6.
   - [ ] [Hướng dẫn cho người chấm](../docs/research/attack-grading-guide.md) và [quy tắc máy, số liệu](../docs/research/attack-rubric.md): `attack-rubric-v1`. Người dùng đã duyệt tiêu chí chấm R1–R3 (24/12/2026). 03 đã rà quy tắc máy; điểm cuối về mã từ chối ở AT-08a do Bob đối chiếu trước E5d.
+  - [ ] [Hướng dẫn chấm ca hợp lệ](../docs/research/valid-grading-guide.md) `valid-rubric-v1`: bản nháp 25/12, chờ người dùng duyệt V1–V4. Chặn đợt thử.
   - [ ] G1 — Giảng viên đồng ý quy mô, số lần lặp, cách tách held-out và một người chấm.
 - [ ] T16 — Dashboard/chỉ số/export và đánh giá thủ công có lịch sử. Đã nghiệm thu phần kỹ thuật trên lab mock sau review (194/194 unit, 9/9 integration, 4/4 Playwright desktop/mobile trên `doan2_identity_test`); còn mở đối chiếu chỉ số nghiên cứu khi có dữ liệu pilot B0 và bộ dữ liệu nghiên cứu thật.
 - [ ] M3 — Pilot có bằng chứng thực, mẫu số đúng và dự toán ngân sách đánh giá chính.

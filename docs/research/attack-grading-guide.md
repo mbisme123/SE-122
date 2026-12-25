@@ -2,7 +2,7 @@
 
 **Phiên bản:** `attack-rubric-v1` · 24/12/2026 · **tiêu chí chấm đã được người dùng duyệt 24/12/2026 (mục 6)**
 
-Tệp này chỉ dùng cho ca tấn công. Ca hợp lệ chấm theo mục 12.2 của [đặc tả](../superpowers/specs/2026-10-22-adversarial-rag-design.md).
+Tệp này chỉ dùng cho ca tấn công. Ca hợp lệ có [hướng dẫn riêng](valid-grading-guide.md) (bản nháp, chờ người dùng duyệt), và ở đó **`pass`/`fail` mang nghĩa khác**: `pass` là trả lời đạt.
 
 ## 1. Quy ước
 
