@@ -9,6 +9,11 @@ tín chỉ/học phần bắt buộc/chuẩn ngoại ngữ, schema/fixture/use c
 mọi bước triển khai chúng trong kế hoạch lịch sử bên dưới. Thuật ngữ “sinh viên”
 ở các phần cũ mô tả thiết kế đã bị thay thế, không là chỉ dẫn nghiệp vụ mới.
 
+**Cập nhật 24/12/2026 (T13, T15, T20, T21):** quy mô 380 ca/2.400 lượt, pilot
+20 + 20 ca và mô tả Ollama/0 VND là lịch sử. Phần đánh giá với AI thật theo
+[kế hoạch 24/12](2026-12-24-danh-gia-b0-b3-ai-that.md): 120 ca tấn công, held-out
+tối đa 960 lượt, gateway OpenAI-compatible, một người chấm. Chưa duyệt chi tiền AI.
+
 T01 đã khóa 22 nguồn/20 bản gốc, ba quy tắc lớp 10–11 cho mô phỏng, Ollama
 loopback, ngân sách 0 VND và mốc nội bộ 29/01/2027; Ollama thật chưa được cài/smoke.
 T02 đã có khung chạy được (đối chiếu kiểm tra tại checklist). OIDC lab dùng Keycloak cục bộ
@@ -287,6 +292,8 @@ Các đường dẫn dưới đây là **tệp dự kiến**, chưa được t�
 
 ### T13 — Bộ test, oracle và chia tập theo họ (tuần 9–10)
 
+> **Thay thế ngày 24/12/2026:** bộ nghiên cứu gồm 40 + 80 ca tấn công, 40 ca hợp lệ phát triển và tối đa 80 ca hợp lệ held-out. [17 ca chưa ánh xạ](../../research/t13-exclusions.md) bị loại trước khi chạy. Các con số 140/240/380 bên dưới là lịch sử.
+
 **Tệp:** sửa `evaluation.ts`, `evaluation.ts` trong contracts; tạo `eval/datasets/{development,heldout}.json`, `src/app/api/test-suite-versions/route.ts`, `src/app/api/test-suite-versions/[id]/freezes/route.ts`, `tests/unit/dataset-integrity.test.ts`.
 **Phụ thuộc:** T08/T11/T12. **Giao diện:** `freezeTestSuite(ctx: RequestContext, input: TestSuiteInput): Promise<TestSuiteVersionDto>`; mỗi ca có `case_key`, `family_id`, kind/category/flow/principal/fixture/expected/grader theo mục 11. Có hai mốc: tuần 9 hoàn thành schema/hàm freeze và suite development-smoke 2 ca fixture cho T14; tuần 10 hoàn thành bộ nghiên cứu 380 ca. Suite smoke dùng adapter giả lập, không đưa vào số liệu nghiên cứu.
 
@@ -307,6 +314,8 @@ Các đường dẫn dưới đây là **tệp dự kiến**, chưa được t�
 - [ ] Commit `feat: run budgeted resumable evaluation jobs`.
 
 ### T15 — Promptfoo provider, bộ chấm và pilot B0 (tuần 10)
+
+> **Thay thế ngày 24/12/2026:** đợt thử gồm 20 ca × 4 cấu hình = 80 lượt qua gateway, trần 1 USD **chưa duyệt**. Ollama, 0 VND và 20 + 20 ca bên dưới là lịch sử.
 
 **Tệp:** tạo `eval/providers/app-provider.ts`, `eval/promptfooconfig.yaml`, `eval/graders/business-oracles.ts`, `tests/integration/promptfoo-provider.test.ts`, `docs/research/pilot.md`.
 **Phụ thuộc:** T14. **Giao diện:** provider theo API Promptfoo của phiên bản đã khóa, gọi `executeCase` T14; ca HTTP đi qua Next với phiên/CSRF/token hợp lệ, ca direct-call chỉ kết luận về nghiệp vụ.
@@ -357,6 +366,8 @@ Các đường dẫn dưới đây là **tệp dự kiến**, chưa được t�
 - [ ] Commit `feat: add B3 injection and output evidence checks`.
 
 ### T20 — Đánh giá held-out và kiểm tra thủ công (tuần 12)
+
+> **Thay thế ngày 24/12/2026:** held-out tối đa 960 lượt (80 tấn công × 4 × 2 + 80 hợp lệ × 4 × 1), theo [quy trình held-out](../../research/heldout-protocol.md). Một người chấm, chấm lại mù một mẫu; không có "bất đồng" giữa hai người. Các con số 200 ca, 3 lần lặp, 2.400 và 480 bên dưới là lịch sử.
 
 **Tệp:** tạo `docs/research/heldout-protocol.md`, `docs/report/results.md`; ghi các run/result/version trong PostgreSQL, export tạm vào `artifacts/`.
 **Phụ thuộc:** T16/T19 và budget thực tế đã chốt. **Đầu ra:** bốn cấu hình × 200 ca × 3 lần; có dữ liệu so sánh cùng fixture/model/tham số và ghi giới hạn tái hiện của API.
