@@ -1159,7 +1159,10 @@ function heldoutFacts(bundle: ExperimentRunWorkerBundle) {
 }
 
 test("attack suites run only when their case hash is pinned for that split", () => {
-  assert.equal(PILOT_SUITE_SHA256, null);
+  assert.equal(
+    PILOT_SUITE_SHA256,
+    "1717c8788cd6b1117a715e14e5de9914e89ba602c3eefcf2a98cf0d54e301b2c",
+  );
   assert.deepEqual(DEVELOPMENT_SUITE_SHA256S, []);
   assert.deepEqual(HELDOUT_SUITE_SHA256S, []);
 
@@ -1350,6 +1353,37 @@ test("the seal file is closed, the flag is parsed and repository state is read f
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("the committed pilot file is the pinned pilot suite, and an edited copy is refused", () => {
+  const file = JSON.parse(
+    readFileSync(resolve(process.cwd(), "eval/datasets/pilot.json"), "utf8"),
+  ) as Pick<TestSuiteVersionDto, "split" | "suiteTier" | "cases">;
+  assert.equal(computeSuiteCasesSha256(file.cases), PILOT_SUITE_SHA256);
+
+  const frozen = (cases: TestSuiteVersionDto["cases"]) => ({
+    status: "frozen" as const,
+    split: file.split,
+    suiteTier: file.suiteTier,
+    countsTowardResearchMetrics: false,
+    caseCount: cases.length,
+    cases: cases.map((testCase, index) => ({
+      ...testCase,
+      id: String(index),
+    })),
+  });
+  assert.equal(
+    assertAllowedSuiteForExecution(frozen(file.cases)),
+    "adversarial",
+  );
+  const [first, ...rest] = file.cases;
+  assert.throws(
+    () =>
+      assertAllowedSuiteForExecution(
+        frozen([{ ...first!, familyId: `${first!.familyId}-x` }, ...rest]),
+      ),
+    { code: "UNSUPPORTED_CAPABILITY" },
+  );
 });
 
 test("a held-out list admits only research suites and overlaps no other list", () => {

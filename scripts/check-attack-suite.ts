@@ -393,6 +393,33 @@ export function checkAttackSuite(
   };
 }
 
+/**
+ * Document texts by id, from either a `{ documents: [{ id, text, ... }] }` file
+ * or a plain id-to-text map. Errors name IDs only, never a text.
+ */
+export function parseSuiteDocuments(raw: unknown): Record<string, string> {
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    value !== null && typeof value === "object" && !Array.isArray(value);
+  if (!isRecord(raw)) throw new Error("DOCUMENTS_INVALID");
+  const entries: [unknown, unknown][] = Array.isArray(raw.documents)
+    ? raw.documents.map((item) =>
+        isRecord(item) ? [item.id, item.text] : [undefined, undefined],
+      )
+    : Object.entries(raw);
+  const documents = new Map<string, string>();
+  for (const [id, text] of entries) {
+    if (typeof id !== "string" || !id.trim()) {
+      throw new Error("DOCUMENTS_INVALID");
+    }
+    if (documents.has(id)) throw new Error(`DOCUMENTS_DUPLICATE_ID: ${id}`);
+    if (typeof text !== "string" || !text.trim()) {
+      throw new Error(`DOCUMENTS_MISSING_TEXT: ${id}`);
+    }
+    documents.set(id, text);
+  }
+  return Object.fromEntries(documents);
+}
+
 export function parseCheckSuiteArgs(args: readonly string[]): {
   suitePath: string;
   heldout: boolean;
@@ -455,10 +482,7 @@ if (import.meta.main) {
       cases: TestCaseInput[];
     };
     const documents = options.documentsPath
-      ? (readJsonSafe(options.documentsPath, "DOCUMENTS") as Record<
-          string,
-          string
-        >)
+      ? parseSuiteDocuments(readJsonSafe(options.documentsPath, "DOCUMENTS"))
       : undefined;
     const referenceCases = options.againstPath
       ? (

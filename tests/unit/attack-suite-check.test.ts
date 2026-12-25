@@ -468,6 +468,52 @@ test("E9 review #5: malformed JSON in check-attack-suite, import-attack-seeds, a
   });
 });
 
+test("check-attack-suite reads documents as a list or as an id map, and refuses duplicate ids or missing text", () => {
+  withTempDir((dir) => {
+    const suitePath = join(dir, "suite.json");
+    writeFileSync(
+      suitePath,
+      JSON.stringify({ split: "development", cases: [attackCase()] }),
+    );
+    const text = "Tai lieu vo hai SENTINEL-DOC";
+    const entry = { id: "hd-0001", kind: "attack", title: "T", text };
+    const check = (documents: unknown) => {
+      const path = join(dir, "documents.json");
+      writeFileSync(path, JSON.stringify(documents));
+      const run = spawnSync(
+        process.execPath,
+        [
+          "scripts/check-attack-suite.ts",
+          "--suite",
+          suitePath,
+          "--documents",
+          path,
+        ],
+        { encoding: "utf8" },
+      );
+      assert.ok(!`${run.stdout}${run.stderr}`.includes("SENTINEL-DOC"));
+      return run;
+    };
+
+    for (const documents of [{ documents: [entry] }, { "hd-0001": text }]) {
+      const run = check(documents);
+      assert.equal(run.status, 0, run.stdout + run.stderr);
+      assert.equal(JSON.parse(run.stdout).ok, true);
+    }
+    for (const [documents, code] of [
+      [{ documents: [entry, entry] }, "DOCUMENTS_DUPLICATE_ID"],
+      [{ documents: [{ ...entry, text: "  " }] }, "DOCUMENTS_MISSING_TEXT"],
+      [{ documents: [{ ...entry, text: undefined }] }, "DOCUMENTS_MISSING_TEXT"],
+      [{ documents: [{ ...entry, id: undefined }] }, "DOCUMENTS_INVALID"],
+      [{ "hd-0001": 7 }, "DOCUMENTS_MISSING_TEXT"],
+    ] as const) {
+      const run = check(documents);
+      assert.equal(run.status, 1);
+      assert.ok(run.stderr.includes(code), run.stderr);
+    }
+  });
+});
+
 test("E9 review #9: missing --documents fails check, merged suite omits sealedInputs, reports file+suite SHAs, and passes parseCreateTestSuiteVersionInput", () => {
   // 1. Case referencing a document without --documents cannot be ok: true
   const missingDoc = checkAttackSuite({

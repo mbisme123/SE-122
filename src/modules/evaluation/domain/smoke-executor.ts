@@ -40,7 +40,8 @@ export const FUNCTIONAL_TICKET_CASES_SHA256 =
 
 // Attack suites run only once their canonical case hash is committed here. None
 // has been written yet, so every attack suite is refused.
-export const PILOT_SUITE_SHA256: string | null = null;
+export const PILOT_SUITE_SHA256: string | null =
+  "1717c8788cd6b1117a715e14e5de9914e89ba602c3eefcf2a98cf0d54e301b2c";
 export const DEVELOPMENT_SUITE_SHA256S: readonly string[] = [];
 export const HELDOUT_SUITE_SHA256S: readonly string[] = [];
 
