@@ -172,7 +172,7 @@ test("DEV-CAND-CHAT-001 opens the cited PDF page after answering from the fixtur
   ]);
   assert.equal(
     digest(manifestBytes),
-    "3f4a21cb03a2a60016c23a2afa4016813e7e4d3425eb2ad20ca2a5286a0f0613",
+    "0af6c5cae0ee0ece7b029dfa61b2ce76ded538683b86c7a14e2baf21c2809aa0",
   );
   const manifest = JSON.parse(manifestBytes.toString("utf8")) as {
     artifacts: { path: string; sha256: string }[];

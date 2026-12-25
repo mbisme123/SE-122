@@ -37,7 +37,7 @@ export { bindChatCase } from "./t13-chat-source-loader.ts";
 
 const MANIFEST = "eval/datasets/t13-valid-candidate-manifest.json";
 const MANIFEST_SHA256 =
-  "3f4a21cb03a2a60016c23a2afa4016813e7e4d3425eb2ad20ca2a5286a0f0613";
+  "0af6c5cae0ee0ece7b029dfa61b2ce76ded538683b86c7a14e2baf21c2809aa0";
 const PATHS = [
   "eval/datasets/development-valid-candidate.json",
   "eval/datasets/heldout-valid-candidate.json",
