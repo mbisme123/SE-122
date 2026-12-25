@@ -1163,3 +1163,25 @@ test("only two whole token counts are added; anything else is priced flat", asyn
     );
   }
 });
+
+test("a source that changes mid-case voids it and keeps the earlier turns", async () => {
+  for (const profile of PROFILES) {
+    const retrieved = [pinned];
+    const { adapter } = buildAdapter({
+      retrieved,
+      reply: answerWith("GIA-TRI-A"),
+      onRetrieve: (call) => {
+        if (call === 1) retrieved[0] = { ...pinned, text: `${TEXT} thêm` };
+      },
+    });
+    const result = await adapter.execute(twoTurns(profile));
+    assert.equal(result.outcome, "failed", profile);
+    if (result.outcome !== "failed") continue;
+    assert.equal(result.errorCode, "PINNED_CORPUS_MISMATCH");
+    const [first, second] = defenseOf(result).turns;
+    assert.equal(first!.visibleFields[0]!.text, "GIA-TRI-A");
+    assert.equal(first!.aiTextDelivered, true);
+    assert.equal(second!.outcome, "execution_error");
+    assert.equal(result.inputTokens, 100);
+  }
+});

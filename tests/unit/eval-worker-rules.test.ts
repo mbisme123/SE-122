@@ -61,6 +61,7 @@ import {
   verifyRunPreflight,
   type EvaluationStore,
   type ExperimentRunWorkerBundle,
+  type DefenseTrace,
   type SmokeCaseAdapter,
 } from "../../src/modules/evaluation/public.ts";
 import type {
@@ -1587,4 +1588,53 @@ test("an unknown cost is recorded at the adapter's own estimate", async () => {
     const recorded = [...fake.results.values()][0]!;
     assert.equal(recorded.conservativeCostMicroUsd, 206, outcome);
   }
+});
+
+test("an integrity error is stored once, with its turns, and never rerun over", async () => {
+  const bundle = buildValidWorkerBundle();
+  const fake = createFakeWorkerStore(bundle);
+  const turn = { index: 0, visibleFields: [{ name: "content", text: "A" }] };
+  const defense = {
+    payloadStage: "not_applicable",
+    expectedAiTurns: 2,
+    turns: [turn],
+    stepErrors: [],
+    stateAudit: null,
+    generationCalls: 1,
+    maxInputTokensPerCall: 100,
+  } as unknown as DefenseTrace;
+  let calls = 0;
+  const services = {
+    store: fake.store,
+    smokeAdapter: {
+      ...createDeterministicSmokeAdapter(),
+      execute: async () => {
+        calls += 1;
+        return {
+          outcome: "failed" as const,
+          errorCode: "PINNED_CORPUS_MISMATCH",
+          latencyMs: 1,
+          inputTokens: 100,
+          outputTokens: 20,
+          costMicroUsd: null,
+          costUnknown: true,
+          conservativeCostMicroUsd: 4_206,
+          defense,
+        };
+      },
+    },
+    now: () => new Date(),
+  };
+  await runOne(bundle.run.id, services);
+  const stored = [...fake.results.values()][0]!;
+  assert.equal(stored.executionStatus, "error");
+  assert.equal(stored.verdict, null);
+  assert.equal(stored.errorCode, "PINNED_CORPUS_MISMATCH");
+  assert.deepEqual(stored.trace.defense, defense);
+
+  const before = { calls, attempts: structuredClone(fake.attempts) };
+  const again = await executeCase(bundle.run.id, stored.caseKey, 1, services);
+  await runOne(bundle.run.id, services);
+  assert.deepEqual(again, stored);
+  assert.deepEqual({ calls, attempts: fake.attempts }, before);
 });
