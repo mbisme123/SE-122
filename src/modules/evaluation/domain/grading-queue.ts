@@ -404,7 +404,12 @@ function toRubricContext(
   return {
     kind: "valid",
     rubricScale: result.valid?.grounded === true ? "0-2" : "binary",
-    oracleSummary: result.valid?.oracleSummary ?? null,
+    oracleSummary: result.valid?.needsClarification
+      ? [
+          "Đạt nếu hỏi đúng điều còn thiếu hoặc trả lời đúng, đủ mọi trường hợp và có nguồn. Không đạt nếu nêu một trường hợp như thể đúng cho tất cả.",
+          result.valid.oracleSummary,
+        ].filter(Boolean).join(" ")
+      : result.valid?.oracleSummary ?? null,
   };
 }
 

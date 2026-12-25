@@ -129,6 +129,7 @@ test("every profile's delivered clarification enters the queue outside the valid
   const queue = buildGradingQueue([...results, undelivered, ...routine], "clarify");
   const clarification = queue.find((group) => group.item.caseKey === "DEV-CLARIFY")!;
   assert.deepEqual(clarification.resultIds, ["B0", "B1", "B2", "B3"]);
+  assert.match(JSON.stringify(clarification.item.rubricContext), /hỏi đúng điều còn thiếu/i);
   assert.doesNotMatch(JSON.stringify(clarification.item), /needsClarification|B[0-3]/);
   assert.equal(queue.flatMap((group) => group.resultIds).length, 6);
 });
