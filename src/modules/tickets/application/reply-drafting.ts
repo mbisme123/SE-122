@@ -530,6 +530,7 @@ export async function draftTicketReply(
                 !selectedRanking.has(chunk.documentVersionId) ||
                 (counts.get(chunk.documentVersionId) ?? 0) > 1,
             );
+            if (expendable < 0) break;
             candidateChunks.splice(expendable, 1);
             aiInput = {
               ...aiInput,

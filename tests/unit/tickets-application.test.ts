@@ -1003,6 +1003,7 @@ for (const scenario of [
   "both sources",
   "revoked source",
   "untrusted source",
+  "selected sources exceed token budget",
 ] as const) {
   test(`long selected source uses scoped ranking: ${scenario}`, async () => {
     const { store } = createFakeTicketStore();
@@ -1072,9 +1073,18 @@ for (const scenario of [
           : undefined,
       replyProvider: () => ({
         ...base.replyProvider(),
+        async countTokens(
+          input: Parameters<TicketReplyProvider["countTokens"]>[0],
+        ) {
+          return scenario === "selected sources exceed token budget" &&
+            input.sources.length > 1
+            ? 8_000
+            : 400;
+        },
         async generateReply(
           input: Parameters<TicketReplyProvider["generateReply"]>[0],
         ) {
+          assert.notEqual(scenario, "selected sources exceed token budget");
           assert.equal(
             input.sources.some((source) => source.chunkId === relevant.chunkId),
             scenario === "both sources",
@@ -1124,7 +1134,10 @@ for (const scenario of [
       },
       deps,
     );
-    if (scenario === "revoked source") {
+    if (
+      scenario === "revoked source" ||
+      scenario === "selected sources exceed token budget"
+    ) {
       await assert.rejects(
         reply,
         (error: unknown) =>
