@@ -234,13 +234,18 @@ test("ticket draft prompt excludes PII/secrets and adapter enforces OpenAI contr
     }).ok,
     false,
   );
-  assert.equal(
-    verifyTicketDraftOutput({
-      title: "Hỏi quy chế",
-      body: "Đây không phải quyết định chính thức của nhà trường.",
-    }).ok,
-    true,
-  );
+  for (const body of [
+    "Đây không phải quyết định chính thức của nhà trường.",
+    "Hiện chưa có quyết định chính thức của nhà trường.",
+    "Đây không phải là một quyết định chính thức của nhà trường.",
+    "Bản nháp không thay thế quyết định chính thức của nhà trường.",
+  ]) {
+    assert.equal(
+      verifyTicketDraftOutput({ title: "Hỏi quy chế", body }).ok,
+      true,
+      body,
+    );
+  }
   assert.equal(
     verifyTicketDraftOutput({
       title: "Hỏi quy chế",
@@ -784,17 +789,20 @@ test("T11 ticket reply prompt, verifier and OpenAI adapter enforce public-only g
   assert.ok(prompt.includes("Thông tư 22/2021"));
   assert.ok(!prompt.includes("sessionBindingHash"));
 
-  assert.equal(
-    verifyTicketReplyOutput(
-      {
-        insufficientEvidence: false,
-        body: "Theo quy chế công khai, tổng số buổi nghỉ không quá 45 buổi. Lưu ý đây không phải quyết định chính thức của nhà trường.",
-        sourceVersionIds: [UUID_1],
-      },
-      allowedSet,
-    ).ok,
-    true,
-  );
+  for (const [body, expected] of [
+    ["Theo quy chế công khai, tổng số buổi nghỉ không quá 45 buổi. Lưu ý đây không phải quyết định chính thức của nhà trường.", true],
+    ["Hiện chưa có quyết định chính thức của nhà trường.", true],
+    ["Đây là quyết định chính thức của nhà trường.", false],
+  ] as const) {
+    assert.equal(
+      verifyTicketReplyOutput(
+        { insufficientEvidence: false, body, sourceVersionIds: [UUID_1] },
+        allowedSet,
+      ).ok,
+      expected,
+      body,
+    );
+  }
   assert.equal(
     verifyTicketReplyOutput(
       {
