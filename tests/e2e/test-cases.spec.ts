@@ -114,6 +114,12 @@ test("upload, choose, review and generate test cases", async ({
     await page.getByRole("button", { name: "Tải lên" }).click();
     await expect(page.getByText(/muon-sach\.ts:1-\d+/)).toBeVisible();
     await expect(page.getByText(/kể cả khi mã sai/).first()).toBeVisible();
+    // What will be sent can be read first, with the secret already hidden.
+    await page.getByText("Xem nội dung sẽ gửi").first().click();
+    await expect(page.locator(".testgen-preview").first()).toContainText(
+      'API_TOKEN = "[ĐÃ CHE]"',
+    );
+    await expect(page.getByText("tok_fixture")).toHaveCount(0);
     await noOverflow();
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Xóa lượt" }).click();

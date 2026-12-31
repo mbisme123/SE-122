@@ -65,11 +65,12 @@ test("route sinh test case: quyền, CSRF, giới hạn và trọn luồng", asy
   });
 
   const config = readAuthConfig();
-  // The counter is shared with other tests that run on the same day.
+  // Counted on a day long past, so other tests and servers are not affected.
   const services = {
     profile: "B3" as const,
     ai: () => createFakeAi(),
     dailyLimit: 100_000,
+    now: () => new Date(Date.now() - 8_000 * 86_400_000),
   };
   const request = (
     method: string,

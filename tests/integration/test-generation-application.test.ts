@@ -63,6 +63,12 @@ after(async () => {
   await admin.end();
 });
 
+/**
+ * The daily counter is kept per day and read by every server on this
+ * database, so tests count their calls on days long past.
+ */
+const longAgo = () => new Date(Date.now() - 8_000 * 86_400_000);
+
 const services = (
   ai: TestGenerationAi = createFakeAi(),
   overrides: Partial<TestGenerationDeps> = {},
@@ -77,7 +83,7 @@ const services = (
   dailyLimit: 100_000,
   totalLimit: null,
   requestTokens: estimateTestGenerationTokens,
-  now: () => new Date(),
+  now: longAgo,
   ...overrides,
 });
 
