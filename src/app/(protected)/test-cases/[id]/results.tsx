@@ -21,6 +21,15 @@ export function Results({
     <>
       <section className="panel">
         <h2>Test case ({run.cases.length})</h2>
+        {run.cases.length > 0 && (
+          <a
+            className="source-link"
+            href={`/api/test-generation/runs/${run.id}/export`}
+            download
+          >
+            Tải Excel
+          </a>
+        )}
         <p className="testgen-notice">
           Đây là bản nháp do AI soạn. Câu trích khớp tài liệu không chứng minh
           test case đúng nghĩa; cần người đọc lại.

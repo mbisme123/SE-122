@@ -46,3 +46,4 @@ export {
 export { runStep } from "./application/steps.ts";
 export type { SourceReader, ReadSource, UploadedFile } from "./ports/reader.ts";
 export type { TestGenerationStore, StoredRun } from "./ports/store.ts";
+export { exportRun, type ExportSheet } from "./application/export.ts";

@@ -94,6 +94,11 @@ test("upload, choose, review and generate test cases", async ({
       page.getByRole("cell", { name: /<b>Câu đã sửa <img src=x><\/b>/ }),
     ).toBeVisible();
     await noOverflow();
+    const download = page.waitForEvent("download");
+    await page.getByRole("link", { name: "Tải Excel" }).click();
+    expect((await download).suggestedFilename()).toBe(
+      "test-case-srs-thu-vien.xlsx",
+    );
 
     await page.goto("/test-cases");
     await expect(

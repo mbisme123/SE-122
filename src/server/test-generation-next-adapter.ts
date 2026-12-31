@@ -17,6 +17,7 @@ import {
 import {
   createRun,
   deleteRun,
+  exportWorkbook,
   getRun,
   listRuns,
   retryFailed,
@@ -81,6 +82,15 @@ async function handle(
   work: (ctx: RequestContext) => Promise<unknown>,
   status = 200,
 ): Promise<NextResponse> {
+  const respond = async (ctx: RequestContext) => {
+    const data = await work(ctx);
+    return data instanceof NextResponse
+      ? data
+      : NextResponse.json(
+          { data, requestId: ctx.requestId },
+          { status, headers: NO_STORE },
+        );
+  };
   try {
     const config = readAuthConfig();
     const ctx = await verifySessionReadOnly(
@@ -101,11 +111,7 @@ async function handle(
     )
       return failure("FORBIDDEN", "Không thể xác thực yêu cầu.");
     await touchSessionNonBlocking(ctx.sessionBindingHash, ctx.now);
-    const data = await work(ctx);
-    return NextResponse.json(
-      { data, requestId: ctx.requestId },
-      { status, headers: NO_STORE },
-    );
+    return await respond(ctx);
   } catch (error) {
     if (error instanceof TestGenerationError)
       return failure(error.code, error.message);
@@ -321,4 +327,22 @@ export const retriesPost = (
       { expectedRevision: revision(body.expectedRevision) },
       services,
     );
+  });
+
+export const exportGet = (
+  request: NextRequest,
+  id: string,
+  services?: Services,
+) =>
+  handle(request, false, async (ctx) => {
+    const { fileName, bytes } = await exportWorkbook(ctx, id, services);
+    return new NextResponse(new Uint8Array(bytes), {
+      headers: {
+        ...NO_STORE,
+        "Content-Type":
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="${fileName}"`,
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
   });

@@ -2,11 +2,13 @@ import "server-only";
 import { TESTGEN_LIMITS } from "../../contracts/test-generation.ts";
 import type { RequestContext } from "../../contracts/identity.ts";
 import { getTestGenerationAi } from "../../modules/test-generation/infrastructure/openai.ts";
+import { writeXlsx } from "../../modules/test-generation/infrastructure/xlsx-writer.ts";
 import { createPostgresTestGenerationStore } from "../../modules/test-generation/infrastructure/postgres.ts";
 import { createDocumentReader } from "../../modules/test-generation/infrastructure/document-reader.ts";
 import {
   createRun as createRunUseCase,
   deleteRun as deleteRunUseCase,
+  exportRun,
   getRun as getRunUseCase,
   listRuns as listRunsUseCase,
   retryFailed as retryFailedUseCase,
@@ -114,3 +116,15 @@ export const runStep = (
   runId: string,
   services?: Services,
 ) => runStepUseCase(ctx, runId, createTestGenerationServices(services));
+export async function exportWorkbook(
+  ctx: RequestContext,
+  runId: string,
+  services?: Services,
+) {
+  const { fileName, sheets } = await exportRun(
+    ctx,
+    runId,
+    createTestGenerationServices(services),
+  );
+  return { fileName, bytes: writeXlsx(sheets) };
+}

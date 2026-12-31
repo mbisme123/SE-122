@@ -10,6 +10,7 @@ import {
   csrfToken,
   readAuthConfig,
 } from "../../src/modules/identity/infrastructure/auth-config.ts";
+import { readZip } from "../../src/modules/test-generation/infrastructure/safe-zip.ts";
 import { closePool } from "../../src/server/db/pool.ts";
 import { createFakeAi } from "../fixtures/testgen/fake-ai.ts";
 
@@ -277,6 +278,24 @@ test("route sinh test case: quyền, CSRF, giới hạn và trọn luồng", asy
 
   const limited = await adapter.stepPost(request("POST"), id, services);
   assert.equal((await data(limited)).state, "finished");
+  const sheet = await adapter.exportGet(request("GET"), id);
+  assert.equal(sheet.status, 200);
+  assert.match(
+    sheet.headers.get("content-disposition")!,
+    /^attachment; filename="test-case-srs\.xlsx"$/,
+  );
+  const book = readZip(new Uint8Array(await sheet.arrayBuffer()), {
+    skip: () => null,
+  });
+  const first = new TextDecoder().decode(
+    book.files.get("xl/worksheets/sheet1.xml"),
+  );
+  assert.ok(first.includes(run.cases[0].code) && first.includes("=1+1"));
+  assert.ok(!first.includes("<f>"));
+  assert.equal(
+    (await adapter.exportGet(request("GET", undefined, { who: 1 }), id)).status,
+    404,
+  );
   const list = await data(await adapter.runsGet(request("GET")));
   assert.equal(list.length, 1);
   await data(await adapter.runDelete(request("DELETE"), id, services));
