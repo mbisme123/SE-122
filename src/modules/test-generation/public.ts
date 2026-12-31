@@ -17,3 +17,20 @@ export {
   packRequirements,
   estimateCalls,
 } from "./domain/batches.ts";
+export {
+  acceptRequirements,
+  acceptCases,
+  quoteMatches,
+  OTHER_MODULE,
+  type AcceptedRequirement,
+  type AcceptedCase,
+} from "./domain/results.ts";
+export type {
+  TestGenerationAi,
+  TestGenerationGuard,
+  ExtractPayload,
+  GeneratePayload,
+  RawRequirement,
+  RawCase,
+  AiResult,
+} from "./ports/ai.ts";

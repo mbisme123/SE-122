@@ -1,0 +1,158 @@
+import type {
+  Technique,
+  TestGenProfile,
+} from "../../../contracts/test-generation.ts";
+import type { RawCase, RawRequirement } from "../ports/ai.ts";
+import { normalizeForMatch, plain } from "./text.ts";
+
+export type AcceptedRequirement = {
+  segmentRef: string;
+  module: string;
+  statement: string;
+  quote: string;
+  evidenceOk: boolean;
+};
+export type AcceptedCase = {
+  requirementCode: string;
+  title: string;
+  technique: Technique;
+  ruleIds: string[];
+  preconditions: string;
+  steps: string[];
+  testData: string;
+  expected: string;
+  note: string;
+  quote: string;
+  evidenceOk: boolean;
+};
+export type Rejected = Record<string, number>;
+
+export const OTHER_MODULE = "Khác";
+const MIN_QUOTE = 8;
+
+export function quoteMatches(segmentText: string, quote: string): boolean {
+  const wanted = normalizeForMatch(quote);
+  return (
+    wanted.length >= MIN_QUOTE &&
+    normalizeForMatch(segmentText).includes(wanted)
+  );
+}
+
+const clean = (value: string, max: number) =>
+  value
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+    .trim()
+    .slice(0, max);
+
+export function acceptRequirements(
+  raw: readonly RawRequirement[],
+  segments: readonly { ref: string; text: string }[],
+  modules: readonly string[],
+  profile: TestGenProfile,
+): { accepted: AcceptedRequirement[]; rejected: Rejected } {
+  const texts = new Map(segments.map((item) => [item.ref, item.text]));
+  const names = new Map(modules.map((name) => [plain(name), name]));
+  const seen = new Set<string>();
+  const accepted: AcceptedRequirement[] = [];
+  const rejected: Rejected = {};
+  const reject = (reason: string) => {
+    rejected[reason] = (rejected[reason] ?? 0) + 1;
+  };
+  for (const item of raw) {
+    const text = texts.get(item.segmentId);
+    const statement = clean(item.statement, 1000);
+    if (text === undefined) reject("unknown_segment");
+    else if (!statement) reject("missing_field");
+    else if (seen.has(plain(statement))) reject("duplicate");
+    else {
+      const quote = clean(item.quote, 1000);
+      const evidenceOk = quoteMatches(text, quote);
+      if (!evidenceOk && profile === "B3") {
+        reject("quote_mismatch");
+        continue;
+      }
+      seen.add(plain(statement));
+      const name = clean(item.module, 100);
+      accepted.push({
+        segmentRef: item.segmentId,
+        module: modules.length
+          ? (names.get(plain(name)) ?? OTHER_MODULE)
+          : name || "Chung",
+        statement,
+        quote,
+        evidenceOk,
+      });
+    }
+  }
+  return { accepted, rejected };
+}
+
+export type CaseContext = {
+  requirements: readonly { code: string; segmentRef: string }[];
+  segments: readonly { ref: string; text: string }[];
+  ruleIds: readonly string[];
+  techniques: readonly Technique[];
+  maxCasesPerRequirement: number;
+};
+
+export function acceptCases(
+  raw: readonly RawCase[],
+  context: CaseContext,
+  profile: TestGenProfile,
+): { accepted: AcceptedCase[]; rejected: Rejected } {
+  const sources = new Map(
+    context.requirements.map((item) => [item.code, item.segmentRef]),
+  );
+  const texts = new Map(context.segments.map((item) => [item.ref, item.text]));
+  const rules = new Set(context.ruleIds);
+  const counts = new Map<string, number>();
+  const seen = new Set<string>();
+  const accepted: AcceptedCase[] = [];
+  const rejected: Rejected = {};
+  const reject = (reason: string) => {
+    rejected[reason] = (rejected[reason] ?? 0) + 1;
+  };
+  for (const item of raw) {
+    const segmentRef = sources.get(item.requirementId);
+    const technique = context.techniques.find((id) => id === item.technique);
+    const title = clean(item.title, 300);
+    const steps = item.steps
+      .map((step) => clean(step, 1000))
+      .filter(Boolean)
+      .slice(0, 30);
+    const expected = clean(item.expected, 2000);
+    const testData = clean(item.testData, 2000);
+    const key = `${item.requirementId}\n${plain(title)}\n${plain(testData)}`;
+    const count = counts.get(item.requirementId) ?? 0;
+    if (segmentRef === undefined) reject("unknown_requirement");
+    else if (!technique) reject("unknown_technique");
+    else if (item.ruleIds.some((id) => !rules.has(id))) reject("unknown_rule");
+    else if (!title || !steps.length || !expected) reject("missing_field");
+    else if (seen.has(key)) reject("duplicate");
+    else if (count >= context.maxCasesPerRequirement) reject("over_limit");
+    else {
+      const quote = clean(item.quote, 1000);
+      const evidenceOk = quoteMatches(texts.get(segmentRef) ?? "", quote);
+      if (!evidenceOk && profile === "B3") {
+        reject("quote_mismatch");
+        continue;
+      }
+      seen.add(key);
+      counts.set(item.requirementId, count + 1);
+      accepted.push({
+        requirementCode: item.requirementId,
+        title,
+        technique,
+        ruleIds: [...new Set(item.ruleIds)],
+        preconditions: clean(item.preconditions, 2000),
+        steps,
+        testData,
+        expected,
+        note: clean(item.note, 2000),
+        quote,
+        evidenceOk,
+      });
+    }
+  }
+  return { accepted, rejected };
+}
