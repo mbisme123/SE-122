@@ -48,11 +48,14 @@ test("đúng thân yêu cầu và đọc kết quả", async () => {
   const body = bodies[0] as {
     store: boolean;
     max_completion_tokens: number;
+    reasoning_effort: string;
     tools?: unknown;
     response_format: { json_schema: { name: string; strict: boolean } };
   };
   assert.equal(body.store, false);
   assert.equal(body.max_completion_tokens, 4096);
+  // Thinking tokens come out of the same budget as the answer.
+  assert.equal(body.reasoning_effort, "low");
   assert.equal(body.tools, undefined);
   assert.equal(body.response_format.json_schema.name, "testgen_requirements");
   assert.equal(body.response_format.json_schema.strict, true);

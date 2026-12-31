@@ -86,6 +86,9 @@ function requestBody(
     messages: buildTestGenerationPrompt(profile, stage, payload),
     store: false,
     max_completion_tokens: TESTGEN_LIMITS.outputTokens,
+    // Thinking is billed inside that limit; at the default effort it took most
+    // of it and a batch ran past the time limit.
+    reasoning_effort: "low",
     response_format: {
       type: "json_schema",
       json_schema: {
