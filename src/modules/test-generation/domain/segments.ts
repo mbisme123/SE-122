@@ -2,7 +2,7 @@ import {
   TESTGEN_LIMITS,
   type ParsedRules,
 } from "../../../contracts/test-generation.ts";
-import { normalizeForMatch } from "./text.ts";
+import { normalizeForMatch, plain } from "./text.ts";
 
 export type SourceLine = {
   text: string;
@@ -149,8 +149,16 @@ export function matchScope(
   const all = segments.map((segment) => segment.ref);
   const refs = [...new Set(rules.modules.flatMap((module) => module.refs))];
   if (!refs.length) return { selected: all, missingRefs: [] };
+  // A module listed without section codes is looked up by its name.
+  const names = rules.modules
+    .filter((module) => !module.refs.length)
+    .map((module) => plain(module.name));
   const selected = segments
-    .filter((segment) => refs.some((ref) => mentions(segment.label, ref)))
+    .filter(
+      (segment) =>
+        refs.some((ref) => mentions(segment.label, ref)) ||
+        names.some((name) => plain(segment.label).includes(name)),
+    )
     .map((segment) => segment.ref);
   const missingRefs = refs.filter(
     (ref) => !segments.some((segment) => mentions(segment.label, ref)),

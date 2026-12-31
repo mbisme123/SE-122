@@ -1,0 +1,15 @@
+import type { SourceKind } from "../../../contracts/test-generation.ts";
+import type { SourceLine } from "../domain/segments.ts";
+
+export type UploadedFile = { name: string; bytes: Uint8Array };
+export type ReadSource = {
+  kind: SourceKind;
+  lines: SourceLine[];
+  skipped: { path: string; reason: string }[];
+};
+/** Both throw TestGenerationError("UNSUPPORTED_FILE") for unreadable files. */
+export type SourceReader = {
+  read(file: UploadedFile): Promise<ReadSource>;
+  /** The rules file as Markdown. */
+  readText(file: UploadedFile): Promise<string>;
+};

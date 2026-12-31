@@ -98,6 +98,10 @@ test("chọn sẵn đoạn theo phạm vi", () => {
     "S005",
   ]);
   assert.equal(matchScope(segments, rules("- Mượn sách")).selected.length, 5);
+  assert.deepEqual(
+    matchScope(segments, rules("- Đăng nhập\n- B: UC-10")).selected,
+    ["S001", "S002"],
+  );
 });
 
 test("so khớp bỏ qua khoảng trắng, dạng Unicode, gạch và nháy", () => {

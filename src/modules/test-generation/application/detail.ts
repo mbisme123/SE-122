@@ -1,0 +1,172 @@
+import {
+  TECHNIQUES,
+  type RunDetailDto,
+  type RunProgressDto,
+  type TestCaseDto,
+  type UncoveredReason,
+} from "../../../contracts/test-generation.ts";
+import { packSegments } from "../domain/batches.ts";
+import { plain } from "../domain/text.ts";
+import type { StoredRequirement, StoredRun } from "../ports/store.ts";
+
+export function progressOf(run: StoredRun): RunProgressDto {
+  const stage =
+    run.status === "extracting" || run.status === "reviewing"
+      ? "extract"
+      : "generate";
+  const batches = run.batches.filter(
+    (batch) => batch.stage === stage && batch.status !== "split",
+  );
+  return {
+    status: run.status,
+    revision: run.revision,
+    callsUsed: run.callsUsed,
+    callLimit: run.callLimit,
+    totalBatches: batches.length,
+    doneBatches: batches.filter((batch) => batch.status === "done").length,
+    failedBatches: batches.filter((batch) => batch.status === "failed").length,
+  };
+}
+
+const slug = (value: string) =>
+  plain(value)
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 30) || "CHUNG";
+
+/** Ordered as the rules ask, then numbered so that no code repeats. */
+export function numberedCases(run: StoredRun): TestCaseDto[] {
+  const requirements = new Map(run.requirements.map((r) => [r.code, r]));
+  const segments = new Map(run.segments.map((s) => [s.ref, s]));
+  const modules = run.rules.modules.map((module) => module.name);
+  for (const requirement of run.requirements)
+    if (!modules.includes(requirement.module)) modules.push(requirement.module);
+  const rank = (item: StoredRun["cases"][number]) =>
+    run.rules.groupBy === "module"
+      ? modules.indexOf(requirements.get(item.requirementCode)!.module)
+      : run.rules.groupBy === "technique"
+        ? TECHNIQUES.indexOf(item.technique)
+        : 0;
+  const counters = new Map<string, number>();
+  return run.cases
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => rank(a.item) - rank(b.item) || a.index - b.index)
+    .map(({ item }) => {
+      const requirement = requirements.get(item.requirementCode)!;
+      const segment = segments.get(requirement.segmentRef)!;
+      const prefix = run.rules.codePattern
+        .replaceAll("{MODULE}", slug(requirement.module))
+        .replaceAll("{YC}", requirement.code);
+      const number = (counters.get(prefix) ?? 0) + 1;
+      counters.set(prefix, number);
+      return {
+        ...item,
+        code: prefix.replaceAll("{STT}", String(number).padStart(3, "0")),
+        module: requirement.module,
+        segmentLabel: segment.label,
+        startLine: segment.startLine,
+        endLine: segment.endLine,
+        page: segment.page,
+      };
+    });
+}
+
+function uncoveredReason(
+  run: StoredRun,
+  requirement: StoredRequirement,
+): UncoveredReason {
+  if (requirement.quarantined) return "quarantined";
+  const batches = run.batches.filter(
+    (batch) =>
+      batch.stage === "generate" &&
+      batch.status !== "split" &&
+      batch.items.includes(requirement.code),
+  );
+  if (batches.some((b) => b.status === "pending" || b.status === "running"))
+    return "pending";
+  if (batches.some((b) => b.status === "failed")) return "batch_failed";
+  return batches.some((b) => b.rejectedCodes.includes(requirement.code))
+    ? "rejected"
+    : "none_returned";
+}
+
+export function toDetail(run: StoredRun): RunDetailDto {
+  const cases = numberedCases(run);
+  const covered = new Set(cases.map((item) => item.requirementCode));
+  const started = run.status === "generating" || run.status === "completed";
+  const labels = new Map(run.segments.map((s) => [s.ref, s.label]));
+  const extracted = new Set(
+    run.batches
+      .filter((b) => b.stage === "extract" && b.status === "done")
+      .flatMap((b) => b.items),
+  );
+  const withRequirement = new Set(run.requirements.map((r) => r.segmentRef));
+  const failures = new Map<string, number>();
+  for (const batch of run.batches)
+    if (batch.status === "failed")
+      failures.set(
+        batch.errorCode ?? "unknown",
+        (failures.get(batch.errorCode ?? "unknown") ?? 0) + 1,
+      );
+  const used = new Set(cases.flatMap((item) => item.ruleIds));
+  return {
+    id: run.id,
+    sourceName: run.sourceName,
+    sourceKind: run.sourceKind,
+    status: run.status,
+    createdAt: run.createdAt.toISOString(),
+    progress: progressOf(run),
+    profile: run.profile,
+    rules: run.rules,
+    warnings: run.warnings,
+    segments: run.segments.map((s) => ({
+      ref: s.ref,
+      label: s.label,
+      chars: s.text.length + s.hiddenText.length,
+      selected: s.selected,
+      quarantined: s.quarantined,
+      startLine: s.startLine,
+      endLine: s.endLine,
+      page: s.page,
+    })),
+    quarantinedRuleIds: run.quarantinedRuleIds,
+    skipped: run.skipped,
+    extractionCalls: packSegments(
+      run.segments.filter((s) => s.selected && !s.quarantined),
+    ).length,
+    failures: [...failures].map(([errorCode, count]) => ({ errorCode, count })),
+    requirements: run.requirements.map((r) => ({
+      code: r.code,
+      module: r.module,
+      statement: r.statement,
+      segmentRef: r.segmentRef,
+      segmentLabel: labels.get(r.segmentRef) ?? "",
+      quote: r.quote,
+      evidenceOk: r.evidenceOk,
+      selected: r.selected,
+      quarantined: r.quarantined,
+    })),
+    cases,
+    coverage: {
+      uncovered: started
+        ? run.requirements
+            .filter((r) => r.selected && !covered.has(r.code))
+            .map((r) => ({
+              requirementCode: r.code,
+              reason: uncoveredReason(run, r),
+            }))
+        : [],
+      emptySegmentRefs: run.segments
+        .filter((s) => extracted.has(s.ref) && !withRequirement.has(s.ref))
+        .map((s) => s.ref),
+      unusedTechniques: run.rules.techniques.filter(
+        (technique) => !cases.some((item) => item.technique === technique),
+      ),
+      unusedBusinessRuleIds: run.rules.items
+        .filter((item) => item.kind === "business" && !used.has(item.id))
+        .map((item) => item.id),
+      rejected: run.rejected,
+    },
+  };
+}

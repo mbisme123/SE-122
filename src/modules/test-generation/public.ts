@@ -34,3 +34,15 @@ export type {
   RawCase,
   AiResult,
 } from "./ports/ai.ts";
+export type { TestGenerationDeps } from "./application/shared.ts";
+export { createRun, getRun, listRuns, deleteRun } from "./application/runs.ts";
+export {
+  startExtraction,
+  saveReview,
+  startGeneration,
+  retryFailed,
+  type ReviewItem,
+} from "./application/review.ts";
+export { runStep } from "./application/steps.ts";
+export type { SourceReader, ReadSource, UploadedFile } from "./ports/reader.ts";
+export type { TestGenerationStore, StoredRun } from "./ports/store.ts";

@@ -114,6 +114,7 @@ test("kho lưu sinh test case: tranh chấp, trần lượt, quyền sở hữu,
         },
       ],
       cases: [],
+      rejectedCodes: [],
     };
     assert.equal(
       await store.completeBatch({

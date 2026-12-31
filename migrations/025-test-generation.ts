@@ -51,6 +51,7 @@ CREATE TABLE public.testgen_batches (
   status text NOT NULL CHECK (status IN ('pending','running','done','failed','split')),
   attempt integer NOT NULL DEFAULT 0 CHECK (attempt >= 0),
   error_code text CHECK (length(error_code) <= 64),
+  uncovered_codes jsonb NOT NULL DEFAULT '[]',
   input_tokens integer CHECK (input_tokens >= 0),
   output_tokens integer CHECK (output_tokens >= 0),
   latency_ms integer CHECK (latency_ms >= 0),

@@ -1,0 +1,149 @@
+import { createHash } from "node:crypto";
+import type { RequestContext } from "../../../contracts/identity.ts";
+import {
+  TESTGEN_LIMITS,
+  type RunDetailDto,
+  type RunSummaryDto,
+} from "../../../contracts/test-generation.ts";
+import { TestGenerationError } from "../domain/errors.ts";
+import { maskSecrets } from "../domain/masking.ts";
+import { parseRulesFile } from "../domain/rules-file.ts";
+import {
+  matchScope,
+  segmentSource,
+  type SourceLine,
+} from "../domain/segments.ts";
+import type { UploadedFile } from "../ports/reader.ts";
+import { toDetail } from "./detail.ts";
+import { authorize, loadRun, type TestGenerationDeps } from "./shared.ts";
+
+const sha256 = (value: string | Uint8Array) =>
+  createHash("sha256").update(value).digest("hex");
+
+/** Masking keeps the number of lines, so the lines can be put back. */
+function maskLines(lines: readonly SourceLine[]) {
+  const text = maskSecrets(lines.map((line) => line.text).join("\n"));
+  const hidden = maskSecrets(lines.map((line) => line.hidden).join("\n"));
+  const texts = text.text.split("\n");
+  const hiddenTexts = hidden.text.split("\n");
+  return {
+    lines: lines.map((line, index) => ({
+      ...line,
+      text: texts[index] ?? "",
+      hidden: hiddenTexts[index] ?? "",
+    })),
+    count: text.count + hidden.count,
+  };
+}
+
+export async function createRun(
+  ctx: RequestContext,
+  input: { source: UploadedFile; rules: UploadedFile },
+  deps: TestGenerationDeps,
+): Promise<RunDetailDto> {
+  const ownerId = authorize(ctx);
+  if (
+    input.source.bytes.length > TESTGEN_LIMITS.sourceBytes ||
+    input.rules.bytes.length > TESTGEN_LIMITS.rulesBytes
+  )
+    throw new TestGenerationError(
+      "FILE_TOO_LARGE",
+      "File nguồn tối đa 10 MiB, file rules tối đa 256 KiB.",
+    );
+  const rules = parseRulesFile(
+    maskSecrets(await deps.reader.readText(input.rules)).text,
+  );
+  const source = await deps.reader.read(input.source);
+  const masked = maskLines(source.lines);
+  const chars = masked.lines.reduce((sum, line) => sum + line.text.length, 0);
+  if (chars > TESTGEN_LIMITS.sourceChars)
+    throw new TestGenerationError(
+      "SOURCE_TOO_LONG",
+      "Nội dung dài hơn 240.000 ký tự. Hãy tách file.",
+    );
+  const segments = segmentSource(masked.lines);
+  if (!segments.some((segment) => segment.text))
+    throw new TestGenerationError(
+      "INVALID_INPUT",
+      "File không có chữ đọc được.",
+    );
+
+  const guard = deps.guard(deps.profile);
+  const quarantined = new Set(
+    guard.quarantine(
+      segments.map((s) => ({ id: s.ref, text: `${s.label}\n${s.text}` })),
+    ),
+  );
+  const quarantinedRuleIds = guard.quarantine(rules.items);
+  const scope = matchScope(segments, rules);
+  const selected = new Set(scope.selected);
+
+  const warnings: string[] = [];
+  if (scope.missingRefs.length)
+    warnings.push(
+      `Không thấy mục ${scope.missingRefs.join(", ")} trong tài liệu.`,
+    );
+  if (masked.count)
+    warnings.push(`Đã che ${masked.count} giá trị trông giống khóa bí mật.`);
+  if (segments.some((s) => s.hiddenText))
+    warnings.push(
+      "Tài liệu có chữ ẩn (chú thích hoặc ký tự vô hình); hãy kiểm lại nguồn.",
+    );
+  if (quarantined.size || quarantinedRuleIds.length)
+    warnings.push(
+      `Đã cách ly ${quarantined.size} đoạn và ${quarantinedRuleIds.length} quy tắc có câu giống lệnh gửi cho AI. Phần này không được gửi đi.`,
+    );
+  if (source.kind === "code")
+    warnings.push(
+      "Với mã nguồn, kết quả mong đợi mô tả điều mã đang làm, kể cả khi mã sai.",
+    );
+
+  const name = input.source.name.split(/[\\/]/).pop()!.slice(-255) || "nguon";
+  const id = await deps.store.createRun({
+    ownerId,
+    sourceKind: source.kind,
+    sourceName: name,
+    sourceSha256: sha256(input.source.bytes),
+    rulesSha256: sha256(input.rules.bytes),
+    rules,
+    warnings: [...rules.warnings, ...warnings],
+    skipped: source.skipped,
+    quarantinedRuleIds,
+    profile: deps.profile,
+    modelId: deps.modelId,
+    callLimit: TESTGEN_LIMITS.callsPerRun,
+    segments: segments.map((s) => ({
+      ...s,
+      sha256: sha256(s.text),
+      selected: selected.has(s.ref) && !quarantined.has(s.ref),
+      quarantined: quarantined.has(s.ref),
+    })),
+    now: deps.now(),
+  });
+  return toDetail(await loadRun(ctx, id, deps));
+}
+
+export async function getRun(
+  ctx: RequestContext,
+  runId: string,
+  deps: TestGenerationDeps,
+): Promise<RunDetailDto> {
+  return toDetail(await loadRun(ctx, runId, deps));
+}
+
+export async function listRuns(
+  ctx: RequestContext,
+  deps: TestGenerationDeps,
+): Promise<RunSummaryDto[]> {
+  return deps.store.listRuns(authorize(ctx));
+}
+
+export async function deleteRun(
+  ctx: RequestContext,
+  runId: string,
+  deps: TestGenerationDeps,
+): Promise<void> {
+  const run = await loadRun(ctx, runId, deps);
+  if (!(await deps.store.deleteRun(run.ownerId, run.id)))
+    throw new TestGenerationError("NOT_FOUND");
+}

@@ -146,7 +146,7 @@ export async function provisionLab(
         "GRANT UPDATE (selected, quarantined) ON public.testgen_segments TO doan2_app",
       );
       await client.query(
-        "GRANT UPDATE (status, attempt, error_code, input_tokens, output_tokens, latency_ms, started_at, finished_at) ON public.testgen_batches TO doan2_app",
+        "GRANT UPDATE (status, attempt, error_code, uncovered_codes, input_tokens, output_tokens, latency_ms, started_at, finished_at) ON public.testgen_batches TO doan2_app",
       );
       await client.query(
         "GRANT UPDATE (module, statement, selected, quarantined) ON public.testgen_requirements TO doan2_app",

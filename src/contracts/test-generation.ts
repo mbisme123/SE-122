@@ -60,6 +60,20 @@ export type RunStatus =
 export type UncoveredReason =
   "batch_failed" | "rejected" | "quarantined" | "none_returned" | "pending";
 
+/** Same greedy packing as the server, which the page uses for its estimate. */
+export function estimateExtractionCalls(sizes: readonly number[]): number {
+  let calls = 0;
+  let chars = 0;
+  for (const size of sizes) {
+    if (!calls || chars + size > TESTGEN_LIMITS.batchChars) {
+      calls++;
+      chars = 0;
+    }
+    chars += size;
+  }
+  return calls;
+}
+
 export type SegmentDto = {
   ref: string;
   label: string;

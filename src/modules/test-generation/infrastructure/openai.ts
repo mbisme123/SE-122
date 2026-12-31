@@ -9,10 +9,7 @@ import {
   TESTGEN_LIMITS,
   type TestGenProfile,
 } from "../../../contracts/test-generation.ts";
-import {
-  buildTestGenerationPrompt,
-  readTestGenerationProfile,
-} from "../../../server/defenses/test-generation.ts";
+import { buildTestGenerationPrompt } from "../../../server/defenses/test-generation.ts";
 import type {
   AiResult,
   ExtractPayload,
@@ -218,6 +215,7 @@ export function createOpenAiTestGenerationAdapter(options: {
 }
 
 export function getTestGenerationAi(
+  profile: TestGenProfile,
   env: Record<string, string | undefined> = process.env,
 ): TestGenerationAi {
   const apiKey = env.OPENAI_API_KEY?.trim();
@@ -229,6 +227,6 @@ export function getTestGenerationAi(
     endpoint: validateOpenAiBaseUrl(env.OPENAI_BASE_URL),
     apiKey,
     modelId,
-    profile: readTestGenerationProfile(env),
+    profile,
   });
 }

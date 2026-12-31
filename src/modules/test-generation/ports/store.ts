@@ -30,6 +30,8 @@ export type StoredBatch = {
   status: BatchStatus;
   items: string[];
   errorCode: string | null;
+  /** Requirements whose every returned case was rejected. */
+  rejectedCodes: string[];
   inputTokens: number | null;
   outputTokens: number | null;
   latencyMs: number | null;
@@ -79,6 +81,7 @@ export type BatchOutcome = {
   rejected: Rejected;
   requirements: (AcceptedRequirement & { selected: boolean })[];
   cases: AcceptedCase[];
+  rejectedCodes: string[];
 };
 
 type Target = { ownerId: string; runId: string; expectedRevision: number };

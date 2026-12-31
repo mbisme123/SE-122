@@ -244,6 +244,7 @@ export function createPostgresTestGenerationStore(
             status: row.status,
             items: row.items,
             errorCode: row.error_code,
+            rejectedCodes: row.uncovered_codes,
             inputTokens: row.input_tokens,
             outputTokens: row.output_tokens,
             latencyMs: row.latency_ms,
@@ -467,13 +468,14 @@ export function createPostgresTestGenerationStore(
         }
 
         await client.query(
-          "UPDATE public.testgen_batches SET status = 'done', input_tokens = $2, output_tokens = $3, latency_ms = $4, finished_at = $5 WHERE id = $1",
+          "UPDATE public.testgen_batches SET status = 'done', input_tokens = $2, output_tokens = $3, latency_ms = $4, finished_at = $5, uncovered_codes = $6 WHERE id = $1",
           [
             input.batchId,
             outcome.inputTokens,
             outcome.outputTokens,
             Math.max(0, input.now.getTime() - batch.started_at.getTime()),
             input.now,
+            JSON.stringify(outcome.rejectedCodes),
           ],
         );
         await client.query(
