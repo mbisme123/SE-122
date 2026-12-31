@@ -1,0 +1,4 @@
+Viết test case ngắn gọn bằng tiếng Việt
+Ưu tiên các trường hợp nhập sai
+Mỗi giới hạn số phải thử cả giá trị biên
+Không viết cho phần báo cáo thống kê

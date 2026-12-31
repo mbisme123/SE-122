@@ -9,6 +9,7 @@ export const moduleDependencies = {
   "student-management": ["identity"],
   grades: ["identity", "student-management", "timetable"],
   timetable: ["identity", "student-management"],
+  "test-generation": ["identity"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type ModuleName = keyof typeof moduleDependencies;
