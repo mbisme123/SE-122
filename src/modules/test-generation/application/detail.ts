@@ -2,6 +2,7 @@ import {
   TECHNIQUES,
   type RunDetailDto,
   type RunProgressDto,
+  type SegmentGapReason,
   type TestCaseDto,
   type UncoveredReason,
 } from "../../../contracts/test-generation.ts";
@@ -99,6 +100,30 @@ function uncoveredReason(
     : "none_returned";
 }
 
+function segmentGaps(run: StoredRun) {
+  return run.segments.flatMap(
+    (segment): { ref: string; reason: SegmentGapReason }[] => {
+      const gap = (reason: SegmentGapReason) => [{ ref: segment.ref, reason }];
+      if (segment.quarantined) return gap("quarantined");
+      if (!segment.selected || run.status === "draft") return [];
+      const batches = run.batches.filter(
+        (batch) =>
+          batch.stage === "extract" &&
+          batch.status !== "split" &&
+          batch.items.includes(segment.ref),
+      );
+      if (batches.some((batch) => batch.status === "done")) return [];
+      if (batches.some((batch) => batch.status !== "failed"))
+        return gap("pending");
+      return gap(
+        batches.every((batch) => NO_BUDGET.has(batch.errorCode ?? ""))
+          ? "no_budget"
+          : "extract_failed",
+      );
+    },
+  );
+}
+
 export function toDetail(run: StoredRun): RunDetailDto {
   const cases = numberedCases(run);
   const rules = effectiveRules(run.rules, run.quarantinedRuleIds);
@@ -175,6 +200,7 @@ export function toDetail(run: StoredRun): RunDetailDto {
               reason: uncoveredReason(run, r),
             }))
         : [],
+      segmentGaps: segmentGaps(run),
       emptySegmentRefs: run.segments
         .filter((s) => extracted.has(s.ref) && !withRequirement.has(s.ref))
         .map((s) => s.ref),

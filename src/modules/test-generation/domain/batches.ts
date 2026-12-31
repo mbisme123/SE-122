@@ -47,6 +47,31 @@ export function packRequirements(
   return batches;
 }
 
+/**
+ * Halves a batch until each part can be sent. One item that is still too
+ * large on its own is reported, so it never costs a call.
+ */
+export function splitOversized(
+  batches: readonly string[][],
+  fits: (items: readonly string[]) => boolean,
+): { batches: string[][]; oversized: string[][] } {
+  const result = {
+    batches: [] as string[][],
+    oversized: [] as string[][],
+  };
+  const place = (items: string[]) => {
+    if (fits(items)) result.batches.push(items);
+    else if (items.length === 1) result.oversized.push(items);
+    else {
+      const half = Math.ceil(items.length / 2);
+      place(items.slice(0, half));
+      place(items.slice(half));
+    }
+  };
+  batches.forEach(place);
+  return result;
+}
+
 export function estimateCalls(input: { segments: readonly Segment[] }): {
   extraction: number;
 } {

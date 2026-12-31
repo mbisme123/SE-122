@@ -19,6 +19,13 @@ const REASONS = {
   pending: "Chưa chạy tới",
 } as const;
 
+const GAPS = {
+  extract_failed: "Lô tách yêu cầu bị lỗi",
+  no_budget: "Hết lượt AI trước khi tách đoạn",
+  quarantined: "Đoạn bị cách ly, không gửi đi",
+  pending: "Đoạn chưa chạy tới",
+} as const;
+
 export async function exportRun(
   ctx: RequestContext,
   runId: string,
@@ -86,6 +93,8 @@ export async function exportRun(
   const uncovered = new Map(
     detail.coverage.uncovered.map((u) => [u.requirementCode, u.reason]),
   );
+  const labels = new Map(detail.segments.map((s) => [s.ref, s.label]));
+  const gaps = detail.coverage.segmentGaps.length;
   const coverage: ExportSheet = {
     name: "Độ phủ",
     widths: [20, 60, 14, 40],
@@ -100,19 +109,18 @@ export async function exportRun(
           reason ? REASONS[reason] : r.selected ? "" : "Người dùng không chọn",
         ];
       }),
-      ...detail.segments
-        .filter(
-          (s) =>
-            s.quarantined || detail.coverage.emptySegmentRefs.includes(s.ref),
-        )
-        .map((s) => [
-          s.ref,
-          s.label,
-          "0",
-          s.quarantined
-            ? "Đoạn bị cách ly, không gửi đi"
-            : "Đoạn không tách được yêu cầu",
-        ]),
+      ...detail.coverage.segmentGaps.map(({ ref, reason }) => [
+        ref,
+        labels.get(ref) ?? "",
+        "0",
+        GAPS[reason],
+      ]),
+      ...detail.coverage.emptySegmentRefs.map((ref) => [
+        ref,
+        labels.get(ref) ?? "",
+        "0",
+        "Đoạn không tách được yêu cầu",
+      ]),
       ...detail.coverage.unusedBusinessRuleIds.map((id) => [
         id,
         rules.get(id) ?? "",
@@ -134,6 +142,14 @@ export async function exportRun(
     rows: [
       ["Mục", "Giá trị"],
       ["Lưu ý", "Bản nháp do AI soạn, cần người đọc lại."],
+      ...(gaps
+        ? [
+            [
+              "Độ phủ chưa đầy đủ",
+              `Có ${gaps} đoạn chưa được xử lý, xem trang "Độ phủ".`,
+            ],
+          ]
+        : []),
       ...(run.sourceKind === "code"
         ? [
             [

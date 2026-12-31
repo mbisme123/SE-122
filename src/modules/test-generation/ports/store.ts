@@ -95,6 +95,8 @@ export type TestGenerationStore = {
     input: Target & {
       selectedRefs: string[];
       batches: string[][];
+      /** Too large to send: recorded as failed, never claimed. */
+      oversized?: string[][];
       now: Date;
     },
   ): Promise<void>;
@@ -112,6 +114,7 @@ export type TestGenerationStore = {
   startGeneration(
     input: Target & {
       batches: string[][];
+      oversized?: string[][];
       quarantinedCodes: string[];
       now: Date;
     },

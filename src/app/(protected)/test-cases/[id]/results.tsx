@@ -3,6 +3,7 @@ import type {
   Technique,
 } from "../../../../contracts/test-generation.ts";
 import { REJECTED_LABELS, UNCOVERED_LABELS } from "../labels.ts";
+import { SegmentGaps } from "./segment-gaps.tsx";
 
 export function Results({
   run,
@@ -113,9 +114,10 @@ export function Results({
           </div>
         )}
       </section>
-      {run.status === "completed" && (
+      {(run.status === "completed" || run.status === "generating") && (
         <section className="panel">
           <h2>Phần chưa phủ</h2>
+          <SegmentGaps run={run} />
           <h3>Yêu cầu chưa có test case</h3>
           {coverage.uncovered.length ? (
             <ul>
@@ -127,6 +129,13 @@ export function Results({
                 </li>
               ))}
             </ul>
+          ) : !run.requirements.some((r) => r.selected) ? (
+            <p>Không có yêu cầu nào được chọn.</p>
+          ) : coverage.segmentGaps.length ? (
+            <p>
+              Các yêu cầu đã tách được đều có test case, nhưng còn đoạn chưa xử
+              lý ở trên nên độ phủ chưa đầy đủ.
+            </p>
           ) : (
             <p>Mọi yêu cầu đã chọn đều có test case.</p>
           )}

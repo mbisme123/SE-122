@@ -7,10 +7,12 @@ import { provisionLab, validateLabUrls } from "../../scripts/provision-lab.ts";
 import { GenerationError } from "../../src/contracts/ai.ts";
 import type { RequestContext } from "../../src/contracts/identity.ts";
 import { createPostgresTestGenerationStore } from "../../src/modules/test-generation/infrastructure/postgres.ts";
+import { estimateTestGenerationTokens } from "../../src/modules/test-generation/infrastructure/openai.ts";
 import { createDocumentReader } from "../../src/modules/test-generation/infrastructure/document-reader.ts";
 import {
   createRun,
   deleteRun,
+  exportRun,
   getRun,
   listRuns,
   retryFailed,
@@ -74,6 +76,7 @@ const services = (
   permits: new GenerationPermitPool(),
   dailyLimit: 100_000,
   totalLimit: null,
+  requestTokens: estimateTestGenerationTokens,
   now: () => new Date(),
   ...overrides,
 });
@@ -498,4 +501,111 @@ test("file toàn dòng trống bị từ chối gọn, không làm sập", async
       ),
       { code: "SOURCE_TOO_LONG" },
     );
+});
+
+test("đoạn của lô tách lỗi nằm trong phần chưa phủ, cả trong Excel", async () => {
+  let call = 0;
+  const deps = services(
+    createFakeAi({
+      onExtract: () => {
+        if (++call === 1)
+          throw new GenerationError("GENERATION_UNAVAILABLE", {
+            reason: "timeout",
+          });
+      },
+    }),
+  );
+  const long = (title: string) =>
+    `# ${title}\n\n${`Người dùng xem ${title}. `.repeat(150)}`;
+  const reviewing = await extract(
+    deps,
+    `${long("Mượn sách")}\n\n${long("Trả sách")}\n\n${long("Gia hạn")}`,
+    "- Hộp đen",
+  );
+  const gaps = reviewing.coverage.segmentGaps;
+  assert.ok(gaps.length >= 1 && gaps.length < reviewing.segments.length);
+  assert.ok(gaps.every((gap) => gap.reason === "extract_failed"));
+  await startGeneration(
+    actors.teacher,
+    reviewing.id,
+    { expectedRevision: reviewing.progress.revision },
+    deps,
+  );
+  await drive(reviewing.id, deps);
+  const done = await getRun(actors.teacher, reviewing.id, deps);
+  assert.equal(done.coverage.uncovered.length, 0);
+  assert.deepEqual(done.coverage.segmentGaps, gaps);
+  const sheet = (await exportRun(actors.teacher, done.id, deps)).sheets[1]!;
+  for (const gap of gaps)
+    assert.ok(
+      sheet.rows.some(
+        (row) => row[0] === gap.ref && row[3] === "Lô tách yêu cầu bị lỗi",
+      ),
+    );
+});
+
+const requirementRules = `## Ràng buộc nghiệp vụ\n${Array.from(
+  { length: 30 },
+  (_, i) => `- Ràng buộc số ${i}: ${"độ dài hợp lệ ".repeat(17)}`,
+).join("\n")}\n## Cách liệt kê\n- Số test case tối đa mỗi yêu cầu: 3`;
+
+test("lô sinh được chia theo dung lượng thật trước khi gửi", async () => {
+  const sizes: number[] = [];
+  const deps = services(
+    createFakeAi({
+      onGenerate: (payload) =>
+        void sizes.push(
+          estimateTestGenerationTokens("B3", "generate", payload),
+        ),
+    }),
+  );
+  const long = (title: string) =>
+    `# ${title}\n\n${`Người đọc được xem ${title} đầy đủ. `.repeat(95)}`;
+  const reviewing = await extract(
+    deps,
+    `${long("Mượn sách")}\n\n${long("Trả sách")}\n\n${long("Gia hạn")}`,
+    requirementRules,
+  );
+  assert.equal(reviewing.requirements.length, 3);
+  await startGeneration(
+    actors.teacher,
+    reviewing.id,
+    { expectedRevision: reviewing.progress.revision },
+    deps,
+  );
+  await drive(reviewing.id, deps);
+  const done = await getRun(actors.teacher, reviewing.id, deps);
+  assert.ok(sizes.length > 1, "one batch of three would be too large");
+  assert.ok(sizes.every((size) => size <= 12_000));
+  assert.equal(done.cases.length, 3);
+});
+
+test("chia lô ở lượt cuối cùng thì chốt kết quả một phần kèm lý do", async () => {
+  const deps = services(
+    createFakeAi({
+      onGenerate: () => {
+        throw new GenerationError("GENERATION_INVALID_RESPONSE", {
+          reason: "finish_reason_length",
+        });
+      },
+    }),
+  );
+  const reviewing = await extract(deps, srs, rulesOf("rules-thu-vien.md"));
+  await startGeneration(
+    actors.teacher,
+    reviewing.id,
+    { expectedRevision: reviewing.progress.revision },
+    deps,
+  );
+  await admin.query(
+    "UPDATE public.testgen_runs SET calls_used = call_limit - 1 WHERE id = $1",
+    [reviewing.id],
+  );
+  await drive(reviewing.id, deps);
+  const done = await getRun(actors.teacher, reviewing.id, deps);
+  assert.equal(done.status, "completed");
+  assert.ok(done.coverage.uncovered.length);
+  assert.ok(
+    done.coverage.uncovered.every((item) => item.reason === "no_budget"),
+  );
 });

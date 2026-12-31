@@ -81,13 +81,20 @@ export function createPostgresTestGenerationStore(
     runId: string,
     stage: BatchStage,
     batches: readonly string[][],
+    error: "input_too_large" | null = null,
   ) {
     for (const items of batches)
       await client.query(
-        `INSERT INTO public.testgen_batches (run_id, stage, position, items, status)
-         SELECT $1, $2, coalesce(max(position) + 1, 0), $3, 'pending'
+        `INSERT INTO public.testgen_batches (run_id, stage, position, items, status, error_code)
+         SELECT $1, $2, coalesce(max(position) + 1, 0), $3, $4, $5
          FROM public.testgen_batches WHERE run_id = $1 AND stage = $2`,
-        [runId, stage, JSON.stringify(items)],
+        [
+          runId,
+          stage,
+          JSON.stringify(items),
+          error ? "failed" : "pending",
+          error,
+        ],
       );
   }
 
@@ -305,6 +312,13 @@ export function createPostgresTestGenerationStore(
           [input.runId, input.selectedRefs],
         );
         await addBatches(client, input.runId, "extract", input.batches);
+        await addBatches(
+          client,
+          input.runId,
+          "extract",
+          input.oversized ?? [],
+          "input_too_large",
+        );
         await move(client, input.runId, "extracting", input.now);
       }),
 
@@ -336,6 +350,13 @@ export function createPostgresTestGenerationStore(
           [input.runId, input.quarantinedCodes],
         );
         await addBatches(client, input.runId, "generate", input.batches);
+        await addBatches(
+          client,
+          input.runId,
+          "generate",
+          input.oversized ?? [],
+          "input_too_large",
+        );
         await move(client, input.runId, "generating", input.now);
       }),
 
@@ -548,7 +569,7 @@ export function createPostgresTestGenerationStore(
         const extracting =
           run.status === "extracting" || run.status === "reviewing";
         const reset = await client.query(
-          "UPDATE public.testgen_batches SET status = 'pending' WHERE run_id = $1 AND stage = $2 AND status = 'failed'",
+          "UPDATE public.testgen_batches SET status = 'pending' WHERE run_id = $1 AND stage = $2 AND status = 'failed' AND error_code IS DISTINCT FROM 'input_too_large'",
           [input.runId, extracting ? "extract" : "generate"],
         );
         if (!reset.rowCount) throw new TestGenerationError("INVALID_STATE");

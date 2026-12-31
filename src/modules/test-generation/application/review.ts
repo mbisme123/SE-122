@@ -1,9 +1,17 @@
 import type { RequestContext } from "../../../contracts/identity.ts";
-import type { RunDetailDto } from "../../../contracts/test-generation.ts";
-import { packRequirements, packSegments } from "../domain/batches.ts";
+import {
+  TESTGEN_LIMITS,
+  type RunDetailDto,
+} from "../../../contracts/test-generation.ts";
+import {
+  packRequirements,
+  packSegments,
+  splitOversized,
+} from "../domain/batches.ts";
 import { TestGenerationError } from "../domain/errors.ts";
 import { maskSecrets } from "../domain/masking.ts";
 import { toDetail } from "./detail.ts";
+import { extractPayload, generatePayload } from "./payloads.ts";
 import {
   checkBudget,
   checkRevision,
@@ -29,7 +37,12 @@ export async function startExtraction(
   );
   if (!chosen.length || chosen.length !== wanted.size)
     throw invalid("Hãy chọn ít nhất một đoạn hợp lệ.");
-  const batches = packSegments(chosen);
+  const { batches, oversized } = splitOversized(
+    packSegments(chosen),
+    (refs) =>
+      deps.requestTokens(run.profile, "extract", extractPayload(run, refs)) <=
+      TESTGEN_LIMITS.inputTokens,
+  );
   checkBudget(run, batches.length);
   await deps.store.startExtraction({
     ownerId: run.ownerId,
@@ -37,6 +50,7 @@ export async function startExtraction(
     expectedRevision: input.expectedRevision,
     selectedRefs: chosen.map((s) => s.ref),
     batches,
+    oversized,
     now: deps.now(),
   });
   return toDetail(await loadRun(ctx, runId, deps));
@@ -111,9 +125,17 @@ export async function startGeneration(
   );
   const eligible = chosen.filter((r) => !quarantined.has(r.code));
   if (!eligible.length) throw invalid("Hãy chọn ít nhất một yêu cầu hợp lệ.");
-  const batches = packRequirements(
-    eligible.map((r) => r.code),
-    run.rules.maxCasesPerRequirement,
+  const { batches, oversized } = splitOversized(
+    packRequirements(
+      eligible.map((r) => r.code),
+      run.rules.maxCasesPerRequirement,
+    ),
+    (codes) =>
+      deps.requestTokens(
+        run.profile,
+        "generate",
+        generatePayload(run, codes),
+      ) <= TESTGEN_LIMITS.inputTokens,
   );
   checkBudget(run, batches.length);
   await deps.store.startGeneration({
@@ -121,6 +143,7 @@ export async function startGeneration(
     runId,
     expectedRevision: input.expectedRevision,
     batches,
+    oversized,
     quarantinedCodes: [...quarantined],
     now: deps.now(),
   });

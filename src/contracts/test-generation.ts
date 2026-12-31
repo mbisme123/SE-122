@@ -101,6 +101,9 @@ export function estimateExtractionCalls(sizes: readonly number[]): number {
   return calls;
 }
 
+export type SegmentGapReason =
+  "extract_failed" | "no_budget" | "quarantined" | "pending";
+
 export type SegmentDto = {
   ref: string;
   label: string;
@@ -175,6 +178,8 @@ export type RunDetailDto = RunSummaryDto & {
   cases: TestCaseDto[];
   coverage: {
     uncovered: { requirementCode: string; reason: UncoveredReason }[];
+    /** Parts nothing was read from, so coverage says nothing about them. */
+    segmentGaps: { ref: string; reason: SegmentGapReason }[];
     emptySegmentRefs: string[];
     unusedTechniques: Technique[];
     unusedBusinessRuleIds: string[];

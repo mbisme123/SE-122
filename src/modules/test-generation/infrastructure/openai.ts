@@ -75,6 +75,38 @@ const invalid = (reason: GenerationErrorReason, httpStatus?: number) =>
 const requestTokens = (body: string) =>
   Math.ceil(new TextEncoder().encode(body).length / 2) + 64;
 
+function requestBody(
+  profile: TestGenProfile,
+  modelId: string,
+  stage: "extract" | "generate",
+  payload: ExtractPayload | GeneratePayload,
+): string {
+  return JSON.stringify({
+    model: modelId,
+    messages: buildTestGenerationPrompt(profile, stage, payload),
+    store: false,
+    max_completion_tokens: TESTGEN_LIMITS.outputTokens,
+    response_format: {
+      type: "json_schema",
+      json_schema: {
+        name: stage === "extract" ? "testgen_requirements" : "testgen_cases",
+        strict: true,
+        schema:
+          "techniques" in payload
+            ? caseSchema(payload.techniques)
+            : requirementSchema,
+      },
+    },
+  });
+}
+
+/** The same count the adapter checks, for planning batches without a key. */
+export const estimateTestGenerationTokens = (
+  profile: TestGenProfile,
+  stage: "extract" | "generate",
+  payload: ExtractPayload | GeneratePayload,
+) => requestTokens(requestBody(profile, DEFAULT_MODEL_ID, stage, payload));
+
 export function createOpenAiTestGenerationAdapter(options: {
   endpoint: string;
   apiKey: string;
@@ -93,20 +125,9 @@ export function createOpenAiTestGenerationAdapter(options: {
   async function call(
     stage: "extract" | "generate",
     payload: ExtractPayload | GeneratePayload,
-    name: string,
-    schema: unknown,
     key: string,
   ): Promise<AiResult<Record_>> {
-    const body = JSON.stringify({
-      model: modelId,
-      messages: buildTestGenerationPrompt(options.profile, stage, payload),
-      store: false,
-      max_completion_tokens: TESTGEN_LIMITS.outputTokens,
-      response_format: {
-        type: "json_schema",
-        json_schema: { name, strict: true, schema },
-      },
-    });
+    const body = requestBody(options.profile, modelId, stage, payload);
     if (requestTokens(body) > TESTGEN_LIMITS.inputTokens)
       throw invalid("invalid_request");
     const signal = AbortSignal.timeout(timeoutMs);
@@ -178,13 +199,7 @@ export function createOpenAiTestGenerationAdapter(options: {
     profile: options.profile,
     modelId,
     async extract(payload) {
-      const result = await call(
-        "extract",
-        payload,
-        "testgen_requirements",
-        requirementSchema,
-        "requirements",
-      );
+      const result = await call("extract", payload, "requirements");
       const items: RawRequirement[] = result.items.map((item) => ({
         segmentId: str(item.segmentId),
         module: str(item.module),
@@ -194,13 +209,7 @@ export function createOpenAiTestGenerationAdapter(options: {
       return { ...result, items };
     },
     async generate(payload) {
-      const result = await call(
-        "generate",
-        payload,
-        "testgen_cases",
-        caseSchema(payload.techniques),
-        "cases",
-      );
+      const result = await call("generate", payload, "cases");
       const items: RawCase[] = result.items.map((item) => ({
         requirementId: str(item.requirementId),
         title: str(item.title),

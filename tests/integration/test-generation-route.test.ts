@@ -65,7 +65,12 @@ test("route sinh test case: quyền, CSRF, giới hạn và trọn luồng", asy
   });
 
   const config = readAuthConfig();
-  const services = { profile: "B3" as const, ai: () => createFakeAi() };
+  // The counter is shared with other tests that run on the same day.
+  const services = {
+    profile: "B3" as const,
+    ai: () => createFakeAi(),
+    dailyLimit: 100_000,
+  };
   const request = (
     method: string,
     body?: BodyInit,

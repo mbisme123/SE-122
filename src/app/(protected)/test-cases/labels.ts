@@ -1,5 +1,6 @@
 import type {
   RunStatus,
+  SegmentGapReason,
   UncoveredReason,
 } from "../../../contracts/test-generation.ts";
 
@@ -17,6 +18,13 @@ export const UNCOVERED_LABELS: Record<UncoveredReason, string> = {
   rejected: "test case trả về không đạt kiểm tra",
   quarantined: "bị cách ly vì giống lệnh gửi cho AI",
   none_returned: "AI không trả test case",
+  pending: "chưa chạy tới",
+};
+
+export const GAP_LABELS: Record<SegmentGapReason, string> = {
+  extract_failed: "lô tách yêu cầu bị lỗi",
+  no_budget: "hết lượt AI trước khi tách",
+  quarantined: "bị cách ly, không gửi đi",
   pending: "chưa chạy tới",
 };
 
@@ -42,6 +50,7 @@ export const ERROR_LABELS: Record<string, string> = {
   OUTPUT_TOO_LONG: "câu trả lời quá dài",
   call_limit: "đã hết lượt AI của lượt chạy này",
   total_limit: "đã hết tổng số lượt AI cho phép",
+  input_too_large: "phần này quá dài để gửi trong một lượt",
   source_changed: "đoạn nguồn đã bị thay đổi",
 };
 export const errorLabel = (code: string) => ERROR_LABELS[code] ?? code;

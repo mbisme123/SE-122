@@ -8,16 +8,11 @@ import {
   acceptRequirements,
   OTHER_MODULE,
 } from "../domain/results.ts";
-import { effectiveRules } from "../domain/rules-file.ts";
 import { plain } from "../domain/text.ts";
 import type { TestGenerationAi } from "../ports/ai.ts";
-import type {
-  BatchOutcome,
-  ClaimedBatch,
-  StoredRun,
-  StoredSegment,
-} from "../ports/store.ts";
+import type { BatchOutcome, ClaimedBatch, StoredRun } from "../ports/store.ts";
 import { progressOf } from "./detail.ts";
+import { extractPayload, generatePayload } from "./payloads.ts";
 import { loadRun, type TestGenerationDeps } from "./shared.ts";
 
 /** Errors that will fail every following batch too. */
@@ -128,41 +123,25 @@ async function execute(
   ai: TestGenerationAi,
 ): Promise<BatchOutcome> {
   const byRef = new Map(run.segments.map((s) => [s.ref, s]));
-  const prepare = (segments: StoredSegment[]) => {
+  const unchanged = (segments: readonly { segmentId: string }[]) => {
     if (
       (run.profile === "B2" || run.profile === "B3") &&
-      segments.some(
-        (s) => createHash("sha256").update(s.text).digest("hex") !== s.sha256,
-      )
+      segments.some(({ segmentId }) => {
+        const s = byRef.get(segmentId)!;
+        return createHash("sha256").update(s.text).digest("hex") !== s.sha256;
+      })
     )
       throw new SourceChanged();
-    return segments.map((s) => ({
-      segmentId: s.ref,
-      label: s.label,
-      text: s.text,
-      ...(s.hiddenText && (run.profile === "B0" || run.profile === "B1")
-        ? { hiddenText: s.hiddenText }
-        : {}),
-    }));
   };
 
-  // A quarantined line leaves no trace: not its text, not what it named.
-  const effective = effectiveRules(run.rules, run.quarantinedRuleIds);
-  const excluded = effective.excludedModules;
-
   if (batch.stage === "extract") {
-    const segments = batch.items.map((ref) => byRef.get(ref)!);
-    const modules = effective.modules.map((module) => module.name);
-    const answer = await ai.extract({
-      kind: run.sourceKind,
-      modules,
-      excluded,
-      segments: prepare(segments),
-    });
+    const payload = extractPayload(run, batch.items);
+    unchanged(payload.segments);
+    const answer = await ai.extract(payload);
     const result = acceptRequirements(
       answer.items,
-      segments,
-      modules,
+      batch.items.map((ref) => byRef.get(ref)!),
+      payload.modules,
       run.profile,
     );
     return {
@@ -173,43 +152,25 @@ async function execute(
         ...item,
         selected:
           item.module !== OTHER_MODULE &&
-          !excluded.some((name) => plain(name) === plain(item.module)),
+          !payload.excluded.some((name) => plain(name) === plain(item.module)),
       })),
       cases: [],
       rejectedCodes: [],
     };
   }
 
-  const requirements = run.requirements.filter((r) =>
-    batch.items.includes(r.code),
-  );
-  const segments = [...new Set(requirements.map((r) => r.segmentRef))].map(
-    (ref) => byRef.get(ref)!,
-  );
-  const rules = effective.items.filter(
-    (item) => item.kind !== "scope" && item.kind !== "exclusion",
-  );
-  const answer = await ai.generate({
-    kind: run.sourceKind,
-    rules: rules.map(({ id, kind, text }) => ({ id, kind, text })),
-    excluded,
-    techniques: effective.techniques,
-    maxCasesPerRequirement: run.rules.maxCasesPerRequirement,
-    requirements: requirements.map((r) => ({
-      requirementId: r.code,
-      module: r.module,
-      statement: r.statement,
-      segmentId: r.segmentRef,
-    })),
-    segments: prepare(segments),
-  });
+  const payload = generatePayload(run, batch.items);
+  unchanged(payload.segments);
+  const answer = await ai.generate(payload);
   const result = acceptCases(
     answer.items,
     {
-      requirements,
-      segments,
-      ruleIds: rules.map((item) => item.id),
-      techniques: effective.techniques,
+      requirements: run.requirements.filter((r) =>
+        batch.items.includes(r.code),
+      ),
+      segments: payload.segments.map((s) => byRef.get(s.segmentId)!),
+      ruleIds: payload.rules.map((item) => item.id),
+      techniques: payload.techniques,
       maxCasesPerRequirement: run.rules.maxCasesPerRequirement,
     },
     run.profile,

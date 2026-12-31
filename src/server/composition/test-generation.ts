@@ -1,6 +1,9 @@
 import "server-only";
 import type { RequestContext } from "../../contracts/identity.ts";
-import { getTestGenerationAi } from "../../modules/test-generation/infrastructure/openai.ts";
+import {
+  estimateTestGenerationTokens,
+  getTestGenerationAi,
+} from "../../modules/test-generation/infrastructure/openai.ts";
 import { writeXlsx } from "../../modules/test-generation/infrastructure/xlsx-writer.ts";
 import { createPostgresTestGenerationStore } from "../../modules/test-generation/infrastructure/postgres.ts";
 import { createDocumentReader } from "../../modules/test-generation/infrastructure/document-reader.ts";
@@ -41,6 +44,7 @@ export function createTestGenerationServices(
       (process.env.OPENAI_GENERATION_MODEL?.trim() || "gpt-6-luna"),
     guard: overrides.guard ?? createTestGenerationGuard,
     ai: overrides.ai ?? ((profile) => getTestGenerationAi(profile)),
+    requestTokens: overrides.requestTokens ?? estimateTestGenerationTokens,
     permits: overrides.permits ?? productionGenerationPermits,
     dailyLimit: overrides.dailyLimit ?? limits.daily,
     totalLimit:

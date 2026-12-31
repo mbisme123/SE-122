@@ -1,7 +1,12 @@
 import type { RequestContext } from "../../../contracts/identity.ts";
 import type { TestGenProfile } from "../../../contracts/test-generation.ts";
 import { TestGenerationError } from "../domain/errors.ts";
-import type { TestGenerationAi, TestGenerationGuard } from "../ports/ai.ts";
+import type {
+  ExtractPayload,
+  GeneratePayload,
+  TestGenerationAi,
+  TestGenerationGuard,
+} from "../ports/ai.ts";
 import type { SourceReader } from "../ports/reader.ts";
 import type { StoredRun, TestGenerationStore } from "../ports/store.ts";
 
@@ -14,6 +19,12 @@ export type TestGenerationDeps = {
   guard(profile: TestGenProfile): TestGenerationGuard;
   /** Built only when a batch is about to run, so uploads need no API key. */
   ai(profile: TestGenProfile): TestGenerationAi;
+  /** Size of the whole request, known without an API key. */
+  requestTokens(
+    profile: TestGenProfile,
+    stage: "extract" | "generate",
+    payload: ExtractPayload | GeneratePayload,
+  ): number;
   permits: { acquire(): (() => void) | null };
   dailyLimit: number;
   /** Cap on all calls ever kept in the database; null when not set. */

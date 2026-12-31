@@ -14,6 +14,7 @@ import { errorLabel, STATUS_LABELS } from "../labels.ts";
 import { runLoop } from "../run-loop.ts";
 import { Results } from "./results.tsx";
 import { RulesSummary } from "./rules-summary.tsx";
+import { SegmentGaps } from "./segment-gaps.tsx";
 
 const STEPS = [
   ["Tải lên", []],
@@ -384,6 +385,7 @@ export default function RunWorkspace({
       {status === "reviewing" && (
         <section className="panel">
           <h2>Duyệt yêu cầu</h2>
+          <SegmentGaps run={run} />
           {!review.length && (
             <p>Chưa tách được yêu cầu nào từ các đoạn đã chọn.</p>
           )}
