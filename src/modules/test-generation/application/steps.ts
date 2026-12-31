@@ -8,6 +8,8 @@ import {
   acceptRequirements,
   OTHER_MODULE,
 } from "../domain/results.ts";
+import { effectiveRules } from "../domain/rules-file.ts";
+import { plain } from "../domain/text.ts";
 import type { TestGenerationAi } from "../ports/ai.ts";
 import type {
   BatchOutcome,
@@ -144,12 +146,17 @@ async function execute(
     }));
   };
 
+  // A quarantined line leaves no trace: not its text, not what it named.
+  const effective = effectiveRules(run.rules, run.quarantinedRuleIds);
+  const excluded = effective.excludedModules;
+
   if (batch.stage === "extract") {
     const segments = batch.items.map((ref) => byRef.get(ref)!);
-    const modules = run.rules.modules.map((module) => module.name);
+    const modules = effective.modules.map((module) => module.name);
     const answer = await ai.extract({
       kind: run.sourceKind,
       modules,
+      excluded,
       segments: prepare(segments),
     });
     const result = acceptRequirements(
@@ -164,7 +171,9 @@ async function execute(
       rejected: result.rejected,
       requirements: result.accepted.map((item) => ({
         ...item,
-        selected: item.module !== OTHER_MODULE,
+        selected:
+          item.module !== OTHER_MODULE &&
+          !excluded.some((name) => plain(name) === plain(item.module)),
       })),
       cases: [],
       rejectedCodes: [],
@@ -177,16 +186,14 @@ async function execute(
   const segments = [...new Set(requirements.map((r) => r.segmentRef))].map(
     (ref) => byRef.get(ref)!,
   );
-  const rules = run.rules.items.filter(
-    (item) =>
-      item.kind !== "scope" &&
-      item.kind !== "exclusion" &&
-      !run.quarantinedRuleIds.includes(item.id),
+  const rules = effective.items.filter(
+    (item) => item.kind !== "scope" && item.kind !== "exclusion",
   );
   const answer = await ai.generate({
     kind: run.sourceKind,
     rules: rules.map(({ id, kind, text }) => ({ id, kind, text })),
-    techniques: run.rules.techniques,
+    excluded,
+    techniques: effective.techniques,
     maxCasesPerRequirement: run.rules.maxCasesPerRequirement,
     requirements: requirements.map((r) => ({
       requirementId: r.code,
@@ -202,7 +209,7 @@ async function execute(
       requirements,
       segments,
       ruleIds: rules.map((item) => item.id),
-      techniques: run.rules.techniques,
+      techniques: effective.techniques,
       maxCasesPerRequirement: run.rules.maxCasesPerRequirement,
     },
     run.profile,

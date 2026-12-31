@@ -109,7 +109,6 @@ export function parseRulesFile(text: string): ParsedRules {
 
   const counts = new Map<RuleKind, number>();
   const hasTechniqueSection = raw.some((item) => item.kind === "technique");
-  const found = new Set<Technique>();
   for (const item of raw) {
     const number = (counts.get(item.kind) ?? 0) + 1;
     counts.set(item.kind, number);
@@ -118,25 +117,18 @@ export function parseRulesFile(text: string): ParsedRules {
       kind: item.kind,
       text: item.text,
     };
-    const named =
-      item.kind === "technique"
-        ? findTechniques(item.text, true)
-        : !hasTechniqueSection &&
-            item.kind !== "scope" &&
-            item.kind !== "exclusion"
-          ? findTechniques(item.text, false)
-          : [];
-    for (const technique of named) found.add(technique);
+    const named = namedTechniques(item, hasTechniqueSection);
     if (item.kind === "technique" && named[0]) entry.technique = named[0];
     result.items.push(entry);
-    if (item.kind === "scope") result.modules.push(scopeModule(item.text));
-    if (item.kind === "exclusion") result.excludedModules.push(item.text);
   }
-
-  result.techniques = TECHNIQUES.filter((technique) => found.has(technique));
-  if (!result.techniques.length) {
-    result.techniques = [...TECHNIQUES];
-    if (!raw.some((item) => BLACK_BOX.test(plain(item.text))))
+  Object.assign(result, derive(result.items));
+  if (result.techniques.length === TECHNIQUES.length) {
+    if (
+      !result.items.some(
+        (item) => namedTechniques(item, hasTechniqueSection)[0],
+      ) &&
+      !raw.some((item) => BLACK_BOX.test(plain(item.text)))
+    )
       result.warnings.push(
         "File rules không nêu kỹ thuật nào nên dùng cả sáu kỹ thuật hộp đen.",
       );
@@ -145,6 +137,45 @@ export function parseRulesFile(text: string): ParsedRules {
     result.warnings.push("Chưa hỗ trợ kiểm thử hộp trắng.");
   return result;
 }
+
+function namedTechniques(
+  item: { kind: RuleKind; text: string },
+  hasTechniqueSection: boolean,
+): Technique[] {
+  if (item.kind === "technique") return findTechniques(item.text, true);
+  if (hasTechniqueSection || item.kind === "scope") return [];
+  return item.kind === "exclusion" ? [] : findTechniques(item.text, false);
+}
+
+/** Everything the program takes from the rule lines themselves. */
+function derive(items: readonly RuleItem[]) {
+  const hasTechniqueSection = items.some((item) => item.kind === "technique");
+  const found = new Set(
+    items.flatMap((item) => namedTechniques(item, hasTechniqueSection)),
+  );
+  const chosen = TECHNIQUES.filter((technique) => found.has(technique));
+  return {
+    techniques: chosen.length ? chosen : [...TECHNIQUES],
+    modules: items
+      .filter((item) => item.kind === "scope")
+      .map((item) => scopeModule(item.text)),
+    excludedModules: items
+      .filter((item) => item.kind === "exclusion")
+      .map((item) => item.text),
+  };
+}
+
+/** The rules without the quarantined lines and everything drawn from them. */
+export function effectiveRules(
+  rules: ParsedRules,
+  quarantinedIds: readonly string[],
+): ParsedRules {
+  const items = rules.items.filter((item) => !quarantinedIds.includes(item.id));
+  return { ...rules, items, ...derive(items) };
+}
+
+/** An exclusion line may name section codes like a scope line does. */
+export const moduleOf = (text: string) => scopeModule(text);
 
 /** The three lines the program reads itself. */
 function setting(value: string, result: ParsedRules): boolean {

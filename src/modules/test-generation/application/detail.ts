@@ -6,6 +6,8 @@ import {
   type UncoveredReason,
 } from "../../../contracts/test-generation.ts";
 import { packSegments } from "../domain/batches.ts";
+import { effectiveRules } from "../domain/rules-file.ts";
+import { matchScope } from "../domain/segments.ts";
 import { plain } from "../domain/text.ts";
 import type { StoredRequirement, StoredRun } from "../ports/store.ts";
 
@@ -99,6 +101,8 @@ function uncoveredReason(
 
 export function toDetail(run: StoredRun): RunDetailDto {
   const cases = numberedCases(run);
+  const rules = effectiveRules(run.rules, run.quarantinedRuleIds);
+  const excluded = new Set(matchScope(run.segments, rules).excluded);
   const covered = new Set(cases.map((item) => item.requirementCode));
   const started = run.status === "generating" || run.status === "completed";
   const labels = new Map(run.segments.map((s) => [s.ref, s.label]));
@@ -124,7 +128,8 @@ export function toDetail(run: StoredRun): RunDetailDto {
     createdAt: run.createdAt.toISOString(),
     progress: progressOf(run),
     profile: run.profile,
-    rules: run.rules,
+    // Every line is shown; what is drawn from the lines follows the filter.
+    rules: { ...rules, items: run.rules.items },
     warnings: run.warnings,
     segments: run.segments.map((s) => ({
       ref: s.ref,
@@ -138,6 +143,7 @@ export function toDetail(run: StoredRun): RunDetailDto {
             : s.text,
       selected: s.selected,
       quarantined: s.quarantined,
+      excluded: excluded.has(s.ref),
       startLine: s.startLine,
       endLine: s.endLine,
       page: s.page,
@@ -172,7 +178,7 @@ export function toDetail(run: StoredRun): RunDetailDto {
       emptySegmentRefs: run.segments
         .filter((s) => extracted.has(s.ref) && !withRequirement.has(s.ref))
         .map((s) => s.ref),
-      unusedTechniques: run.rules.techniques.filter(
+      unusedTechniques: rules.techniques.filter(
         (technique) => !cases.some((item) => item.technique === technique),
       ),
       unusedBusinessRuleIds: run.rules.items

@@ -15,11 +15,14 @@ export type AiSegment = {
 export type ExtractPayload = {
   kind: SourceKind;
   modules: string[];
+  /** Modules the rules say not to write for. */
+  excluded: string[];
   segments: AiSegment[];
 };
 export type GeneratePayload = {
   kind: SourceKind;
   rules: { id: string; kind: RuleKind; text: string }[];
+  excluded: string[];
   techniques: Technique[];
   maxCasesPerRequirement: number;
   requirements: {

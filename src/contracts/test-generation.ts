@@ -108,6 +108,8 @@ export type SegmentDto = {
   preview: string | null;
   selected: boolean;
   quarantined: boolean;
+  /** The rules say not to write for this part. */
+  excluded: boolean;
   startLine: number | null;
   endLine: number | null;
   page: number | null;

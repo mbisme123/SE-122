@@ -4,7 +4,7 @@ export {
   type TestGenerationErrorCode,
 } from "./domain/errors.ts";
 export { plain, normalizeForMatch } from "./domain/text.ts";
-export { parseRulesFile } from "./domain/rules-file.ts";
+export { parseRulesFile, effectiveRules } from "./domain/rules-file.ts";
 export {
   segmentSource,
   segmentCode,

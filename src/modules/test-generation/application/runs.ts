@@ -7,7 +7,7 @@ import {
 } from "../../../contracts/test-generation.ts";
 import { TestGenerationError } from "../domain/errors.ts";
 import { maskSecrets } from "../domain/masking.ts";
-import { parseRulesFile } from "../domain/rules-file.ts";
+import { effectiveRules, parseRulesFile } from "../domain/rules-file.ts";
 import {
   matchScope,
   segmentCode,
@@ -90,13 +90,25 @@ export async function createRun(
     ),
   );
   const quarantinedRuleIds = guard.quarantine(rules.items);
-  const scope = matchScope(segments, rules);
+  const scope = matchScope(segments, effectiveRules(rules, quarantinedRuleIds));
   const selected = new Set(scope.selected);
 
   const warnings: string[] = [];
   if (scope.missingRefs.length)
     warnings.push(
       `Không thấy mục ${scope.missingRefs.join(", ")} trong tài liệu.`,
+    );
+  if (scope.unmatched.length)
+    warnings.push(
+      `Không tự nhận ra phần cần viết "${scope.unmatched.join('", "')}" trong tiêu đề nào; hãy kiểm danh sách đoạn.`,
+    );
+  if (scope.unmatchedExclusions.length)
+    warnings.push(
+      `Không tự bỏ chọn được phần loại trừ "${scope.unmatchedExclusions.join('", "')}"; hãy tự bỏ chọn đoạn liên quan.`,
+    );
+  if (selected.size < segments.length)
+    warnings.push(
+      `Đã chọn sẵn ${selected.size}/${segments.length} đoạn theo phạm vi trong rules; hãy kiểm danh sách trước khi gửi.`,
     );
   if (masked.count)
     warnings.push(`Đã che ${masked.count} giá trị trông giống khóa bí mật.`);

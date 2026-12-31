@@ -1,7 +1,9 @@
 import {
   TESTGEN_LIMITS,
   type ParsedRules,
+  type ScopeModule,
 } from "../../../contracts/test-generation.ts";
+import { moduleOf } from "./rules-file.ts";
 import { normalizeForMatch, plain } from "./text.ts";
 
 export type SourceLine = {
@@ -191,26 +193,53 @@ function mentions(label: string, ref: string): boolean {
   return label.split(" > ").some((part) => regex.test(normalizeForMatch(part)));
 }
 
-export function matchScope(
-  segments: readonly Segment[],
-  rules: ParsedRules,
-): { selected: string[]; missingRefs: string[] } {
-  const all = segments.map((segment) => segment.ref);
-  const refs = [...new Set(rules.modules.flatMap((module) => module.refs))];
-  if (!refs.length) return { selected: all, missingRefs: [] };
-  // A module listed without section codes is looked up by its name.
-  const names = rules.modules
-    .filter((module) => !module.refs.length)
-    .map((module) => plain(module.name));
-  const selected = segments
-    .filter(
-      (segment) =>
-        refs.some((ref) => mentions(segment.label, ref)) ||
-        names.some((name) => plain(segment.label).includes(name)),
-    )
-    .map((segment) => segment.ref);
-  const missingRefs = refs.filter(
-    (ref) => !segments.some((segment) => mentions(segment.label, ref)),
+/** The name as whole words in a heading. */
+function names(label: string, name: string): boolean {
+  const wanted = plain(name).replace(/[.;:,]+$/, "");
+  return (
+    !!wanted &&
+    new RegExp(
+      `(?<![\\p{L}\\p{N}])${escape(wanted)}(?![\\p{L}\\p{N}])`,
+      "u",
+    ).test(plain(label))
   );
-  return { selected: selected.length ? selected : all, missingRefs };
+}
+
+/** By its section codes when it has any, otherwise by its name. */
+const covers = (module: ScopeModule, label: string) =>
+  module.refs.length
+    ? module.refs.some((ref) => mentions(label, ref))
+    : names(label, module.name);
+
+export function matchScope(segments: readonly Segment[], rules: ParsedRules) {
+  const exclusions = rules.excludedModules.map((text) => ({
+    text,
+    module: moduleOf(text),
+  }));
+  const excluded = segments
+    .filter((s) => exclusions.some((item) => covers(item.module, s.label)))
+    .map((s) => s.ref);
+  const out = new Set(excluded);
+  const matched = segments.filter((s) =>
+    rules.modules.some((module) => covers(module, s.label)),
+  );
+  // Nothing recognised: leave every segment to the reader to untick.
+  const included = matched.length ? matched : segments;
+  const refs = [...new Set(rules.modules.flatMap((module) => module.refs))];
+  return {
+    selected: included.map((s) => s.ref).filter((ref) => !out.has(ref)),
+    excluded,
+    missingRefs: refs.filter(
+      (ref) => !segments.some((segment) => mentions(segment.label, ref)),
+    ),
+    unmatched: rules.modules
+      .filter(
+        (module) =>
+          !module.refs.length && !segments.some((s) => covers(module, s.label)),
+      )
+      .map((module) => module.name),
+    unmatchedExclusions: exclusions
+      .filter((item) => !segments.some((s) => covers(item.module, s.label)))
+      .map((item) => item.text),
+  };
 }

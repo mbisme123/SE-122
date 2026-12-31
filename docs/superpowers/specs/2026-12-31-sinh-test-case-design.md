@@ -71,7 +71,7 @@ flowchart LR
 Trạng thái một lượt: `draft → extracting → reviewing → generating → completed`.
 
 1. **Tải lên (không gọi AI).** Đọc file trong bộ nhớ, che giá trị bí mật, chia đoạn, đọc rules bằng mã. Chỉ lưu chữ đã trích, không lưu file gốc.
-2. **Chuẩn bị.** Màn hình hiện rules đã hiểu được, cảnh báo, danh sách đoạn và ước lượng số lượt AI. Đoạn khớp phạm vi trong rules được chọn sẵn; nếu rules không nêu mã mục thì chọn tất cả. Người dùng đổi được.
+2. **Chuẩn bị.** Màn hình hiện rules đã hiểu được, cảnh báo, danh sách đoạn và ước lượng số lượt AI. Đoạn khớp phạm vi trong rules (theo mã mục, không có mã thì theo tên trong tiêu đề) được chọn sẵn, trừ module không viết; không nhận ra phần nào thì chọn tất cả và cảnh báo. Module không viết được gửi kèm yêu cầu cho AI. Người dùng đổi được.
 3. **Tách yêu cầu.** Mỗi lô tối đa 8.000 ký tự. AI trả yêu cầu, module và một câu trích nguyên văn.
 4. **Duyệt.** Người dùng sửa câu, module và bỏ chọn. Yêu cầu thuộc module "Khác" không được chọn sẵn.
 5. **Sinh test case.** Mỗi lô 1–3 yêu cầu, chỉ kèm đúng đoạn gốc của chúng và các rule. Mã kiểm kết quả rồi mới lưu.

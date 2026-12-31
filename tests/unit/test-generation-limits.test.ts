@@ -29,6 +29,7 @@ test("ước lượng token tính cả phần bao ngoài và schema", async () =
   const payload = (text: string) => ({
     kind: "srs" as const,
     modules: [],
+    excluded: [],
     segments: [{ segmentId: "S001", label: "A", text }],
   });
   const size = (text: string) =>

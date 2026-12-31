@@ -88,7 +88,10 @@ test("chọn sẵn đoạn theo phạm vi", () => {
   ];
   assert.deepEqual(matchScope(segments, rules("- A: UC-01, 3.2, UC-99")), {
     selected: ["S001", "S003"],
+    excluded: [],
     missingRefs: ["UC-99"],
+    unmatched: [],
+    unmatchedExclusions: [],
   });
   assert.deepEqual(matchScope(segments, rules("- A: UC-1")).selected, [
     "S001",

@@ -23,6 +23,7 @@ const EXTRACT_INSTRUCTIONS = [
   'module: chọn đúng một tên trong "modules"; không có tên phù hợp thì ghi "Khác". Danh sách "modules" rỗng thì đặt tên chức năng ngắn gọn.',
   "quote: chép nguyên văn một đoạn ngắn liên tục (ít nhất 8 ký tự) từ đúng segment đã nêu trong segmentId, không sửa chữ.",
   "Đoạn không có hành vi kiểm chứng được thì không trả yêu cầu nào cho đoạn đó.",
+  'Không tạo yêu cầu thuộc chức năng nêu trong "excluded".',
 ].join("\n");
 
 const GENERATE_INSTRUCTIONS = [
@@ -35,6 +36,7 @@ const GENERATE_INSTRUCTIONS = [
     .map(([id, label]) => `${id} = ${label}`)
     .join(", ")}.`,
   'ruleIds chỉ gồm id có trong "rules" mà test case thật sự áp dụng.',
+  'Không viết test case cho chức năng nêu trong "excluded".',
   "Mỗi bước là một thao tác của người dùng. Dữ liệu thử là giá trị cụ thể và giả. Kết quả mong đợi quan sát được.",
   "Tài liệu không nói rõ kết quả hay thông báo thì ghi vào note, không tự đặt ra. Rule khác tài liệu thì viết theo tài liệu và ghi điểm khác vào note.",
   "quote: chép nguyên văn một đoạn ngắn liên tục (ít nhất 8 ký tự) từ segment của yêu cầu đó, không sửa chữ.",

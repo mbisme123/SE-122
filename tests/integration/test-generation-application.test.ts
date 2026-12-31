@@ -436,3 +436,51 @@ test("người dùng xem được bản đã che trước khi gửi", async () =
   );
   assert.match(draft.segments[0]!.preview!, /password = '\[ĐÃ CHE\]'/);
 });
+
+const scopeRules = [
+  "## Module cần viết",
+  "- Cách ly Alpha",
+  "- Mượn sách",
+  "## Module không viết",
+  "- Báo cáo",
+  "- Cách ly Beta",
+  "## Ràng buộc nghiệp vụ",
+  "- Cách ly Gamma",
+].join("\n");
+
+test("rule bị cách ly vắng mặt ở cả hai bước; phần loại trừ được gửi kèm", async () => {
+  const sent: string[] = [];
+  const deps = services(
+    createFakeAi({
+      onExtract: (p) => void sent.push(JSON.stringify(p)),
+      onGenerate: (p) => void sent.push(JSON.stringify(p)),
+    }),
+    {
+      // Stands in for the detector so the test needs no attack sentence.
+      guard: (profile) => ({
+        profile,
+        quarantine: (texts) =>
+          texts
+            .filter((item) => item.text.includes("Cách ly"))
+            .map((item) => item.id),
+      }),
+    },
+  );
+  const reviewing = await extract(deps, srs, scopeRules);
+  assert.deepEqual(
+    reviewing.rules.modules.map((module) => module.name),
+    ["Mượn sách"],
+  );
+  await startGeneration(
+    actors.teacher,
+    reviewing.id,
+    { expectedRevision: reviewing.progress.revision },
+    deps,
+  );
+  await drive(reviewing.id, deps);
+  assert.ok(sent.length >= 2);
+  for (const body of sent) {
+    assert.ok(!body.includes("Cách ly"));
+    assert.deepEqual(JSON.parse(body).excluded, ["Báo cáo"]);
+  }
+});

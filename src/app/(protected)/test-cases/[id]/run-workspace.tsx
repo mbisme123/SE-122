@@ -353,6 +353,7 @@ export default function RunWorkspace({
                       {segment.startLine !== null &&
                         ` · dòng ${segment.startLine}–${segment.endLine}`}
                       {segment.quarantined && " · bị cách ly, không gửi đi"}
+                      {segment.excluded && " · rules yêu cầu không viết"}
                     </small>
                   </span>
                 </label>
@@ -366,7 +367,8 @@ export default function RunWorkspace({
             ))}
           </ul>
           <p>
-            Cần khoảng {calls} lượt AI để tách yêu cầu (còn {left}).
+            Sẽ gửi {picked.size}/{run.segments.length} đoạn đã đánh dấu. Cần
+            khoảng {calls} lượt AI để tách yêu cầu (còn {left}).
           </p>
           <button
             type="button"

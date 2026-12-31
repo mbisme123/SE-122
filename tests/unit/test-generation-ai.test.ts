@@ -5,6 +5,7 @@ import { createOpenAiTestGenerationAdapter } from "../../src/modules/test-genera
 const payload = {
   kind: "srs" as const,
   modules: [],
+  excluded: [],
   segments: [{ segmentId: "S001", label: "A", text: "Nội dung" }],
 };
 const answer = (content: unknown, finish = "stop", usage = true) =>
