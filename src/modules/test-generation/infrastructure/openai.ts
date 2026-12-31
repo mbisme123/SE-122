@@ -86,9 +86,9 @@ function requestBody(
     messages: buildTestGenerationPrompt(profile, stage, payload),
     store: false,
     max_completion_tokens: TESTGEN_LIMITS.outputTokens,
-    // Thinking is billed inside that limit; at the default effort it took most
-    // of it and a batch ran past the time limit.
-    reasoning_effort: "low",
+    // Thinking is billed inside that limit and counts against the time limit:
+    // even at "low" real calls ran past it or came back with nothing.
+    reasoning_effort: "none",
     response_format: {
       type: "json_schema",
       json_schema: {
@@ -190,6 +190,10 @@ export function createOpenAiTestGenerationAdapter(options: {
       throw invalid("invalid_json", 200);
     }
     if (!Array.isArray(items)) throw invalid("schema_mismatch", 200);
+    // Seen with a real gateway: the whole budget spent, "stop", and an empty
+    // list. Treated as a cut answer, so that the batch is halved and retried.
+    if (!items.length && outputTokens >= TESTGEN_LIMITS.outputTokens)
+      throw invalid("finish_reason_length", 200);
     return {
       items: items.map((item) => record(item) ?? {}),
       inputTokens,

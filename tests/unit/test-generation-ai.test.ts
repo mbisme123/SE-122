@@ -55,10 +55,27 @@ test("đúng thân yêu cầu và đọc kết quả", async () => {
   assert.equal(body.store, false);
   assert.equal(body.max_completion_tokens, 4096);
   // Thinking tokens come out of the same budget as the answer.
-  assert.equal(body.reasoning_effort, "low");
+  assert.equal(body.reasoning_effort, "none");
   assert.equal(body.tools, undefined);
   assert.equal(body.response_format.json_schema.name, "testgen_requirements");
   assert.equal(body.response_format.json_schema.strict, true);
+});
+
+test("hết ngân sách mà danh sách rỗng là bị cắt", async () => {
+  const empty = (used: number) => () =>
+    Response.json({
+      choices: [
+        {
+          finish_reason: "stop",
+          message: { content: JSON.stringify({ requirements: [] }) },
+        },
+      ],
+      usage: { prompt_tokens: 10, completion_tokens: used },
+    });
+  await assert.rejects(adapter(empty(4096)).ai.extract(payload), {
+    reason: "finish_reason_length",
+  });
+  assert.deepEqual((await adapter(empty(50)).ai.extract(payload)).items, []);
 });
 
 test("quá 12.000 token thì không gọi", async () => {
