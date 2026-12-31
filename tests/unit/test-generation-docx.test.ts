@@ -32,7 +32,14 @@ test("SRS của đồ án: tiêu đề theo tên kiểu, bỏ mục lục, giữ
   assert.deepEqual(scope.missingRefs, []);
   const chosen = segments.filter((s) => scope.selected.includes(s.ref));
   assert.equal(chosen.length, 9, chosen.map((s) => s.label).join("\n"));
-  assert.equal(packSegments(chosen).length, 2);
+  // Small enough that one call can answer for every part it was given: with
+  // 8,000 characters a real call came back with next to nothing.
+  for (const batch of packSegments(chosen))
+    assert.ok(
+      chosen
+        .filter((s) => batch.includes(s.ref))
+        .reduce((sum, s) => sum + s.text.length, 0) <= 4_000,
+    );
   assert.equal(maskSecrets(chosen.map((s) => s.text).join("\n")).count, 0);
 });
 

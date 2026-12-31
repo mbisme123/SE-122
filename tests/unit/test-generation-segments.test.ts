@@ -134,10 +134,10 @@ test("che giá trị bí mật, giữ tên biến và header", () => {
   assert.deepEqual(maskSecrets(names), { text: names, count: 0 });
 });
 
-test("gom lô không quá 8.000 ký tự, giữ thứ tự", () => {
+test("gom lô không quá 4.000 ký tự, giữ thứ tự", () => {
   const segments = Array.from({ length: 7 }, (_, i) => ({
     ...seg("x", `S00${i + 1}`),
-    text: "a".repeat(3000),
+    text: "a".repeat(1500),
   }));
   const batches = packSegments(segments);
   assert.deepEqual(

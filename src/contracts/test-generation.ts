@@ -6,7 +6,7 @@ export const TESTGEN_LIMITS = {
   rulesChars: 8_000,
   rulesItems: 100,
   segmentChars: 4_000,
-  batchChars: 8_000,
+  batchChars: 4_000,
   inputTokens: 12_000,
   outputTokens: 4_096,
   timeoutMs: 90_000,
