@@ -39,7 +39,7 @@ export function packRequirements(
 ): string[][] {
   const size = Math.max(
     1,
-    Math.min(3, Math.floor(10 / maxCasesPerRequirement)),
+    Math.min(3, Math.floor(15 / maxCasesPerRequirement)),
   );
   const batches: string[][] = [];
   for (let start = 0; start < codes.length; start += size)

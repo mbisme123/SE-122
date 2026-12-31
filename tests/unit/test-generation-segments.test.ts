@@ -147,7 +147,8 @@ test("gom lô không quá 4.000 ký tự, giữ thứ tự", () => {
   assert.ok(batches.every((b) => b.length <= 2));
   assert.deepEqual(estimateCalls({ segments }), { extraction: 4 });
   const codes = ["a", "b", "c", "d"];
-  assert.equal(packRequirements(codes, 5)[0]!.length, 2);
+  // A large SRS must still fit in the 60 calls of one run.
+  assert.equal(packRequirements(codes, 5)[0]!.length, 3);
   assert.equal(packRequirements(codes, 8)[0]!.length, 1);
   assert.equal(packRequirements(codes, 3)[0]!.length, 3);
 });
