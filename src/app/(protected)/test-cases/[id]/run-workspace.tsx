@@ -1,10 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  estimateExtractionCalls,
   TECHNIQUE_LABELS,
+  type PlanDto,
   type RequirementDto,
   type RunDetailDto,
   type StepResultDto,
@@ -187,15 +187,49 @@ export default function RunWorkspace({
     );
   };
 
-  const calls = estimateExtractionCalls(
-    run.segments.filter((s) => picked.has(s.ref)).map((s) => s.chars),
-  );
   const chosen = review.filter((r) => r.selected).length;
-  const perCall = Math.max(
-    1,
-    Math.min(3, Math.floor(10 / run.rules.maxCasesPerRequirement)),
-  );
   const left = progress.callLimit - progress.callsUsed;
+  // The server plans with the same code it will run; ask when the choice moves.
+  const planInput =
+    status === "draft"
+      ? JSON.stringify({ segmentRefs: [...picked], items: [] })
+      : status === "reviewing"
+        ? JSON.stringify({
+            segmentRefs: [],
+            items: review.map(({ code, module, statement, selected }) => ({
+              code,
+              module,
+              statement,
+              selected,
+            })),
+          })
+        : "";
+  const [planned, setPlanned] = useState<(PlanDto & { key: string }) | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!planInput) return;
+    let stale = false;
+    const timer = setTimeout(() => {
+      api<PlanDto>(csrf, `${base}/plan`, "POST", JSON.parse(planInput)).then(
+        (plan) => {
+          if (!stale) setPlanned({ ...plan, key: planInput });
+        },
+        // The limit is enforced again when the step starts.
+        () => undefined,
+      );
+    }, 300);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [csrf, base, planInput]);
+  const plan = planned?.key === planInput ? planned : null;
+  const overBudget = !!plan && plan.calls > left;
+  const estimate = plan ? String(plan.calls) : "…";
+  const tooLarge = plan?.oversized
+    ? ` ${plan.oversized} phần quá dài nên sẽ không gửi được.`
+    : "";
   const active = status === "extracting" || status === "generating";
 
   return (
@@ -353,6 +387,7 @@ export default function RunWorkspace({
                       {segment.chars} ký tự
                       {segment.startLine !== null &&
                         ` · dòng ${segment.startLine}–${segment.endLine}`}
+                      {segment.masked > 0 && ` · ${segment.masked} chỗ đã che`}
                       {segment.quarantined && " · bị cách ly, không gửi đi"}
                       {segment.excluded && " · rules yêu cầu không viết"}
                     </small>
@@ -368,13 +403,13 @@ export default function RunWorkspace({
             ))}
           </ul>
           <p>
-            Sẽ gửi {picked.size}/{run.segments.length} đoạn đã đánh dấu. Cần
-            khoảng {calls} lượt AI để tách yêu cầu (còn {left}).
+            Sẽ gửi {picked.size}/{run.segments.length} đoạn đã đánh dấu. Cần{" "}
+            {estimate} lượt AI để tách yêu cầu (còn {left}).{tooLarge}
           </p>
           <button
             type="button"
             className="primary-button"
-            disabled={busy || !picked.size || calls > left}
+            disabled={busy || !picked.size || overBudget}
             onClick={start}
           >
             Bắt đầu tách yêu cầu
@@ -435,8 +470,8 @@ export default function RunWorkspace({
             ))}
           </ul>
           <p>
-            Đã chọn {chosen} yêu cầu, cần khoảng {Math.ceil(chosen / perCall)}{" "}
-            lượt AI (còn {left}).
+            Đã chọn {chosen} yêu cầu, cần {estimate} lượt AI (còn {left}).
+            {tooLarge}
           </p>
           <div className="action-group">
             <button
@@ -450,7 +485,7 @@ export default function RunWorkspace({
             <button
               type="button"
               className="primary-button"
-              disabled={busy || !chosen || Math.ceil(chosen / perCall) > left}
+              disabled={busy || !chosen || overBudget}
               onClick={generate}
             >
               Sinh test case

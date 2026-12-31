@@ -3,7 +3,7 @@
  * knows common shapes only, which the page tells the user. Every pattern is
  * bounded, so the time grows in step with the text.
  */
-const MASK = "[ĐÃ CHE]";
+export const MASK = "[ĐÃ CHE]";
 
 const WHOLE: RegExp[] = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
@@ -58,6 +58,10 @@ const PLACEHOLDER = /^(?:\$\{.*\}|\{\{.*\}\}|%\w+%|\*+|x+)$/i;
 /** user.password or req.body.pass2 is an expression. */
 const DOTTED = /^[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)+$/;
 
+/** ERR_TOKEN_401, ERR401 or auth.error.token_401 name an error. */
+const ERROR_CODE =
+  /^(?:[A-Z]{1,12}\d{1,5}|(?:[A-Z]+|\d+)(?:[_-](?:[A-Z]+|\d+))+|[a-z]+(?:\.[a-z]+(?:_[a-z0-9]+)*)+)$/;
+
 function harmless(key: string, value: string): boolean {
   if (PLACEHOLDER.test(value)) return true;
   if (!NAME_ONLY.test(value)) return false;
@@ -84,6 +88,10 @@ export function maskSecrets(
     return MASK + "\n".repeat(found.split("\n").length - 1);
   };
   let result = text;
+  // Requirements quote error codes after "token:"; a password never does.
+  const skip = (key: string, value: string) =>
+    harmless(key, value) ||
+    (source === "text" && !PASSWORD_KEY.test(key) && ERROR_CODE.test(value));
   for (const pattern of WHOLE) result = result.replace(pattern, hide);
   for (const pattern of [BEARER, URL_PASSWORD, SQL_PASSWORD])
     result = result.replace(pattern, (_found, prefix: string) => {
@@ -117,13 +125,15 @@ export function maskSecrets(
       },
     );
   };
-  replace(NAME_VALUE, harmless);
-  replace(ASSIGNED, harmless);
-  if (source === "yaml") replace(YAML_VALUE, harmless);
+  replace(NAME_VALUE, skip);
+  replace(ASSIGNED, skip);
+  if (source === "yaml") replace(YAML_VALUE, skip);
   replace(
     BARE,
     (key, value) =>
-      !looksSecret(key, value) || (source === "code" && DOTTED.test(value)),
+      skip(key, value) ||
+      !looksSecret(key, value) ||
+      (source === "code" && DOTTED.test(value)),
   );
   return { text: result, count };
 }

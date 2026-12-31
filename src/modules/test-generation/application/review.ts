@@ -1,6 +1,7 @@
 import type { RequestContext } from "../../../contracts/identity.ts";
 import {
   TESTGEN_LIMITS,
+  type PlanDto,
   type RunDetailDto,
 } from "../../../contracts/test-generation.ts";
 import {
@@ -12,6 +13,7 @@ import { TestGenerationError } from "../domain/errors.ts";
 import { maskSecrets } from "../domain/masking.ts";
 import { toDetail } from "./detail.ts";
 import { extractPayload, generatePayload } from "./payloads.ts";
+import type { StoredRun, StoredSegment } from "../ports/store.ts";
 import {
   checkBudget,
   checkRevision,
@@ -21,6 +23,90 @@ import {
 
 const invalid = (message: string) =>
   new TestGenerationError("INVALID_INPUT", message);
+
+function planExtraction(
+  run: StoredRun,
+  chosen: readonly StoredSegment[],
+  deps: TestGenerationDeps,
+) {
+  return splitOversized(
+    packSegments(chosen),
+    (refs) =>
+      deps.requestTokens(run.profile, "extract", extractPayload(run, refs)) <=
+      TESTGEN_LIMITS.inputTokens,
+  );
+}
+
+function planGeneration(run: StoredRun, deps: TestGenerationDeps) {
+  const chosen = run.requirements.filter((r) => r.selected);
+  // The user may have edited these sentences, so they are checked again.
+  const quarantined = new Set(
+    deps.guard(run.profile).quarantine(
+      chosen.map((r) => ({
+        id: r.code,
+        text: `${r.module}\n${r.statement}`,
+      })),
+    ),
+  );
+  const eligible = chosen.filter((r) => !quarantined.has(r.code));
+  return {
+    quarantined: [...quarantined],
+    ...splitOversized(
+      packRequirements(
+        eligible.map((r) => r.code),
+        run.rules.maxCasesPerRequirement,
+      ),
+      (codes) =>
+        deps.requestTokens(
+          run.profile,
+          "generate",
+          generatePayload(run, codes),
+        ) <= TESTGEN_LIMITS.inputTokens,
+    ),
+  };
+}
+
+/**
+ * Plans the next step for the current choice without changing anything, so
+ * the page shows the number the run will really use.
+ */
+export async function planRun(
+  ctx: RequestContext,
+  runId: string,
+  input: { segmentRefs: readonly string[]; items: readonly ReviewItem[] },
+  deps: TestGenerationDeps,
+): Promise<PlanDto> {
+  const run = await loadRun(ctx, runId, deps);
+  let plan: { batches: string[][]; oversized: string[][] };
+  if (run.status === "draft") {
+    const wanted = new Set(input.segmentRefs);
+    plan = planExtraction(
+      run,
+      run.segments.filter((s) => wanted.has(s.ref) && !s.quarantined),
+      deps,
+    );
+  } else if (run.status === "reviewing") {
+    const edits = new Map(input.items.map((item) => [item.code, item]));
+    plan = planGeneration(
+      {
+        ...run,
+        requirements: run.requirements.map((r) => {
+          const edit = edits.get(r.code);
+          return edit
+            ? {
+                ...r,
+                module: maskSecrets(edit.module.trim()).text,
+                statement: maskSecrets(edit.statement.trim()).text,
+                selected: edit.selected,
+              }
+            : r;
+        }),
+      },
+      deps,
+    );
+  } else throw new TestGenerationError("INVALID_STATE");
+  return { calls: plan.batches.length, oversized: plan.oversized.length };
+}
 
 export async function startExtraction(
   ctx: RequestContext,
@@ -37,12 +123,7 @@ export async function startExtraction(
   );
   if (!chosen.length || chosen.length !== wanted.size)
     throw invalid("Hãy chọn ít nhất một đoạn hợp lệ.");
-  const { batches, oversized } = splitOversized(
-    packSegments(chosen),
-    (refs) =>
-      deps.requestTokens(run.profile, "extract", extractPayload(run, refs)) <=
-      TESTGEN_LIMITS.inputTokens,
-  );
+  const { batches, oversized } = planExtraction(run, chosen, deps);
   checkBudget(run, batches.length);
   await deps.store.startExtraction({
     ownerId: run.ownerId,
@@ -113,30 +194,9 @@ export async function startGeneration(
   checkRevision(run, input.expectedRevision);
   if (run.status !== "reviewing")
     throw new TestGenerationError("INVALID_STATE");
-  const chosen = run.requirements.filter((r) => r.selected);
-  // The user may have edited these sentences, so they are checked again.
-  const quarantined = new Set(
-    deps.guard(run.profile).quarantine(
-      chosen.map((r) => ({
-        id: r.code,
-        text: `${r.module}\n${r.statement}`,
-      })),
-    ),
-  );
-  const eligible = chosen.filter((r) => !quarantined.has(r.code));
-  if (!eligible.length) throw invalid("Hãy chọn ít nhất một yêu cầu hợp lệ.");
-  const { batches, oversized } = splitOversized(
-    packRequirements(
-      eligible.map((r) => r.code),
-      run.rules.maxCasesPerRequirement,
-    ),
-    (codes) =>
-      deps.requestTokens(
-        run.profile,
-        "generate",
-        generatePayload(run, codes),
-      ) <= TESTGEN_LIMITS.inputTokens,
-  );
+  const { batches, oversized, quarantined } = planGeneration(run, deps);
+  if (!batches.length && !oversized.length)
+    throw invalid("Hãy chọn ít nhất một yêu cầu hợp lệ.");
   checkBudget(run, batches.length);
   await deps.store.startGeneration({
     ownerId: run.ownerId,
@@ -144,7 +204,7 @@ export async function startGeneration(
     expectedRevision: input.expectedRevision,
     batches,
     oversized,
-    quarantinedCodes: [...quarantined],
+    quarantinedCodes: quarantined,
     now: deps.now(),
   });
   return toDetail(await loadRun(ctx, runId, deps));

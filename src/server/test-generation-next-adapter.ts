@@ -20,6 +20,7 @@ import {
   exportWorkbook,
   getRun,
   listRuns,
+  planRun,
   retryFailed,
   runStep,
   saveReview,
@@ -239,6 +240,49 @@ export const runDelete = (
     return { deleted: true };
   });
 
+function reviewItem(item: unknown) {
+  if (
+    !isObject(item) ||
+    Object.keys(item).sort().join() !== "code,module,selected,statement" ||
+    typeof item.code !== "string" ||
+    typeof item.module !== "string" ||
+    typeof item.statement !== "string" ||
+    typeof item.selected !== "boolean"
+  )
+    throw invalid();
+  return {
+    code: item.code,
+    module: item.module,
+    statement: item.statement,
+    selected: item.selected,
+  };
+}
+
+function refList(value: unknown): string[] {
+  if (!Array.isArray(value) || !value.every((ref) => typeof ref === "string"))
+    throw invalid();
+  return value;
+}
+
+export const planPost = (
+  request: NextRequest,
+  id: string,
+  services?: Services,
+) =>
+  handle(request, true, async (ctx) => {
+    const body = await readJson(request, ["items", "segmentRefs"]);
+    if (!Array.isArray(body.items)) throw invalid();
+    return planRun(
+      ctx,
+      id,
+      {
+        segmentRefs: refList(body.segmentRefs),
+        items: body.items.map(reviewItem),
+      },
+      services,
+    );
+  });
+
 export const extractionPost = (
   request: NextRequest,
   id: string,
@@ -246,15 +290,12 @@ export const extractionPost = (
 ) =>
   handle(request, true, async (ctx) => {
     const body = await readJson(request, ["expectedRevision", "segmentRefs"]);
-    const refs = body.segmentRefs;
-    if (!Array.isArray(refs) || !refs.every((ref) => typeof ref === "string"))
-      throw invalid();
     return startExtraction(
       ctx,
       id,
       {
         expectedRevision: revision(body.expectedRevision),
-        segmentRefs: refs,
+        segmentRefs: refList(body.segmentRefs),
       },
       services,
     );
@@ -274,23 +315,7 @@ export const requirementsPatch = (
   handle(request, true, async (ctx) => {
     const body = await readJson(request, ["expectedRevision", "items"]);
     if (!Array.isArray(body.items)) throw invalid();
-    const items = body.items.map((item: unknown) => {
-      if (
-        !isObject(item) ||
-        Object.keys(item).sort().join() !== "code,module,selected,statement" ||
-        typeof item.code !== "string" ||
-        typeof item.module !== "string" ||
-        typeof item.statement !== "string" ||
-        typeof item.selected !== "boolean"
-      )
-        throw invalid();
-      return {
-        code: item.code,
-        module: item.module,
-        statement: item.statement,
-        selected: item.selected,
-      };
-    });
+    const items = body.items.map(reviewItem);
     return saveReview(
       ctx,
       id,

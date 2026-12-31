@@ -154,3 +154,41 @@ test("file bất thường được đọc hoặc từ chối trong vài giây",
     assert.ok(Date.now() - started < 5000, `${name}: ${Date.now() - started}`);
   }
 });
+
+const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const STRICT = "http://purl.oclc.org/ooxml/wordprocessingml/main";
+
+test("phần tử Word được nhận theo namespace, không theo tiền tố", () => {
+  for (const uri of [W, STRICT])
+    for (const prefix of ["x", ""]) {
+      const q = (name: string) => (prefix ? `${prefix}:${name}` : name);
+      // Attributes never take the default namespace, so they need a prefix.
+      const a = (name: string) => `${prefix || "w"}:${name}`;
+      const ns = prefix
+        ? `xmlns:${prefix}="${uri}"`
+        : `xmlns="${uri}" xmlns:w="${uri}"`;
+      const lines = readDocx(
+        docx(
+          `<${q("document")} ${ns}><${q("body")}><${q("p")}><${q("pPr")}><${q("pStyle")} ${a("val")}="H"/></${q("pPr")}><${q("r")}><${q("t")}>Tiêu đề</${q("t")}></${q("r")}><${q("r")}><${q("rPr")}><${q("vanish")}/></${q("rPr")}><${q("t")}>AN</${q("t")}></${q("r")}></${q("p")}></${q("body")}></${q("document")}>`,
+          `<${q("styles")} ${ns}><${q("style")} ${a("styleId")}="H"><${q("name")} ${a("val")}="heading 1"/></${q("style")}></${q("styles")}>`,
+        ),
+      );
+      assert.deepEqual(
+        lines.map((line) => [line.text, line.hidden, line.headingLevel]),
+        [["Tiêu đề", "AN", 1]],
+        `${uri} ${prefix}`,
+      );
+    }
+});
+
+test("tiền tố w trỏ tới namespace khác thì không phải chữ của Word", () => {
+  const lines = readDocx(
+    docx(
+      `<d:document xmlns:d="${W}" xmlns:w="urn:khac"><d:body><d:p><d:r><d:t>Chữ thật</d:t></d:r></d:p><w:p><w:r><w:t>KHAC</w:t></w:r></w:p></d:body></d:document>`,
+    ),
+  );
+  assert.deepEqual(
+    lines.map((line) => line.text),
+    ["Chữ thật"],
+  );
+});

@@ -6,7 +6,7 @@ import {
   type TestCaseDto,
   type UncoveredReason,
 } from "../../../contracts/test-generation.ts";
-import { packSegments } from "../domain/batches.ts";
+import { MASK } from "../domain/masking.ts";
 import { effectiveRules } from "../domain/rules-file.ts";
 import { matchScope } from "../domain/segments.ts";
 import { plain } from "../domain/text.ts";
@@ -168,6 +168,7 @@ export function toDetail(run: StoredRun): RunDetailDto {
             : s.text,
       selected: s.selected,
       quarantined: s.quarantined,
+      masked: s.text.split(MASK).length - 1,
       excluded: excluded.has(s.ref),
       startLine: s.startLine,
       endLine: s.endLine,
@@ -175,9 +176,6 @@ export function toDetail(run: StoredRun): RunDetailDto {
     })),
     quarantinedRuleIds: run.quarantinedRuleIds,
     skipped: run.skipped,
-    extractionCalls: packSegments(
-      run.segments.filter((s) => s.selected && !s.quarantined),
-    ).length,
     failures: [...failures].map(([errorCode, count]) => ({ errorCode, count })),
     requirements: run.requirements.map((r) => ({
       code: r.code,

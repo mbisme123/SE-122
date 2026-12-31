@@ -6,12 +6,13 @@ import {
   type RunSummaryDto,
 } from "../../../contracts/test-generation.ts";
 import { TestGenerationError } from "../domain/errors.ts";
-import { maskSecrets } from "../domain/masking.ts";
+import { MASK, maskSecrets } from "../domain/masking.ts";
 import { effectiveRules, parseRulesFile } from "../domain/rules-file.ts";
 import {
   matchScope,
   segmentCode,
   segmentSource,
+  type Segment,
   type SourceLine,
 } from "../domain/segments.ts";
 import type { UploadedFile } from "../ports/reader.ts";
@@ -38,6 +39,33 @@ function maskLines(
     })),
     count: text.count + hidden.count,
   };
+}
+
+/** Says where, so a value that was part of a requirement is noticed. */
+function maskedWarning(
+  count: number,
+  segments: readonly Segment[],
+  lines: readonly SourceLine[],
+): string {
+  const places = segments
+    .filter((s) => `${s.text}\n${s.hiddenText}`.includes(MASK))
+    .map((s) => {
+      const numbers = lines
+        .filter(
+          (line) =>
+            line.line !== null &&
+            s.startLine !== null &&
+            line.line >= s.startLine &&
+            line.line <= s.endLine! &&
+            line.text.includes(MASK),
+        )
+        .map((line) => line.line);
+      return numbers.length
+        ? `${s.label} (dòng ${numbers.slice(0, 10).join(", ")})`
+        : s.label;
+    });
+  const more = places.length > 5 ? ` và ${places.length - 5} đoạn khác` : "";
+  return `Đã che ${count} giá trị trông giống khóa bí mật, ở: ${places.slice(0, 5).join("; ")}${more}. Hãy mở các đoạn đó trước khi gửi; nếu chữ bị che là một phần của yêu cầu thì sửa tài liệu rồi tải lại.`;
 }
 
 export async function createRun(
@@ -116,7 +144,12 @@ export async function createRun(
       `Đã chọn sẵn ${selected.size}/${segments.length} đoạn theo phạm vi trong rules; hãy kiểm danh sách trước khi gửi.`,
     );
   if (masked.count)
-    warnings.push(`Đã che ${masked.count} giá trị trông giống khóa bí mật.`);
+    warnings.push(maskedWarning(masked.count, segments, masked.lines));
+  const maskedRules = rules.items.filter((item) => item.text.includes(MASK));
+  if (maskedRules.length)
+    warnings.push(
+      `Đã che giá trị trong quy tắc ${maskedRules.map((item) => item.id).join(", ")}.`,
+    );
   const hiddenCut = segments.filter((s) => s.hiddenCut).length;
   if (hiddenCut)
     warnings.push(

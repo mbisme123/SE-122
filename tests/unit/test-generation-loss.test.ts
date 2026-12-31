@@ -111,3 +111,31 @@ test("trường quá dài bị cắt thì nêu rõ; case khác kết quả đư�
   assert.ok(cut.statement.length <= 1000);
   assert.match(cut.statement, /đã cắt vì quá dài/);
 });
+
+test("hai case chỉ khác điều kiện trước đều được giữ", () => {
+  const base = {
+    requirementId: "YC-001",
+    title: "Tên",
+    technique: "boundary",
+    ruleIds: [],
+    preconditions: "Thẻ còn hạn",
+    steps: ["Mượn"],
+    testData: "1",
+    expected: "Được",
+    note: "",
+    quote: "Trường này bắt buộc",
+  };
+  const result = acceptCases(
+    [base, { ...base, preconditions: "Thẻ hết hạn" }, base],
+    {
+      requirements: [{ code: "YC-001", segmentRef: "S001" }],
+      segments,
+      ruleIds: [],
+      techniques: ["boundary"],
+      maxCasesPerRequirement: 5,
+    },
+    "B3",
+  );
+  assert.equal(result.accepted.length, 2);
+  assert.equal(result.rejected.duplicate, 1);
+});

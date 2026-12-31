@@ -1,7 +1,11 @@
 import { TestGenerationError } from "../domain/errors.ts";
 import type { SourceLine } from "../domain/segments.ts";
 import { readZip } from "./safe-zip.ts";
-import { readXml } from "./xml.ts";
+import { readXml, type XmlToken } from "./xml.ts";
+
+const damaged = (): never => {
+  throw new TestGenerationError("UNSUPPORTED_FILE", "File Word bị hỏng.");
+};
 
 const DOCUMENT = "word/document.xml";
 const STYLES = "word/styles.xml";
@@ -50,7 +54,7 @@ function readStyles(xml: string | null): Styles {
   let current: Raw | undefined;
   let ignored = 0;
   let inDefaults = false;
-  for (const token of xml === null ? [] : readXml(xml)) {
+  for (const token of xml === null ? [] : wordTokens(xml)) {
     if ("text" in token) continue;
     const { tag, open, close, attributes } = token;
     // Paragraph mark and table formatting say nothing about the text.
@@ -87,8 +91,7 @@ function readStyles(xml: string | null): Styles {
     let hidden: boolean | undefined;
     let item: Raw | undefined = style;
     for (let depth = 0; item; depth++) {
-      if (depth >= MAX_CHAIN)
-        throw new TestGenerationError("UNSUPPORTED_FILE", "File Word bị hỏng.");
+      if (depth >= MAX_CHAIN) damaged();
       const level = /^heading ([1-9])$/i.exec(item.name);
       if (level && heading === null) heading = Number(level[1]);
       hidden ??= item.hidden;
@@ -104,6 +107,62 @@ function readStyles(xml: string | null): Styles {
 }
 
 type Paragraph = { visible: string; hidden: string; style: string };
+
+/** Elements are known by namespace; the prefix is the writer's choice. */
+const PREFIXES: Record<string, string> = {
+  "http://schemas.openxmlformats.org/wordprocessingml/2006/main": "w",
+  "http://purl.oclc.org/ooxml/wordprocessingml/main": "w",
+  "http://schemas.openxmlformats.org/markup-compatibility/2006": "mc",
+};
+/** A real part declares a few dozen; more would make every element costly. */
+const MAX_NAMESPACES = 200;
+
+/** readXml with Word's own names rewritten to "w:" and "mc:". */
+function* wordTokens(xml: string): Generator<XmlToken> {
+  const scopes: ReadonlyMap<string, string>[] = [new Map()];
+  for (const token of readXml(xml)) {
+    if ("text" in token) {
+      yield token;
+      continue;
+    }
+    let scope = scopes.at(-1)!;
+    if (token.open) {
+      let declared: Map<string, string> | undefined;
+      for (const [name, uri] of token.attributes)
+        if (name === "xmlns" || name.startsWith("xmlns:")) {
+          declared ??= new Map(scope);
+          declared.set(name.slice(6), uri);
+          if (declared.size > MAX_NAMESPACES) damaged();
+        }
+      scope = declared ?? scope;
+      scopes.push(scope);
+    }
+    const known = (name: string, element: boolean) => {
+      const colon = name.indexOf(":");
+      // An attribute without a prefix is in no namespace.
+      if (colon < 0 && !element) return name;
+      const prefix = name.slice(0, Math.max(0, colon));
+      const uri = scope.get(prefix);
+      if (uri === undefined) return name;
+      const canonical = PREFIXES[uri];
+      if (canonical) return `${canonical}:${name.slice(colon + 1)}`;
+      return prefix === "w" || prefix === "mc" ? `other-${name}` : name;
+    };
+    yield {
+      ...token,
+      tag: known(token.tag, true),
+      attributes: token.attributes.size
+        ? new Map(
+            [...token.attributes].map(([name, value]) => [
+              known(name, false),
+              value,
+            ]),
+          )
+        : token.attributes,
+    };
+    if (token.close) scopes.pop();
+  }
+}
 
 /** Removed, duplicated or former content that a reader never sees as text. */
 const IGNORED = new Set([
@@ -159,7 +218,7 @@ function readBody(xml: string, styles: Styles): SourceLine[] {
     else paragraph.visible += value;
   };
 
-  for (const token of readXml(xml)) {
+  for (const token of wordTokens(xml)) {
     if ("text" in token) {
       if (inText && !skipping) append(token.text);
       continue;

@@ -13,6 +13,7 @@ import {
   exportRun,
   getRun as getRunUseCase,
   listRuns as listRunsUseCase,
+  planRun as planRunUseCase,
   retryFailed as retryFailedUseCase,
   runStep as runStepUseCase,
   saveReview as saveReviewUseCase,
@@ -72,6 +73,12 @@ export const deleteRun = (
   runId: string,
   services?: Services,
 ) => deleteRunUseCase(ctx, runId, createTestGenerationServices(services));
+export const planRun = (
+  ctx: RequestContext,
+  runId: string,
+  input: { segmentRefs: string[]; items: ReviewItem[] },
+  services?: Services,
+) => planRunUseCase(ctx, runId, input, createTestGenerationServices(services));
 export const startExtraction = (
   ctx: RequestContext,
   runId: string,

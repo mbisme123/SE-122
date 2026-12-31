@@ -173,7 +173,14 @@ export function acceptCases(
       .map((step) => fit(step, 1000, "các bước", cuts));
     const expected = fit(item.expected, 2000, "kết quả mong đợi", cuts);
     const testData = fit(item.testData, 2000, "dữ liệu thử", cuts);
-    const key = [item.requirementId, title, testData, expected, ...steps]
+    const key = [
+      item.requirementId,
+      title,
+      tidy(item.preconditions),
+      testData,
+      expected,
+      ...steps,
+    ]
       .map(plain)
       .join("\n");
     const count = counts.get(item.requirementId) ?? 0;

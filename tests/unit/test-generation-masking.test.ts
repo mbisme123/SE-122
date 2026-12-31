@@ -103,3 +103,22 @@ test("che bí mật không bị treo ở cỡ file lớn nhất", () => {
     assert.ok(Date.now() - started < 4000, unit);
   }
 });
+
+test("mã lỗi viết sau nhãn token là yêu cầu, không phải bí mật", () => {
+  for (const text of [
+    "Token: ERR_TOKEN_401",
+    "token: AUTH-401-EXPIRED",
+    'API key: "INVALID_API_KEY_2"',
+    "Mã lỗi token = ERR401",
+    "token: auth.error.token_401",
+    "Secret: E_SECRET_07.",
+  ])
+    assert.equal(maskSecrets(text).text, text, text);
+  // A password field hides them, and so does a value with mixed groups.
+  for (const text of [
+    "password: ERR_TOKEN_401",
+    "token: A7F3-K9Q2-M4X8",
+    'token = "Zq7vT2mK9xLp"',
+  ])
+    assert.equal(maskSecrets(text).count, 1, text);
+});

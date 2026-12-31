@@ -38,6 +38,7 @@ export type {
 export type { TestGenerationDeps } from "./application/shared.ts";
 export { createRun, getRun, listRuns, deleteRun } from "./application/runs.ts";
 export {
+  planRun,
   startExtraction,
   saveReview,
   startGeneration,

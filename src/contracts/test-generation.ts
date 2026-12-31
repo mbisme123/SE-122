@@ -87,20 +87,6 @@ export type UncoveredReason =
   | "none_returned"
   | "pending";
 
-/** Same greedy packing as the server, which the page uses for its estimate. */
-export function estimateExtractionCalls(sizes: readonly number[]): number {
-  let calls = 0;
-  let chars = 0;
-  for (const size of sizes) {
-    if (!calls || chars + size > TESTGEN_LIMITS.batchChars) {
-      calls++;
-      chars = 0;
-    }
-    chars += size;
-  }
-  return calls;
-}
-
 export type SegmentGapReason =
   "extract_failed" | "no_budget" | "quarantined" | "pending";
 
@@ -112,6 +98,8 @@ export type SegmentDto = {
   preview: string | null;
   selected: boolean;
   quarantined: boolean;
+  /** Values hidden in this part. */
+  masked: number;
   /** The rules say not to write for this part. */
   excluded: boolean;
   startLine: number | null;
@@ -172,7 +160,6 @@ export type RunDetailDto = RunSummaryDto & {
   segments: SegmentDto[];
   quarantinedRuleIds: string[];
   skipped: { path: string; reason: string }[];
-  extractionCalls: number;
   failures: { errorCode: string; count: number }[];
   requirements: RequirementDto[];
   cases: TestCaseDto[];
@@ -186,6 +173,9 @@ export type RunDetailDto = RunSummaryDto & {
     rejected: Record<string, number>;
   };
 };
+/** How many calls the next step will take, from the same planner. */
+export type PlanDto = { calls: number; oversized: number };
+
 export type StepResultDto = {
   state: "progress" | "busy" | "finished";
   stop: boolean;

@@ -15,6 +15,7 @@ import {
   exportRun,
   getRun,
   listRuns,
+  planRun,
   retryFailed,
   runStep,
   saveReview,
@@ -286,7 +287,7 @@ test("lỗi AI: tiếp tục, dừng, thử lại, chia đôi", async () => {
     { source: file("s.md", long), rules: file("r.md", "- Hộp đen") },
     deps,
   );
-  assert.ok(draft.extractionCalls >= 2);
+  assert.ok(draft.segments.length >= 3);
   const started = await startExtraction(
     actors.teacher,
     draft.id,
@@ -614,4 +615,82 @@ test("chia lô ở lượt cuối cùng thì chốt kết quả một phần kè
   assert.ok(
     done.coverage.uncovered.every((item) => item.reason === "no_budget"),
   );
+});
+
+test("cảnh báo che bí mật nêu đúng chỗ bị che", async () => {
+  const draft = await createRun(
+    actors.teacher,
+    {
+      source: file(
+        "s.md",
+        "# Đăng nhập\n\nNội dung.\n\n# Cấu hình\n\nmật khẩu: Zq7vT2mK9xLp",
+      ),
+      rules: file("r.md", "- Hộp đen\n- token = 'Zq7vT2mK9xLp'"),
+    },
+    services(),
+  );
+  const warnings = draft.warnings.join("\n");
+  assert.match(warnings, /che 1 giá trị.*Cấu hình.*dòng 7/);
+  assert.match(warnings, /quy tắc QT-02/);
+  assert.deepEqual(
+    draft.segments.map((s) => s.masked),
+    [0, 1],
+  );
+});
+
+test("số lượt ước tính bằng đúng số lô sẽ tạo", async () => {
+  const deps = services();
+  const long = (title: string) =>
+    `# ${title}\n\n${`Người đọc được xem ${title} đầy đủ. `.repeat(95)}`;
+  const draft = await createRun(
+    actors.teacher,
+    {
+      source: file(
+        "s.md",
+        `${long("Mượn sách")}\n\n${long("Trả sách")}\n\n${long("Gia hạn")}`,
+      ),
+      rules: file("r.md", requirementRules),
+    },
+    deps,
+  );
+  const segmentRefs = draft.segments.map((s) => s.ref);
+  const first = await planRun(
+    actors.teacher,
+    draft.id,
+    { segmentRefs, items: [] },
+    deps,
+  );
+  const started = await startExtraction(
+    actors.teacher,
+    draft.id,
+    { expectedRevision: draft.progress.revision, segmentRefs },
+    deps,
+  );
+  assert.equal(first.calls, started.progress.totalBatches);
+  await drive(draft.id, deps);
+  const reviewing = await getRun(actors.teacher, draft.id, deps);
+  const second = await planRun(
+    actors.teacher,
+    draft.id,
+    {
+      segmentRefs: [],
+      items: reviewing.requirements.map(
+        ({ code, module, statement, selected }) => ({
+          code,
+          module,
+          statement,
+          selected,
+        }),
+      ),
+    },
+    deps,
+  );
+  const generating = await startGeneration(
+    actors.teacher,
+    draft.id,
+    { expectedRevision: reviewing.progress.revision },
+    deps,
+  );
+  assert.equal(second.calls, generating.progress.totalBatches);
+  assert.ok(second.calls > 1, "three per batch would have said one");
 });

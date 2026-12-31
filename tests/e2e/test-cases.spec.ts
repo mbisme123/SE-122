@@ -72,6 +72,8 @@ test("upload, choose, review and generate test cases", async ({
     await page
       .getByRole("button", { name: "Chọn tất cả", exact: true })
       .click();
+    // The number of calls comes from the server's own planner.
+    await expect(page.getByText(/Cần \d+ lượt AI để tách/)).toBeVisible();
     await page.getByRole("button", { name: "Bắt đầu tách yêu cầu" }).click();
     await expect(
       page.getByRole("heading", { name: "Duyệt yêu cầu" }),
@@ -112,7 +114,11 @@ test("upload, choose, review and generate test cases", async ({
       .locator('input[name="rules"]')
       .setInputFiles("tests/fixtures/testgen/rules-tu-do.txt");
     await page.getByRole("button", { name: "Tải lên" }).click();
-    await expect(page.getByText(/muon-sach\.ts:1-\d+/)).toBeVisible();
+    await expect(page.getByText(/muon-sach\.ts:1-\d+.*ký tự/)).toBeVisible();
+    // The warning says where something was hidden.
+    await expect(
+      page.getByText(/khóa bí mật, ở: muon-sach\.ts:/),
+    ).toBeVisible();
     await expect(page.getByText(/kể cả khi mã sai/).first()).toBeVisible();
     // What will be sent can be read first, with the secret already hidden.
     await page.getByText("Xem nội dung sẽ gửi").first().click();
