@@ -74,7 +74,7 @@ export type ClaimedBatch = {
 export type Claim =
   | { state: "claimed"; batch: ClaimedBatch }
   | { state: "busy" }
-  | { state: "finished" };
+  | { state: "finished"; exhausted?: "call_limit" | "total_limit" };
 export type BatchOutcome = {
   inputTokens: number;
   outputTokens: number;
@@ -121,6 +121,7 @@ export type TestGenerationStore = {
     runId: string;
     now: Date;
     dailyLimit: number;
+    totalLimit: number | null;
   }): Promise<Claim>;
   /** false: the batch was taken over, so this answer is dropped. */
   completeBatch(input: {

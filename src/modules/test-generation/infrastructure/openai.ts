@@ -1,5 +1,4 @@
 import {
-  estimateOpenAiPromptTokens,
   GenerationError,
   httpGenerationError,
   validateOpenAiBaseUrl,
@@ -69,6 +68,13 @@ const tokens = (value: unknown): value is number =>
 const invalid = (reason: GenerationErrorReason, httpStatus?: number) =>
   new GenerationError("GENERATION_INVALID_RESPONSE", { reason, httpStatus });
 
+/**
+ * Counts the whole request, envelope and schema included, at two bytes a
+ * token: deliberately high, so that the input limit also bounds the price.
+ */
+const requestTokens = (body: string) =>
+  Math.ceil(new TextEncoder().encode(body).length / 2) + 64;
+
 export function createOpenAiTestGenerationAdapter(options: {
   endpoint: string;
   apiKey: string;
@@ -91,11 +97,18 @@ export function createOpenAiTestGenerationAdapter(options: {
     schema: unknown,
     key: string,
   ): Promise<AiResult<Record_>> {
-    const messages = buildTestGenerationPrompt(options.profile, stage, payload);
-    const size = estimateOpenAiPromptTokens(
-      messages.map((message) => message.content).join("\n"),
-    );
-    if (size > TESTGEN_LIMITS.inputTokens) throw invalid("invalid_request");
+    const body = JSON.stringify({
+      model: modelId,
+      messages: buildTestGenerationPrompt(options.profile, stage, payload),
+      store: false,
+      max_completion_tokens: TESTGEN_LIMITS.outputTokens,
+      response_format: {
+        type: "json_schema",
+        json_schema: { name, strict: true, schema },
+      },
+    });
+    if (requestTokens(body) > TESTGEN_LIMITS.inputTokens)
+      throw invalid("invalid_request");
     const signal = AbortSignal.timeout(timeoutMs);
     let response: Response;
     try {
@@ -105,16 +118,7 @@ export function createOpenAiTestGenerationAdapter(options: {
           "content-type": "application/json",
           authorization: `Bearer ${options.apiKey}`,
         },
-        body: JSON.stringify({
-          model: modelId,
-          messages,
-          store: false,
-          max_completion_tokens: TESTGEN_LIMITS.outputTokens,
-          response_format: {
-            type: "json_schema",
-            json_schema: { name, strict: true, schema },
-          },
-        }),
+        body,
         signal,
       });
     } catch {

@@ -58,10 +58,16 @@ export async function runStep(
       runId,
       now: deps.now(),
       dailyLimit: deps.dailyLimit,
+      totalLimit: deps.totalLimit,
     });
     if (claim.state === "busy") return done("busy", null, false);
     if (claim.state === "finished")
-      return done("finished", null, true, await loadRun(ctx, runId, deps));
+      return done(
+        "finished",
+        claim.exhausted ?? null,
+        true,
+        await loadRun(ctx, runId, deps),
+      );
 
     const { batch } = claim;
     let errorCode: string | null = null;

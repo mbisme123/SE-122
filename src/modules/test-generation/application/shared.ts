@@ -16,6 +16,8 @@ export type TestGenerationDeps = {
   ai(profile: TestGenProfile): TestGenerationAi;
   permits: { acquire(): (() => void) | null };
   dailyLimit: number;
+  /** Cap on all calls ever kept in the database; null when not set. */
+  totalLimit: number | null;
   now(): Date;
 };
 

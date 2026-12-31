@@ -73,6 +73,7 @@ const services = (
   ai: () => ai,
   permits: new GenerationPermitPool(),
   dailyLimit: 100_000,
+  totalLimit: null,
   now: () => new Date(),
   ...overrides,
 });

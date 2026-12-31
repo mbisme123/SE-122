@@ -87,7 +87,13 @@ test("kho lưu sinh test case: tranh chấp, trần lượt, quyền sở hữu,
     await store.startExtraction({ ...start, expectedRevision: 1 });
 
     const claim = (at = now, dailyLimit = 100) =>
-      store.claimBatch({ ownerId: owner, runId, now: at, dailyLimit });
+      store.claimBatch({
+        ownerId: owner,
+        runId,
+        now: at,
+        dailyLimit,
+        totalLimit: null,
+      });
     await assert.rejects(claim(now, 0), { code: "DAILY_LIMIT" });
     const [first, second] = await Promise.all([claim(), claim()]);
     assert.deepEqual([first.state, second.state].sort(), ["busy", "claimed"]);
@@ -153,8 +159,16 @@ test("kho lưu sinh test case: tranh chấp, trần lượt, quyền sở hữu,
       errorCode: "timeout",
       now,
     });
-    await assert.rejects(claim(later(202_000)), { code: "CALL_LIMIT" });
+    // Out of calls: what is waiting fails with a reason and the stage ends.
+    assert.deepEqual(await claim(later(202_000)), {
+      state: "finished",
+      exhausted: "call_limit",
+    });
     assert.equal((await run()).callsUsed, 4);
+    assert.equal((await run()).status, "reviewing");
+    assert.ok(
+      (await run()).batches.some((batch) => batch.errorCode === "call_limit"),
+    );
     assert.equal((await run()).requirements[0]!.code, "YC-001");
     assert.deepEqual((await run()).rejected, { duplicate: 1 });
 
@@ -181,6 +195,40 @@ test("kho lưu sinh test case: tranh chấp, trần lượt, quyền sở hữu,
       assert.equal(left.rowCount, 0);
     }
     assert.equal(await usage(), 4);
+
+    // The total limit counts every day and every run, and two runs
+    // claiming at once cannot both take the last call.
+    const used = async () =>
+      Number(
+        (
+          await admin.query<{ calls: string }>(
+            "SELECT coalesce(sum(calls), 0) AS calls FROM public.testgen_daily_usage",
+          )
+        ).rows[0]!.calls,
+      );
+    const startRun = async () => {
+      const id = await store.createRun(input);
+      await store.startExtraction({ ...start, runId: id, expectedRevision: 1 });
+      return id;
+    };
+    const runs = [await startRun(), await startRun()];
+    const totalLimit = (await used()) + 1;
+    const claims = await Promise.all(
+      runs.map((id, index) =>
+        store.claimBatch({
+          ownerId: owner,
+          runId: id,
+          now: new Date(Date.UTC(2001, 2, 1 + index)),
+          dailyLimit: 100,
+          totalLimit,
+        }),
+      ),
+    );
+    assert.deepEqual(claims.map((claim) => claim.state).sort(), [
+      "claimed",
+      "finished",
+    ]);
+    assert.equal(await used(), totalLimit);
   } finally {
     await runtime.end();
     await admin.query(

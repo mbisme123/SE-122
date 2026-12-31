@@ -361,11 +361,28 @@ export function createPostgresTestGenerationStore(
           await finishStage(client, input.runId, input.now);
           return { state: "finished" as const };
         }
-        if (run.calls_used >= run.call_limit)
-          throw new TestGenerationError(
-            "CALL_LIMIT",
-            "Lượt chạy này đã dùng hết số lượt AI cho phép.",
+        let exhausted: "call_limit" | "total_limit" | null = null;
+        if (run.calls_used >= run.call_limit) exhausted = "call_limit";
+        else if (input.totalLimit !== null) {
+          // Held until commit, so two runs cannot both take the last call.
+          await client.query(
+            "SELECT pg_advisory_xact_lock(hashtext('public.testgen_daily_usage'))",
           );
+          const used = await client.query<{ calls: string }>(
+            "SELECT coalesce(sum(calls), 0) AS calls FROM public.testgen_daily_usage",
+          );
+          if (Number(used.rows[0]!.calls) >= input.totalLimit)
+            exhausted = "total_limit";
+        }
+        if (exhausted) {
+          // Neither limit comes back by waiting: keep what is done, say why.
+          await client.query(
+            "UPDATE public.testgen_batches SET status = 'failed', error_code = $3, finished_at = $4 WHERE run_id = $1 AND stage = $2 AND status IN ('pending','running')",
+            [input.runId, stage, exhausted, input.now],
+          );
+          await finishStage(client, input.runId, input.now);
+          return { state: "finished" as const, exhausted };
+        }
         const counted = await client.query(
           `INSERT INTO public.testgen_daily_usage (day, calls)
            SELECT ($1::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, 1 WHERE $2::int > 0

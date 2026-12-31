@@ -12,6 +12,7 @@ export type ExportSheet = {
 
 const REASONS = {
   batch_failed: "Lô sinh bị lỗi",
+  no_budget: "Hết lượt AI cho phép",
   rejected: "Test case không đạt kiểm tra",
   quarantined: "Bị cách ly",
   none_returned: "AI không trả test case",

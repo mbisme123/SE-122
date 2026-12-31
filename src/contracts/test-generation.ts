@@ -79,7 +79,12 @@ export type SourceKind = "srs" | "code";
 export type RunStatus =
   "draft" | "extracting" | "reviewing" | "generating" | "completed";
 export type UncoveredReason =
-  "batch_failed" | "rejected" | "quarantined" | "none_returned" | "pending";
+  | "batch_failed"
+  | "no_budget"
+  | "rejected"
+  | "quarantined"
+  | "none_returned"
+  | "pending";
 
 /** Same greedy packing as the server, which the page uses for its estimate. */
 export function estimateExtractionCalls(sizes: readonly number[]): number {

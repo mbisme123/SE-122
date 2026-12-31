@@ -1,5 +1,4 @@
 import "server-only";
-import { TESTGEN_LIMITS } from "../../contracts/test-generation.ts";
 import type { RequestContext } from "../../contracts/identity.ts";
 import { getTestGenerationAi } from "../../modules/test-generation/infrastructure/openai.ts";
 import { writeXlsx } from "../../modules/test-generation/infrastructure/xlsx-writer.ts";
@@ -21,22 +20,17 @@ import {
   type UploadedFile,
 } from "../../modules/test-generation/public.ts";
 import { getPool } from "../db/pool.ts";
+import { readTestGenerationLimits } from "./test-generation-limits.ts";
 import {
   createTestGenerationGuard,
   readTestGenerationProfile,
 } from "../defenses/test-generation.ts";
 import { productionGenerationPermits } from "../generation-permits.ts";
 
-function dailyLimit(raw: string | undefined): number {
-  const value = Number(raw?.trim() || TESTGEN_LIMITS.callsPerDay);
-  if (!Number.isSafeInteger(value) || value < 0)
-    throw new Error("Invalid DOAN2_TESTGEN_DAILY_CALLS");
-  return value;
-}
-
 export function createTestGenerationServices(
   overrides: Partial<TestGenerationDeps> = {},
 ): TestGenerationDeps {
+  const limits = readTestGenerationLimits();
   return {
     store:
       overrides.store ?? createPostgresTestGenerationStore(() => getPool()),
@@ -48,8 +42,9 @@ export function createTestGenerationServices(
     guard: overrides.guard ?? createTestGenerationGuard,
     ai: overrides.ai ?? ((profile) => getTestGenerationAi(profile)),
     permits: overrides.permits ?? productionGenerationPermits,
-    dailyLimit:
-      overrides.dailyLimit ?? dailyLimit(process.env.DOAN2_TESTGEN_DAILY_CALLS),
+    dailyLimit: overrides.dailyLimit ?? limits.daily,
+    totalLimit:
+      overrides.totalLimit === undefined ? limits.total : overrides.totalLimit,
     now: overrides.now ?? (() => new Date()),
   };
 }

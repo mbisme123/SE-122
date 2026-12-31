@@ -1,5 +1,9 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    // A wrong spending limit stops the server before it takes requests.
+    const { readTestGenerationLimits } =
+      await import("./server/composition/test-generation-limits.ts");
+    readTestGenerationLimits();
     const { startStudentImportMaintenance } =
       await import("./server/student-import-maintenance.ts");
     startStudentImportMaintenance();

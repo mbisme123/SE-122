@@ -72,6 +72,8 @@ export function numberedCases(run: StoredRun): TestCaseDto[] {
     });
 }
 
+const NO_BUDGET = new Set(["call_limit", "total_limit"]);
+
 function uncoveredReason(
   run: StoredRun,
   requirement: StoredRequirement,
@@ -85,7 +87,11 @@ function uncoveredReason(
   );
   if (batches.some((b) => b.status === "pending" || b.status === "running"))
     return "pending";
-  if (batches.some((b) => b.status === "failed")) return "batch_failed";
+  const failed = batches.filter((b) => b.status === "failed");
+  if (failed.length)
+    return failed.every((b) => NO_BUDGET.has(b.errorCode ?? ""))
+      ? "no_budget"
+      : "batch_failed";
   return batches.some((b) => b.rejectedCodes.includes(requirement.code))
     ? "rejected"
     : "none_returned";

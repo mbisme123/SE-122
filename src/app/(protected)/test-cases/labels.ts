@@ -13,6 +13,7 @@ export const STATUS_LABELS: Record<RunStatus, string> = {
 
 export const UNCOVERED_LABELS: Record<UncoveredReason, string> = {
   batch_failed: "lô sinh bị lỗi",
+  no_budget: "hết lượt AI cho phép",
   rejected: "test case trả về không đạt kiểm tra",
   quarantined: "bị cách ly vì giống lệnh gửi cho AI",
   none_returned: "AI không trả test case",
@@ -39,6 +40,8 @@ export const ERROR_LABELS: Record<string, string> = {
   http_upstream: "dịch vụ AI đang lỗi",
   content_filter: "dịch vụ AI từ chối nội dung",
   OUTPUT_TOO_LONG: "câu trả lời quá dài",
+  call_limit: "đã hết lượt AI của lượt chạy này",
+  total_limit: "đã hết tổng số lượt AI cho phép",
   source_changed: "đoạn nguồn đã bị thay đổi",
 };
 export const errorLabel = (code: string) => ERROR_LABELS[code] ?? code;
