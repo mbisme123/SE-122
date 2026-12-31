@@ -351,6 +351,7 @@ type StepResultDto = { state: "progress" | "busy" | "finished"; stop: boolean; e
 
 **Điều kiện:** đã xong 2.3b, chat điều phối đã cho review; người dùng đã duyệt trần **1 USD** cho cả tác vụ (tính cả chạy lại). Dừng ngay khi gần chạm trần.
 
+- [ ] Trước lượt gọi đầu: đặt `DOAN2_TESTGEN_TOTAL_CALLS=120` và dùng **một** cơ sở dữ liệu cho cả đợt. Trần này đếm mọi lượt đã giữ chỗ trong cơ sở dữ liệu đó (kể cả thử lại, lô chia, ngày khác, lượt AI giả), nên không tạo lại cơ sở dữ liệu giữa chừng và không gọi AI ngoài ứng dụng.
 - [ ] Chạy một lô tách và một lô sinh trước. Kiểm: cổng nhận `max_completion_tokens: 4096`, có usage, thời gian, đầu ra có bị cắt không.
 - [ ] Nếu đạt, chạy trọn `SRS-DoAn2.docx` + rules mẫu, rồi SRS thư viện + rules thư viện. Tối đa hai lần chạy trọn.
 - [ ] Ghi vào `docs/operations/test-generation.md` và `docs/research/evidence/`: số lượt, token, thời gian, lô lỗi, số bị loại theo lý do, độ phủ; so với ước lượng. Không chép khóa.

@@ -26,3 +26,16 @@ export function readTestGenerationLimits(
     total: whole(env, "DOAN2_TESTGEN_TOTAL_CALLS", 999_999_999),
   };
 }
+
+/**
+ * Called when the server starts. Next keeps listening after a failed start-up
+ * hook and answers every request with 500, so the process is ended instead.
+ */
+export function requireTestGenerationLimits(): void {
+  try {
+    readTestGenerationLimits();
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exit(1);
+  }
+}
