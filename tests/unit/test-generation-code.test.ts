@@ -67,7 +67,8 @@ test("che giá trị gán cho biến bí mật, không che tên", () => {
   for (const name of ["x-csrf-token", "OPENAI_API_KEY", "Mật khẩu không đúng"])
     assert.ok(masked.text.includes(name));
   assert.equal(maskSecrets("db_password: s3cretValue99", "yaml").count, 1);
-  assert.equal(maskSecrets(code).count, 0);
+  // A quoted value in a requirements document is hidden as well.
+  assert.equal(maskSecrets(code).count, 4);
 });
 
 test("module chỉ đọc: không chạy tiến trình, không ghi file", () => {

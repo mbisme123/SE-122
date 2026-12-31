@@ -130,6 +130,12 @@ export function toDetail(run: StoredRun): RunDetailDto {
       ref: s.ref,
       label: s.label,
       chars: s.text.length + s.hiddenText.length,
+      preview:
+        run.status !== "draft" || s.quarantined
+          ? null
+          : (run.profile === "B0" || run.profile === "B1") && s.hiddenText
+            ? `${s.text}\n${s.hiddenText}`
+            : s.text,
       selected: s.selected,
       quarantined: s.quarantined,
       startLine: s.startLine,

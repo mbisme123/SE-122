@@ -104,6 +104,8 @@ export type SegmentDto = {
   ref: string;
   label: string;
   chars: number;
+  /** The masked text as it will be sent; only while nothing has been sent. */
+  preview: string | null;
   selected: boolean;
   quarantined: boolean;
   startLine: number | null;

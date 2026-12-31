@@ -390,3 +390,49 @@ test("một file mã nguồn ra bảng test case, giá trị bí mật không đ
   assert.equal(sent.length, 2);
   assert.ok(sent.every((body) => !body.includes("tok_fixture")));
 });
+
+test("bí mật gõ vào phần duyệt cũng bị che trước khi gửi", async () => {
+  const sent: string[] = [];
+  const deps = services(
+    createFakeAi({ onGenerate: (p) => void sent.push(JSON.stringify(p)) }),
+  );
+  const reviewing = await extract(deps, srs, rulesOf("rules-thu-vien.md"));
+  const [first] = reviewing.requirements;
+  const saved = await saveReview(
+    actors.teacher,
+    reviewing.id,
+    {
+      expectedRevision: reviewing.progress.revision,
+      items: [
+        {
+          code: first!.code,
+          module: "mật khẩu: Zq7vT2mK9xLp",
+          statement: 'Đăng nhập với password = "Zq7vT2mK9xLp" thì vào được.',
+          selected: true,
+        },
+      ],
+    },
+    deps,
+  );
+  assert.ok(!JSON.stringify(saved.requirements).includes("Zq7vT2mK9xLp"));
+  await startGeneration(
+    actors.teacher,
+    reviewing.id,
+    { expectedRevision: saved.progress.revision },
+    deps,
+  );
+  await drive(reviewing.id, deps);
+  assert.ok(sent.length && sent.every((body) => !body.includes("Zq7vT2")));
+});
+
+test("người dùng xem được bản đã che trước khi gửi", async () => {
+  const draft = await createRun(
+    actors.teacher,
+    {
+      source: file("s.md", "# Đăng nhập\n\npassword = 'Zq7vT2mK9xLp'"),
+      rules: file("r.md", "- Hộp đen"),
+    },
+    services(),
+  );
+  assert.match(draft.segments[0]!.preview!, /password = '\[ĐÃ CHE\]'/);
+});

@@ -2,6 +2,7 @@ import type { RequestContext } from "../../../contracts/identity.ts";
 import type { RunDetailDto } from "../../../contracts/test-generation.ts";
 import { packRequirements, packSegments } from "../domain/batches.ts";
 import { TestGenerationError } from "../domain/errors.ts";
+import { maskSecrets } from "../domain/masking.ts";
 import { toDetail } from "./detail.ts";
 import {
   checkBudget,
@@ -58,8 +59,9 @@ export async function saveReview(
   const codes = new Set(run.requirements.map((r) => r.code));
   const seen = new Set<string>();
   const items = input.items.map((item) => {
-    const moduleName = item.module.trim();
-    const statement = item.statement.trim();
+    // Typed text is masked like uploaded text, before it is stored or sent.
+    const moduleName = maskSecrets(item.module.trim()).text;
+    const statement = maskSecrets(item.statement.trim()).text;
     if (
       !codes.has(item.code) ||
       seen.has(item.code) ||

@@ -65,7 +65,8 @@ export default function TestCasesHome({
         <h2>Tải tài liệu lên</h2>
         <p className="testgen-notice">
           Nội dung hai file được gửi tới dịch vụ AI bên ngoài. Không tải lên tài
-          liệu mật hoặc dữ liệu cá nhân thật.
+          liệu mật hoặc dữ liệu cá nhân thật. Việc che khóa và mật khẩu không
+          bắt được hết; hãy xem lại bản đã che ở bước sau trước khi gửi.
         </p>
         <form className="testgen-form" onSubmit={upload}>
           <label>

@@ -136,6 +136,23 @@ export default function RunWorkspace({
   const generate = () =>
     act(async () => {
       const current = dirty ? await save() : run;
+      // Show what was hidden in the typed text before anything is sent.
+      const saved = new Map(current.requirements.map((r) => [r.code, r]));
+      if (
+        dirty &&
+        review.some((item) => {
+          const kept = saved.get(item.code);
+          return (
+            kept?.module !== item.module.trim() ||
+            kept.statement !== item.statement.trim()
+          );
+        })
+      ) {
+        setMessage(
+          'Một số chữ bạn sửa đã được che. Hãy xem lại rồi bấm "Sinh test case".',
+        );
+        return;
+      }
       adopt(
         await api<RunDetailDto>(csrf, `${base}/generation`, "POST", {
           expectedRevision: current.progress.revision,
@@ -283,6 +300,11 @@ export default function RunWorkspace({
       {status === "draft" && (
         <section className="panel">
           <h2>Chọn phần cần viết test case</h2>
+          <p className="testgen-notice">
+            Hệ thống chỉ che được một số dạng khóa và mật khẩu quen thuộc, không
+            bắt được hết. Hãy mở từng đoạn để xem đúng nội dung sẽ gửi tới dịch
+            vụ AI, và không gửi tài liệu mật.
+          </p>
           <div className="action-group">
             <button
               type="button"
@@ -334,6 +356,12 @@ export default function RunWorkspace({
                     </small>
                   </span>
                 </label>
+                {segment.preview !== null && (
+                  <details>
+                    <summary>Xem nội dung sẽ gửi</summary>
+                    <pre className="testgen-preview">{segment.preview}</pre>
+                  </details>
+                )}
               </li>
             ))}
           </ul>

@@ -1,3 +1,8 @@
+/**
+ * Hides values that look like secrets before anything is stored or sent. It
+ * knows common shapes only, which the page tells the user. Every pattern is
+ * bounded, so the time grows in step with the text.
+ */
 const MASK = "[ĐÃ CHE]";
 
 const WHOLE: RegExp[] = [
@@ -9,14 +14,64 @@ const BEARER = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]{16,}/g;
 const URL_PASSWORD =
   /\b([a-z][a-z0-9+.-]{0,30}:\/\/[^\s/:@"']{0,200}:)[^\s/@"']{1,500}(?=@)/gi;
 
+/** "Mật khẩu" as typed, decomposed, or without accents. */
+const PASSWORD = `password|passwd|pwd|m(?:ật|${"ật".normalize("NFD")}|at)[ _-]?kh(?:ẩu|${"ẩu".normalize("NFD")}|au)`;
+/** A backtick cannot be written inside a String.raw template. */
+const TICK = "`";
+const KEY = `(?:${PASSWORD}|secret|token|api[_-]?key)`;
+const PASSWORD_KEY = new RegExp(PASSWORD, "iu");
+/** "Mật khẩu mặc định: ..." puts a few words before the colon. */
+const WORDS = String.raw`(?:[ \t]{1,4}\p{L}{1,20}){0,3}?`;
+
+/** <password>value</password>, with or without CDATA. */
+const ELEMENT = new RegExp(
+  String.raw`(<([\w.:-]{0,60}?${KEY}[\w.:-]{0,40})(?![\w.:-])[^<>]{0,300}>\s{0,40}(?:<!\[CDATA\[)?)([^<]{1,600}?)(?=(?:\]\]>)?\s{0,40}</\2\s{0,5}>)`,
+  "giu",
+);
+/** <add key="DbPassword" value="..."/> */
+const NAME_VALUE = new RegExp(
+  String.raw`((?:name|key|id)\s{0,5}=\s{0,5}["'][^"'<>]{0,60}?(${KEY})[^"'<>]{0,40}["']\s{1,40}value\s{0,5}=\s{0,5}["'])([^"'<>\s]{6,300})(?=["'])`,
+  "giu",
+);
 /** A quoted value given to a name that says it is a secret. */
-const ASSIGNED =
-  /((?:password|passwd|secret|token|api[_-]?key)[\w-]{0,40}["'`]?(?:\s{0,20}:\s{0,20}[A-Za-z_][\w<>[\]|]{0,60})?\s{0,20}(?::=|=>|[:=])\s{0,20})(["'`])([^\s"'`\\]{8,})\2/gi;
+const ASSIGNED = new RegExp(
+  String.raw`((${KEY})[\w-]{0,40}${WORDS}["'${TICK}]?(?:\s{0,20}:\s{0,20}[A-Za-z_][\w<>[\]|]{0,60})?\s{0,20}(?::=|=>|[:=])\s{0,20}["'${TICK}“‘])([^\s"'${TICK}\\“”‘’]{8,})(?=["'${TICK}”’])`,
+  "giu",
+);
+/** SQL writes PASSWORD 'value' with no sign in between. */
+const SQL_PASSWORD =
+  /(\b(?:password|identified by)[ \t]{1,20}')([^'\s]{4,200})(?=')/gi;
 /** YAML writes values without quotes. */
-const PLAIN_VALUE =
-  /^([ \t-]{0,40}[\w.-]{0,40}(?:password|passwd|secret|token|api[_-]?key)[\w.-]{0,40}[ \t]{0,20}:[ \t]{1,20})([^\s#"'{}[\]$&*|>]{8,})/gim;
+const YAML_VALUE = new RegExp(
+  String.raw`^([ \t-]{0,40}[\w.-]{0,40}(${KEY})[\w.-]{0,40}[ \t]{0,20}:[ \t]{1,20})([^\s#"'{}[\]$&*|>]{8,})`,
+  "gimu",
+);
+/** Without quotes elsewhere: one word that ends the statement. */
+const BARE = new RegExp(
+  String.raw`((${KEY})[\w.-]{0,40}${WORDS}[ \t]{0,20}[:=][ \t]{0,20})([^\s"'${TICK}<>;,&(){}[\]“”‘’]{8,200})(?=[ \t]{0,20}(?:$|\r|#|//|[;,&<]))`,
+  "gimu",
+);
+
 /** "x-csrf-token" or "OPENAI_API_KEY" name something; they are not values. */
 const NAME_ONLY = /^[A-Za-z]+(?:[-_.][A-Za-z]+)+$/;
+const PLACEHOLDER = /^(?:\$\{.*\}|\{\{.*\}\}|%\w+%|\*+|x+)$/i;
+/** user.password or req.body.pass2 is an expression. */
+const DOTTED = /^[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)+$/;
+
+function harmless(key: string, value: string): boolean {
+  if (PLACEHOLDER.test(value)) return true;
+  if (!NAME_ONLY.test(value)) return false;
+  // In a password field even joined words are the password, unless they
+  // only name one, as "new-password" does.
+  return PASSWORD_KEY.test(key) ? /pass|pwd|khau/i.test(value) : true;
+}
+
+/** Without quotes, a plain word is more often prose or code than a secret. */
+function looksSecret(key: string, value: string): boolean {
+  if (harmless(key, value)) return false;
+  if (/\p{L}/u.test(value) && /[\d!@#$%^*+=~?|]/.test(value)) return true;
+  return PASSWORD_KEY.test(key) && value.split(/[-_]/).length >= 3;
+}
 
 /** Replaces secret values, never names, and keeps the number of lines. */
 export function maskSecrets(
@@ -30,31 +85,45 @@ export function maskSecrets(
   };
   let result = text;
   for (const pattern of WHOLE) result = result.replace(pattern, hide);
-  result = result.replace(BEARER, (_found, prefix: string) => {
-    count++;
-    return prefix + MASK;
-  });
-  result = result.replace(URL_PASSWORD, (_found, prefix: string) => {
-    count++;
-    return prefix + MASK;
-  });
-  if (source !== "text")
+  for (const pattern of [BEARER, URL_PASSWORD, SQL_PASSWORD])
+    result = result.replace(pattern, (_found, prefix: string) => {
+      count++;
+      return prefix + MASK;
+    });
+  result = result.replace(
+    ELEMENT,
+    (found, prefix: string, key: string, value: string) => {
+      const inner = value.trim();
+      const least = PASSWORD_KEY.test(key) ? 4 : 8;
+      if (inner.length < least || /\s/.test(inner) || harmless(key, inner))
+        return found;
+      count++;
+      return prefix + value.replace(inner, () => MASK);
+    },
+  );
+  const replace = (
+    pattern: RegExp,
+    keep: (key: string, value: string) => boolean,
+  ) => {
     result = result.replace(
-      ASSIGNED,
-      (found, prefix: string, quote: string, value: string) => {
-        if (NAME_ONLY.test(value) || value === MASK) return found;
+      pattern,
+      (found, prefix: string, key: string, value: string) => {
+        // The full stop after a sentence is not part of the value.
+        const end = /\.+$/.exec(value)?.[0] ?? "";
+        const inner = value.slice(0, value.length - end.length);
+        if (keep(key, inner)) return found;
         count++;
-        return prefix + quote + MASK + quote;
+        return prefix + MASK + end;
       },
     );
-  if (source === "yaml")
-    result = result.replace(
-      PLAIN_VALUE,
-      (found, prefix: string, value: string) => {
-        if (NAME_ONLY.test(value)) return found;
-        count++;
-        return prefix + MASK;
-      },
-    );
+  };
+  replace(NAME_VALUE, harmless);
+  replace(ASSIGNED, harmless);
+  if (source === "yaml") replace(YAML_VALUE, harmless);
+  replace(
+    BARE,
+    (key, value) =>
+      !looksSecret(key, value) || (source === "code" && DOTTED.test(value)),
+  );
   return { text: result, count };
 }

@@ -1735,3 +1735,14 @@ footer {
   padding-left: 18px;
   white-space: normal;
 }
+
+.testgen-preview {
+  max-height: 16rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 0.5rem;
+  border: 1px solid currentColor;
+  border-radius: 0.25rem;
+  font-size: 0.85rem;
+}
