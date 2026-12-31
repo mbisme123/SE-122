@@ -2,7 +2,7 @@ import type {
   Technique,
   TestGenProfile,
 } from "../../../contracts/test-generation.ts";
-import { normalizeForMatch, plain } from "./text.ts";
+import { cutText, normalizeForMatch, plain } from "./text.ts";
 
 export type RawRequirement = {
   segmentId: string;
@@ -47,6 +47,12 @@ export type Rejected = Record<string, number>;
 export const OTHER_MODULE = "Khác";
 const MIN_QUOTE = 8;
 
+export const requirementKey = (
+  module: string,
+  statement: string,
+  quote: string,
+) => [plain(module), plain(statement), normalizeForMatch(quote)].join("\n");
+
 export function quoteMatches(segmentText: string, quote: string): boolean {
   const wanted = normalizeForMatch(quote);
   return (
@@ -55,11 +61,25 @@ export function quoteMatches(segmentText: string, quote: string): boolean {
   );
 }
 
-const clean = (value: string, max: number) =>
+const tidy = (value: string) =>
   value
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
-    .trim()
-    .slice(0, max);
+    .replace(/\p{Cs}/gu, "\ufffd")
+    .trim();
+
+/** Cuts a value that is too long, shows it, and records which one it was. */
+function fit(
+  value: string,
+  max: number,
+  name = "",
+  cuts?: Set<string>,
+  marker = "…",
+): string {
+  const text = tidy(value);
+  if (text.length <= max) return text;
+  cuts?.add(name);
+  return cutText(text, max - marker.length) + marker;
+}
 
 export function acceptRequirements(
   raw: readonly RawRequirement[],
@@ -77,24 +97,37 @@ export function acceptRequirements(
   };
   for (const item of raw) {
     const text = texts.get(item.segmentId);
-    const statement = clean(item.statement, 1000);
+    const statement = fit(
+      item.statement,
+      1000,
+      "",
+      undefined,
+      " … [đã cắt vì quá dài]",
+    );
     if (text === undefined) reject("unknown_segment");
     else if (!statement) reject("missing_field");
-    else if (seen.has(plain(statement))) reject("duplicate");
     else {
-      const quote = clean(item.quote, 1000);
+      // A quote is compared with the source, so it is cut without a marker.
+      const quote = cutText(tidy(item.quote), 1000);
+      const name = fit(item.module, 100);
+      const module = modules.length
+        ? (names.get(plain(name)) ?? OTHER_MODULE)
+        : name || "Chung";
+      // The same sentence for another module or from other words is kept.
+      const key = requirementKey(module, statement, quote);
+      if (seen.has(key)) {
+        reject("duplicate");
+        continue;
+      }
       const evidenceOk = quoteMatches(text, quote);
       if (!evidenceOk && profile === "B3") {
         reject("quote_mismatch");
         continue;
       }
-      seen.add(plain(statement));
-      const name = clean(item.module, 100);
+      seen.add(key);
       accepted.push({
         segmentRef: item.segmentId,
-        module: modules.length
-          ? (names.get(plain(name)) ?? OTHER_MODULE)
-          : name || "Chung",
+        module,
         statement,
         quote,
         evidenceOk,
@@ -132,14 +165,17 @@ export function acceptCases(
   for (const item of raw) {
     const segmentRef = sources.get(item.requirementId);
     const technique = context.techniques.find((id) => id === item.technique);
-    const title = clean(item.title, 300);
-    const steps = item.steps
-      .map((step) => clean(step, 1000))
-      .filter(Boolean)
-      .slice(0, 30);
-    const expected = clean(item.expected, 2000);
-    const testData = clean(item.testData, 2000);
-    const key = `${item.requirementId}\n${plain(title)}\n${plain(testData)}`;
+    const cuts = new Set<string>();
+    const title = fit(item.title, 300, "tên", cuts);
+    const all = item.steps.map(tidy).filter(Boolean);
+    const steps = all
+      .slice(0, 30)
+      .map((step) => fit(step, 1000, "các bước", cuts));
+    const expected = fit(item.expected, 2000, "kết quả mong đợi", cuts);
+    const testData = fit(item.testData, 2000, "dữ liệu thử", cuts);
+    const key = [item.requirementId, title, testData, expected, ...steps]
+      .map(plain)
+      .join("\n");
     const count = counts.get(item.requirementId) ?? 0;
     if (segmentRef === undefined) reject("unknown_requirement");
     else if (!technique) reject("unknown_technique");
@@ -148,7 +184,7 @@ export function acceptCases(
     else if (seen.has(key)) reject("duplicate");
     else if (count >= context.maxCasesPerRequirement) reject("over_limit");
     else {
-      const quote = clean(item.quote, 1000);
+      const quote = cutText(tidy(item.quote), 1000);
       const evidenceOk = quoteMatches(texts.get(segmentRef) ?? "", quote);
       if (!evidenceOk && profile === "B3") {
         reject("quote_mismatch");
@@ -156,16 +192,29 @@ export function acceptCases(
       }
       seen.add(key);
       counts.set(item.requirementId, count + 1);
+      const preconditions = fit(
+        item.preconditions,
+        2000,
+        "điều kiện trước",
+        cuts,
+      );
+      const note = fit(item.note, 2000, "ghi chú", cuts);
+      const lost = [
+        cuts.size ? `Đã cắt bớt vì quá dài: ${[...cuts].join(", ")}.` : "",
+        all.length > steps.length
+          ? `Đã bỏ ${all.length - steps.length} bước sau bước 30.`
+          : "",
+      ];
       accepted.push({
         requirementCode: item.requirementId,
         title,
         technique,
         ruleIds: [...new Set(item.ruleIds)],
-        preconditions: clean(item.preconditions, 2000),
+        preconditions,
         steps,
         testData,
         expected,
-        note: clean(item.note, 2000),
+        note: [note, ...lost].filter(Boolean).join("\n"),
         quote,
         evidenceOk,
       });

@@ -4,8 +4,7 @@ import {
   type RunStatus,
 } from "../../../contracts/test-generation.ts";
 import { TestGenerationError } from "../domain/errors.ts";
-import type { Rejected } from "../domain/results.ts";
-import { plain } from "../domain/text.ts";
+import { requirementKey, type Rejected } from "../domain/results.ts";
 import type {
   BatchStage,
   StoredRun,
@@ -427,18 +426,27 @@ export function createPostgresTestGenerationStore(
         for (const [reason, count] of Object.entries(outcome.rejected))
           rejected[reason] = (rejected[reason] ?? 0) + count;
 
-        const existing = await client.query<{ statement: string }>(
-          "SELECT statement FROM public.testgen_requirements WHERE run_id = $1",
+        const existing = await client.query<{
+          module: string;
+          statement: string;
+          quote: string;
+        }>(
+          "SELECT module, statement, quote FROM public.testgen_requirements WHERE run_id = $1",
           [batch.runId],
         );
-        const seen = new Set(existing.rows.map((row) => plain(row.statement)));
+        const key = (row: {
+          module: string;
+          statement: string;
+          quote: string;
+        }) => requirementKey(row.module, row.statement, row.quote);
+        const seen = new Set(existing.rows.map(key));
         let position = existing.rowCount ?? 0;
         for (const item of outcome.requirements) {
-          if (seen.has(plain(item.statement))) {
+          if (seen.has(key(item))) {
             rejected.duplicate = (rejected.duplicate ?? 0) + 1;
             continue;
           }
-          seen.add(plain(item.statement));
+          seen.add(key(item));
           position++;
           await client.query(
             `INSERT INTO public.testgen_requirements

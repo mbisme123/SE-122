@@ -4,7 +4,7 @@ import {
   type ScopeModule,
 } from "../../../contracts/test-generation.ts";
 import { moduleOf } from "./rules-file.ts";
-import { normalizeForMatch, plain } from "./text.ts";
+import { cutText, normalizeForMatch, plain } from "./text.ts";
 
 export type SourceLine = {
   text: string;
@@ -19,6 +19,8 @@ export type Segment = {
   label: string;
   text: string;
   hiddenText: string;
+  /** Hidden text was longer than is kept. */
+  hiddenCut?: boolean;
   startLine: number | null;
   endLine: number | null;
   page: number | null;
@@ -140,9 +142,10 @@ function toSegments(
     const numbered = part.filter((line) => line.line !== null);
     segments.push({
       ref: `S${String(segments.length + 1).padStart(3, "0")}`,
-      label: (label || fallbackLabel(part, text)).slice(0, 300),
+      label: cutText(label || fallbackLabel(part, text), 300),
       text,
-      hiddenText: hiddenText.slice(0, TESTGEN_LIMITS.segmentChars),
+      hiddenText: cutText(hiddenText, TESTGEN_LIMITS.segmentChars),
+      hiddenCut: hiddenText.length > TESTGEN_LIMITS.segmentChars,
       startLine: numbered[0]?.line ?? null,
       endLine: numbered.at(-1)?.line ?? null,
       page: part.find((line) => line.page !== null)?.page ?? null,
@@ -169,15 +172,17 @@ function split(
     if (atBlankLines && !line.text.trim()) {
       if (size >= max / 4) flush();
     }
-    for (let start = 0; start === 0 || start < line.text.length; start += max) {
+    let start = 0;
+    do {
       const piece =
         line.text.length <= max
           ? line
-          : { ...line, text: line.text.slice(start, start + max) };
+          : { ...line, text: cutText(line.text.slice(start), max) };
+      start += piece.text.length;
       if (size + piece.text.length + 1 > max) flush();
       part.push(piece);
       size += piece.text.length + 1;
-    }
+    } while (start < line.text.length);
   }
   flush();
   return parts;

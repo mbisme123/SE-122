@@ -117,6 +117,11 @@ export async function createRun(
     );
   if (masked.count)
     warnings.push(`Đã che ${masked.count} giá trị trông giống khóa bí mật.`);
+  const hiddenCut = segments.filter((s) => s.hiddenCut).length;
+  if (hiddenCut)
+    warnings.push(
+      `Chữ ẩn của ${hiddenCut} đoạn dài hơn 4.000 ký tự nên đã cắt bớt.`,
+    );
   if (segments.some((s) => s.hiddenText))
     warnings.push(
       "Tài liệu có chữ ẩn (chú thích hoặc ký tự vô hình); hãy kiểm lại nguồn.",
