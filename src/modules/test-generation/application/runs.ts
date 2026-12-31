@@ -64,6 +64,11 @@ export async function createRun(
     (sum, line) => sum + line.text.length + line.hidden.length,
     0,
   );
+  if (source.lines.length > TESTGEN_LIMITS.sourceLines)
+    throw new TestGenerationError(
+      "SOURCE_TOO_LONG",
+      "Tài liệu có hơn 50.000 dòng. Hãy tách file.",
+    );
   if (chars > TESTGEN_LIMITS.sourceChars)
     throw new TestGenerationError(
       "SOURCE_TOO_LONG",

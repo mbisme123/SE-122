@@ -43,7 +43,8 @@ function safePath(name: string): boolean {
 
 /**
  * Reads a ZIP in memory. The whole archive is refused when anything about it
- * is unsafe; an entry `skip` names a reason for is never decompressed.
+ * is unsafe; an entry `skip` names a reason for is never decompressed,
+ * so its checksum is not verified.
  */
 export function readZip(
   bytes: Uint8Array,
@@ -115,12 +116,7 @@ export function readZip(
     if (total > ZIP_LIMITS.uncompressedBytes) refuse("giải nén ra hơn 50 MiB");
     if (name.endsWith("/")) continue;
 
-    const reason = options.skip(name, size);
-    if (reason !== null) {
-      result.skipped.push({ path: name, reason });
-      continue;
-    }
-    if (method !== 0 && method !== 8) refuse("dùng cách nén không hỗ trợ");
+    // Skipped entries are checked this far too, but not decompressed.
     if (local + 30 > directory || view.readUInt32LE(local) !== 0x04034b50)
       refuse("không đọc được");
     const start =
@@ -129,6 +125,12 @@ export function readZip(
       view.readUInt16LE(local + 26) +
       view.readUInt16LE(local + 28);
     if (start + packed > directory) refuse("không đọc được");
+    const reason = options.skip(name, size);
+    if (reason !== null) {
+      result.skipped.push({ path: name, reason });
+      continue;
+    }
+    if (method !== 0 && method !== 8) refuse("dùng cách nén không hỗ trợ");
     const data = view.subarray(start, start + packed);
     let content: Uint8Array = data;
     if (method === 8) {

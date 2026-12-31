@@ -1,105 +1,120 @@
 import { TestGenerationError } from "../domain/errors.ts";
 import type { SourceLine } from "../domain/segments.ts";
 import { readZip } from "./safe-zip.ts";
+import { readXml } from "./xml.ts";
 
 const DOCUMENT = "word/document.xml";
 const STYLES = "word/styles.xml";
 
-const ENTITIES: Record<string, string> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
+/** Each XML part has its own ceiling, far above any real document. */
+const PART_LIMITS: Record<string, number> = {
+  [DOCUMENT]: 20 * 1024 * 1024,
+  [STYLES]: 4 * 1024 * 1024,
 };
-const decode = (text: string) =>
-  text.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-z]+);/g, (whole, name: string) => {
-    if (name[0] !== "#") return ENTITIES[name] ?? whole;
-    const code =
-      name[1] === "x" ? parseInt(name.slice(2), 16) : Number(name.slice(1));
-    return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-  });
+/** Word itself stops basedOn chains long before this. */
+const MAX_CHAIN = 50;
 
-type Token =
-  | { text: string }
-  | { tag: string; open: boolean; close: boolean; attributes: string };
-
-function* tokens(xml: string): Generator<Token> {
-  const pattern = /<([^>]*)>|([^<]+)/g;
-  for (const match of xml.matchAll(pattern)) {
-    const [, inside, text] = match;
-    if (text !== undefined) {
-      yield { text };
-      continue;
-    }
-    if (inside!.startsWith("?") || inside!.startsWith("!")) continue;
-    const closing = inside!.startsWith("/");
-    const selfClosing = inside!.endsWith("/");
-    const body = inside!.replace(/^\/|\/$/g, "");
-    const space = body.search(/\s/);
-    yield {
-      tag: space < 0 ? body : body.slice(0, space),
-      open: !closing,
-      close: closing || selfClosing,
-      attributes: space < 0 ? "" : body.slice(space),
-    };
-  }
-}
-
-const attribute = (attributes: string, name: string) =>
-  decode(new RegExp(`\\b${name}="([^"]*)"`).exec(attributes)?.[1] ?? "");
+type Attributes = ReadonlyMap<string, string>;
+const attribute = (attributes: Attributes, name: string) =>
+  attributes.get(name) ?? "";
 
 /** An on/off property such as <w:vanish/> or <w:vanish w:val="0"/>. */
-const enabled = (attributes: string) =>
-  !/\bw:val="(?:0|false|off)"/.test(attributes);
+const enabled = (attributes: Attributes) =>
+  !["0", "false", "off"].includes(attribute(attributes, "w:val"));
 
-type Style = { heading: number | null; toc: boolean; hidden: boolean };
+/** Formatting as it was before a tracked change, not as it is. */
+const OLD_FORMATTING = new Set(["w:rPrChange", "w:pPrChange"]);
 
-function readStyles(xml: string): Map<string, Style> {
-  type Raw = { name: string; basedOn: string; hidden: boolean };
+type Style = {
+  heading: number | null;
+  toc: boolean;
+  /** undefined: neither the style nor what it is based on says. */
+  hidden: boolean | undefined;
+};
+type Styles = {
+  byId: Map<string, Style>;
+  hiddenByDefault: boolean;
+  paragraph: string;
+  character: string;
+};
+
+function readStyles(xml: string | null): Styles {
+  type Raw = { name: string; basedOn: string; hidden: boolean | undefined };
   const raw = new Map<string, Raw>();
+  const result: Styles = {
+    byId: new Map(),
+    hiddenByDefault: false,
+    paragraph: "",
+    character: "",
+  };
   let current: Raw | undefined;
-  for (const token of tokens(xml)) {
+  let ignored = 0;
+  let inDefaults = false;
+  for (const token of xml === null ? [] : readXml(xml)) {
     if ("text" in token) continue;
-    if (token.tag === "w:style") {
-      if (token.open) {
-        current = { name: "", basedOn: "", hidden: false };
-        raw.set(attribute(token.attributes, "w:styleId"), current);
+    const { tag, open, close, attributes } = token;
+    // Paragraph mark and table formatting say nothing about the text.
+    if (OLD_FORMATTING.has(tag) || tag === "w:pPr" || tag === "w:tblStylePr") {
+      ignored += Number(open) - Number(close);
+      continue;
+    }
+    if (ignored) continue;
+    if (tag === "w:rPrDefault") inDefaults = open && !close;
+    else if (tag === "w:style") {
+      if (open) {
+        current = { name: "", basedOn: "", hidden: undefined };
+        const id = attribute(attributes, "w:styleId");
+        raw.set(id, current);
+        if (["1", "true", "on"].includes(attribute(attributes, "w:default"))) {
+          const type = attribute(attributes, "w:type");
+          if (type === "paragraph") result.paragraph = id;
+          if (type === "character") result.character = id;
+        }
       }
-      if (token.close) current = undefined;
-    } else if (current && token.open) {
-      if (token.tag === "w:name")
-        current.name = attribute(token.attributes, "w:val");
-      else if (token.tag === "w:basedOn")
-        current.basedOn = attribute(token.attributes, "w:val");
-      else if (token.tag === "w:vanish")
-        current.hidden = enabled(token.attributes);
+      if (close) current = undefined;
+    } else if (open) {
+      if (tag === "w:vanish") {
+        if (current) current.hidden = enabled(attributes);
+        else if (inDefaults) result.hiddenByDefault = enabled(attributes);
+      } else if (current && tag === "w:name")
+        current.name = attribute(attributes, "w:val");
+      else if (current && tag === "w:basedOn")
+        current.basedOn = attribute(attributes, "w:val");
     }
   }
-  const styles = new Map<string, Style>();
   for (const [id, style] of raw) {
     let heading: number | null = null;
+    let hidden: boolean | undefined;
     let item: Raw | undefined = style;
-    for (let depth = 0; item && heading === null && depth < 10; depth++) {
+    for (let depth = 0; item; depth++) {
+      if (depth >= MAX_CHAIN)
+        throw new TestGenerationError("UNSUPPORTED_FILE", "File Word bị hỏng.");
       const level = /^heading ([1-9])$/i.exec(item.name);
-      if (level) heading = Number(level[1]);
+      if (level && heading === null) heading = Number(level[1]);
+      hidden ??= item.hidden;
       item = raw.get(item.basedOn);
     }
-    styles.set(id, {
+    result.byId.set(id, {
       heading,
       toc: /^toc( |$)/i.test(style.name),
-      hidden: style.hidden,
+      hidden,
     });
   }
-  return styles;
+  return result;
 }
 
 type Paragraph = { visible: string; hidden: string; style: string };
 
-/** Removed or duplicated content that a reader never sees as text. */
-const IGNORED = new Set(["w:del", "w:moveFrom", "mc:Fallback", "w:instrText"]);
+/** Removed, duplicated or former content that a reader never sees as text. */
+const IGNORED = new Set([
+  "w:del",
+  "w:moveFrom",
+  "mc:Fallback",
+  "w:instrText",
+  ...OLD_FORMATTING,
+]);
 
-function readBody(xml: string, styles: Map<string, Style>): SourceLine[] {
+function readBody(xml: string, styles: Styles): SourceLine[] {
   const lines: SourceLine[] = [];
   const paragraphs: Paragraph[] = [];
   /** Cells of the table rows being read, outermost first. */
@@ -107,11 +122,26 @@ function readBody(xml: string, styles: Map<string, Style>): SourceLine[] {
   let skipping = 0;
   let inProperties = false;
   let inText = false;
-  let runHidden = false;
+  /** What the current run says about itself. */
+  let runHidden: boolean | undefined;
+  let runStyle = "";
 
+  const isHidden = (paragraphStyle: string) => {
+    if (runHidden !== undefined) return runHidden;
+    const character = styles.byId.get(runStyle || styles.character)?.hidden;
+    const paragraph = styles.byId.get(
+      paragraphStyle || styles.paragraph,
+    )?.hidden;
+    // vanish is a toggle: set by both kinds of style it cancels out.
+    if (character !== undefined && paragraph !== undefined)
+      return character !== paragraph;
+    return character ?? paragraph ?? styles.hiddenByDefault;
+  };
   const push = (visible: string, hidden: string, level: number | null) => {
     const invisible = visible.match(/\p{Cf}+/gu)?.join("") ?? "";
     const text = visible.replace(/\p{Cf}/gu, "").trimEnd();
+    // One empty line separates as well as many do.
+    if (!text && !hidden && !invisible && lines.at(-1)?.text === "") return;
     lines.push({
       text,
       headingLevel: level,
@@ -125,14 +155,13 @@ function readBody(xml: string, styles: Map<string, Style>): SourceLine[] {
   const append = (value: string) => {
     const paragraph = paragraphs.at(-1);
     if (!paragraph) return;
-    if (runHidden || styles.get(paragraph.style)?.hidden)
-      paragraph.hidden += value;
+    if (isHidden(paragraph.style)) paragraph.hidden += value;
     else paragraph.visible += value;
   };
 
-  for (const token of tokens(xml)) {
+  for (const token of readXml(xml)) {
     if ("text" in token) {
-      if (inText && !skipping) append(decode(token.text));
+      if (inText && !skipping) append(token.text);
       continue;
     }
     const { tag, open, close, attributes } = token;
@@ -148,7 +177,7 @@ function readBody(xml: string, styles: Map<string, Style>): SourceLine[] {
       if (close) {
         const paragraph = paragraphs.pop();
         if (!paragraph) continue;
-        const style = styles.get(paragraph.style);
+        const style = styles.byId.get(paragraph.style);
         if (style?.toc) continue;
         const row = rows.at(-1);
         if (row) {
@@ -183,7 +212,10 @@ function readBody(xml: string, styles: Map<string, Style>): SourceLine[] {
       const paragraph = paragraphs.at(-1);
       if (paragraph) paragraph.style = attribute(attributes, "w:val");
     } else if (tag === "w:r") {
-      runHidden = false;
+      runHidden = undefined;
+      runStyle = "";
+    } else if (tag === "w:rStyle" && open && !inProperties) {
+      runStyle = attribute(attributes, "w:val");
     } else if (tag === "w:vanish" && open && !inProperties) {
       runHidden = enabled(attributes);
     } else if (tag === "w:t") {
@@ -199,7 +231,16 @@ function readBody(xml: string, styles: Map<string, Style>): SourceLine[] {
 
 export function readDocx(bytes: Uint8Array): SourceLine[] {
   const { files } = readZip(bytes, {
-    skip: (path) => (path === DOCUMENT || path === STYLES ? null : "bỏ qua"),
+    skip: (path, size) => {
+      const limit = PART_LIMITS[path];
+      if (limit === undefined) return "bỏ qua";
+      if (size > limit)
+        throw new TestGenerationError(
+          "FILE_TOO_LARGE",
+          "Phần nội dung của file Word quá lớn. Hãy tách file.",
+        );
+      return null;
+    },
   });
   const read = (name: string) => {
     const content = files.get(name);
@@ -223,5 +264,5 @@ export function readDocx(bytes: Uint8Array): SourceLine[] {
       "UNSUPPORTED_FILE",
       "File không phải tài liệu Word.",
     );
-  return readBody(body, readStyles(read(STYLES) ?? ""));
+  return readBody(body, readStyles(read(STYLES)));
 }

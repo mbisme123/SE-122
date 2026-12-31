@@ -484,3 +484,18 @@ test("rule bị cách ly vắng mặt ở cả hai bước; phần loại trừ 
     assert.deepEqual(JSON.parse(body).excluded, ["Báo cáo"]);
   }
 });
+
+test("file toàn dòng trống bị từ chối gọn, không làm sập", async () => {
+  for (const name of ["a.ts", "a.md"])
+    await assert.rejects(
+      createRun(
+        actors.teacher,
+        {
+          source: file(name, "\n".repeat(2_000_000)),
+          rules: file("r.md", "- Hộp đen"),
+        },
+        services(),
+      ),
+      { code: "SOURCE_TOO_LONG" },
+    );
+});

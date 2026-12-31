@@ -2,6 +2,7 @@ export const TESTGEN_LIMITS = {
   sourceBytes: 10 * 1024 * 1024,
   rulesBytes: 256 * 1024,
   sourceChars: 240_000,
+  sourceLines: 50_000,
   rulesChars: 8_000,
   rulesItems: 100,
   segmentChars: 4_000,
