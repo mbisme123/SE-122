@@ -63,11 +63,11 @@ export default function TestCasesHome({
         <form className="testgen-form" onSubmit={upload}>
           <label>
             SRS hoặc mã nguồn (tối đa 10 MiB)
-            <input type="file" name="source" required accept=".md,.txt" />
+            <input type="file" name="source" required accept=".md,.txt,.docx" />
           </label>
           <label>
             File rules (tối đa 256 KiB)
-            <input type="file" name="rules" required accept=".md,.txt" />
+            <input type="file" name="rules" required accept=".md,.txt,.docx" />
           </label>
           <a
             className="source-link"

@@ -3,7 +3,7 @@ import { TESTGEN_LIMITS } from "../../contracts/test-generation.ts";
 import type { RequestContext } from "../../contracts/identity.ts";
 import { getTestGenerationAi } from "../../modules/test-generation/infrastructure/openai.ts";
 import { createPostgresTestGenerationStore } from "../../modules/test-generation/infrastructure/postgres.ts";
-import { createTextReader } from "../../modules/test-generation/infrastructure/text-reader.ts";
+import { createDocumentReader } from "../../modules/test-generation/infrastructure/document-reader.ts";
 import {
   createRun as createRunUseCase,
   deleteRun as deleteRunUseCase,
@@ -38,7 +38,7 @@ export function createTestGenerationServices(
   return {
     store:
       overrides.store ?? createPostgresTestGenerationStore(() => getPool()),
-    reader: overrides.reader ?? createTextReader(),
+    reader: overrides.reader ?? createDocumentReader(),
     profile: overrides.profile ?? readTestGenerationProfile(),
     modelId:
       overrides.modelId ??
