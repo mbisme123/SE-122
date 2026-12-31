@@ -3,17 +3,18 @@ const MASK = "[ĐÃ CHE]";
 const WHOLE: RegExp[] = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
   /\b(?:sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{20,}|AIza[A-Za-z0-9_-]{30,}|xox[abprs]-[A-Za-z0-9-]{10,})/g,
-  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
+  /\beyJ[A-Za-z0-9_-]{8,4000}\.[A-Za-z0-9_-]{8,4000}\.[A-Za-z0-9_-]{8,4000}/g,
 ];
 const BEARER = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]{16,}/g;
-const URL_PASSWORD = /\b([a-z][a-z0-9+.-]*:\/\/[^\s/:@"']*:)[^\s/@"']+(?=@)/gi;
+const URL_PASSWORD =
+  /\b([a-z][a-z0-9+.-]{0,30}:\/\/[^\s/:@"']{0,200}:)[^\s/@"']{1,500}(?=@)/gi;
 
 /** A quoted value given to a name that says it is a secret. */
 const ASSIGNED =
-  /((?:password|passwd|secret|token|api[_-]?key)[\w-]*["'`]?(?:\s*:\s*[A-Za-z_][\w<>[\]|]*)?\s*(?::=|=>|[:=])\s*)(["'`])([^\s"'`\\]{8,})\2/gi;
+  /((?:password|passwd|secret|token|api[_-]?key)[\w-]{0,40}["'`]?(?:\s{0,20}:\s{0,20}[A-Za-z_][\w<>[\]|]{0,60})?\s{0,20}(?::=|=>|[:=])\s{0,20})(["'`])([^\s"'`\\]{8,})\2/gi;
 /** YAML writes values without quotes. */
 const PLAIN_VALUE =
-  /^([ \t-]*[\w.-]*(?:password|passwd|secret|token|api[_-]?key)[\w.-]*[ \t]*:[ \t]+)([^\s#"'{}[\]$&*|>]{8,})/gim;
+  /^([ \t-]{0,40}[\w.-]{0,40}(?:password|passwd|secret|token|api[_-]?key)[\w.-]{0,40}[ \t]{0,20}:[ \t]{1,20})([^\s#"'{}[\]$&*|>]{8,})/gim;
 /** "x-csrf-token" or "OPENAI_API_KEY" name something; they are not values. */
 const NAME_ONLY = /^[A-Za-z]+(?:[-_.][A-Za-z]+)+$/;
 

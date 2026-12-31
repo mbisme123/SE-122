@@ -81,3 +81,17 @@ test("module chỉ đọc: không chạy tiến trình, không ghi file", () => 
     );
   }
 });
+
+test(
+  "che bí mật không bị treo trên file viết bất thường",
+  { timeout: 5000 },
+  () => {
+    const started = Date.now();
+    maskSecrets("token".repeat(40000), "code");
+    maskSecrets("a".repeat(200000) + "=", "yaml");
+    maskSecrets(("secret" + " ".repeat(5000)).repeat(40), "code");
+    maskSecrets("a.".repeat(100000));
+    maskSecrets("eyJ-".repeat(50000));
+    assert.ok(Date.now() - started < 3000);
+  },
+);

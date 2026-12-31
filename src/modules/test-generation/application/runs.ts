@@ -59,16 +59,20 @@ export async function createRun(
   );
   const source = await deps.reader.read(input.source);
   const name = input.source.name.split(/[\\/]/).pop()!.slice(-255) || "nguon";
-  const masked = maskLines(
-    source.lines,
-    source.kind === "srs" ? "text" : /\.ya?ml$/i.test(name) ? "yaml" : "code",
+  // Checked first, so masking never works on more text than this.
+  const chars = source.lines.reduce(
+    (sum, line) => sum + line.text.length + line.hidden.length,
+    0,
   );
-  const chars = masked.lines.reduce((sum, line) => sum + line.text.length, 0);
   if (chars > TESTGEN_LIMITS.sourceChars)
     throw new TestGenerationError(
       "SOURCE_TOO_LONG",
       "Nội dung dài hơn 240.000 ký tự. Hãy tách file.",
     );
+  const masked = maskLines(
+    source.lines,
+    source.kind === "srs" ? "text" : /\.ya?ml$/i.test(name) ? "yaml" : "code",
+  );
   const segments =
     source.kind === "code"
       ? segmentCode(masked.lines, name)
