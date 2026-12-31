@@ -28,6 +28,42 @@ type Block = { label: string; lines: SourceLine[]; headingOnly: boolean };
 const PLAIN_HEADING =
   /^\s*(?:\d+(?:\.\d+)+\.?\s+\S|(?:UC|FR|NFR|REQ|BR)[-\u2010-\u2015 ]?\d+\b)/u;
 
+/**
+ * Code is cut between blocks that start at the left margin, so a function
+ * stays whole when it fits. Labels are "file:first-last".
+ */
+export function segmentCode(
+  lines: readonly SourceLine[],
+  name: string,
+): Segment[] {
+  const blocks: SourceLine[][] = [];
+  let previous = "";
+  for (const line of lines) {
+    const starts =
+      /^[^\s})\]]/.test(line.text) &&
+      (!previous.trim() || /^[}\])]/.test(previous));
+    if (starts || !blocks.length) blocks.push([]);
+    blocks.at(-1)!.push(line);
+    previous = line.text;
+  }
+  const groups: SourceLine[][] = [];
+  let size = 0;
+  for (const block of blocks) {
+    const length = block.reduce((sum, line) => sum + line.text.length + 1, 0);
+    if (!groups.length || size + length > TESTGEN_LIMITS.segmentChars) {
+      groups.push([]);
+      size = 0;
+    }
+    groups.at(-1)!.push(...block);
+    size += length;
+  }
+  const parts = groups.flatMap((group) => split(group, false));
+  return toSegments(
+    parts.map((part) => ({ part, label: "" })),
+    (part) => `${name}:${part[0]!.line}-${part.at(-1)!.line}`,
+  );
+}
+
 export function segmentSource(lines: readonly SourceLine[]): Segment[] {
   const structured = lines.some((line) => line.headingLevel !== null);
   const blocks: Block[] = [];
@@ -73,29 +109,42 @@ export function segmentSource(lines: readonly SourceLine[]): Segment[] {
     carried = [];
   }
 
+  return toSegments(
+    merged.flatMap((item) =>
+      split(item.lines, !structured && !item.label).map((part) => ({
+        part,
+        label: item.label,
+      })),
+    ),
+    (_part, text) => text.split("\n")[0]!.trim(),
+  );
+}
+
+function toSegments(
+  parts: readonly { part: SourceLine[]; label: string }[],
+  fallbackLabel: (part: SourceLine[], text: string) => string,
+): Segment[] {
   const segments: Segment[] = [];
-  for (const item of merged) {
-    for (const part of split(item.lines, !structured && !item.label)) {
-      const text = part
-        .map((line) => line.text)
-        .join("\n")
-        .replace(/^\s*\n|\s+$/g, "");
-      const hiddenText = part
-        .map((line) => line.hidden)
-        .filter(Boolean)
-        .join("\n");
-      if (!text && !hiddenText) continue;
-      const numbered = part.filter((line) => line.line !== null);
-      segments.push({
-        ref: `S${String(segments.length + 1).padStart(3, "0")}`,
-        label: (item.label || text.split("\n")[0]!.trim()).slice(0, 300),
-        text,
-        hiddenText: hiddenText.slice(0, TESTGEN_LIMITS.segmentChars),
-        startLine: numbered[0]?.line ?? null,
-        endLine: numbered.at(-1)?.line ?? null,
-        page: part.find((line) => line.page !== null)?.page ?? null,
-      });
-    }
+  for (const { part, label } of parts) {
+    const text = part
+      .map((line) => line.text)
+      .join("\n")
+      .replace(/^\s*\n|\s+$/g, "");
+    const hiddenText = part
+      .map((line) => line.hidden)
+      .filter(Boolean)
+      .join("\n");
+    if (!text && !hiddenText) continue;
+    const numbered = part.filter((line) => line.line !== null);
+    segments.push({
+      ref: `S${String(segments.length + 1).padStart(3, "0")}`,
+      label: (label || fallbackLabel(part, text)).slice(0, 300),
+      text,
+      hiddenText: hiddenText.slice(0, TESTGEN_LIMITS.segmentChars),
+      startLine: numbered[0]?.line ?? null,
+      endLine: numbered.at(-1)?.line ?? null,
+      page: part.find((line) => line.page !== null)?.page ?? null,
+    });
   }
   return segments;
 }

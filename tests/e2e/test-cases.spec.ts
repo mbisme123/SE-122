@@ -104,6 +104,21 @@ test("upload, choose, review and generate test cases", async ({
     await expect(
       page.getByRole("link", { name: "srs-thu-vien.md" }),
     ).toHaveCount(1);
+    // One source code file is accepted and carries its warning.
+    await page
+      .locator('input[name="source"]')
+      .setInputFiles("tests/fixtures/testgen/muon-sach.ts");
+    await page
+      .locator('input[name="rules"]')
+      .setInputFiles("tests/fixtures/testgen/rules-tu-do.txt");
+    await page.getByRole("button", { name: "Tải lên" }).click();
+    await expect(page.getByText(/muon-sach\.ts:1-\d+/)).toBeVisible();
+    await expect(page.getByText(/kể cả khi mã sai/).first()).toBeVisible();
+    await noOverflow();
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Xóa lượt" }).click();
+    await expect(page).toHaveURL(/\/test-cases$/);
+
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Xóa", exact: true }).click();
     await expect(page.getByText("Chưa có lượt nào.")).toBeVisible();

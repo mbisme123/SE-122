@@ -3,9 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import type { RunSummaryDto } from "../../../contracts/test-generation.ts";
+import {
+  CODE_EXTENSIONS,
+  type RunSummaryDto,
+} from "../../../contracts/test-generation.ts";
 import { api } from "./api.ts";
 import { STATUS_LABELS } from "./labels.ts";
+
+const SOURCE_TYPES = [".md", ".txt", ".docx"]
+  .concat(CODE_EXTENSIONS.map((extension) => `.${extension}`))
+  .join(",");
 
 export default function TestCasesHome({
   csrf,
@@ -62,8 +69,8 @@ export default function TestCasesHome({
         </p>
         <form className="testgen-form" onSubmit={upload}>
           <label>
-            SRS hoặc mã nguồn (tối đa 10 MiB)
-            <input type="file" name="source" required accept=".md,.txt,.docx" />
+            SRS (.docx, .md, .txt) hoặc một file mã nguồn, tối đa 10 MiB
+            <input type="file" name="source" required accept={SOURCE_TYPES} />
           </label>
           <label>
             File rules (tối đa 256 KiB)

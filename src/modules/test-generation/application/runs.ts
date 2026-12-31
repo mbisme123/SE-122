@@ -10,6 +10,7 @@ import { maskSecrets } from "../domain/masking.ts";
 import { parseRulesFile } from "../domain/rules-file.ts";
 import {
   matchScope,
+  segmentCode,
   segmentSource,
   type SourceLine,
 } from "../domain/segments.ts";
@@ -21,9 +22,12 @@ const sha256 = (value: string | Uint8Array) =>
   createHash("sha256").update(value).digest("hex");
 
 /** Masking keeps the number of lines, so the lines can be put back. */
-function maskLines(lines: readonly SourceLine[]) {
-  const text = maskSecrets(lines.map((line) => line.text).join("\n"));
-  const hidden = maskSecrets(lines.map((line) => line.hidden).join("\n"));
+function maskLines(
+  lines: readonly SourceLine[],
+  as: Parameters<typeof maskSecrets>[1],
+) {
+  const text = maskSecrets(lines.map((line) => line.text).join("\n"), as);
+  const hidden = maskSecrets(lines.map((line) => line.hidden).join("\n"), as);
   const texts = text.text.split("\n");
   const hiddenTexts = hidden.text.split("\n");
   return {
@@ -54,14 +58,21 @@ export async function createRun(
     maskSecrets(await deps.reader.readText(input.rules)).text,
   );
   const source = await deps.reader.read(input.source);
-  const masked = maskLines(source.lines);
+  const name = input.source.name.split(/[\\/]/).pop()!.slice(-255) || "nguon";
+  const masked = maskLines(
+    source.lines,
+    source.kind === "srs" ? "text" : /\.ya?ml$/i.test(name) ? "yaml" : "code",
+  );
   const chars = masked.lines.reduce((sum, line) => sum + line.text.length, 0);
   if (chars > TESTGEN_LIMITS.sourceChars)
     throw new TestGenerationError(
       "SOURCE_TOO_LONG",
       "Nội dung dài hơn 240.000 ký tự. Hãy tách file.",
     );
-  const segments = segmentSource(masked.lines);
+  const segments =
+    source.kind === "code"
+      ? segmentCode(masked.lines, name)
+      : segmentSource(masked.lines);
   if (!segments.some((segment) => segment.text))
     throw new TestGenerationError(
       "INVALID_INPUT",
@@ -98,7 +109,6 @@ export async function createRun(
       "Với mã nguồn, kết quả mong đợi mô tả điều mã đang làm, kể cả khi mã sai.",
     );
 
-  const name = input.source.name.split(/[\\/]/).pop()!.slice(-255) || "nguon";
   const id = await deps.store.createRun({
     ownerId,
     sourceKind: source.kind,

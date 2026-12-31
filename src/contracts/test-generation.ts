@@ -14,6 +14,27 @@ export const TESTGEN_LIMITS = {
   staleBatchMs: 150_000,
 } as const;
 
+export const CODE_EXTENSIONS = [
+  "ts",
+  "tsx",
+  "js",
+  "jsx",
+  "py",
+  "java",
+  "cs",
+  "go",
+  "php",
+  "rb",
+  "kt",
+  "sql",
+  "html",
+  "css",
+  "json",
+  "yaml",
+  "yml",
+  "xml",
+] as const;
+
 export const TECHNIQUES = [
   "equivalence",
   "boundary",

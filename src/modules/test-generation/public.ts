@@ -7,6 +7,7 @@ export { plain, normalizeForMatch } from "./domain/text.ts";
 export { parseRulesFile } from "./domain/rules-file.ts";
 export {
   segmentSource,
+  segmentCode,
   matchScope,
   type Segment,
   type SourceLine,

@@ -7,7 +7,7 @@ import { provisionLab, validateLabUrls } from "../../scripts/provision-lab.ts";
 import { GenerationError } from "../../src/contracts/ai.ts";
 import type { RequestContext } from "../../src/contracts/identity.ts";
 import { createPostgresTestGenerationStore } from "../../src/modules/test-generation/infrastructure/postgres.ts";
-import { createTextReader } from "../../src/modules/test-generation/infrastructure/text-reader.ts";
+import { createDocumentReader } from "../../src/modules/test-generation/infrastructure/document-reader.ts";
 import {
   createRun,
   deleteRun,
@@ -66,7 +66,7 @@ const services = (
   overrides: Partial<TestGenerationDeps> = {},
 ): TestGenerationDeps => ({
   store: createPostgresTestGenerationStore(() => runtime),
-  reader: createTextReader(),
+  reader: createDocumentReader(),
   profile: "B3",
   modelId: "fake",
   guard: createTestGenerationGuard,
@@ -350,4 +350,42 @@ test("không vượt trần, hết chỗ thì không tính lượt", async () =>
     ),
     { code: "SOURCE_TOO_LONG" },
   );
+});
+
+test("một file mã nguồn ra bảng test case, giá trị bí mật không được gửi", async () => {
+  const sent: string[] = [];
+  const deps = services(
+    createFakeAi({
+      onExtract: (p) => void sent.push(JSON.stringify(p)),
+      onGenerate: (p) => void sent.push(JSON.stringify(p)),
+    }),
+  );
+  const draft = await createRun(
+    actors.teacher,
+    { source: file("muon-sach.ts"), rules: file("r.md", "- Hộp đen") },
+    deps,
+  );
+  assert.equal(draft.sourceKind, "code");
+  assert.match(draft.segments[0]!.label, /^muon-sach\.ts:1-\d+$/);
+  assert.ok(draft.warnings.some((w) => w.includes("đang làm")));
+  await startExtraction(
+    actors.teacher,
+    draft.id,
+    { expectedRevision: 1, segmentRefs: ["S001"] },
+    deps,
+  );
+  await drive(draft.id, deps);
+  const reviewing = await getRun(actors.teacher, draft.id, deps);
+  await startGeneration(
+    actors.teacher,
+    draft.id,
+    { expectedRevision: reviewing.progress.revision },
+    deps,
+  );
+  await drive(draft.id, deps);
+  const done = await getRun(actors.teacher, draft.id, deps);
+  assert.equal(done.cases.length, 1);
+  assert.equal(done.cases[0]!.startLine, 1);
+  assert.equal(sent.length, 2);
+  assert.ok(sent.every((body) => !body.includes("tok_fixture")));
 });

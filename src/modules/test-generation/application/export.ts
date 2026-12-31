@@ -47,7 +47,9 @@ export async function exportRun(
         "Điều kiện trước",
         "Các bước",
         "Dữ liệu",
-        "Kết quả mong đợi",
+        run.sourceKind === "code"
+          ? "Kết quả mong đợi (theo mã đang làm)"
+          : "Kết quả mong đợi",
         "Yêu cầu",
         "Nội dung yêu cầu",
         "Kỹ thuật",
