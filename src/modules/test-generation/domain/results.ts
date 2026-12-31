@@ -110,11 +110,11 @@ export function acceptRequirements(
       // A quote is compared with the source, so it is cut without a marker.
       const quote = cutText(tidy(item.quote), 1000);
       const name = fit(item.module, 100);
-      const module = modules.length
+      const moduleName = modules.length
         ? (names.get(plain(name)) ?? OTHER_MODULE)
         : name || "Chung";
       // The same sentence for another module or from other words is kept.
-      const key = requirementKey(module, statement, quote);
+      const key = requirementKey(moduleName, statement, quote);
       if (seen.has(key)) {
         reject("duplicate");
         continue;
@@ -127,7 +127,7 @@ export function acceptRequirements(
       seen.add(key);
       accepted.push({
         segmentRef: item.segmentId,
-        module,
+        module: moduleName,
         statement,
         quote,
         evidenceOk,
