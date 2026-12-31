@@ -15,8 +15,8 @@
 | Mốc | Sau tác vụ | Dùng được gì |
 |---|---|---|
 | **A. Bản gọn** | 1.7 | SRS dạng MD/TXT + rules → duyệt yêu cầu → bảng test case trên màn hình |
-| **B. Bản demo** (đề xuất tối thiểu) | 2.4 | Thêm đọc Word, tải Excel, menu mới, đã đo với AI thật |
-| **C. Đủ đầu vào** | 3.3 | Thêm PDF, source code, ZIP |
+| **B. Bản demo** (đề xuất tối thiểu) | 2.4 | Thêm đọc Word, **một file source code**, tải Excel, menu mới, đã đo với AI thật |
+| **C. Đủ đầu vào** | 3.3 | Thêm PDF, ZIP dự án |
 | **D. Có số liệu** | 4.3 | Đo chất lượng và chống câu lệnh ẩn |
 
 Khi hạn gần, dừng ở mốc gần nhất đã xong; không bỏ dở giữa hai mốc.
@@ -336,9 +336,20 @@ type StepResultDto = { state: "progress" | "busy" | "finished"; stop: boolean; e
 - [ ] Menu và trang Tài khoản: "Sinh test case" thay chỗ hỏi đáp; học sinh không thấy nút này ở trang Tài khoản. Trang chủ giới thiệu chức năng mới. `/chat`, `/documents` vẫn mở được.
 - [ ] E2E của chat, phiếu, điểm, thời khóa biểu vẫn đạt.
 
+### Tác vụ 2.3b: Đọc một file source code (chuyển từ 3.2 lên mốc B)
+
+> Đổi ngày 31/12/2026: giảng viên yêu cầu cả SRS lẫn source code, nên phần đọc **một file** code làm trước 2.4. ZIP dự án và PDF vẫn ở mốc C. Làm trước khi gọi AI thật, rồi dừng cho review.
+
+**Tệp:** tạo `infrastructure/code-reader.ts`; sửa `domain/masking.ts`, composition, trang tải lên và kết quả, Excel; kiểm thử `tests/unit/test-generation-code.test.ts`, bổ sung E2E.
+
+- [ ] Danh sách đuôi: `ts tsx js jsx py java cs go php rb kt sql html css json yaml yml xml` (`md`, `txt` vẫn đọc như SRS). Giữ thụt lề, chia theo khối ở lề trái, nhãn `tên-file.ts:12-80`.
+- [ ] Che thêm giá trị gán cho biến tên chứa `password|secret|token|api_key` khi là chuỗi từ 8 ký tự; không che tên biến hay tên header.
+- [ ] Cảnh báo "kết quả mong đợi mô tả điều mã đang làm" trên trang và trong Excel.
+- [ ] Kiểm thử: không có lời gọi chạy tiến trình hoặc ghi tệp; một file code ra được bảng test case với AI giả.
+
 ### Tác vụ 2.4: Đo thử với AI thật — hết mốc B
 
-**Điều kiện:** người dùng duyệt trần **1 USD** (đề xuất) và kiểm số dư. Dừng ngay khi gần chạm trần.
+**Điều kiện:** đã xong 2.3b, chat điều phối đã cho review; người dùng đã duyệt trần **1 USD** cho cả tác vụ (tính cả chạy lại). Dừng ngay khi gần chạm trần.
 
 - [ ] Chạy một lô tách và một lô sinh trước. Kiểm: cổng nhận `max_completion_tokens: 4096`, có usage, thời gian, đầu ra có bị cắt không.
 - [ ] Nếu đạt, chạy trọn `SRS-DoAn2.docx` + rules mẫu, rồi SRS thư viện + rules thư viện. Tối đa hai lần chạy trọn.
@@ -357,15 +368,13 @@ type StepResultDto = { state: "progress" | "busy" | "finished"; stop: boolean; e
 
 - [ ] Giữ dòng theo `hasEOL`, có số trang, dùng cùng tùy chọn an toàn của bộ đọc cũ. Kiểm thử với `SRS-DoAn2.pdf` và các PDF có sẵn trong `tests/fixtures/documents`: có mật khẩu, không có chữ, 200 và 201 trang.
 
-### Tác vụ 3.2: Source code đơn lẻ và ZIP
+### Tác vụ 3.2: ZIP dự án (file code đơn lẻ đã làm ở 2.3b)
 
 **Tệp:** tạo `infrastructure/code-reader.ts`; sửa trang chọn đoạn; kiểm thử `tests/unit/test-generation-code.test.ts`, bổ sung E2E.
 
-- [ ] Danh sách đuôi: `ts tsx js jsx py java cs go php rb kt sql html css json yaml yml xml md`. Giữ thụt lề, nhãn `đường/dẫn.ts:12-80`.
-- [ ] Che thêm giá trị gán cho biến tên chứa `password|secret|token|api_key` khi là chuỗi từ 8 ký tự.
+- [ ] Đọc ZIP dự án bằng `readZip` + bộ đọc code của 2.3b, nhãn `đường/dẫn.ts:12-80`.
 - [ ] Trang nhóm theo thư mục, chọn hoặc bỏ cả nhóm; mặc định **không chọn sẵn** nếu cần quá 30 lượt tách. Hiện danh sách tệp bị bỏ qua và lý do.
-- [ ] Cảnh báo "kết quả mong đợi mô tả điều mã đang làm" trên trang và trong Excel.
-- [ ] Kiểm thử: không có lời gọi chạy tiến trình hoặc ghi tệp trong module; ZIP của một dự án nhỏ ra được bảng test case với AI giả.
+- [ ] Kiểm thử: ZIP của một dự án nhỏ ra được bảng test case với AI giả.
 
 ### Tác vụ 3.3: Tiện dụng — hết mốc C
 
