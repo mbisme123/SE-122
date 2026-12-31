@@ -46,9 +46,14 @@ test("account actions stay separated and navigation reflows for both roles", asy
         await expect(
           page.getByRole("button", { name: "Đăng xuất", exact: true }),
         ).toBeVisible();
+        await expect(page.getByRole("link", { name: /Hỏi đáp/ })).toHaveCount(
+          0,
+        );
         await expect(
-          page.getByRole("link", { name: "Hỏi đáp học vụ", exact: true }),
-        ).toBeVisible();
+          page
+            .locator(".action-group")
+            .getByRole("link", { name: "Sinh test case", exact: true }),
+        ).toHaveCount(role === "student" ? 0 : 1);
         const geometry = await page
           .locator(".action-group")
           .evaluate((group) => {

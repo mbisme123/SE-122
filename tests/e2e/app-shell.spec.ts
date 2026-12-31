@@ -62,6 +62,12 @@ test("Vietnamese academic shell is usable and honest", async ({ page }) => {
   await expect(page.getByText("Bản nghiên cứu", { exact: true })).toBeVisible();
   await expect(page.getByText(/học sinh và cán bộ/)).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Hỏi đáp/ })).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("navigation")
+      .getByRole("link", { name: "Sinh test case", exact: true }),
+  ).toHaveAttribute("href", "/test-cases");
 
   await page.getByRole("link", { name: "Xem nguồn tài liệu" }).click();
   await expect(page).toHaveURL(/#nguon-tai-lieu$/);

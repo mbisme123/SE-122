@@ -1,3 +1,4 @@
+import Link from "next/link";
 import references from "../../data/academic-references.json";
 
 export default function Home() {
@@ -9,11 +10,23 @@ export default function Home() {
           <p>Dành cho học sinh và cán bộ · {references.school}</p>
         </div>
 
+        <section className="panel" aria-labelledby="sinh-test-case">
+          <h2 id="sinh-test-case">Sinh test case</h2>
+          <p>
+            Giáo viên và cán bộ gửi một file SRS hoặc mã nguồn kèm file rules,
+            duyệt danh sách yêu cầu rồi nhận bảng test case hộp đen có câu trích
+            làm căn cứ và tải về dạng Excel.
+          </p>
+          <Link className="source-link" href="/test-cases">
+            Mở trang sinh test case <span aria-hidden="true">→</span>
+          </Link>
+        </section>
+
         <section className="panel" aria-labelledby="trang-thai">
           <h2 id="trang-thai">Tra cứu tài liệu công khai</h2>
           <p>
             Tài liệu công khai đang được đối chiếu trước khi đưa vào tra cứu.
-            Hỏi đáp chỉ phục vụ nghiên cứu, không đưa ra kết luận về điều kiện
+            Danh mục chỉ phục vụ nghiên cứu, không đưa ra kết luận về điều kiện
             học vụ.
           </p>
           <p>

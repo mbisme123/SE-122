@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 type User = {
@@ -45,9 +46,11 @@ export default function Account({ initialUser }: { initialUser: User | null }) {
             }
           </p>
           <div className="action-group" aria-label="Thao tác tài khoản">
-            <a className="primary-button" href="/chat">
-              Hỏi đáp học vụ
-            </a>
+            {user.role !== "student" ? (
+              <Link className="primary-button" href="/test-cases">
+                Sinh test case
+              </Link>
+            ) : null}
             <a className="secondary-button" href="/timetable">
               Thời khóa biểu
             </a>

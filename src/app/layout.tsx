@@ -30,9 +30,6 @@ export default function RootLayout({
               <Link className="source-link" href="/test-cases">
                 Sinh test case
               </Link>
-              <a className="source-link" href="/chat">
-                Hỏi đáp
-              </a>
               <a className="source-link" href="/tickets">
                 Phiếu tư vấn
               </a>
