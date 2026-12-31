@@ -1,0 +1,137 @@
+import type {
+  ParsedRules,
+  RunStatus,
+  RunSummaryDto,
+  SourceKind,
+  TestGenProfile,
+} from "../../../contracts/test-generation.ts";
+import type {
+  AcceptedCase,
+  AcceptedRequirement,
+  Rejected,
+} from "../domain/results.ts";
+import type { Segment } from "../domain/segments.ts";
+
+export type BatchStage = "extract" | "generate";
+export type BatchStatus = "pending" | "running" | "done" | "failed" | "split";
+
+export type StoredSegment = Segment & {
+  sha256: string;
+  selected: boolean;
+  quarantined: boolean;
+};
+export type StoredRequirement = AcceptedRequirement & {
+  code: string;
+  selected: boolean;
+  quarantined: boolean;
+};
+export type StoredBatch = {
+  stage: BatchStage;
+  status: BatchStatus;
+  items: string[];
+  errorCode: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  latencyMs: number | null;
+};
+export type NewRun = {
+  ownerId: string;
+  sourceKind: SourceKind;
+  sourceName: string;
+  sourceSha256: string;
+  rulesSha256: string;
+  rules: ParsedRules;
+  warnings: string[];
+  skipped: { path: string; reason: string }[];
+  quarantinedRuleIds: string[];
+  profile: TestGenProfile;
+  modelId: string;
+  callLimit: number;
+  segments: StoredSegment[];
+  now: Date;
+};
+export type StoredRun = Omit<NewRun, "now"> & {
+  id: string;
+  status: RunStatus;
+  revision: number;
+  callsUsed: number;
+  inputTokens: number;
+  outputTokens: number;
+  rejected: Rejected;
+  createdAt: Date;
+  batches: StoredBatch[];
+  requirements: StoredRequirement[];
+  cases: AcceptedCase[];
+};
+export type ClaimedBatch = {
+  id: string;
+  stage: BatchStage;
+  items: string[];
+  attempt: number;
+};
+export type Claim =
+  | { state: "claimed"; batch: ClaimedBatch }
+  | { state: "busy" }
+  | { state: "finished" };
+export type BatchOutcome = {
+  inputTokens: number;
+  outputTokens: number;
+  rejected: Rejected;
+  requirements: (AcceptedRequirement & { selected: boolean })[];
+  cases: AcceptedCase[];
+};
+
+type Target = { ownerId: string; runId: string; expectedRevision: number };
+
+export type TestGenerationStore = {
+  createRun(input: NewRun): Promise<string>;
+  getRun(ownerId: string, runId: string): Promise<StoredRun | null>;
+  listRuns(ownerId: string): Promise<RunSummaryDto[]>;
+  deleteRun(ownerId: string, runId: string): Promise<boolean>;
+  startExtraction(
+    input: Target & {
+      selectedRefs: string[];
+      batches: string[][];
+      now: Date;
+    },
+  ): Promise<void>;
+  saveReview(
+    input: Target & {
+      items: {
+        code: string;
+        module: string;
+        statement: string;
+        selected: boolean;
+      }[];
+      now: Date;
+    },
+  ): Promise<void>;
+  startGeneration(
+    input: Target & {
+      batches: string[][];
+      quarantinedCodes: string[];
+      now: Date;
+    },
+  ): Promise<void>;
+  claimBatch(input: {
+    ownerId: string;
+    runId: string;
+    now: Date;
+    dailyLimit: number;
+  }): Promise<Claim>;
+  /** false: the batch was taken over, so this answer is dropped. */
+  completeBatch(input: {
+    batchId: string;
+    attempt: number;
+    outcome: BatchOutcome;
+    now: Date;
+  }): Promise<boolean>;
+  failBatch(input: {
+    batchId: string;
+    attempt: number;
+    errorCode: string;
+    split?: [string[], string[]];
+    now: Date;
+  }): Promise<boolean>;
+  retryFailed(input: Target & { now: Date }): Promise<void>;
+};

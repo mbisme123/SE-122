@@ -1,0 +1,536 @@
+import type { Pool, PoolClient } from "pg";
+import {
+  TESTGEN_LIMITS,
+  type RunStatus,
+} from "../../../contracts/test-generation.ts";
+import { TestGenerationError } from "../domain/errors.ts";
+import type { Rejected } from "../domain/results.ts";
+import { plain } from "../domain/text.ts";
+import type {
+  BatchStage,
+  StoredRun,
+  TestGenerationStore,
+} from "../ports/store.ts";
+
+const STAGE: Partial<Record<RunStatus, BatchStage>> = {
+  extracting: "extract",
+  generating: "generate",
+};
+
+export function createPostgresTestGenerationStore(
+  pool: () => Pool,
+): TestGenerationStore {
+  async function transaction<T>(
+    work: (client: PoolClient) => Promise<T>,
+    isolation = "READ COMMITTED",
+  ): Promise<T> {
+    const client = await pool().connect();
+    try {
+      await client.query(`BEGIN ISOLATION LEVEL ${isolation}`);
+      const result = await work(client);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async function lockRun(client: PoolClient, ownerId: string, runId: string) {
+    const found = await client.query<{
+      status: RunStatus;
+      revision: number;
+      calls_used: number;
+      call_limit: number;
+    }>(
+      "SELECT status, revision, calls_used, call_limit FROM public.testgen_runs WHERE id = $1 AND owner_id = $2 FOR UPDATE",
+      [runId, ownerId],
+    );
+    const run = found.rows[0];
+    if (!run) throw new TestGenerationError("NOT_FOUND");
+    return run;
+  }
+
+  async function lockForChange(
+    client: PoolClient,
+    input: { ownerId: string; runId: string; expectedRevision: number },
+    allowed: readonly RunStatus[],
+  ) {
+    const run = await lockRun(client, input.ownerId, input.runId);
+    if (run.revision !== input.expectedRevision)
+      throw new TestGenerationError("REVISION_CONFLICT");
+    if (!allowed.includes(run.status))
+      throw new TestGenerationError("INVALID_STATE");
+    return run;
+  }
+
+  const move = (
+    client: PoolClient,
+    runId: string,
+    status: RunStatus,
+    now: Date,
+  ) =>
+    client.query(
+      "UPDATE public.testgen_runs SET status = $2, revision = revision + 1, updated_at = $3 WHERE id = $1",
+      [runId, status, now],
+    );
+
+  async function addBatches(
+    client: PoolClient,
+    runId: string,
+    stage: BatchStage,
+    batches: readonly string[][],
+  ) {
+    for (const items of batches)
+      await client.query(
+        `INSERT INTO public.testgen_batches (run_id, stage, position, items, status)
+         SELECT $1, $2, coalesce(max(position) + 1, 0), $3, 'pending'
+         FROM public.testgen_batches WHERE run_id = $1 AND stage = $2`,
+        [runId, stage, JSON.stringify(items)],
+      );
+  }
+
+  /** Leaves the running stage once no batch is waiting. */
+  async function finishStage(client: PoolClient, runId: string, now: Date) {
+    const open = await client.query(
+      "SELECT 1 FROM public.testgen_batches WHERE run_id = $1 AND status IN ('pending','running') LIMIT 1",
+      [runId],
+    );
+    if (open.rowCount) return;
+    await client.query(
+      `UPDATE public.testgen_runs
+       SET status = CASE status WHEN 'extracting' THEN 'reviewing' ELSE 'completed' END,
+           revision = revision + 1, updated_at = $2
+       WHERE id = $1 AND status IN ('extracting','generating')`,
+      [runId, now],
+    );
+  }
+
+  /** Locks run then batch, the same order every writer uses. */
+  async function lockBatch(
+    client: PoolClient,
+    batchId: string,
+    attempt: number,
+  ) {
+    const owner = await client.query<{ run_id: string }>(
+      "SELECT run_id FROM public.testgen_batches WHERE id = $1",
+      [batchId],
+    );
+    const runId = owner.rows[0]?.run_id;
+    if (!runId) return null;
+    await client.query(
+      "SELECT 1 FROM public.testgen_runs WHERE id = $1 FOR UPDATE",
+      [runId],
+    );
+    const batch = await client.query<{ stage: BatchStage; started_at: Date }>(
+      "SELECT stage, started_at FROM public.testgen_batches WHERE id = $1 AND attempt = $2 AND status = 'running' FOR UPDATE",
+      [batchId, attempt],
+    );
+    return batch.rows[0] ? { runId, ...batch.rows[0] } : null;
+  }
+
+  return {
+    async createRun(input) {
+      return transaction(async (client) => {
+        const created = await client.query<{ id: string }>(
+          `INSERT INTO public.testgen_runs
+           (owner_id, status, source_kind, source_name, source_sha256, rules_sha256, rules,
+            warnings, skipped, quarantined_rule_ids, defense_profile, model_id, call_limit, created_at, updated_at)
+           VALUES ($1,'draft',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13) RETURNING id`,
+          [
+            input.ownerId,
+            input.sourceKind,
+            input.sourceName,
+            input.sourceSha256,
+            input.rulesSha256,
+            JSON.stringify(input.rules),
+            JSON.stringify(input.warnings),
+            JSON.stringify(input.skipped),
+            JSON.stringify(input.quarantinedRuleIds),
+            input.profile,
+            input.modelId,
+            input.callLimit,
+            input.now,
+          ],
+        );
+        const id = created.rows[0]!.id;
+        for (const [position, segment] of input.segments.entries())
+          await client.query(
+            `INSERT INTO public.testgen_segments
+             (run_id, ref, position, label, text, hidden_text, start_line, end_line, page, sha256, selected, quarantined)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+            [
+              id,
+              segment.ref,
+              position,
+              segment.label,
+              segment.text,
+              segment.hiddenText,
+              segment.startLine,
+              segment.endLine,
+              segment.page,
+              segment.sha256,
+              segment.selected,
+              segment.quarantined,
+            ],
+          );
+        return id;
+      });
+    },
+
+    async getRun(ownerId, runId) {
+      return transaction(async (client): Promise<StoredRun | null> => {
+        const found = await client.query(
+          "SELECT * FROM public.testgen_runs WHERE id = $1 AND owner_id = $2",
+          [runId, ownerId],
+        );
+        const run = found.rows[0];
+        if (!run) return null;
+        const segments = await client.query(
+          "SELECT * FROM public.testgen_segments WHERE run_id = $1 ORDER BY position",
+          [runId],
+        );
+        const batches = await client.query(
+          "SELECT * FROM public.testgen_batches WHERE run_id = $1 ORDER BY stage, position",
+          [runId],
+        );
+        const requirements = await client.query(
+          "SELECT * FROM public.testgen_requirements WHERE run_id = $1 ORDER BY position",
+          [runId],
+        );
+        const cases = await client.query(
+          `SELECT c.* FROM public.testgen_cases c
+           JOIN public.testgen_requirements r ON r.run_id = c.run_id AND r.code = c.requirement_code
+           WHERE c.run_id = $1 ORDER BY r.position, c.position`,
+          [runId],
+        );
+        return {
+          id: run.id,
+          ownerId: run.owner_id,
+          status: run.status,
+          revision: run.revision,
+          sourceKind: run.source_kind,
+          sourceName: run.source_name,
+          sourceSha256: run.source_sha256,
+          rulesSha256: run.rules_sha256,
+          rules: run.rules,
+          warnings: run.warnings,
+          skipped: run.skipped,
+          quarantinedRuleIds: run.quarantined_rule_ids,
+          rejected: run.rejected,
+          profile: run.defense_profile,
+          modelId: run.model_id,
+          callLimit: run.call_limit,
+          callsUsed: run.calls_used,
+          inputTokens: Number(run.input_tokens),
+          outputTokens: Number(run.output_tokens),
+          createdAt: run.created_at,
+          segments: segments.rows.map((row) => ({
+            ref: row.ref,
+            label: row.label,
+            text: row.text,
+            hiddenText: row.hidden_text,
+            startLine: row.start_line,
+            endLine: row.end_line,
+            page: row.page,
+            sha256: row.sha256,
+            selected: row.selected,
+            quarantined: row.quarantined,
+          })),
+          batches: batches.rows.map((row) => ({
+            stage: row.stage,
+            status: row.status,
+            items: row.items,
+            errorCode: row.error_code,
+            inputTokens: row.input_tokens,
+            outputTokens: row.output_tokens,
+            latencyMs: row.latency_ms,
+          })),
+          requirements: requirements.rows.map((row) => ({
+            code: row.code,
+            module: row.module,
+            statement: row.statement,
+            segmentRef: row.segment_ref,
+            quote: row.quote,
+            evidenceOk: row.evidence_ok,
+            selected: row.selected,
+            quarantined: row.quarantined,
+          })),
+          cases: cases.rows.map((row) => ({
+            requirementCode: row.requirement_code,
+            title: row.title,
+            technique: row.technique,
+            ruleIds: row.rule_ids,
+            preconditions: row.preconditions,
+            steps: row.steps,
+            testData: row.test_data,
+            expected: row.expected,
+            note: row.note,
+            quote: row.quote,
+            evidenceOk: row.evidence_ok,
+          })),
+        };
+      }, "REPEATABLE READ");
+    },
+
+    async listRuns(ownerId) {
+      const found = await pool().query(
+        "SELECT id, source_name, source_kind, status, created_at FROM public.testgen_runs WHERE owner_id = $1 ORDER BY created_at DESC, id LIMIT 50",
+        [ownerId],
+      );
+      return found.rows.map((row) => ({
+        id: row.id,
+        sourceName: row.source_name,
+        sourceKind: row.source_kind,
+        status: row.status,
+        createdAt: row.created_at.toISOString(),
+      }));
+    },
+
+    async deleteRun(ownerId, runId) {
+      const deleted = await pool().query(
+        "DELETE FROM public.testgen_runs WHERE id = $1 AND owner_id = $2",
+        [runId, ownerId],
+      );
+      return deleted.rowCount === 1;
+    },
+
+    startExtraction: (input) =>
+      transaction(async (client) => {
+        await lockForChange(client, input, ["draft"]);
+        await client.query(
+          "UPDATE public.testgen_segments SET selected = (ref = ANY($2::text[])) WHERE run_id = $1",
+          [input.runId, input.selectedRefs],
+        );
+        await addBatches(client, input.runId, "extract", input.batches);
+        await move(client, input.runId, "extracting", input.now);
+      }),
+
+    saveReview: (input) =>
+      transaction(async (client) => {
+        await lockForChange(client, input, ["reviewing"]);
+        for (const item of input.items) {
+          const updated = await client.query(
+            "UPDATE public.testgen_requirements SET module = $3, statement = $4, selected = $5, quarantined = false WHERE run_id = $1 AND code = $2",
+            [
+              input.runId,
+              item.code,
+              item.module,
+              item.statement,
+              item.selected,
+            ],
+          );
+          if (updated.rowCount !== 1)
+            throw new TestGenerationError("INVALID_INPUT");
+        }
+        await move(client, input.runId, "reviewing", input.now);
+      }),
+
+    startGeneration: (input) =>
+      transaction(async (client) => {
+        await lockForChange(client, input, ["reviewing"]);
+        await client.query(
+          "UPDATE public.testgen_requirements SET quarantined = (code = ANY($2::text[])) WHERE run_id = $1",
+          [input.runId, input.quarantinedCodes],
+        );
+        await addBatches(client, input.runId, "generate", input.batches);
+        await move(client, input.runId, "generating", input.now);
+      }),
+
+    claimBatch: (input) =>
+      transaction(async (client) => {
+        const run = await lockRun(client, input.ownerId, input.runId);
+        const stage = STAGE[run.status];
+        if (!stage) return { state: "finished" as const };
+        const stale = new Date(
+          input.now.getTime() - TESTGEN_LIMITS.staleBatchMs,
+        );
+        const running = await client.query(
+          "SELECT 1 FROM public.testgen_batches WHERE run_id = $1 AND status = 'running' AND started_at > $2",
+          [input.runId, stale],
+        );
+        if (running.rowCount) return { state: "busy" as const };
+        const next = await client.query<{ id: string }>(
+          "SELECT id FROM public.testgen_batches WHERE run_id = $1 AND stage = $2 AND status IN ('pending','running') ORDER BY position LIMIT 1",
+          [input.runId, stage],
+        );
+        if (!next.rows[0]) {
+          await finishStage(client, input.runId, input.now);
+          return { state: "finished" as const };
+        }
+        if (run.calls_used >= run.call_limit)
+          throw new TestGenerationError(
+            "CALL_LIMIT",
+            "Lượt chạy này đã dùng hết số lượt AI cho phép.",
+          );
+        const counted = await client.query(
+          `INSERT INTO public.testgen_daily_usage (day, calls)
+           SELECT ($1::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, 1 WHERE $2::int > 0
+           ON CONFLICT (day) DO UPDATE SET calls = testgen_daily_usage.calls + 1
+           WHERE testgen_daily_usage.calls < $2::int
+           RETURNING calls`,
+          [input.now, input.dailyLimit],
+        );
+        if (!counted.rowCount)
+          throw new TestGenerationError(
+            "DAILY_LIMIT",
+            "Đã hết số lượt AI trong ngày. Thử lại vào ngày mai.",
+          );
+        await client.query(
+          "UPDATE public.testgen_runs SET calls_used = calls_used + 1, updated_at = $2 WHERE id = $1",
+          [input.runId, input.now],
+        );
+        const claimed = await client.query<{
+          id: string;
+          items: string[];
+          attempt: number;
+        }>(
+          "UPDATE public.testgen_batches SET status = 'running', attempt = attempt + 1, started_at = $2, error_code = NULL WHERE id = $1 RETURNING id, items, attempt",
+          [next.rows[0].id, input.now],
+        );
+        return {
+          state: "claimed" as const,
+          batch: { ...claimed.rows[0]!, stage },
+        };
+      }),
+
+    completeBatch: (input) =>
+      transaction(async (client) => {
+        const batch = await lockBatch(client, input.batchId, input.attempt);
+        if (!batch) return false;
+        const { outcome } = input;
+        const run = await client.query<{ rejected: Rejected }>(
+          "SELECT rejected FROM public.testgen_runs WHERE id = $1",
+          [batch.runId],
+        );
+        const rejected: Rejected = { ...run.rows[0]!.rejected };
+        for (const [reason, count] of Object.entries(outcome.rejected))
+          rejected[reason] = (rejected[reason] ?? 0) + count;
+
+        const existing = await client.query<{ statement: string }>(
+          "SELECT statement FROM public.testgen_requirements WHERE run_id = $1",
+          [batch.runId],
+        );
+        const seen = new Set(existing.rows.map((row) => plain(row.statement)));
+        let position = existing.rowCount ?? 0;
+        for (const item of outcome.requirements) {
+          if (seen.has(plain(item.statement))) {
+            rejected.duplicate = (rejected.duplicate ?? 0) + 1;
+            continue;
+          }
+          seen.add(plain(item.statement));
+          position++;
+          await client.query(
+            `INSERT INTO public.testgen_requirements
+             (run_id, code, position, module, statement, segment_ref, quote, evidence_ok, selected)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+            [
+              batch.runId,
+              `YC-${String(position).padStart(3, "0")}`,
+              position,
+              item.module,
+              item.statement,
+              item.segmentRef,
+              item.quote,
+              item.evidenceOk,
+              item.selected,
+            ],
+          );
+        }
+
+        const positions = new Map<string, number>();
+        for (const item of outcome.cases) {
+          const index = positions.get(item.requirementCode) ?? 0;
+          positions.set(item.requirementCode, index + 1);
+          await client.query(
+            `INSERT INTO public.testgen_cases
+             (run_id, requirement_code, position, title, technique, rule_ids, preconditions, steps, test_data, expected, note, quote, evidence_ok)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+            [
+              batch.runId,
+              item.requirementCode,
+              index,
+              item.title,
+              item.technique,
+              JSON.stringify(item.ruleIds),
+              item.preconditions,
+              JSON.stringify(item.steps),
+              item.testData,
+              item.expected,
+              item.note,
+              item.quote,
+              item.evidenceOk,
+            ],
+          );
+        }
+
+        await client.query(
+          "UPDATE public.testgen_batches SET status = 'done', input_tokens = $2, output_tokens = $3, latency_ms = $4, finished_at = $5 WHERE id = $1",
+          [
+            input.batchId,
+            outcome.inputTokens,
+            outcome.outputTokens,
+            Math.max(0, input.now.getTime() - batch.started_at.getTime()),
+            input.now,
+          ],
+        );
+        await client.query(
+          "UPDATE public.testgen_runs SET input_tokens = input_tokens + $2, output_tokens = output_tokens + $3, rejected = $4, updated_at = $5 WHERE id = $1",
+          [
+            batch.runId,
+            outcome.inputTokens,
+            outcome.outputTokens,
+            JSON.stringify(rejected),
+            input.now,
+          ],
+        );
+        await finishStage(client, batch.runId, input.now);
+        return true;
+      }),
+
+    failBatch: (input) =>
+      transaction(async (client) => {
+        const batch = await lockBatch(client, input.batchId, input.attempt);
+        if (!batch) return false;
+        await client.query(
+          "UPDATE public.testgen_batches SET status = $2, error_code = $3, latency_ms = $4, finished_at = $5 WHERE id = $1",
+          [
+            input.batchId,
+            input.split ? "split" : "failed",
+            input.errorCode.slice(0, 64),
+            Math.max(0, input.now.getTime() - batch.started_at.getTime()),
+            input.now,
+          ],
+        );
+        if (input.split)
+          await addBatches(client, batch.runId, batch.stage, input.split);
+        await finishStage(client, batch.runId, input.now);
+        return true;
+      }),
+
+    retryFailed: (input) =>
+      transaction(async (client) => {
+        const run = await lockForChange(client, input, [
+          "extracting",
+          "reviewing",
+          "generating",
+          "completed",
+        ]);
+        const extracting =
+          run.status === "extracting" || run.status === "reviewing";
+        const reset = await client.query(
+          "UPDATE public.testgen_batches SET status = 'pending' WHERE run_id = $1 AND stage = $2 AND status = 'failed'",
+          [input.runId, extracting ? "extract" : "generate"],
+        );
+        if (!reset.rowCount) throw new TestGenerationError("INVALID_STATE");
+        await move(
+          client,
+          input.runId,
+          extracting ? "extracting" : "generating",
+          input.now,
+        );
+      }),
+  };
+}

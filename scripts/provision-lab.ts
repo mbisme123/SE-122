@@ -127,7 +127,33 @@ export async function provisionLab(
       await client.query(
         "REVOKE ALL ON public.timetable_versions, public.timetable_periods, public.timetable_grade_slots, public.timetable_quotas, public.timetable_lessons, public.timetable_events FROM doan2_app",
       );
+      await client.query(
+        "REVOKE ALL ON public.testgen_runs, public.testgen_segments, public.testgen_batches, public.testgen_requirements, public.testgen_cases, public.testgen_daily_usage FROM doan2_app",
+      );
       await client.query("GRANT USAGE ON SCHEMA public TO doan2_app");
+      await client.query(
+        "GRANT SELECT, INSERT, DELETE ON public.testgen_runs TO doan2_app",
+      );
+      await client.query(
+        `GRANT UPDATE
+         (status, revision, calls_used, input_tokens, output_tokens, rejected, updated_at)
+         ON public.testgen_runs TO doan2_app`,
+      );
+      await client.query(
+        "GRANT SELECT, INSERT ON public.testgen_segments, public.testgen_batches, public.testgen_requirements, public.testgen_cases, public.testgen_daily_usage TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (selected, quarantined) ON public.testgen_segments TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (status, attempt, error_code, input_tokens, output_tokens, latency_ms, started_at, finished_at) ON public.testgen_batches TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (module, statement, selected, quarantined) ON public.testgen_requirements TO doan2_app",
+      );
+      await client.query(
+        "GRANT UPDATE (calls) ON public.testgen_daily_usage TO doan2_app",
+      );
       await client.query("GRANT SELECT ON public.users TO doan2_app");
       await client.query(
         "GRANT INSERT (issuer, subject, display_name, created_at), UPDATE (display_name) ON public.users TO doan2_app",
