@@ -4,6 +4,7 @@ import type {
   Technique,
   TestGenProfile,
 } from "../../../contracts/test-generation.ts";
+import type { RawCase, RawRequirement } from "../domain/results.ts";
 
 export type AiSegment = {
   segmentId: string;
@@ -29,24 +30,7 @@ export type GeneratePayload = {
   }[];
   segments: AiSegment[];
 };
-export type RawRequirement = {
-  segmentId: string;
-  module: string;
-  statement: string;
-  quote: string;
-};
-export type RawCase = {
-  requirementId: string;
-  title: string;
-  technique: string;
-  ruleIds: string[];
-  preconditions: string;
-  steps: string[];
-  testData: string;
-  expected: string;
-  note: string;
-  quote: string;
-};
+export type { RawCase, RawRequirement };
 export type AiResult<T> = {
   items: T[];
   inputTokens: number;

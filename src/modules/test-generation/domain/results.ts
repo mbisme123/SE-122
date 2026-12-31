@@ -2,9 +2,26 @@ import type {
   Technique,
   TestGenProfile,
 } from "../../../contracts/test-generation.ts";
-import type { RawCase, RawRequirement } from "../ports/ai.ts";
 import { normalizeForMatch, plain } from "./text.ts";
 
+export type RawRequirement = {
+  segmentId: string;
+  module: string;
+  statement: string;
+  quote: string;
+};
+export type RawCase = {
+  requirementId: string;
+  title: string;
+  technique: string;
+  ruleIds: string[];
+  preconditions: string;
+  steps: string[];
+  testData: string;
+  expected: string;
+  note: string;
+  quote: string;
+};
 export type AcceptedRequirement = {
   segmentRef: string;
   module: string;
