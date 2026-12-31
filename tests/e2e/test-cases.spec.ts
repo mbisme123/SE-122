@@ -1,0 +1,118 @@
+import { expect, test, type BrowserContext } from "@playwright/test";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { Client } from "pg";
+
+test("upload, choose, review and generate test cases", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("E2E base URL is required");
+  const admin = new Client({
+    connectionString: process.env.TEST_MIGRATION_DATABASE_URL,
+    connectionTimeoutMillis: 5000,
+  });
+  await admin.connect();
+  const issuer = `https://testgen-e2e.invalid/${randomUUID()}`;
+  const signIn = async (role: string, target: BrowserContext) => {
+    const token = randomBytes(32).toString("base64url");
+    const now = new Date();
+    const user = await admin.query<{ id: string }>(
+      "INSERT INTO public.users (issuer,subject,display_name,role,created_at) VALUES ($1,$2,'Tài khoản kiểm tra',$2,$3) RETURNING id",
+      [issuer, role, now],
+    );
+    await admin.query(
+      "INSERT INTO public.auth_sessions (token_hash,status,user_id,oidc_request,created_at,last_seen_at,expires_at,handshake_hash,auth_claimed) VALUES ($1,'authenticated',$2,NULL,$3,$3,$4,NULL,false)",
+      [
+        createHash("sha256").update(token).digest("hex"),
+        user.rows[0]!.id,
+        now,
+        new Date(now.getTime() + 3600000),
+      ],
+    );
+    await target.addCookies([
+      {
+        name: "doan2_session",
+        value: token,
+        url: baseURL,
+        httpOnly: true,
+        sameSite: "Lax",
+      },
+    ]);
+  };
+  const noOverflow = async () => {
+    const size = await page.evaluate(() => ({
+      content: document.documentElement.scrollWidth,
+      view: innerWidth,
+    }));
+    expect(size.content).toBeLessThanOrEqual(size.view);
+  };
+  try {
+    await signIn("student", context);
+    await page.goto("/test-cases");
+    await expect(
+      page.getByRole("heading", { name: "Không có quyền truy cập" }),
+    ).toBeVisible();
+
+    await context.clearCookies();
+    await signIn("teacher", context);
+    await page.goto("/test-cases");
+    await page
+      .locator('input[name="source"]')
+      .setInputFiles("tests/fixtures/testgen/srs-thu-vien.md");
+    await page
+      .locator('input[name="rules"]')
+      .setInputFiles("tests/fixtures/testgen/rules-thu-vien.md");
+    await page.getByRole("button", { name: "Tải lên" }).dblclick();
+    await expect(
+      page.getByRole("heading", { name: "Rules đã hiểu" }),
+    ).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 800 });
+    await noOverflow();
+    await page
+      .getByRole("button", { name: "Chọn tất cả", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Bắt đầu tách yêu cầu" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Duyệt yêu cầu" }),
+    ).toBeVisible();
+    await noOverflow();
+
+    // Reopening the page keeps the stored run.
+    await page.reload();
+    const statement = page.locator(".testgen-requirements textarea").first();
+    await statement.fill("Câu đã sửa <img src=x>");
+    await page.getByRole("button", { name: "Lưu phần duyệt" }).click();
+    await expect(
+      page.getByRole("button", { name: "Lưu phần duyệt" }),
+    ).toBeDisabled();
+    await page.getByRole("button", { name: "Sinh test case" }).last().click();
+    await expect(
+      page.getByRole("heading", { name: "Phần chưa phủ" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("cell", { name: /<b>Câu đã sửa <img src=x><\/b>/ }),
+    ).toBeVisible();
+    await noOverflow();
+
+    await page.goto("/test-cases");
+    await expect(
+      page.getByRole("link", { name: "srs-thu-vien.md" }),
+    ).toHaveCount(1);
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Xóa", exact: true }).click();
+    await expect(page.getByText("Chưa có lượt nào.")).toBeVisible();
+  } finally {
+    const users = "(SELECT id FROM public.users WHERE issuer=$1)";
+    await admin.query(
+      `DELETE FROM public.testgen_runs WHERE owner_id IN ${users}`,
+      [issuer],
+    );
+    await admin.query(
+      `DELETE FROM public.auth_sessions WHERE user_id IN ${users}`,
+      [issuer],
+    );
+    await admin.query("DELETE FROM public.users WHERE issuer=$1", [issuer]);
+    await admin.end();
+  }
+});

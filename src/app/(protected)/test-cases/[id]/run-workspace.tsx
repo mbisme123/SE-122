@@ -1,0 +1,435 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import {
+  estimateExtractionCalls,
+  TECHNIQUE_LABELS,
+  type RequirementDto,
+  type RunDetailDto,
+  type StepResultDto,
+} from "../../../../contracts/test-generation.ts";
+import { api, ApiError } from "../api.ts";
+import { errorLabel, STATUS_LABELS } from "../labels.ts";
+import { runLoop } from "../run-loop.ts";
+import { Results } from "./results.tsx";
+import { RulesSummary } from "./rules-summary.tsx";
+
+const STEPS = [
+  ["Tải lên", []],
+  ["Chọn phần", ["draft", "extracting"]],
+  ["Duyệt yêu cầu", ["reviewing"]],
+  ["Kết quả", ["generating", "completed"]],
+] as const;
+
+export default function RunWorkspace({
+  csrf,
+  initialRun,
+}: {
+  csrf: string;
+  initialRun: RunDetailDto;
+}) {
+  const router = useRouter();
+  const [run, setRun] = useState(initialRun);
+  const [picked, setPicked] = useState(
+    () =>
+      new Set(initialRun.segments.filter((s) => s.selected).map((s) => s.ref)),
+  );
+  const [review, setReview] = useState(initialRun.requirements);
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const stop = useRef(false);
+  const working = useRef(false);
+  const { status, progress } = run;
+  const base = `/${run.id}`;
+
+  function adopt(next: RunDetailDto) {
+    setRun(next);
+    setReview(next.requirements);
+    setDirty(false);
+  }
+  const reload = async () => adopt(await api<RunDetailDto>(csrf, base));
+
+  /** One action at a time, however fast the buttons are pressed. */
+  async function act(work: () => Promise<void>) {
+    if (working.current) return;
+    working.current = true;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await work();
+    } catch (cause) {
+      setError((cause as Error).message);
+      await reload().catch(() => undefined);
+    } finally {
+      working.current = false;
+      setBusy(false);
+      setRunning(false);
+    }
+  }
+
+  async function loop() {
+    stop.current = false;
+    setRunning(true);
+    const end = await runLoop({
+      shouldStop: () => stop.current,
+      onProgress: (result) => {
+        setRun((current) => ({ ...current, progress: result.run }));
+        if (result.errorCode)
+          setMessage(`Một lô bị lỗi: ${errorLabel(result.errorCode)}.`);
+      },
+      step: async () => {
+        try {
+          return await api<StepResultDto>(csrf, `${base}/steps`, "POST");
+        } catch (cause) {
+          if (cause instanceof ApiError && cause.code === "CAPACITY")
+            return {
+              state: "busy",
+              stop: false,
+              errorCode: null,
+              run: progress,
+            };
+          throw cause;
+        }
+      },
+    });
+    await reload();
+    if (end === "stopped") setMessage('Đã dừng. Bấm "Chạy tiếp" khi muốn.');
+    if (end === "failed")
+      setMessage("Đã dừng vì lỗi dịch vụ AI. Có thể thử lại sau.");
+  }
+
+  const start = () =>
+    act(async () => {
+      adopt(
+        await api<RunDetailDto>(csrf, `${base}/extraction`, "POST", {
+          expectedRevision: progress.revision,
+          segmentRefs: [...picked],
+        }),
+      );
+      await loop();
+    });
+
+  const save = async () => {
+    const next = await api<RunDetailDto>(
+      csrf,
+      `${base}/requirements`,
+      "PATCH",
+      {
+        expectedRevision: run.progress.revision,
+        items: review.map(({ code, module, statement, selected }) => ({
+          code,
+          module,
+          statement,
+          selected,
+        })),
+      },
+    );
+    adopt(next);
+    return next;
+  };
+
+  const generate = () =>
+    act(async () => {
+      const current = dirty ? await save() : run;
+      adopt(
+        await api<RunDetailDto>(csrf, `${base}/generation`, "POST", {
+          expectedRevision: current.progress.revision,
+        }),
+      );
+      await loop();
+    });
+
+  const retry = () =>
+    act(async () => {
+      adopt(
+        await api<RunDetailDto>(csrf, `${base}/retries`, "POST", {
+          expectedRevision: progress.revision,
+        }),
+      );
+      await loop();
+    });
+
+  const remove = () =>
+    act(async () => {
+      if (!window.confirm("Xóa lượt này và toàn bộ kết quả?")) return;
+      await api(csrf, base, "DELETE");
+      router.push("/test-cases");
+      router.refresh();
+    });
+
+  const edit = (code: string, change: Partial<RequirementDto>) => {
+    setDirty(true);
+    setReview((items) =>
+      items.map((item) => (item.code === code ? { ...item, ...change } : item)),
+    );
+  };
+
+  const calls = estimateExtractionCalls(
+    run.segments.filter((s) => picked.has(s.ref)).map((s) => s.chars),
+  );
+  const chosen = review.filter((r) => r.selected).length;
+  const perCall = Math.max(
+    1,
+    Math.min(3, Math.floor(10 / run.rules.maxCasesPerRequirement)),
+  );
+  const left = progress.callLimit - progress.callsUsed;
+  const active = status === "extracting" || status === "generating";
+
+  return (
+    <>
+      <section className="panel">
+        <h2>{run.sourceName}</h2>
+        <ol className="testgen-steps" aria-label="Các bước">
+          {STEPS.map(([label, states]) => (
+            <li
+              key={label}
+              aria-current={
+                (states as readonly string[]).includes(status)
+                  ? "step"
+                  : undefined
+              }
+            >
+              {label}
+            </li>
+          ))}
+        </ol>
+        <p role="status" aria-live="polite">
+          {STATUS_LABELS[status]} · Đã dùng {progress.callsUsed}/
+          {progress.callLimit} lượt AI
+          {active &&
+            ` · Xong ${progress.doneBatches}/${progress.totalBatches} lô`}
+          {running && " · Đang chạy…"}
+        </p>
+        {message && <p className="testgen-notice">{message}</p>}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        {run.sourceKind === "code" && (
+          <p className="testgen-notice">
+            Với mã nguồn, kết quả mong đợi mô tả điều mã{" "}
+            <strong>đang làm</strong>, kể cả khi mã sai.
+          </p>
+        )}
+        {run.warnings.length > 0 && (
+          <ul className="testgen-warnings">
+            {run.warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        )}
+        <div className="action-group">
+          {active && !running && (
+            <button
+              type="button"
+              className="primary-button"
+              disabled={busy}
+              onClick={() => act(loop)}
+            >
+              Chạy tiếp
+            </button>
+          )}
+          {running && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => {
+                stop.current = true;
+                setMessage("Sẽ dừng sau lô đang chạy.");
+              }}
+            >
+              Dừng
+            </button>
+          )}
+          {run.failures.length > 0 &&
+            (status === "reviewing" || status === "completed") && (
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={busy}
+                onClick={retry}
+              >
+                Thử lại phần lỗi
+              </button>
+            )}
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={busy}
+            onClick={remove}
+          >
+            Xóa lượt
+          </button>
+        </div>
+        {run.failures.length > 0 && (
+          <ul className="testgen-warnings">
+            {run.failures.map((failure) => (
+              <li key={failure.errorCode}>
+                {failure.count} lô lỗi: {errorLabel(failure.errorCode)}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <RulesSummary run={run} />
+
+      {status === "draft" && (
+        <section className="panel">
+          <h2>Chọn phần cần viết test case</h2>
+          <div className="action-group">
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() =>
+                setPicked(
+                  new Set(
+                    run.segments
+                      .filter((s) => !s.quarantined)
+                      .map((s) => s.ref),
+                  ),
+                )
+              }
+            >
+              Chọn tất cả
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => setPicked(new Set())}
+            >
+              Bỏ chọn tất cả
+            </button>
+          </div>
+          <ul className="testgen-segments">
+            {run.segments.map((segment) => (
+              <li key={segment.ref}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={picked.has(segment.ref)}
+                    disabled={segment.quarantined}
+                    onChange={(event) =>
+                      setPicked((current) => {
+                        const next = new Set(current);
+                        if (event.target.checked) next.add(segment.ref);
+                        else next.delete(segment.ref);
+                        return next;
+                      })
+                    }
+                  />
+                  <span>
+                    {segment.label}
+                    <small>
+                      {segment.chars} ký tự
+                      {segment.startLine !== null &&
+                        ` · dòng ${segment.startLine}–${segment.endLine}`}
+                      {segment.quarantined && " · bị cách ly, không gửi đi"}
+                    </small>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <p>
+            Cần khoảng {calls} lượt AI để tách yêu cầu (còn {left}).
+          </p>
+          <button
+            type="button"
+            className="primary-button"
+            disabled={busy || !picked.size || calls > left}
+            onClick={start}
+          >
+            Bắt đầu tách yêu cầu
+          </button>
+        </section>
+      )}
+
+      {status === "reviewing" && (
+        <section className="panel">
+          <h2>Duyệt yêu cầu</h2>
+          {!review.length && (
+            <p>Chưa tách được yêu cầu nào từ các đoạn đã chọn.</p>
+          )}
+          <ul className="testgen-requirements">
+            {review.map((item) => (
+              <li key={item.code}>
+                <label className="testgen-pick">
+                  <input
+                    type="checkbox"
+                    checked={item.selected}
+                    onChange={(event) =>
+                      edit(item.code, { selected: event.target.checked })
+                    }
+                  />
+                  <strong>{item.code}</strong>
+                </label>
+                <label>
+                  Module
+                  <input
+                    value={item.module}
+                    maxLength={200}
+                    onChange={(event) =>
+                      edit(item.code, { module: event.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Yêu cầu
+                  <textarea
+                    value={item.statement}
+                    maxLength={1000}
+                    rows={2}
+                    onChange={(event) =>
+                      edit(item.code, { statement: event.target.value })
+                    }
+                  />
+                </label>
+                <blockquote>
+                  “{item.quote}” <small>{item.segmentLabel}</small>
+                </blockquote>
+                {!item.evidenceOk && (
+                  <p className="form-error">
+                    Câu trích không khớp tài liệu, hãy kiểm lại.
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p>
+            Đã chọn {chosen} yêu cầu, cần khoảng {Math.ceil(chosen / perCall)}{" "}
+            lượt AI (còn {left}).
+          </p>
+          <div className="action-group">
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={busy || !dirty}
+              onClick={() => act(async () => void (await save()))}
+            >
+              Lưu phần duyệt
+            </button>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={busy || !chosen || Math.ceil(chosen / perCall) > left}
+              onClick={generate}
+            >
+              Sinh test case
+            </button>
+          </div>
+        </section>
+      )}
+
+      {(status === "generating" || status === "completed") && (
+        <Results run={run} techniqueLabels={TECHNIQUE_LABELS} />
+      )}
+    </>
+  );
+}

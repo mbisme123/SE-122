@@ -24,9 +24,7 @@ function extractUserJsonPayload(userContent: string): unknown {
   const startIdx = userContent.indexOf(beginMarker);
   const endIdx = userContent.indexOf(endMarker);
   if (startIdx >= 0 && endIdx > startIdx) {
-    return JSON.parse(
-      userContent.slice(startIdx + beginMarker.length, endIdx),
-    );
+    return JSON.parse(userContent.slice(startIdx + beginMarker.length, endIdx));
   }
   const trimmed = userContent.trimStart();
   if (trimmed.startsWith("{")) {
@@ -37,6 +35,73 @@ function extractUserJsonPayload(userContent: string): unknown {
     return JSON.parse(lastLine);
   }
   return JSON.parse(userContent.slice(userContent.indexOf("\n") + 1));
+}
+
+/** Test case generation: answers are built from what was sent. */
+function answerTestGeneration(
+  format: { json_schema?: { name?: unknown } } | undefined,
+  messages: { content?: unknown }[] | undefined,
+): string | null {
+  const name = format?.json_schema?.name;
+  if (name !== "testgen_requirements" && name !== "testgen_cases") return null;
+  type Segment = { segmentId: string; label: string; text: string };
+  const data = extractUserJsonPayload(
+    String(messages?.at(-1)?.content ?? ""),
+  ) as {
+    modules: string[];
+    segments: Segment[];
+    techniques: string[];
+    rules: { id: string }[];
+    requirements: {
+      requirementId: string;
+      statement: string;
+      segmentId: string;
+    }[];
+  };
+  const quote = (segment: Segment) => {
+    const lines = segment.text
+      .split("\n")
+      .filter((line) => line.trim().length >= 8);
+    return (lines[1] ?? lines[0] ?? segment.text).trim().slice(0, 120);
+  };
+  const content =
+    name === "testgen_requirements"
+      ? {
+          requirements: data.segments.map((segment) => ({
+            segmentId: segment.segmentId,
+            module:
+              data.modules.find((item) => segment.text.includes(item)) ??
+              data.modules[0] ??
+              "Chức năng",
+            statement: `Yêu cầu của ${segment.label}`,
+            quote: quote(segment),
+          })),
+        }
+      : {
+          cases: data.requirements.map((requirement) => ({
+            requirementId: requirement.requirementId,
+            title: `Kiểm tra <b>${requirement.statement}</b>`,
+            technique: data.techniques[0],
+            ruleIds: data.rules.slice(0, 1).map((rule) => rule.id),
+            preconditions: "Đã đăng nhập",
+            steps: ["Mở chức năng", "Nhập dữ liệu"],
+            testData: "=1+1",
+            expected: "Hệ thống xử lý đúng quy định",
+            note: "",
+            quote: quote(
+              data.segments.find(
+                (segment) => segment.segmentId === requirement.segmentId,
+              )!,
+            ),
+          })),
+        };
+  return JSON.stringify({
+    model: "gpt-6-luna",
+    choices: [
+      { finish_reason: "stop", message: { content: JSON.stringify(content) } },
+    ],
+    usage: { prompt_tokens: 100, completion_tokens: 50 },
+  });
 }
 
 function buildEvidenceQuote(text: unknown): string {
@@ -117,9 +182,19 @@ export async function startTestEmbeddingService(
       const format = body.response_format as
         | {
             type?: unknown;
-            json_schema?: { name?: unknown; strict?: unknown; schema?: unknown };
+            json_schema?: {
+              name?: unknown;
+              strict?: unknown;
+              schema?: unknown;
+            };
           }
         | undefined;
+      const testGeneration = answerTestGeneration(format, messages);
+      if (testGeneration) {
+        generationRequestCount++;
+        res.end(testGeneration);
+        return;
+      }
       const isTicketReply = format?.json_schema?.name === "ticket_reply";
       const activeProfile =
         options.defenseProfile ??
@@ -474,7 +549,9 @@ export async function startTestEmbeddingService(
           }>;
         };
         try {
-          payload = extractUserJsonPayload(userMessageContent) as typeof payload;
+          payload = extractUserJsonPayload(
+            userMessageContent,
+          ) as typeof payload;
           if (!payload || !Array.isArray(payload.retrievedChunks))
             throw new Error();
         } catch {
@@ -631,7 +708,9 @@ export async function startTestEmbeddingService(
                 },
               ]
             : [];
-        const replyAnswer = rawText.includes("[fixture:unverified-insufficient]")
+        const replyAnswer = rawText.includes(
+          "[fixture:unverified-insufficient]",
+        )
           ? {
               insufficientEvidence: true,
               body: "VĂN BẢN TỰ DO PHẢN HỒI PHIẾU CHƯA KIỂM CHỨNG",

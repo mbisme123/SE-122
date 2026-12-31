@@ -1605,3 +1605,133 @@ footer {
     color: var(--muted);
   }
 }
+
+/* Test case generation */
+.testgen .panel {
+  min-width: 0;
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+
+.testgen-form,
+.testgen-requirements label {
+  display: grid;
+  gap: 6px;
+}
+
+.testgen-form {
+  justify-items: start;
+  gap: 16px;
+}
+
+.testgen-form input,
+.testgen-requirements input:not([type="checkbox"]),
+.testgen-requirements textarea {
+  width: 100%;
+  max-width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.testgen-form label {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+
+.testgen-notice {
+  color: var(--muted);
+}
+
+.testgen-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  padding-left: 20px;
+}
+
+.testgen-steps [aria-current="step"] {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.testgen-runs,
+.testgen-segments,
+.testgen-requirements {
+  padding: 0;
+  list-style: none;
+}
+
+.testgen-runs li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.testgen-segments label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding-block: 6px;
+}
+
+.testgen-segments input,
+.testgen-pick input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.testgen small {
+  display: block;
+  color: var(--muted);
+}
+
+.testgen-requirements li {
+  display: grid;
+  gap: 8px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.testgen-requirements .testgen-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.testgen-requirements blockquote {
+  margin: 0;
+  color: var(--muted);
+}
+
+.testgen-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.testgen-table {
+  min-width: 1600px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.testgen-table th,
+.testgen-table td {
+  padding: 8px;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  white-space: pre-wrap;
+}
+
+.testgen-table ol {
+  margin: 0;
+  padding-left: 18px;
+  white-space: normal;
+}
