@@ -114,6 +114,9 @@ export type RuleGap = {
 };
 
 const CLOCK = /\b\d{1,2}:\d{2}(?::\d{2})?\b|\b\d{1,2}\/\d{1,2}\/\d{4}\b/g;
+/** Class names and codes, such as 10A1, H01 or HS-001: no value is tried. */
+const CODE =
+  /(?<![\p{L}\d])(?:\p{L}+[-_]?\d[\p{L}\d_-]*|\d+\p{Lu}(?!\p{Ll})\d*)/gu;
 /** Words after a number that are not what it counts. */
 const NOT_UNIT = new Set("va hoac den toi thi la van khi truoc sau".split(" "));
 
@@ -155,7 +158,10 @@ export function ruleGaps(
         ...item.note.split("\n").filter((l) => l.startsWith("Phép tính:")),
       ]
         .join("\n")
-        .replace(CLOCK, " ");
+        .replace(CLOCK, " ")
+        .replace(CODE, " ")
+        // "64KiB" is a number and its unit.
+        .replace(/(\d)(?=\p{L})/gu, "$1 ");
       return {
         numbers: new Set(numbersIn(text)),
         words: new Set(words(text)),

@@ -80,6 +80,17 @@ test("giờ đồng hồ, kết quả mong đợi hay đơn vị khác không t�
   assert.deepEqual(ruleGaps(rule, [made(["R1"], "Số phút chờ: 30")]), []);
 });
 
+test("tên lớp và mã không tính là đã thử mốc số, đơn vị viết liền thì tính", () => {
+  const score = [{ id: "R2", text: "Điểm từ 0 đến 10." }];
+  assert.deepEqual(
+    ruleGaps(score, [made(["R2"], "Lớp 10A1, lớp 10A, mã HS-0, điểm 5")]),
+    [{ ruleId: "R2", used: true, missingNumbers: ["0", "10"] }],
+  );
+  assert.deepEqual(ruleGaps(score, [made(["R2"], "Điểm 0 và điểm 10")]), []);
+  const size = [{ id: "R5", text: "Tệp tối đa 64 KiB." }];
+  assert.deepEqual(ruleGaps(size, [made(["R5"], "Tệp CSV 64KiB")]), []);
+});
+
 test("số trong phép tính được tính là đã thử", () => {
   const gaps = ruleGaps(
     [{ id: "R9", text: "Tổng kết = (miệng + 3 × giữa kỳ) / 10." }],
