@@ -1,0 +1,75 @@
+# Sổ tay vận hành — Sinh test case
+
+Chức năng ở `/test-cases`, dành cho giáo viên và cán bộ. Đầu vào là một SRS (`.docx`, `.md`, `.txt`) hoặc một file mã nguồn, cộng một file rules. Đầu ra là bảng test case hộp đen và file Excel. Mỗi người chỉ thấy lượt của mình.
+
+Kết quả là **bản nháp do AI soạn, phải có người đọc lại**. Số đo và các lỗi đã thấy: [lần chạy AI thật 01/01/2027](../research/evidence/2027-01-01-testgen-real-ai.md).
+
+## 1. Cấu hình
+
+| Biến | Ý nghĩa |
+|---|---|
+| `OPENAI_API_KEY`, `OPENAI_BASE_URL` | Khóa và địa chỉ dịch vụ AI, chỉ ở máy chủ |
+| `OPENAI_GENERATION_MODEL` | Chỉ nhận `gpt-6-luna` |
+| `DOAN2_TESTGEN_DEFENSE_PROFILE` | `B0`–`B3`, mặc định `B3` |
+| `DOAN2_TESTGEN_DAILY_CALLS` | Trần lượt gọi mỗi ngày, tối đa 300 |
+| `DOAN2_TESTGEN_TOTAL_CALLS` | Trần tổng số lượt trong một cơ sở dữ liệu, qua mọi ngày; bỏ trống là không giới hạn; `0` là không gọi AI |
+
+Giá trị giới hạn sai thì máy chủ dừng ngay khi khởi động. Cơ sở dữ liệu cần migration `025-test-generation` (`npm run db:provision` cho lab).
+
+## 2. Giới hạn
+
+| Mục | Giá trị |
+|---|---|
+| File nguồn / rules | 10 MiB / 256 KiB |
+| Chữ nguồn; một đoạn | 240.000; 4.000 ký tự |
+| Một lượt tách | tối đa 4.000 ký tự |
+| Một lượt sinh | 1–3 yêu cầu, tùy số test case tối đa mỗi yêu cầu |
+| Token vào mỗi lượt (ước lượng trước khi gửi) | 12.000 |
+| `max_completion_tokens` | 4.096 (**cổng không ép**, xem mục 3) |
+| `reasoning_effort` | `none` |
+| Chờ một lượt | 90 giây |
+| Một lượt chạy; một ngày | 60; 300 lượt gọi |
+
+Lượt gọi được tính khi giữ chỗ, kể cả khi sau đó lỗi.
+
+## 3. Chi phí
+
+Giá ghi ngày 26/11/2026: 0,24 USD mỗi triệu token vào, 0,90 USD mỗi triệu token ra. **Chưa được xác nhận lại.**
+
+Cổng AI **không ép `max_completion_tokens`**: đã thấy một lượt trả 4.331 token ra khi đặt trần 4.096. Số usage cổng báo cũng có lúc tự mâu thuẫn (token ra bằng token suy nghĩ bằng 4.096 trong khi vẫn trả hơn 10.000 ký tự). Vì vậy:
+
+- Không dùng `4.096 × số lượt` làm trần chi phí. Trần chắc chắn trong ứng dụng là **số lượt gọi** (`DOAN2_TESTGEN_TOTAL_CALLS`).
+- Khi chi phí quan trọng, đặt thêm hạn mức tiền ở phía nhà cung cấp.
+
+Số đo thật: trung bình khoảng 0,003 USD một lượt; lượt đắt nhất khoảng 0,009 USD.
+
+## 4. Vận hành một lượt
+
+1. Tải hai file, xem rules đã hiểu và cảnh báo.
+2. Chọn đoạn cần viết. Mở từng đoạn để xem đúng nội dung sẽ gửi (khóa và mật khẩu quen thuộc đã được che, không bắt được hết).
+3. Tách yêu cầu, duyệt và bỏ chọn yêu cầu trùng hoặc không cần. Đây là cách giảm số lượt hiệu quả nhất.
+4. Sinh test case. **Giữ trang mở**: trình duyệt gọi từng lô một. Đóng trang thì mở lại và bấm "Chạy tiếp".
+5. "Thử lại phần lỗi" hoặc "Sinh lại cho N yêu cầu chưa có test case" chạy lại lô lỗi và các yêu cầu mà lô đã xong không trả test case.
+6. Tải Excel.
+
+Một lượt chạy đã dùng hết 60 lượt gọi thì không thử lại được; tạo lượt mới và chỉ chọn phần còn thiếu.
+
+## 5. Sự cố thường gặp
+
+| Hiện tượng | Nguyên nhân | Xử lý |
+|---|---|---|
+| Lô lỗi "quá thời gian" | Cổng AI chậm theo từng lúc; cùng cỡ lô lúc khác chạy 3–21 giây | Thử lại sau |
+| Yêu cầu "AI không trả test case" | Model bỏ sót trong lô | Bấm sinh lại |
+| "Đã hết lượt" | Trần của lượt chạy, ngày hoặc tổng | Xem bảng ở mục 2 và biến ở mục 1 |
+| Máy chủ báo bận | Lô trước bị ngắt còn đang giữ | Đợi tối đa 150 giây |
+
+## 6. Mở thử trên máy phát triển
+
+Script mở thử `mo-testgen.cjs` được giữ ngoài repo, không commit, vì nó đọc cấu hình AI của máy đang chạy. Chạy trong thư mục chứa script:
+
+```
+node mo-testgen.cjs --tat-ai    # xem và tải Excel, không gọi AI
+node mo-testgen.cjs             # gọi AI thật, tốn tiền
+```
+
+Script dùng bản build của worktree (`npm run build` sau khi sửa mã), database riêng `doan2-testgen-real-pg` (cổng 55484, bản sao dữ liệu demo đã chạy migration 025) và Keycloak của lab. Đăng nhập bằng tài khoản `staff1` để thấy các lượt đã chạy sẵn.
