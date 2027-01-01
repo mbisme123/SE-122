@@ -59,6 +59,7 @@ export function generatePayload(
       module: r.module,
       statement: r.statement,
       segmentId: r.segmentRef,
+      quote: r.quote,
     })),
     segments: toAiSegments(
       run.profile,

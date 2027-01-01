@@ -30,6 +30,8 @@ export type GeneratePayload = {
     module: string;
     statement: string;
     segmentId: string;
+    /** The sentence of the source this requirement was checked against. */
+    quote: string;
   }[];
   segments: AiSegment[];
 };

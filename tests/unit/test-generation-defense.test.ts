@@ -31,6 +31,7 @@ const generate = {
       module: "A",
       statement: "DAU_YC",
       segmentId: "S001",
+      quote: "Nội dung",
     },
   ],
   segments: [segment],

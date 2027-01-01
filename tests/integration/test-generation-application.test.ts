@@ -755,3 +755,32 @@ test("yêu cầu đã chạy xong mà không có test case thì thử lại đư
     { code: "INVALID_STATE" },
   );
 });
+
+test("lượt sinh được gửi kèm câu trích đã kiểm của từng yêu cầu", async () => {
+  const sent: { quote: string; source: string }[] = [];
+  const deps = services(
+    createFakeAi({
+      onGenerate: (payload) => {
+        for (const requirement of payload.requirements)
+          sent.push({
+            quote: requirement.quote,
+            source: payload.segments.find(
+              (s) => s.segmentId === requirement.segmentId,
+            )!.text,
+          });
+      },
+    }),
+  );
+  const reviewing = await extract(deps, srs, rulesOf("rules-thu-vien.md"));
+  await startGeneration(
+    actors.teacher,
+    reviewing.id,
+    { expectedRevision: reviewing.progress.revision },
+    deps,
+  );
+  await drive(reviewing.id, deps);
+  assert.ok(sent.length > 0);
+  // Without it the model quoted the reworded requirement, and B3 dropped the case.
+  for (const { quote, source } of sent)
+    assert.ok(quote && source.includes(quote), quote);
+});
