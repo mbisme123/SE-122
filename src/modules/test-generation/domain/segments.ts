@@ -313,12 +313,22 @@ export function matchScope(segments: readonly Segment[], rules: ParsedRules) {
     text,
     module: moduleOf(text),
   }));
+  // Bearing the name exactly only narrows what holds it: a heading is never
+  // left out unless the name is written in it. A code path needs no such thing.
+  const bearing = (module: ScopeModule, label: string) =>
+    (CODE_LABEL.test(label) || covers(module, label)) &&
+    bears(label, module.name);
   // A name that a heading or a folder bears exactly means that one and what is
   // under it, not every longer name beside it.
   const borne = new Set(
     exclusions
-      .map((item) => item.module.name)
-      .filter((name) => segments.some((s) => bears(s.label, name))),
+      .map((item) => item.module)
+      // A line with section codes goes by those alone.
+      .filter(
+        (module) =>
+          !module.refs.length && segments.some((s) => bearing(module, s.label)),
+      )
+      .map((module) => module.name),
   );
   const asked = (module: ScopeModule, label: string) =>
     covers(module, label) ||
@@ -328,7 +338,7 @@ export function matchScope(segments: readonly Segment[], rules: ParsedRules) {
   const leaves = (module: ScopeModule, label: string) => {
     if (module.refs.length) return covers(module, label);
     const left = borne.has(module.name)
-      ? bears(label, module.name)
+      ? bearing(module, label)
       : covers(module, label);
     if (!left) return false;
     const written = covers(module, label);

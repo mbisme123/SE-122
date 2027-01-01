@@ -65,6 +65,13 @@ const GENERIC =
 const EXCEPT = /(?<!\p{L})(?:trừ|chỉ|khi|nếu|nhưng|ngoại)(?!\p{L})/iu;
 
 /**
+ * Where a name ends: at a reason, or at a bracket that only adds a note. A
+ * bracket that holds a code, or has more of the name after it, tells apart.
+ */
+const ASIDE =
+  /(?:,? vì | \((?![^()]*\p{L}[-\u2010-\u2015]\d)[^()]*\)(?=\s*(?:$|[,.;!]|(?:và|nhé|nha|nhá|ạ|nữa)(?!\p{L}))))[^]*$/iu;
+
+/**
  * The names a free-text line leaves out; null when it is not about that. Sure
  * only for one name after "phần", "module" or "chức năng": otherwise the
  * document has to speak of every name before the line is acted on.
@@ -74,15 +81,19 @@ function leftOut(text: string): { names: string[]; sure: boolean } | null {
   const formal = LEAVE_OUT.exec(line)?.[1];
   const said = formal ?? LEAVE_OUT_BARE.exec(line)?.[1];
   if (!said) return null;
-  const tail = /(?:,? vì | \()[^]*$/u.exec(said)?.[0] ?? "";
-  if (EXCEPT.test(tail)) return null;
+  // What follows may say what is still written, which leaves no plain name.
+  if (EXCEPT.test(/(?:,? vì | \()[^]*$/u.exec(said)?.[0] ?? "")) return null;
   const names = said
-    .slice(0, said.length - tail.length)
+    .replace(ASIDE, "")
     .replace(/[.;!\s]+$/u, "")
     .replace(/ (?:nhé|nha|nhá|ạ|nữa)$/iu, "")
-    .split(/\s*,\s*(?:và )?| và (?=(?:phần|module|chức năng|phân hệ) )/iu)
+    // Not at a comma between the codes in a bracket.
+    .split(
+      /(?:\s*,\s*(?:và )?| và (?=(?:phần|module|chức năng|phân hệ) ))(?![^()]*\))/iu,
+    )
     .map((name) => name.replace(new RegExp(`^${PART} `, "iu"), ""));
-  const named = (name: string) => {
+  const named = (written: string) => {
+    const name = written.replace(/\s*\([^()]*\)/gu, "");
     const words = name.toLowerCase().split(/\s+/u);
     return (
       !!name &&

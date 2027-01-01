@@ -400,3 +400,115 @@ for (const [first, second] of [
         rulesText,
       );
   });
+
+for (const [kept, left] of [
+  ["Báo cáo (HK-2) theo lớp", "Báo cáo (HK-1) theo lớp"],
+  ["Kiểm tra (ISO-14001) nội bộ", "Kiểm tra (ISO-9001) nội bộ"],
+])
+  test(`loại "${left}" không kéo theo "${kept}"`, () => {
+    const source = [
+      `# ${left}`,
+      "Xem theo học kỳ.",
+      `# ${kept}`,
+      "Xem theo năm.",
+    ].join("\n");
+    const section = `## Module không viết\n- ${left}`;
+    const wanted = `## Module cần viết\n- ${kept}\n`;
+    for (const rulesText of [section, wanted + section])
+      assert.deepEqual(leftOut(source, rulesText), ["S001"], rulesText);
+    // A free-written line may go unapplied, but never takes the other one.
+    const free = `Không viết cho ${left.toLowerCase()}`;
+    assert.ok(!leftOut(source, free).includes("S002"), free);
+  });
+
+// What a reader would call "the heading holds the name": whole words, no more.
+const holds = (label: string, name: string) => {
+  const flat = (text: string) =>
+    text
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .replaceAll("đ", "d")
+      .replace(/\s+/gu, " ")
+      .trim();
+  const wanted = flat(name)
+    .replace(/[.;:,]+$/, "")
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${wanted}(?![\\p{L}\\p{N}])`, "u").test(
+    flat(label),
+  );
+};
+
+test("đúng tên chỉ thu hẹp số đoạn chứa tên, không bao giờ thêm", () => {
+  const base = "Báo cáo thống kê";
+  const variants = [
+    base,
+    `${base} (FR-18)`,
+    `${base} (HK-1)`,
+    `${base} (HK\u20112)`,
+    `${base} (Nội bộ)`,
+    `${base} (HK-1) theo lớp`,
+    `${base} (HK-2) theo lớp`,
+    `${base} theo lớp`,
+    `${base} lỗi nhập liệu`,
+  ];
+  const names = [
+    ...variants,
+    `${base}.`,
+    `3.1 ${base}`,
+    `UC-26 ${base}`,
+    `Module ${base}`,
+    `Chức năng ${base} (FR-18)`,
+  ];
+  for (const style of HEADING_STYLES) {
+    const segments = markdown(
+      variants
+        .map((title) => `# ${style.replace("X", title)}\nNội dung của mục.`)
+        .join("\n"),
+    );
+    assert.equal(segments.length, variants.length, style);
+    for (const name of names) {
+      const rules = parseRulesFile(
+        `## Module không viết\n- ${name}`,
+        () => true,
+      );
+      const more = matchScope(segments, rules)
+        .excluded.map((ref) => segments.find((s) => s.ref === ref)!.label)
+        .filter((label) => !holds(label, name));
+      assert.deepEqual(more, [], `${style} / ${name}`);
+    }
+  }
+});
+
+test("dòng viết tự do: ngoặc chứa mã là một phần của tên, ngoặc ghi chú thì không", () => {
+  const doc = (...titles: string[]) =>
+    titles.map((title) => `# ${title}\nNội dung của mục này.`).join("\n");
+  const excludes = (line: string) =>
+    parseRulesFile(line, () => true).excludedModules;
+  assert.deepEqual(
+    leftOut(
+      doc("Báo cáo (HK-1)", "Báo cáo (HK-2)"),
+      "Không viết cho phần Báo cáo (HK-1)",
+    ),
+    ["S001"],
+  );
+  for (const [line, names] of [
+    ["Không viết cho phần Thanh toán (chưa làm)", ["Thanh toán"]],
+    ["Không viết cho phần Thanh toán (chưa làm) nhé.", ["Thanh toán"]],
+    ["Không viết cho phần Thanh toán (chưa làm vì bận)", ["Thanh toán"]],
+    ["Không viết cho phần Thanh toán vì chưa làm", ["Thanh toán"]],
+    ["Không viết cho phần Thanh toán (chưa xong) và phần Kho", ["Thanh toán"]],
+    [
+      "Không viết cho phần Báo cáo thống kê lớp học (HK-1)",
+      ["Báo cáo thống kê lớp học (HK-1)"],
+    ],
+    ["Không viết cho phần Báo cáo (FR-02, FR-10)", ["Báo cáo (FR-02, FR-10)"]],
+    ["Không viết cho phần Thanh toán (trừ hoàn tiền) nữa", []],
+    ["Không viết cho phần Báo cáo (HK-1) cuối kỳ", ["Báo cáo (HK-1) cuối kỳ"]],
+    [
+      "Không viết cho phần Báo cáo (Nội bộ) cuối kỳ",
+      ["Báo cáo (Nội bộ) cuối kỳ"],
+    ],
+  ] as const)
+    assert.deepEqual(excludes(line), names, line);
+});
