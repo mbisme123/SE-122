@@ -1359,18 +1359,22 @@ test("a sentence the model left out is reported until a requirement says it", as
   assert.deepEqual(saved.coverage.omissions, []);
 });
 
-test("phần rules viết tự do bảo bỏ được bỏ chọn sẵn và vẫn bật lại được", async () => {
-  // What the model was told to leave out in the calls about that part.
+const report = {
+  name: "thu-vien/src/bao_cao/thong-ke.ts",
+  data: "export function countLoans(months: number[]) {\n  return months.length;\n}\n",
+};
+const withReport = (rules: string) => ({
+  source: { name: "du-an.zip", bytes: makeProjectZip([report]) },
+  rules: file("r.md", rules),
+});
+const unticked = (run: { segments: { label: string; selected: boolean }[] }) =>
+  run.segments.filter((s) => !s.selected).map((s) => s.label);
+
+test("phần rules viết tự do bảo bỏ được bỏ chọn sẵn, đánh dấu lại vẫn dặn AI", async () => {
   const told: string[][] = [];
   const fake = createFakeAi({
-    onExtract: (p) => {
-      if (JSON.stringify(p.segments).includes("countLoans"))
-        told.push([...p.excluded]);
-    },
-    onGenerate: (p) => {
-      if (p.requirements.some((r) => r.statement.includes("bao_cao")))
-        told.push([...p.excluded]);
-    },
+    onExtract: (p) => void told.push([...p.excluded]),
+    onGenerate: (p) => void told.push([...p.excluded]),
   });
   const deps = services({
     ...fake,
@@ -1386,23 +1390,12 @@ test("phần rules viết tự do bảo bỏ được bỏ chọn sẵn và vẫ
       };
     },
   });
-  const report = {
-    name: "thu-vien/src/bao_cao/thong-ke.ts",
-    data: "export function countLoans(months: number[]) {\n  return months.length;\n}\n",
-  };
   const draft = await createRun(
     actors.teacher,
-    {
-      source: { name: "du-an.zip", bytes: makeProjectZip([report]) },
-      rules: file("r.md", "- Hộp đen\n- Không viết cho phần báo cáo thống kê"),
-    },
+    withReport("- Hộp đen\n- Không viết cho phần báo cáo thống kê"),
     deps,
   );
-  assert.deepEqual(
-    draft.segments.filter((s) => !s.selected).map((s) => [s.label, s.excluded]),
-    [["thu-vien/src/bao_cao/thong-ke.ts:1-4", true]],
-  );
-  // The reader ticks the part again.
+  assert.deepEqual(unticked(draft), ["thu-vien/src/bao_cao/thong-ke.ts:1-4"]);
   await startExtraction(
     actors.teacher,
     draft.id,
@@ -1411,34 +1404,59 @@ test("phần rules viết tự do bảo bỏ được bỏ chọn sẵn và vẫ
   );
   await drive(draft.id, deps);
   const reviewing = await getRun(actors.teacher, draft.id, deps);
-  const left = reviewing.requirements.filter((r) => r.excludedByRules);
   assert.deepEqual(
-    left.map((r) => r.selected),
+    reviewing.requirements
+      .filter((r) => r.excludedByRules)
+      .map((r) => r.selected),
     [false],
-  );
-  // And then its requirement.
-  const saved = await saveReview(
-    actors.teacher,
-    draft.id,
-    {
-      expectedRevision: reviewing.progress.revision,
-      items: left.map((r) => ({
-        code: r.code,
-        module: r.module,
-        statement: r.statement,
-        selected: true,
-      })),
-    },
-    deps,
   );
   await startGeneration(
     actors.teacher,
     draft.id,
-    { expectedRevision: saved.progress.revision },
+    { expectedRevision: reviewing.progress.revision },
     deps,
   );
   await drive(draft.id, deps);
-  assert.deepEqual(told, [[], []]);
-  const done = await getRun(actors.teacher, draft.id, deps);
-  assert.ok(done.cases.some((c) => c.requirementCode === left[0]!.code));
+  assert.ok(told.length >= 2);
+  for (const names of told) assert.deepEqual(names, ["báo cáo thống kê"]);
+});
+
+test("dòng thiếu chữ phần chỉ áp dụng khi tài liệu có tên, không thì cảnh báo", async () => {
+  const warned = (run: { warnings: string[] }) =>
+    run.warnings.filter((w) => w.includes("chưa được tự áp dụng"));
+  const deps = services();
+  const known = await createRun(
+    actors.teacher,
+    withReport("- Hộp đen\n- Không viết cho báo cáo thống kê"),
+    deps,
+  );
+  assert.deepEqual(known.rules.excludedModules, ["báo cáo thống kê"]);
+  assert.deepEqual(unticked(known), ["thu-vien/src/bao_cao/thong-ke.ts:1-4"]);
+  assert.deepEqual(warned(known), []);
+
+  const unknown = await createRun(
+    actors.teacher,
+    withReport("- Hộp đen\n- Không viết cho thanh toán trực tuyến"),
+    deps,
+  );
+  assert.deepEqual(unknown.rules.excludedModules, []);
+  assert.deepEqual(unticked(unknown), []);
+  assert.match(warned(unknown).join(), /QT-02.*## Module không viết/);
+
+  const held = await createRun(
+    actors.teacher,
+    withReport("- Hộp đen\n- Không viết cho Cách ly thử"),
+    services(createFakeAi(), {
+      guard: (profile) => ({
+        ...createTestGenerationGuard(profile),
+        quarantine: (items) =>
+          items
+            .filter((item) => item.text.includes("Cách ly"))
+            .map((item) => item.id),
+      }),
+    }),
+  );
+  assert.deepEqual(held.quarantinedRuleIds, ["QT-02"]);
+  assert.deepEqual(warned(held), []);
+  assert.ok(!held.warnings.some((w) => w.includes("Cách ly thử")));
 });

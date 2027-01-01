@@ -96,29 +96,28 @@ test("chia lô quá dài thì mã rule đi theo cả hai nửa", () => {
   );
 });
 
-test("yêu cầu người dùng bật lại thì không dặn AI bỏ module của nó", () => {
-  const left = {
-    ...run,
-    rules: { ...run.rules, items: [], excludedModules: [] },
-  };
+test("bật lại một đoạn hay yêu cầu không gỡ quy tắc loại trừ của lô", () => {
   const items = [
     { id: "NT-01", kind: "exclusion" as const, text: "Báo cáo" },
     { id: "NT-02", kind: "exclusion" as const, text: "Thống kê" },
   ];
+  const requirement = run.requirements[0]!;
   const chosen = {
-    ...left,
-    rules: { ...left.rules, items },
+    ...run,
+    rules: { ...run.rules, items, excludedModules: ["Báo cáo", "Thống kê"] },
     segments: [
       { ref: "S001", label: "Báo cáo", text: "x", hiddenText: "" },
       { ref: "S002", label: "Mượn sách", text: "x", hiddenText: "" },
     ],
-    requirements: [{ ...run.requirements[0]!, module: "Báo cáo" }],
+    requirements: [
+      { ...requirement, module: "Báo cáo" },
+      { ...requirement, code: "YC-002", module: "Mượn sách" },
+    ],
     cases: [],
   } as unknown as StoredRun;
-  assert.deepEqual(generatePayload(chosen, ["YC-001"]).excluded, ["Thống kê"]);
-  assert.deepEqual(extractPayload(chosen, ["S002"]).excluded, [
-    "Báo cáo",
-    "Thống kê",
-  ]);
-  assert.deepEqual(extractPayload(chosen, ["S001"]).excluded, ["Thống kê"]);
+  const all = ["Báo cáo", "Thống kê"];
+  for (const refs of [["S001"], ["S002"], ["S001", "S002"]])
+    assert.deepEqual(extractPayload(chosen, refs).excluded, all);
+  for (const codes of [["YC-001"], ["YC-002"], ["YC-001", "YC-002"]])
+    assert.deepEqual(generatePayload(chosen, codes).excluded, all);
 });

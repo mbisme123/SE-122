@@ -4,7 +4,7 @@ import type { RequestContext } from "../../../contracts/identity.ts";
 import type { StepResultDto } from "../../../contracts/test-generation.ts";
 import { halve } from "../domain/batches.ts";
 import { TestGenerationError } from "../domain/errors.ts";
-import { effectiveRules, isExcludedModule } from "../domain/rules-file.ts";
+import { isExcludedModule } from "../domain/rules-file.ts";
 import { RULE_PREFIX } from "../domain/matching.ts";
 import {
   acceptCases,
@@ -153,10 +153,7 @@ async function execute(
         ...item,
         selected:
           item.module !== OTHER_MODULE &&
-          !isExcludedModule(
-            effectiveRules(run.rules, run.quarantinedRuleIds).excludedModules,
-            item.module,
-          ),
+          !isExcludedModule(payload.excluded, item.module, payload.modules),
       })),
       cases: [],
       rejectedCodes: [],

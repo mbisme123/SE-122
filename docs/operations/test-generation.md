@@ -56,11 +56,17 @@ Mỗi tệp mã được chia đoạn riêng, nhãn dạng `đường/dẫn.ts:1
 
 ### Bỏ một phần không viết
 
-Ghi tên phần dưới mục `## Module không viết` là chắc nhất. Ngoài mục đó (kể cả file rules không có tiêu đề), một dòng chỉ được hiểu là bỏ phần khi có đủ: lời từ chối ("Không viết", "Không viết test case cho", "Không kiểm thử", "Bỏ qua", "Loại trừ"), chữ "phần", "module", "chức năng" hoặc "phân hệ", rồi một tên ngắn, ví dụ "Không viết cho phần báo cáo thống kê". Không chắc thì dòng được giữ làm quy tắc chung: tên quá 6 chữ, có dấu phẩy (kể cả danh sách nhiều phần), có điều kiện ("khi", "của", "ngoài"…) hoặc nói về ô của test case ("phần ghi chú"). Xem dòng "Không viết: …" ở mục "Rules đã hiểu" trước khi tách.
+Ghi tên phần dưới mục `## Module không viết`, mỗi phần một dòng, là chắc nhất. Dòng nằm trong mục Kỹ thuật, Cách viết, Ràng buộc nghiệp vụ hay Module cần viết giữ nguyên nghĩa của mục đó. Dòng ở phần chung (hoặc file không có tiêu đề) được hiểu là bỏ phần trong hai trường hợp:
 
-- Đoạn có tiêu đề chứa tên đó, hoặc tệp mã có đường dẫn chứa tên đó (`src/bao_cao/thong-ke.ts`), được bỏ chọn sẵn; yêu cầu được AI xếp vào module đó cũng vậy. Tên module AI đặt hơi khác ("Báo cáo và thống kê", "Báo cáo thống kê lượt mượn") vẫn nhận; tên ngắn hơn ("Thống kê") thì không.
-- Đánh dấu lại đoạn hoặc yêu cầu là người dùng quyết định: lượt gọi đó không còn dặn AI bỏ phần này.
-- Lượt đã tải lên trước khi có quy tắc này giữ cách hiểu cũ; tải lại file để áp dụng.
+- Có lời từ chối ("Không viết", "Không viết test case cho", "Không kiểm thử", "Bỏ qua", "Loại trừ"), chữ "phần", "module", "chức năng" hoặc "phân hệ", rồi **một** tên ngắn: "Không viết cho phần báo cáo thống kê".
+- "Không viết/kiểm thử cho <tên>" (thiếu chữ trên), hoặc nhiều tên cách nhau bằng dấu phẩy: chỉ áp dụng khi **mọi** tên đều có trong tiêu đề, đường dẫn mã hoặc mục Module cần viết. Không thì dòng được giữ làm quy tắc chung và lượt có cảnh báo "chưa được tự áp dụng".
+
+Tên quá 6 chữ, có điều kiện ("khi", "của", "ngoài", "trừ"…) hoặc nói về ô của test case ("phần ghi chú") không được hiểu là tên phần. Xem dòng "Không viết: …" ở mục "Rules đã hiểu" trước khi tách.
+
+- Được bỏ chọn sẵn: đoạn có tiêu đề chứa tên đó; tệp mã có thư mục hoặc tên tệp **đúng bằng** tên đó (`src/bao_cao/thong-ke.ts`); yêu cầu AI xếp vào module đó. Tên AI viết hơi khác ("Báo cáo và thống kê", "Module báo cáo thống kê") vẫn nhận; tên dài hơn hoặc ngắn hơn thì không.
+- Module nêu rõ ở mục Module cần viết thắng các cách khớp gần đúng ở trên. Cùng đúng một tên vừa cần viết vừa bị loại thì vẫn bỏ đoạn có tiêu đề đó.
+- **Đánh dấu lại đoạn hoặc yêu cầu đã bị loại thì AI vẫn được dặn bỏ phần đó**, nên có thể không tách yêu cầu hoặc không viết ca. Muốn viết thì bỏ dòng loại trừ trong rules rồi tải lại.
+- Lượt đã tải lên trước đây giữ cách hiểu rules cũ; tải lại file để áp dụng.
 
 ## 3. Chi phí
 

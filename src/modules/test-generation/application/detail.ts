@@ -277,7 +277,11 @@ export function toDetail(run: StoredRun): RunDetailDto {
       selected: r.selected,
       quarantined: r.quarantined,
       similarTo: similar.get(r.code) ?? null,
-      excludedByRules: isExcludedModule(rules.excludedModules, r.module),
+      excludedByRules: isExcludedModule(
+        rules.excludedModules,
+        r.module,
+        rules.modules.map((module) => module.name),
+      ),
     })),
     cases,
     coverage: {

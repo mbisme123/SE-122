@@ -220,25 +220,58 @@ const covers = (module: ScopeModule, label: string) =>
 const CODE_LABEL = /:\d+-\d+$/;
 
 /**
- * The words of each code path, so that "bao_cao/thong-ke.ts" can be found by
- * the name "báo cáo thống kê". A first folder all files share is left out: it
- * names the project.
+ * The words of each folder and of the file name in a code path. A first folder
+ * all files share is left out: it names the project.
  */
-function pathWords(segments: readonly Segment[]) {
+function pathParts(segments: readonly Segment[]) {
   const paths = segments
     .map((s) => s.label)
     .filter((label) => CODE_LABEL.test(label))
     .map((label) => label.replace(CODE_LABEL, ""));
   const first = paths[0]?.slice(0, paths[0].indexOf("/") + 1) ?? "";
   const shared = paths.every((path) => path.startsWith(first)) ? first : "";
-  return (label: string) =>
+  return (label: string): string[] =>
     CODE_LABEL.test(label)
       ? label
           .replace(CODE_LABEL, "")
           .slice(shared.length)
-          .replace(/(?<=[\p{Ll}\d])(?=\p{Lu})/gu, " ")
-          .replace(/[_\-./\\]+/g, " ")
-      : "";
+          .replace(/\.[^./]*$/, "")
+          .split("/")
+          .map((part) =>
+            plain(
+              part
+                .replace(/(?<=[\p{Ll}\d])(?=\p{Lu})/gu, " ")
+                .replace(/[_\-.\\]+/g, " "),
+            ),
+          )
+      : [];
+}
+
+/** Whether one folder or file, or several in a row, are exactly the name. */
+function inPath(parts: readonly string[], name: string): boolean {
+  const wanted = plain(name).replace(/[.;:,]+$/, "");
+  return parts.some((_, from) =>
+    parts
+      .slice(from)
+      .some(
+        (__, more) => parts.slice(from, from + more + 1).join(" ") === wanted,
+      ),
+  );
+}
+
+/** Whether the document itself speaks of a name, in a heading or a path. */
+export function speaksOf(
+  segments: readonly Segment[],
+  modules: readonly ScopeModule[],
+) {
+  const parts = pathParts(segments);
+  return (name: string) =>
+    modules.some((module) => plain(module.name) === plain(name)) ||
+    // One syllable is too little to go by.
+    (name.trim().includes(" ") &&
+      segments.some(
+        (s) => names(s.label, name) || inPath(parts(s.label), name),
+      ));
 }
 
 export function matchScope(segments: readonly Segment[], rules: ParsedRules) {
@@ -246,11 +279,23 @@ export function matchScope(segments: readonly Segment[], rules: ParsedRules) {
     text,
     module: moduleOf(text),
   }));
-  const inPath = pathWords(segments);
-  // Only for what is left out: a name too wide here costs one tick to undo.
-  const leaves = (module: ScopeModule, label: string) =>
+  const parts = pathParts(segments);
+  const covered = (module: ScopeModule, label: string) =>
     covers(module, label) ||
-    (!module.refs.length && names(inPath(label), module.name));
+    (!module.refs.length && inPath(parts(label), module.name));
+  // Only what is left out is looked for in code paths. A module asked for by a
+  // fuller name wins, as does the same name where only the path speaks.
+  const leaves = (module: ScopeModule, label: string) => {
+    if (!covered(module, label)) return false;
+    if (module.refs.length) return true;
+    const written = covers(module, label);
+    return !rules.modules.some(
+      (wanted) =>
+        names(wanted.name, module.name) &&
+        !(written && plain(wanted.name) === plain(module.name)) &&
+        covered(wanted, label),
+    );
+  };
   const excluded = segments
     .filter((s) => exclusions.some((item) => leaves(item.module, s.label)))
     .map((s) => s.ref);

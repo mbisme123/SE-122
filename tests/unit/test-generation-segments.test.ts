@@ -181,3 +181,41 @@ test("dòng bỏ module bỏ chọn tệp mã nguồn theo đường dẫn", () 
   // The folder every file is in names the project, not one module.
   assert.deepEqual(left("Không viết cho phần dự án"), []);
 });
+
+test("module nêu rõ trong phạm vi không bị tên ngắn hơn loại mất", () => {
+  const segments = [
+    seg("3. Báo cáo thống kê lỗi nhập liệu", "S001"),
+    seg("du-an/src/bao_cao/thong_ke_loi_nhap_lieu.ts:1-5", "S002"),
+    seg("4. Báo cáo thống kê", "S003"),
+  ];
+  const scope = matchScope(
+    segments,
+    parseRulesFile(
+      "## Module cần viết\n- Báo cáo thống kê lỗi nhập liệu\n## Module không viết\n- Báo cáo thống kê",
+    ),
+  );
+  assert.deepEqual(scope.excluded, ["S003"]);
+  // A path folder or file must be the name, not merely begin with it.
+  assert.deepEqual(
+    matchScope(segments, parseRulesFile("Không viết cho phần báo cáo thống kê"))
+      .excluded,
+    ["S001", "S003"],
+  );
+});
+
+test("cùng một tên vừa cần viết vừa bị loại thì xử lý như cũ", () => {
+  const segments = [
+    seg("2. Báo cáo", "S001"),
+    seg("du-an/src/bao_cao/tong_hop.ts:1-5", "S002"),
+    seg("du-an/src/muon/muon.ts:1-5", "S003"),
+  ];
+  assert.deepEqual(
+    matchScope(
+      segments,
+      parseRulesFile(
+        "## Module cần viết\n- Báo cáo\n## Module không viết\n- Báo cáo",
+      ),
+    ).excluded,
+    ["S001"],
+  );
+});

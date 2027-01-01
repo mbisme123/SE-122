@@ -1,7 +1,6 @@
 import type { TestGenProfile } from "../../../contracts/test-generation.ts";
 import { relatedRules, RULE_PREFIX, ruleGaps } from "../domain/matching.ts";
-import { effectiveRules, isExcludedModule } from "../domain/rules-file.ts";
-import { matchScope } from "../domain/segments.ts";
+import { effectiveRules } from "../domain/rules-file.ts";
 import type {
   AiSegment,
   ExtractPayload,
@@ -30,18 +29,10 @@ export function extractPayload(
   // A quarantined line leaves no trace: not its text, not what it named.
   const rules = effectiveRules(run.rules, run.quarantinedRuleIds);
   const byRef = new Map(run.segments.map((s) => [s.ref, s]));
-  // A part the rules leave out is only here because the reader ticked it.
-  const excluded = rules.excludedModules.filter(
-    (name) =>
-      !matchScope(run.segments, {
-        ...rules,
-        excludedModules: [name],
-      }).excluded.some((ref) => refs.includes(ref)),
-  );
   return {
     kind: run.sourceKind,
     modules: rules.modules.map((module) => module.name),
-    excluded,
+    excluded: rules.excludedModules,
     segments: toAiSegments(
       run.profile,
       refs.map((ref) => byRef.get(ref)!),
@@ -91,10 +82,7 @@ export function generatePayload(
     rules: rules.items
       .filter((item) => item.kind !== "scope" && item.kind !== "exclusion")
       .map(({ id, kind, text }) => ({ id, kind, text })),
-    // Nor is a module left out once the reader ticked a requirement of it.
-    excluded: rules.excludedModules.filter(
-      (name) => !requirements.some((r) => isExcludedModule([name], r.module)),
-    ),
+    excluded: rules.excludedModules,
     techniques: rules.techniques,
     maxCasesPerRequirement: run.rules.maxCasesPerRequirement,
     requirements: requirements.map((r) => ({

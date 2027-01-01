@@ -33,12 +33,20 @@ const HEADING = /^\s{0,3}#{1,6}\s+(.*)$/;
 const BULLET = /^\s*(?:[-*+•]|\d{1,3}[.)])\s+/;
 const REFERENCE = /^(?:\p{L}{1,8}-\d+|\d+(?:\.\d+)+)$/u;
 
-/**
- * A line outside the exclusion section that says not to write for a module:
- * a refusal, then "phần", "module" or "chức năng", then its name.
- */
-const LEAVE_OUT =
-  /^(?:(?:(?:xin |vui lòng )?(?:không|đừng|chưa|khỏi)(?: cần| phải)? (?:(?:viết|kiểm thử|test)(?: (?:test ?case|ca kiểm thử|ca test|ca))?(?: (?:cho|về))?|tạo (?:test ?case|ca kiểm thử|ca test|ca) (?:cho|về)))|bỏ qua|loại trừ) (?:phần|module|chức năng|phân hệ) (.+)$/iu;
+/** "không viết test case" and the like, as far as what it is about. */
+const REFUSES = "(?:xin |vui lòng )?(?:không|đừng|chưa|khỏi)(?: cần| phải)? ";
+const CASE = "(?: (?:test ?case|ca kiểm thử|ca test|ca))";
+const PART = "(?:phần|module|chức năng|phân hệ)";
+/** A refusal, then "phần", "module" or "chức năng", then what is left out. */
+const LEAVE_OUT = new RegExp(
+  `^(?:${REFUSES}(?:(?:viết|kiểm thử|test)${CASE}?(?: (?:cho|về))?|tạo${CASE} (?:cho|về))|bỏ qua|loại trừ) ${PART} (.+)$`,
+  "iu",
+);
+/** Without that word, only "không viết cho …" still reads as leaving out. */
+const LEAVE_OUT_BARE = new RegExp(
+  `^${REFUSES}(?:viết|kiểm thử|test|tạo)${CASE}? (?:cho|về) (.+)$`,
+  "iu",
+);
 /** With one of these words the rest of the line is not simply a name. */
 const NOT_A_NAME = new Set(
   (
@@ -50,23 +58,43 @@ const NOT_A_NAME = new Set(
 /** Parts of a test case or of a document, which writing rules speak of. */
 const FIELDS =
   /^(?:(?:ghi chú|kết quả mong đợi|điều kiện trước|dữ liệu thử|dữ liệu test|tên test|mã test|tiêu đề|(?:các )?bước|trích dẫn|mô tả|giải thích|giới thiệu|mở đầu|tóm tắt|kết luận)(?!\p{L}).*|kết quả|điều kiện|dữ liệu|tên|mã|quote)$/iu;
+/** A bare name opening so speaks of cases or readers, not of a module. */
+const GENERIC =
+  /^(?:(?:người|trường hợp|giá trị|dữ liệu|lỗi|tên|bước|ô|từng|việc|cái|điều|riêng|thêm|đủ|xong)(?!\p{L}).*|hệ thống|phần mềm|ứng dụng|dự án|chương trình)$/iu;
 /** A reason or a note after the name that narrows what is left out. */
 const EXCEPT = /(?<!\p{L})(?:trừ|chỉ|khi|nếu|nhưng|ngoại)(?!\p{L})/iu;
 
-/** The module a free-text line leaves out; null when it is not clearly one. */
-function leftOut(text: string): string | null {
+/**
+ * The names a free-text line leaves out; null when it is not about that. Sure
+ * only for one name after "phần", "module" or "chức năng": otherwise the
+ * document has to speak of every name before the line is acted on.
+ */
+function leftOut(text: string): { names: string[]; sure: boolean } | null {
   const line = text.normalize("NFC").replace(/[*`]/g, "").trim();
-  const said = LEAVE_OUT.exec(line)?.[1];
-  const tail = /(?:,? vì | \()[^]*$/u.exec(said ?? "")?.[0] ?? "";
+  const formal = LEAVE_OUT.exec(line)?.[1];
+  const said = formal ?? LEAVE_OUT_BARE.exec(line)?.[1];
+  if (!said) return null;
+  const tail = /(?:,? vì | \()[^]*$/u.exec(said)?.[0] ?? "";
   if (EXCEPT.test(tail)) return null;
-  const name = said
-    ?.slice(0, said.length - tail.length)
+  const names = said
+    .slice(0, said.length - tail.length)
     .replace(/[.;!\s]+$/u, "")
-    .replace(/ (?:nhé|nha|nhá|ạ|nữa)$/iu, "");
-  if (!name || /[,;:.!?"“”]/u.test(name) || FIELDS.test(name)) return null;
-  const words = name.toLowerCase().split(/\s+/u);
-  return words.length <= 6 && !words.some((word) => NOT_A_NAME.has(word))
-    ? name
+    .replace(/ (?:nhé|nha|nhá|ạ|nữa)$/iu, "")
+    .split(/\s*,\s*(?:và )?| và (?=(?:phần|module|chức năng|phân hệ) )/iu)
+    .map((name) => name.replace(new RegExp(`^${PART} `, "iu"), ""));
+  const named = (name: string) => {
+    const words = name.toLowerCase().split(/\s+/u);
+    return (
+      !!name &&
+      !/[;:.!?"“”]/u.test(name) &&
+      !FIELDS.test(name) &&
+      (formal !== undefined || !GENERIC.test(name)) &&
+      words.length <= 6 &&
+      !words.some((word) => NOT_A_NAME.has(word))
+    );
+  };
+  return names.every(named)
+    ? { names, sure: formal !== undefined && names.length === 1 }
     : null;
 }
 
@@ -89,7 +117,11 @@ function findTechniques(text: string, atStart: boolean): Technique[] {
   );
 }
 
-export function parseRulesFile(text: string): ParsedRules {
+export function parseRulesFile(
+  text: string,
+  /** Whether the document has a module or heading of this name. */
+  speaksOf?: (name: string) => boolean,
+): ParsedRules {
   if (text.length > TESTGEN_LIMITS.rulesChars)
     throw new TestGenerationError(
       "INVALID_RULES",
@@ -147,11 +179,11 @@ export function parseRulesFile(text: string): ParsedRules {
   const counts = new Map<RuleKind, number>();
   const hasTechniqueSection = raw.some((item) => item.kind === "technique");
   for (const line of raw) {
-    const excludes =
-      line.kind === "exclusion" || line.kind === "technique"
-        ? null
-        : leftOut(line.text);
-    const item = excludes
+    // A line under a heading that says what it is keeps that meaning.
+    const found = line.kind === "general" ? leftOut(line.text) : null;
+    const applied =
+      !!found && (found.sure || (!!speaksOf && found.names.every(speaksOf)));
+    const item = applied
       ? { kind: "exclusion" as const, text: line.text }
       : line;
     const number = (counts.get(item.kind) ?? 0) + 1;
@@ -160,7 +192,8 @@ export function parseRulesFile(text: string): ParsedRules {
       id: `${PREFIX[item.kind]}-${String(number).padStart(2, "0")}`,
       kind: item.kind,
       text: item.text,
-      ...(excludes ? { excludes } : {}),
+      ...(applied ? { excludes: found.names } : {}),
+      ...(found && !applied ? { unapplied: true } : {}),
     };
     const named = namedTechniques(item, hasTechniqueSection);
     if (item.kind === "technique" && named[0]) entry.technique = named[0];
@@ -206,7 +239,7 @@ function derive(items: readonly RuleItem[]) {
       .map((item) => scopeModule(item.text)),
     excludedModules: items
       .filter((item) => item.kind === "exclusion")
-      .map((item) => item.excludes ?? item.text),
+      .flatMap((item) => item.excludes ?? [item.text]),
   };
 }
 
@@ -233,19 +266,22 @@ const moduleKey = (name: string) =>
 
 /**
  * Whether a requirement's module is one the rules say not to write for. The
- * model may name it a little differently: a longer name counts when it begins
- * with an excluded name of three words or more.
+ * model may write a name a little differently, but never over a module the
+ * rules ask for by that very name.
  */
-export const isExcludedModule = (excluded: readonly string[], module: string) =>
-  excluded.some((name) => {
-    if (plain(name) === plain(module)) return true;
-    const [wanted, said] = [moduleKey(name), moduleKey(module)];
-    return (
-      !!wanted &&
-      (said === wanted ||
-        (wanted.split(" ").length >= 3 && said.startsWith(`${wanted} `)))
-    );
-  });
+export function isExcludedModule(
+  excluded: readonly string[],
+  module: string,
+  wanted: readonly string[] = [],
+): boolean {
+  const said = plain(module);
+  const asked = wanted.some((name) => plain(name) === said);
+  const key = moduleKey(module);
+  return excluded.some(
+    (name) =>
+      plain(name) === said || (!asked && !!key && moduleKey(name) === key),
+  );
+}
 
 /** An exclusion line may name section codes like a scope line does. */
 export const moduleOf = (text: string) => scopeModule(text);

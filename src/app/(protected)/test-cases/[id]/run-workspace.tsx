@@ -534,7 +534,8 @@ export default function RunWorkspace({
                 </blockquote>
                 {item.excludedByRules && (
                   <p className="testgen-notice">
-                    Thuộc module rules loại trừ nên được bỏ chọn sẵn.
+                    Thuộc module rules loại trừ nên được bỏ chọn sẵn. Đánh dấu
+                    lại thì AI vẫn có thể không viết test case cho yêu cầu này.
                   </p>
                 )}
                 {item.similarTo && (

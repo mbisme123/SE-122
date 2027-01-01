@@ -77,7 +77,8 @@ function Segments({ segments, picked, onPick }: Props) {
                   ` · dòng ${segment.startLine}–${segment.endLine}`}
                 {segment.masked > 0 && ` · ${segment.masked} chỗ đã che`}
                 {segment.quarantined && " · bị cách ly, không gửi đi"}
-                {segment.excluded && " · rules yêu cầu không viết"}
+                {segment.excluded &&
+                  " · rules yêu cầu không viết; đánh dấu lại thì AI vẫn có thể bỏ qua"}
               </small>
             </span>
           </label>

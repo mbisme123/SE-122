@@ -11,6 +11,7 @@ import { MASK, maskPaths, maskSecrets } from "../domain/masking.ts";
 import { effectiveRules, parseRulesFile } from "../domain/rules-file.ts";
 import {
   matchScope,
+  speaksOf,
   segmentCode,
   segmentSource,
   type Segment,
@@ -88,7 +89,8 @@ export async function createRun(
       "File nguồn tối đa 10 MiB, file rules tối đa 256 KiB.",
     );
   const rulesFile = await deps.reader.readText(input.rules);
-  const rules = parseRulesFile(maskSecrets(rulesFile.text).text);
+  const rulesText = maskSecrets(rulesFile.text).text;
+  let rules = parseRulesFile(rulesText);
   if ([input.source, input.rules].some((file) => /\.pdf$/i.test(file.name)))
     rules.pdfInput = true;
   const source = await deps.reader.read(input.source);
@@ -151,6 +153,13 @@ export async function createRun(
       "File không có chữ đọc được.",
     );
 
+  // A line naming parts less plainly counts if the document has those parts.
+  if (rules.items.some((item) => item.unapplied))
+    rules = {
+      ...parseRulesFile(rulesText, speaksOf(segments, rules.modules)),
+      ...(rules.pdfInput ? { pdfInput: true } : {}),
+    };
+
   const guard = deps.guard(deps.profile);
   const quarantined = new Set(
     guard.quarantine(
@@ -179,6 +188,13 @@ export async function createRun(
   if (scope.unmatchedExclusions.length)
     warnings.push(
       `Không tự bỏ chọn được phần loại trừ "${scope.unmatchedExclusions.join('", "')}"; hãy tự bỏ chọn đoạn liên quan.`,
+    );
+  const unapplied = rules.items.filter(
+    (item) => item.unapplied && !quarantinedRuleIds.includes(item.id),
+  );
+  if (unapplied.length)
+    warnings.push(
+      `Quy tắc ${unapplied.map((item) => item.id).join(", ")} chưa được tự áp dụng là phần không viết. Nếu muốn bỏ, ghi mỗi phần một dòng dưới mục "## Module không viết" rồi tải lại.`,
     );
   if (large)
     warnings.push(
