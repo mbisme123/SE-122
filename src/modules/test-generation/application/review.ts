@@ -37,20 +37,31 @@ function planExtraction(
   );
 }
 
-/** Batches of requirements, halved until each one fits in one request. */
-const groupRequirements = (
+/** Halves generation batches until each one fits in one request. */
+const fitGeneration = (
   run: StoredRun,
-  codes: readonly string[],
+  batches: readonly string[][],
   deps: TestGenerationDeps,
 ) =>
   splitOversized(
-    packRequirements(codes, run.rules.maxCasesPerRequirement),
+    batches,
     (items) =>
       deps.requestTokens(
         run.profile,
         "generate",
         generatePayload(run, items),
       ) <= TESTGEN_LIMITS.inputTokens,
+  );
+
+const groupRequirements = (
+  run: StoredRun,
+  codes: readonly string[],
+  deps: TestGenerationDeps,
+) =>
+  fitGeneration(
+    run,
+    packRequirements(codes, run.rules.maxCasesPerRequirement),
+    deps,
   );
 
 function planGeneration(run: StoredRun, deps: TestGenerationDeps) {
@@ -230,17 +241,21 @@ export async function supplementRules(
   checkRevision(run, input.expectedRevision);
   if (run.status !== "completed")
     throw new TestGenerationError("INVALID_STATE");
-  const { batches } = supplementOf(run);
-  if (!batches.length)
+  const planned = supplementOf(run).batches;
+  if (!planned.length)
     throw invalid(
       "Không còn quy tắc thiếu test case nào gắn được với yêu cầu đã chọn.",
     );
+  const { batches, oversized } = fitGeneration(run, planned, deps);
+  if (!batches.length)
+    throw invalid("Phần cần sinh bổ sung quá dài cho một lượt gọi AI.");
   checkBudget(run, batches.length);
   await deps.store.startSupplement({
     ownerId: run.ownerId,
     runId,
     expectedRevision: input.expectedRevision,
     batches,
+    oversized,
     now: deps.now(),
   });
   return toDetail(await loadRun(ctx, runId, deps));

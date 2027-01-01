@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { GenerationError } from "../../../contracts/ai.ts";
 import type { RequestContext } from "../../../contracts/identity.ts";
 import type { StepResultDto } from "../../../contracts/test-generation.ts";
+import { halve } from "../domain/batches.ts";
 import { TestGenerationError } from "../domain/errors.ts";
 import { RULE_PREFIX } from "../domain/matching.ts";
 import {
@@ -112,19 +113,6 @@ export async function runStep(
   } finally {
     release();
   }
-}
-
-/** Halves the work of a batch; rules asked about go with both halves. */
-function halve(items: string[]): [string[], string[]] | undefined {
-  const rules = items.filter((item) => item.startsWith(RULE_PREFIX));
-  const rest = items.filter((item) => !item.startsWith(RULE_PREFIX));
-  const [many, kept] = rest.length > 1 ? [rest, rules] : [rules, rest];
-  if (many.length < 2) return undefined;
-  const half = Math.ceil(many.length / 2);
-  return [
-    [...many.slice(0, half), ...kept],
-    [...many.slice(half), ...kept],
-  ];
 }
 
 class SourceChanged extends Error {}

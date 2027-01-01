@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { generatePayload } from "../../src/modules/test-generation/application/payloads.ts";
+import { splitOversized } from "../../src/modules/test-generation/domain/batches.ts";
 import type { StoredRun } from "../../src/modules/test-generation/ports/store.ts";
 
 const rule = {
@@ -56,4 +57,27 @@ test("lô bổ sung vẫn nêu rule của nó dù nửa trước đã thử đ�
     ["YC-001"],
   );
   assert.equal(generatePayload(run, ["YC-001"]).focus, undefined);
+});
+
+test("chia lô quá dài thì mã rule đi theo cả hai nửa", () => {
+  const fits = (items: readonly string[]) => items.length <= 2;
+  assert.deepEqual(splitOversized([["YC-001", "YC-002", "rule:R1"]], fits), {
+    batches: [
+      ["YC-001", "rule:R1"],
+      ["YC-002", "rule:R1"],
+    ],
+    oversized: [],
+  });
+  // One requirement left: the rules are divided instead.
+  assert.deepEqual(
+    splitOversized([["YC-001", "rule:R1", "rule:R2"]], fits).batches,
+    [
+      ["rule:R1", "YC-001"],
+      ["rule:R2", "YC-001"],
+    ],
+  );
+  assert.deepEqual(
+    splitOversized([["YC-001", "rule:R1"]], () => false).oversized,
+    [["YC-001", "rule:R1"]],
+  );
 });

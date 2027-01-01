@@ -583,6 +583,13 @@ export function createPostgresTestGenerationStore(
       transaction(async (client) => {
         await lockForChange(client, input, ["completed"]);
         await addBatches(client, input.runId, "generate", input.batches);
+        await addBatches(
+          client,
+          input.runId,
+          "generate",
+          input.oversized ?? [],
+          "input_too_large",
+        );
         await move(client, input.runId, "generating", input.now);
       }),
 

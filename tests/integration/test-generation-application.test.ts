@@ -6,6 +6,7 @@ import { Pool } from "pg";
 import { provisionLab, validateLabUrls } from "../../scripts/provision-lab.ts";
 import { GenerationError } from "../../src/contracts/ai.ts";
 import type { RequestContext } from "../../src/contracts/identity.ts";
+import { TESTGEN_LIMITS } from "../../src/contracts/test-generation.ts";
 import { createPostgresTestGenerationStore } from "../../src/modules/test-generation/infrastructure/postgres.ts";
 import { estimateTestGenerationTokens } from "../../src/modules/test-generation/infrastructure/openai.ts";
 import { createDocumentReader } from "../../src/modules/test-generation/infrastructure/document-reader.ts";
@@ -955,5 +956,66 @@ test("sinh bổ sung chỉ thêm ca cho rule còn thiếu, giữ ca cũ", async 
       deps,
     ),
     { code: "INVALID_INPUT" },
+  );
+});
+
+test("sinh bổ sung chia lô theo dung lượng token, lô con vẫn giữ rule", async () => {
+  const fake = createFakeAi();
+  const sent: GeneratePayload[] = [];
+  const ai: TestGenerationAi = {
+    ...fake,
+    async generate(payload) {
+      if (payload.focus) sent.push(payload);
+      return fake.generate(payload);
+    },
+  };
+  // Stands in for rules and segments too long to ask about together.
+  const tooBig =
+    (most: number): TestGenerationDeps["requestTokens"] =>
+    (profile, stage, payload) =>
+      "focus" in payload &&
+      payload.focus &&
+      "requirements" in payload &&
+      payload.requirements.length + payload.focus.length > most
+        ? TESTGEN_LIMITS.inputTokens + 1
+        : estimateTestGenerationTokens(profile, stage, payload);
+
+  const deps = services(ai, { requestTokens: tooBig(2) });
+  const reviewing = await extract(deps, srs, rulesOf("rules-thu-vien.md"));
+  await startGeneration(
+    actors.teacher,
+    reviewing.id,
+    { expectedRevision: reviewing.progress.revision },
+    deps,
+  );
+  await drive(reviewing.id, deps);
+  const before = await getRun(actors.teacher, reviewing.id, deps);
+  const ask = (fits: number) =>
+    supplementRules(
+      actors.teacher,
+      before.id,
+      { expectedRevision: before.progress.revision },
+      { ...deps, requestTokens: tooBig(fits) },
+    );
+
+  // Nothing can be sent: refused, and no call is spent.
+  await assert.rejects(ask(0), { code: "INVALID_INPUT", message: /quá dài/ });
+  const refused = await getRun(actors.teacher, before.id, deps);
+  assert.equal(refused.status, "completed");
+  assert.equal(refused.progress.callsUsed, before.progress.callsUsed);
+
+  await ask(2);
+  await drive(before.id, deps);
+  const run = await getRun(actors.teacher, before.id, deps);
+  assert.equal(run.status, "completed");
+  assert.deepEqual(run.failures, []);
+  assert.ok(sent.length > before.coverage.supplement.calls);
+  for (const payload of sent) {
+    assert.ok(payload.requirements.length > 0);
+    assert.equal(payload.requirements.length + payload.focus!.length, 2);
+  }
+  assert.deepEqual(
+    new Set(sent.flatMap((p) => p.focus!.map((item) => item.ruleId))),
+    new Set(before.coverage.supplement.ruleIds),
   );
 });

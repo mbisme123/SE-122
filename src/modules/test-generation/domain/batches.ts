@@ -1,5 +1,6 @@
 import { estimateOpenAiPromptTokens } from "../../../contracts/ai.ts";
 import { TESTGEN_LIMITS } from "../../../contracts/test-generation.ts";
+import { RULE_PREFIX } from "./matching.ts";
 import type { Segment } from "./segments.ts";
 
 /** Room left in the input budget for instructions and rules. */
@@ -48,8 +49,26 @@ export function packRequirements(
 }
 
 /**
- * Halves a batch until each part can be sent. One item that is still too
- * large on its own is reported, so it never costs a call.
+ * Halves the work of a batch; rules asked about go with both halves. Only when
+ * one requirement is left are the rules themselves divided.
+ */
+export function halve(
+  items: readonly string[],
+): [string[], string[]] | undefined {
+  const rules = items.filter((item) => item.startsWith(RULE_PREFIX));
+  const rest = items.filter((item) => !item.startsWith(RULE_PREFIX));
+  const [many, kept] = rest.length > 1 ? [rest, rules] : [rules, rest];
+  if (many.length < 2) return undefined;
+  const half = Math.ceil(many.length / 2);
+  return [
+    [...many.slice(0, half), ...kept],
+    [...many.slice(half), ...kept],
+  ];
+}
+
+/**
+ * Halves a batch until each part can be sent. One part that cannot be halved
+ * and is still too large is reported, so it never costs a call.
  */
 export function splitOversized(
   batches: readonly string[][],
@@ -60,13 +79,10 @@ export function splitOversized(
     oversized: [] as string[][],
   };
   const place = (items: string[]) => {
-    if (fits(items)) result.batches.push(items);
-    else if (items.length === 1) result.oversized.push(items);
-    else {
-      const half = Math.ceil(items.length / 2);
-      place(items.slice(0, half));
-      place(items.slice(half));
-    }
+    if (fits(items)) return void result.batches.push(items);
+    const halves = halve(items);
+    if (halves) halves.forEach(place);
+    else result.oversized.push(items);
   };
   batches.forEach(place);
   return result;
