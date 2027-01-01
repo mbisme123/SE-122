@@ -186,10 +186,11 @@ async function readUpload(request: NextRequest) {
   return { source: await open(source), rules: await open(rules) };
 }
 
-/** A strict object with exactly these keys and no key repeated. */
+/** A strict object with exactly these keys, plus any of the optional ones. */
 async function readJson(
   request: NextRequest,
   keys: readonly string[],
+  optional: readonly string[] = [],
 ): Promise<Record<string, unknown>> {
   if (!/^application\/json\b/i.test(request.headers.get("content-type") ?? ""))
     throw invalid();
@@ -204,7 +205,13 @@ async function readJson(
   } catch {
     throw invalid();
   }
-  if (!isObject(value) || Object.keys(value).sort().join() !== keys.join())
+  if (
+    !isObject(value) ||
+    Object.keys(value)
+      .filter((key) => !optional.includes(key))
+      .sort()
+      .join() !== keys.join()
+  )
     throw invalid();
   return value;
 }
@@ -292,19 +299,21 @@ export const extractionPost = (
   services?: Services,
 ) =>
   handle(request, true, async (ctx) => {
-    const body = await readJson(request, [
-      "expectedRevision",
-      "pdfReviewed",
-      "segmentRefs",
-    ]);
-    if (typeof body.pdfReviewed !== "boolean") throw invalid();
+    // A page opened before a PDF needed a tick sends no pdfReviewed.
+    const body = await readJson(
+      request,
+      ["expectedRevision", "segmentRefs"],
+      ["pdfReviewed"],
+    );
+    if (![undefined, true, false].includes(body.pdfReviewed as boolean))
+      throw invalid();
     return startExtraction(
       ctx,
       id,
       {
         expectedRevision: revision(body.expectedRevision),
         segmentRefs: refList(body.segmentRefs),
-        pdfReviewed: body.pdfReviewed,
+        pdfReviewed: body.pdfReviewed === true,
       },
       services,
     );

@@ -13,6 +13,7 @@ import {
 import { readZip } from "../../src/modules/test-generation/infrastructure/safe-zip.ts";
 import { closePool } from "../../src/server/db/pool.ts";
 import { createFakeAi } from "../fixtures/testgen/fake-ai.ts";
+import { makePdf } from "../fixtures/testgen/pdf.ts";
 
 registerHooks({
   resolve(specifier, context, next) {
@@ -230,17 +231,29 @@ test("route sinh test case: quyền, CSRF, giới hạn và trọn luồng", asy
     [422, "INVALID_INPUT"],
   );
 
-  run = await data(
-    await adapter.extractionPost(
-      json({
-        expectedRevision: 1,
-        pdfReviewed: false,
-        segmentRefs: run.segments.map((s: { ref: string }) => s.ref),
-      }),
-      id,
-      services,
-    ),
-  );
+  const whole = {
+    expectedRevision: 1,
+    segmentRefs: run.segments.map((s: { ref: string }) => s.ref),
+  };
+  // The field may be left out, but is never anything but true or false.
+  for (const extra of [
+    { pdfReviewed: "true" },
+    { pdfReviewed: null },
+    { pdfReviewed: 1 },
+    { other: true },
+  ])
+    assert.deepEqual(
+      await code(
+        await adapter.extractionPost(
+          json({ ...whole, ...extra }),
+          id,
+          services,
+        ),
+      ),
+      [422, "INVALID_INPUT"],
+    );
+  // A page opened before the field existed still works without a PDF.
+  run = await data(await adapter.extractionPost(json(whole), id, services));
   const drive = async () => {
     for (let i = 0; i < 40; i++) {
       const step = await data(
@@ -374,6 +387,38 @@ test("route sinh test case: quyền, CSRF, giới hạn và trọn luồng", asy
     (await adapter.exportGet(request("GET", undefined, { who: 1 }), id)).status,
     404,
   );
+  const pdf = Buffer.from(
+    makePdf([["UC-01 Login", "The user signs in."]]),
+  ).toString("ascii");
+  const held = await data(await upload([["source", "a.pdf", pdf], good()[1]!]));
+  const send = {
+    expectedRevision: 1,
+    segmentRefs: held.segments.map((s: { ref: string }) => s.ref),
+  };
+  for (const extra of [{}, { pdfReviewed: false }])
+    assert.deepEqual(
+      await code(
+        await adapter.extractionPost(
+          json({ ...send, ...extra }),
+          held.id,
+          services,
+        ),
+      ),
+      [422, "INVALID_INPUT"],
+    );
+  const waiting = await data(await adapter.runGet(request("GET"), held.id));
+  assert.equal(waiting.status, "draft");
+  assert.equal(waiting.progress.callsUsed, 0);
+  const sent = await data(
+    await adapter.extractionPost(
+      json({ ...send, pdfReviewed: true }),
+      held.id,
+      services,
+    ),
+  );
+  assert.equal(sent.status, "extracting");
+  await data(await adapter.runDelete(request("DELETE"), held.id, services));
+
   const list = await data(await adapter.runsGet(request("GET")));
   assert.equal(list.length, 1);
   await data(await adapter.runDelete(request("DELETE"), id, services));
