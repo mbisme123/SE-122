@@ -185,7 +185,7 @@ export function Results({
                     disabled={busy || supplement.calls > left}
                     onClick={onSupplement}
                   >
-                    Sinh bổ sung cho {supplement.rules} quy tắc (
+                    Sinh bổ sung cho {supplement.ruleIds.join(", ")} (
                     {supplement.calls} lượt AI)
                   </button>
                   {supplement.calls > left && (

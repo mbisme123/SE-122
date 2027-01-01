@@ -38,40 +38,37 @@ function features(text: string) {
   return { single, pairs, numbers: new Set(numbersIn(text)) };
 }
 
-/** How strongly each rule and requirement share uncommon words. */
-function scores(rules: readonly Rule[], requirements: readonly Requirement[]) {
+/** Share of a rule's own words and word pairs a requirement must repeat. */
+const ABOUT = { words: 0.45, pairs: 0.25 };
+
+/**
+ * For each rule, the requirements that are about it, the closest first. Measured
+ * against the rule's own words, so it does not depend on how many requirements
+ * there are.
+ */
+function matches(rules: readonly Rule[], requirements: readonly Requirement[]) {
   const needs = requirements.map((r) => ({
     code: r.code,
     ...features(`${r.module}\n${r.statement}\n${r.quote}`),
   }));
-  const frequency = new Map<string, number>();
-  for (const need of needs)
-    for (const term of [...need.single, ...need.pairs])
-      frequency.set(term, (frequency.get(term) ?? 0) + 1);
-  const usual = Math.max(3, needs.length * 0.2);
-  const weight = (term: string) =>
-    Math.log(1 + needs.length / (frequency.get(term) ?? 1));
-
   return rules.map((rule) => {
     const wanted = features(rule.text);
+    const share = (mine: Set<string>, theirs: Set<string>) =>
+      mine.size ? [...mine].filter((t) => theirs.has(t)).length / mine.size : 0;
     return {
       id: rule.id,
-      matches: needs.map((need) => {
-        const shared = (mine: Set<string>, theirs: Set<string>) =>
-          [...mine].filter((term) => theirs.has(term));
-        const uncommon = (term: string) => frequency.get(term)! <= usual;
-        const pairs = shared(wanted.pairs, need.pairs).filter(uncommon);
-        const single = shared(wanted.single, need.single).filter(uncommon);
-        const numbers = shared(wanted.numbers, need.numbers);
-        return {
-          code: need.code,
-          score:
-            [...pairs, ...single].reduce((sum, t) => sum + weight(t), 0) +
-            2 * numbers.length,
-          strong: pairs.length >= 2 || (pairs.length > 0 && numbers.length > 0),
-          possible: pairs.length > 0 || single.length >= 2,
-        };
-      }),
+      about: needs
+        .map((need) => {
+          const words = share(wanted.single, need.single);
+          const pairs = share(wanted.pairs, need.pairs);
+          return {
+            code: need.code,
+            enough: words >= ABOUT.words && pairs >= ABOUT.pairs,
+            score: words + 2 * pairs + share(wanted.numbers, need.numbers),
+          };
+        })
+        .filter((match) => match.enough)
+        .sort((a, b) => b.score - a.score),
     };
   });
 }
@@ -83,16 +80,19 @@ export function relatedRules(
   rules: readonly Rule[],
   requirements: readonly Requirement[],
 ): Map<string, string[]> {
-  const table = scores(rules, requirements);
+  const found = new Map(
+    requirements.map((r) => [r.code, [] as { id: string; score: number }[]]),
+  );
+  for (const rule of matches(rules, requirements))
+    for (const match of rule.about)
+      found.get(match.code)!.push({ id: rule.id, score: match.score });
   return new Map(
-    requirements.map((r, index) => [
-      r.code,
-      table
-        .map((row) => ({ id: row.id, ...row.matches[index]! }))
-        .filter((match) => match.strong)
+    [...found].map(([code, list]) => [
+      code,
+      list
         .sort((a, b) => b.score - a.score)
         .slice(0, HINTS)
-        .map((match) => match.id),
+        .map((item) => item.id),
     ]),
   );
 }
@@ -173,20 +173,22 @@ const PER_BATCH = { rules: 2, requirements: 3 };
 
 /**
  * Batches that ask again for the rules still short of cases: a few related
- * requirements, then the rules marked with their prefix.
+ * requirements, then the rules marked with their prefix. A rule that cases
+ * already name is asked for with the requirements of those cases.
  */
 export function planSupplement(
   rules: readonly Rule[],
   requirements: readonly Requirement[],
+  citing: ReadonlyMap<string, readonly string[]> = new Map(),
 ): { batches: string[][]; skipped: string[] } {
   const groups: { codes: Set<string>; rules: string[] }[] = [];
   const skipped: string[] = [];
-  for (const row of scores(rules, requirements)) {
-    const codes = row.matches
-      .filter((match) => match.possible)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, PER_RULE)
-      .map((match) => match.code);
+  const known = new Set(requirements.map((r) => r.code));
+  for (const row of matches(rules, requirements)) {
+    const named = (citing.get(row.id) ?? []).filter((code) => known.has(code));
+    const codes = [
+      ...new Set(named.length ? named : row.about.map((match) => match.code)),
+    ].slice(0, PER_RULE);
     if (!codes.length) {
       skipped.push(row.id);
       continue;

@@ -140,11 +140,19 @@ export function supplementOf(run: StoredRun) {
   const plan = planSupplement(
     business.filter((item) => short.has(item.id)),
     run.requirements.filter((r) => r.selected && !r.quarantined),
+    new Map(
+      gaps.map(({ ruleId }) => [
+        ruleId,
+        run.cases
+          .filter((item) => item.ruleIds.includes(ruleId))
+          .map((item) => item.requirementCode),
+      ]),
+    ),
   );
   return {
     gaps,
     batches: plan.batches,
-    rules: short.size - plan.skipped.length,
+    ruleIds: [...short].filter((id) => !plan.skipped.includes(id)),
   };
 }
 
@@ -172,7 +180,7 @@ export function toDetail(run: StoredRun): RunDetailDto {
   const supplement =
     run.status === "completed"
       ? supplementOf(run)
-      : { gaps: [], batches: [], rules: 0 };
+      : { gaps: [], batches: [], ruleIds: [] };
   return {
     id: run.id,
     sourceName: run.sourceName,
@@ -236,7 +244,7 @@ export function toDetail(run: StoredRun): RunDetailDto {
       ),
       ruleGaps: supplement.gaps,
       supplement: {
-        rules: supplement.rules,
+        ruleIds: supplement.ruleIds,
         calls: supplement.batches.length,
       },
       rejected: run.rejected,

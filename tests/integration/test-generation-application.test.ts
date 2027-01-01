@@ -910,7 +910,10 @@ test("sinh bổ sung chỉ thêm ca cho rule còn thiếu, giữ ca cũ", async 
     business.map((i) => [i.id, false]),
   );
   assert.ok(before.coverage.supplement.calls > 0);
-  assert.equal(before.coverage.supplement.rules, business.length);
+  assert.deepEqual(
+    before.coverage.supplement.ruleIds,
+    business.map((i) => i.id),
+  );
 
   await supplementRules(
     actors.teacher,

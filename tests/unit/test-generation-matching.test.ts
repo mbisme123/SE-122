@@ -100,6 +100,28 @@ test("sinh bổ sung: mỗi rule đi kèm vài yêu cầu liên quan, gộp tố
   }
 });
 
+test("rule đã có ca dẫn thì hỏi lại đúng yêu cầu của ca đó", () => {
+  const plan = planSupplement(
+    [rules[3]!],
+    requirements,
+    new Map([["R4", ["YC-005"]]]),
+  );
+  assert.deepEqual(plan, { batches: [["YC-005", "rule:R4"]], skipped: [] });
+});
+
+test("vài chữ chung chưa đủ để coi là cùng chuyện", () => {
+  const plan = planSupplement(
+    [
+      {
+        id: "R5",
+        text: "Tệp ZIP hồ sơ tối đa 25 MiB, giải nén 250 tệp; bản xem trước hết hạn sau 30 phút.",
+      },
+    ],
+    [need("YC-001", "Bảng điểm CSV có bản xem trước để giáo viên xác nhận.")],
+  );
+  assert.deepEqual(plan, { batches: [], skipped: ["R5"] });
+});
+
 test("yêu cầu gần trùng bị gắn cờ, khác con số thì không", () => {
   const similar = similarRequirements([
     need("YC-001", "Tệp CSV điểm chỉ được tối đa 100 dòng."),

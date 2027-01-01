@@ -174,7 +174,7 @@ export type RunDetailDto = RunSummaryDto & {
     /** Business rules without a case, or with a limit no case tries. */
     ruleGaps: { ruleId: string; used: boolean; missingNumbers: string[] }[];
     /** What asking again for those rules would take. */
-    supplement: { rules: number; calls: number };
+    supplement: { ruleIds: string[]; calls: number };
     rejected: Record<string, number>;
   };
 };
