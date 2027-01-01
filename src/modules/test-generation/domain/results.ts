@@ -116,9 +116,12 @@ export function acceptRequirements(
       // A quote is compared with the source, so it is cut without a marker.
       const quote = cutText(tidy(item.quote), 1000);
       const name = fit(item.module, 100);
-      // A shared rule may name a module the rules say not to write for.
+      // A shared rule may name a module the rules say not to write for. The
+      // model is wrong often enough that the sentence must name it too.
       const left = excluded.find(
-        (one) => plain(one) === plain(item.excludedModule ?? ""),
+        (one) =>
+          plain(one) === plain(item.excludedModule ?? "") &&
+          mentions(`${statement} ${quote}`, one, modules),
       );
       const moduleName =
         left ??
@@ -162,6 +165,27 @@ export type CaseContext = {
   /** Cases already written, which must not be written twice. */
   existing?: readonly AcceptedCase[];
 };
+
+/** Pairs of words in a name that are common in any requirement. */
+const GENERIC_PAIRS = new Set(["quan ly", "quy dinh"]);
+
+const pairsOf = (text: string) => {
+  const words = plain(text).match(/[a-z0-9]+/g) ?? [];
+  return words.slice(1).map((word, i) => `${words[i]} ${word}`);
+};
+
+/** Whether a text names a module by words no wanted module shares. */
+function mentions(
+  text: string,
+  name: string,
+  wanted: readonly string[],
+): boolean {
+  const theirs = new Set(wanted.flatMap(pairsOf));
+  const said = new Set(pairsOf(text));
+  return pairsOf(name).some(
+    (pair) => said.has(pair) && !theirs.has(pair) && !GENERIC_PAIRS.has(pair),
+  );
+}
 
 /** An expected result must describe the situation, not recite the rule. */
 function copiesRule(expected: string, rules: readonly string[]): boolean {

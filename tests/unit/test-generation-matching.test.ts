@@ -135,6 +135,23 @@ test("rule về tệp ZIP không bị gắn vào yêu cầu về tệp CSV", () 
   assert.deepEqual(planSupplement([zip], [csv]).skipped, ["R6"]);
 });
 
+test("hai dòng ma trận phân quyền khác chức năng không bị coi là trùng", () => {
+  const row = (code: string, feature: string) =>
+    need(
+      code,
+      `Chỉ học sinh được ${feature} của mình; giáo viên, cán bộ và cán bộ quản lý không có quyền này.`,
+    );
+  assert.deepEqual(
+    [
+      ...similarRequirements([
+        row("YC-001", "kiểm tra điều kiện học vụ"),
+        row("YC-002", "xem bảng điểm"),
+      ]),
+    ],
+    [],
+  );
+});
+
 test("yêu cầu gần trùng bị gắn cờ, khác con số thì không", () => {
   const similar = similarRequirements([
     need("YC-001", "Tệp CSV điểm chỉ được tối đa 100 dòng."),

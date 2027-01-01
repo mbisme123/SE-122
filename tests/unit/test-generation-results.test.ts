@@ -135,3 +135,35 @@ test("quy tắc dùng chung nói về module bị loại thì không được ch
   assert.equal(module({ ...one, excludedModule: "" }), "Mượn sách");
   assert.equal(module({ ...one, excludedModule: "Bịa ra" }), "Mượn sách");
 });
+
+test("AI nói thuộc module bị loại mà câu không nhắc tới thì vẫn giữ", () => {
+  const claimed = (statement: string, excludedModule: string) =>
+    acceptRequirements(
+      [
+        {
+          segmentId: "S001",
+          module: "Mượn sách",
+          statement,
+          quote: "mượn tối đa 5 cuốn",
+          excludedModule,
+        },
+      ],
+      segments,
+      ["Mượn sách"],
+      "B3",
+      ["Thời khóa biểu", "Quản lý tài liệu"],
+    ).accepted[0]!.module;
+  assert.equal(
+    claimed("Điều kiện học vụ áp dụng cho lớp 10 và 11.", "Thời khóa biểu"),
+    "Mượn sách",
+  );
+  assert.equal(
+    claimed("Thời khóa biểu có tối đa chín tiết.", "Thời khóa biểu"),
+    "Thời khóa biểu",
+  );
+  // "quản lý" alone names a role, not the module.
+  assert.equal(
+    claimed("Cán bộ quản lý được cấp thêm quyền.", "Quản lý tài liệu"),
+    "Mượn sách",
+  );
+});

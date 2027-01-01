@@ -220,7 +220,8 @@ export function planSupplement(
   };
 }
 
-const ALIKE = 0.6;
+// Rows of one table share their wording; 0.6 flagged different features.
+const ALIKE = 0.75;
 
 /** Maps a requirement to the earlier one it nearly repeats. */
 export function similarRequirements(
