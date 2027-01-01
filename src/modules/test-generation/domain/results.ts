@@ -145,6 +145,12 @@ export type CaseContext = {
   maxCasesPerRequirement: number;
 };
 
+/** Words a model writes where it had nothing to say. */
+const isPlaceholder = (text: string) =>
+  /^(?:(?:test|todo|tbd|n\/a|none|null|undefined|string|placeholder|x{2,})\.?|[-._…]+)$/.test(
+    plain(text),
+  );
+
 export function acceptCases(
   raw: readonly RawCase[],
   context: CaseContext,
@@ -187,13 +193,7 @@ export function acceptCases(
     if (segmentRef === undefined) reject("unknown_requirement");
     else if (!technique) reject("unknown_technique");
     else if (item.ruleIds.some((id) => !rules.has(id))) reject("unknown_rule");
-    // An expected result that only repeats the title says nothing to check.
-    else if (
-      !title ||
-      !steps.length ||
-      !expected ||
-      plain(expected) === plain(title)
-    )
+    else if (!title || !steps.length || !expected || isPlaceholder(expected))
       reject("missing_field");
     else if (seen.has(key)) reject("duplicate");
     else if (count >= context.maxCasesPerRequirement) reject("over_limit");
@@ -214,6 +214,10 @@ export function acceptCases(
       );
       const note = fit(item.note, 2000, "ghi chú", cuts);
       const lost = [
+        // It may be a clear result, or one that says nothing to check.
+        plain(expected) === plain(title)
+          ? "Cần xem lại: kết quả mong đợi trùng tên test case."
+          : "",
         cuts.size ? `Đã cắt bớt vì quá dài: ${[...cuts].join(", ")}.` : "",
         all.length > steps.length
           ? `Đã bỏ ${all.length - steps.length} bước sau bước 30.`

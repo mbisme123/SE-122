@@ -169,3 +169,34 @@ test("ca giữ chỗ, kết quả mong đợi chỉ lặp lại tên, bị loạ
   assert.equal(result.accepted.length, 0);
   assert.equal(result.rejected.missing_field, 1);
 });
+
+test("tên trùng kết quả mong đợi nhưng không phải chữ giữ chỗ thì giữ, kèm cảnh báo", () => {
+  const text = "Không cho mượn khi thẻ đã hết hạn.";
+  const one = {
+    requirementId: "YC-001",
+    title: text,
+    technique: "boundary",
+    ruleIds: [],
+    preconditions: "",
+    steps: ["Mở phiếu mượn bằng thẻ hết hạn"],
+    testData: "",
+    expected: text,
+    note: "",
+    quote: "Trường này bắt buộc",
+  };
+  const context = {
+    requirements: [{ code: "YC-001", segmentRef: "S001" }],
+    segments,
+    ruleIds: [],
+    techniques: ["boundary" as const],
+    maxCasesPerRequirement: 10,
+  };
+  const kept = acceptCases([one], context, "B3");
+  assert.equal(kept.accepted.length, 1);
+  assert.match(kept.accepted[0]!.note, /trùng tên test case/);
+  for (const expected of ["TODO", "N/A", "...", "-", "string", "test."]) {
+    const dropped = acceptCases([{ ...one, expected }], context, "B3");
+    assert.equal(dropped.accepted.length, 0, expected);
+    assert.equal(dropped.rejected.missing_field, 1, expected);
+  }
+});
