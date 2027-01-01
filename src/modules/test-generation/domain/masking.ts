@@ -62,6 +62,12 @@ const DOTTED = /^[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)+$/;
 const ERROR_CODE =
   /^(?:[A-Z]{1,12}\d{1,5}|(?:[A-Z]+|\d+)(?:[_-](?:[A-Z]+|\d+))+|[a-z]+(?:\.[a-z]+(?:_[a-z0-9]+)*)+)$/;
 
+/** One upper-case word, such as TOKENEXPIRED, that reads like an error name. */
+const ERROR_WORD =
+  /^(?=[A-Z]{6,40}$)(?:(?:INVALID|MISSING|UNKNOWN|EXPIRED|REVOKED)[A-Z]+|[A-Z]+(?:EXPIRED|INVALID|MISSING|REVOKED|MISMATCH|REQUIRED|DENIED|NOTFOUND|FAILED|ERROR))$/;
+/** Only a line that says it names an error code lets such a word through. */
+const ERROR_CONTEXT = /mã lỗi|error code/iu;
+
 function harmless(key: string, value: string): boolean {
   if (PLACEHOLDER.test(value)) return true;
   if (!NAME_ONLY.test(value)) return false;
@@ -89,9 +95,13 @@ export function maskSecrets(
   };
   let result = text;
   // Requirements quote error codes after "token:"; a password never does.
-  const skip = (key: string, value: string) =>
+  const skip = (key: string, value: string, line: string) =>
     harmless(key, value) ||
-    (source === "text" && !PASSWORD_KEY.test(key) && ERROR_CODE.test(value));
+    (source === "text" &&
+      !PASSWORD_KEY.test(key) &&
+      (ERROR_CODE.test(value) ||
+        (ERROR_WORD.test(value) &&
+          ERROR_CONTEXT.test(line.normalize("NFC")))));
   for (const pattern of WHOLE) result = result.replace(pattern, hide);
   for (const pattern of [BEARER, URL_PASSWORD, SQL_PASSWORD])
     result = result.replace(pattern, (_found, prefix: string) => {
@@ -111,15 +121,26 @@ export function maskSecrets(
   );
   const replace = (
     pattern: RegExp,
-    keep: (key: string, value: string) => boolean,
+    keep: (key: string, value: string, line: string) => boolean,
   ) => {
     result = result.replace(
       pattern,
-      (found, prefix: string, key: string, value: string) => {
+      (
+        found,
+        prefix: string,
+        key: string,
+        value: string,
+        offset: number,
+        whole: string,
+      ) => {
         // The full stop after a sentence is not part of the value.
         const end = /\.+$/.exec(value)?.[0] ?? "";
         const inner = value.slice(0, value.length - end.length);
-        if (keep(key, inner)) return found;
+        const line = whole.slice(
+          whole.lastIndexOf("\n", offset) + 1,
+          offset + found.length,
+        );
+        if (keep(key, inner, line)) return found;
         count++;
         return prefix + MASK + end;
       },
@@ -130,8 +151,8 @@ export function maskSecrets(
   if (source === "yaml") replace(YAML_VALUE, skip);
   replace(
     BARE,
-    (key, value) =>
-      skip(key, value) ||
+    (key, value, line) =>
+      skip(key, value, line) ||
       !looksSecret(key, value) ||
       (source === "code" && DOTTED.test(value)),
   );

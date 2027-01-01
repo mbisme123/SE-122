@@ -122,3 +122,20 @@ test("mã lỗi viết sau nhãn token là yêu cầu, không phải bí mật",
   ])
     assert.equal(maskSecrets(text).count, 1, text);
 });
+
+test("mã lỗi IN HOA một từ được giữ khi dòng nói rõ đó là mã lỗi", () => {
+  for (const text of [
+    'Report the error code token: "TOKENEXPIRED".',
+    "Mã lỗi token: INVALIDTOKEN",
+    'Trả mã lỗi khi API key = "MISSINGAPIKEY"',
+  ])
+    assert.equal(maskSecrets(text).text, text, text);
+  // Without that context, or without an error word, it stays hidden.
+  for (const [text, source] of [
+    ['token: "TOKENEXPIRED"', "text"],
+    ['token = "TOKENEXPIRED" // error code', "code"],
+    ['Error code token: "QWKPZMTRXBNV"', "text"],
+    ['Mã lỗi password: "INVALIDTOKEN"', "text"],
+  ] as const)
+    assert.equal(maskSecrets(text, source).count, 1, text);
+});
