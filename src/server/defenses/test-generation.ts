@@ -52,7 +52,7 @@ const GENERATE_INSTRUCTIONS = [
 ].join("\n");
 
 const FOCUS_NOTE =
-  'Đây là lượt bổ sung: chỉ viết test case cho các rule trong "focus", ghi id rule đó vào ruleIds, gắn vào yêu cầu phù hợp nhất; ưu tiên các mốc trong "missingNumbers" và ghi mốc đó trong testData; không lặp tình huống trong "existingTitles". Yêu cầu không liên quan tới rule nào trong "focus" thì không cần test case.';
+  'Đây là lượt bổ sung: chỉ viết test case cho các rule trong "focus", ghi id rule đó vào ruleIds, gắn vào yêu cầu phù hợp nhất; ưu tiên các mốc trong "missingNumbers" và ghi mốc đó trong testData; không lặp tình huống trong "existingTitles". Rule trong "focus" không nói về đúng chức năng của yêu cầu nào trong danh sách thì không viết ca cho rule đó.';
 
 const CODE_NOTE =
   "Nguồn là mã nguồn: mô tả và kết quả mong đợi theo đúng điều mã đang làm, không đoán ý định. Chỗ mã có vẻ sai thì ghi vào note hoặc nêu trong yêu cầu.";

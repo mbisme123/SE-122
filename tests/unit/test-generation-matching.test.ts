@@ -122,6 +122,19 @@ test("vài chữ chung chưa đủ để coi là cùng chuyện", () => {
   assert.deepEqual(plan, { batches: [], skipped: ["R5"] });
 });
 
+test("rule về tệp ZIP không bị gắn vào yêu cầu về tệp CSV", () => {
+  const zip = {
+    id: "R6",
+    text: "Tệp ZIP tối đa 100 dòng; bản xem trước hết hạn sau 30 phút.",
+  };
+  const csv = need(
+    "YC-001",
+    "Tệp CSV tối đa 100 dòng; bản xem trước hết hạn sau 30 phút.",
+  );
+  assert.deepEqual(relatedRules([zip], [csv]).get("YC-001"), []);
+  assert.deepEqual(planSupplement([zip], [csv]).skipped, ["R6"]);
+});
+
 test("yêu cầu gần trùng bị gắn cờ, khác con số thì không", () => {
   const similar = similarRequirements([
     need("YC-001", "Tệp CSV điểm chỉ được tối đa 100 dòng."),

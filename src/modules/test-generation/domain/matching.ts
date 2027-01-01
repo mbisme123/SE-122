@@ -38,6 +38,10 @@ function features(text: string) {
   return { single, pairs, numbers: new Set(numbersIn(text)) };
 }
 
+/** Names written in capitals, such as ZIP or CSV. */
+const namesIn = (text: string) =>
+  text.match(/(?<![\p{L}\d])[A-Z]{2,}(?![\p{L}\d])/gu) ?? [];
+
 /** Share of a rule's own words and word pairs a requirement must repeat. */
 const ABOUT = { words: 0.45, pairs: 0.25 };
 
@@ -47,10 +51,10 @@ const ABOUT = { words: 0.45, pairs: 0.25 };
  * there are.
  */
 function matches(rules: readonly Rule[], requirements: readonly Requirement[]) {
-  const needs = requirements.map((r) => ({
-    code: r.code,
-    ...features(`${r.module}\n${r.statement}\n${r.quote}`),
-  }));
+  const needs = requirements.map((r) => {
+    const text = `${r.module}\n${r.statement}\n${r.quote}`;
+    return { code: r.code, names: new Set(namesIn(text)), ...features(text) };
+  });
   return rules.map((rule) => {
     const wanted = features(rule.text);
     const share = (mine: Set<string>, theirs: Set<string>) =>
@@ -63,7 +67,11 @@ function matches(rules: readonly Rule[], requirements: readonly Requirement[]) {
           const pairs = share(wanted.pairs, need.pairs);
           return {
             code: need.code,
-            enough: words >= ABOUT.words && pairs >= ABOUT.pairs,
+            enough:
+              words >= ABOUT.words &&
+              pairs >= ABOUT.pairs &&
+              // A rule about ZIP files is not about a CSV file.
+              namesIn(rule.text).every((name) => need.names.has(name)),
             score: words + 2 * pairs + share(wanted.numbers, need.numbers),
           };
         })
