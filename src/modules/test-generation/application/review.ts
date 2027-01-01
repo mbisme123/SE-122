@@ -24,6 +24,26 @@ import {
 const invalid = (message: string) =>
   new TestGenerationError("INVALID_INPUT", message);
 
+const BAD_TEXT = "Module và câu yêu cầu không được trống hoặc quá dài.";
+
+/**
+ * Typed text is masked like uploaded text. Its length is checked first: a long
+ * value can be hidden down to a short one.
+ */
+function typed(item: ReviewItem) {
+  const moduleName = item.module.trim();
+  const statement = item.statement.trim();
+  const fits = (a: string, b: string) => a.length <= 200 && b.length <= 1000;
+  if (!fits(moduleName, statement)) throw invalid(BAD_TEXT);
+  const masked = {
+    module: maskSecrets(moduleName).text,
+    statement: maskSecrets(statement).text,
+  };
+  // A short value can grow when it is hidden.
+  if (!fits(masked.module, masked.statement)) throw invalid(BAD_TEXT);
+  return masked;
+}
+
 function planExtraction(
   run: StoredRun,
   chosen: readonly StoredSegment[],
@@ -112,14 +132,7 @@ export async function planRun(
         ...run,
         requirements: run.requirements.map((r) => {
           const edit = edits.get(r.code);
-          return edit
-            ? {
-                ...r,
-                module: maskSecrets(edit.module.trim()).text,
-                statement: maskSecrets(edit.statement.trim()).text,
-                selected: edit.selected,
-              }
-            : r;
+          return edit ? { ...r, ...typed(edit), selected: edit.selected } : r;
         }),
       },
       deps,
@@ -174,25 +187,15 @@ export async function saveReview(
   const codes = new Set(run.requirements.map((r) => r.code));
   const seen = new Set<string>();
   const items = input.items.map((item) => {
-    // Typed text is masked like uploaded text, before it is stored or sent.
-    const moduleName = maskSecrets(item.module.trim()).text;
-    const statement = maskSecrets(item.statement.trim()).text;
     if (
       !codes.has(item.code) ||
       seen.has(item.code) ||
-      !moduleName ||
-      moduleName.length > 200 ||
-      !statement ||
-      statement.length > 1000
+      !item.module.trim() ||
+      !item.statement.trim()
     )
-      throw invalid("Module và câu yêu cầu không được trống hoặc quá dài.");
+      throw invalid(BAD_TEXT);
     seen.add(item.code);
-    return {
-      code: item.code,
-      module: moduleName,
-      statement,
-      selected: item.selected,
-    };
+    return { code: item.code, ...typed(item), selected: item.selected };
   });
   await deps.store.saveReview({
     ownerId: run.ownerId,

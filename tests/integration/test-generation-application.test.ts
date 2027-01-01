@@ -1132,3 +1132,41 @@ test("mã nguồn lớn thì không chọn sẵn đoạn nào; dài quá trần 
     { code: "SOURCE_TOO_LONG", message: /nén ít thư mục/ },
   );
 });
+
+test("chữ quá dài bị từ chối dù che bí mật xong thì ngắn lại", async () => {
+  const deps = services();
+  const reviewing = await extract(deps, srs, rulesOf("rules-thu-vien.md"));
+  const [first] = reviewing.requirements;
+  // A key hides to a few characters, whatever its length was.
+  for (const change of [
+    { statement: `sk-${"a".repeat(1_500)}` },
+    { module: `sk-${"a".repeat(300)}` },
+  ]) {
+    const items = [
+      {
+        code: first!.code,
+        module: first!.module,
+        statement: first!.statement,
+        selected: true,
+        ...change,
+      },
+    ];
+    const refused = {
+      code: "INVALID_INPUT",
+      message: "Module và câu yêu cầu không được trống hoặc quá dài.",
+    };
+    await assert.rejects(
+      saveReview(
+        actors.teacher,
+        reviewing.id,
+        { expectedRevision: reviewing.progress.revision, items },
+        deps,
+      ),
+      refused,
+    );
+    await assert.rejects(
+      planRun(actors.teacher, reviewing.id, { segmentRefs: [], items }, deps),
+      refused,
+    );
+  }
+});
