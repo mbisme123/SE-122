@@ -93,14 +93,12 @@ const sentences = (text: string, said: string, pdf = true) =>
   );
 const SIGN_OUT = "Đăng xuất thì xóa phiên, mã cũ không dùng lại được.";
 
-test("who acts, what starts it and a plain precondition are not behaviour", () => {
+test("rows saying who acts or what starts it are not behaviour", () => {
   assert.deepEqual(
     sentences(
       [
         "Tác nhân Học sinh, giáo viên, cán bộ.",
         "Kích hoạt Chọn “Đăng xuất” ở trang Tài khoản.",
-        "Tiền điều kiện Có phiên cần kết thúc.",
-        "Tiền điều kiện Bạn đọc đã đăng nhập.",
         "Hình 6. Biểu đồ hoạt động UC‑02 Đăng xuất",
         "Actor | Reader, librarian and system admin.",
         SIGN_OUT,
@@ -172,4 +170,32 @@ test("separate items are not run together", () => {
   assert.deepEqual(sentences(items.join("\n"), SIGN_OUT, false), items);
   const listed = items.map((item) => `– ${item}`);
   assert.deepEqual(sentences(listed.join("\n"), SIGN_OUT), listed);
+});
+
+test("a precondition is never hidden, nor a login or state behind a label", () => {
+  for (const row of [
+    "Tiền điều kiện Có phiên cần kết thúc.",
+    "Tiền điều kiện Bạn đọc đã đăng nhập.",
+    "Điều kiện tiên quyết Thẻ được thủ thư xác thực.",
+    "Tác nhân Bạn đọc đăng nhập bằng tài khoản trường.",
+    "Kích hoạt Mở một phiếu mượn đã duyệt.",
+    "Hình 3. Bạn đọc phải xác thực trước khi gia hạn sách.",
+  ])
+    assert.deepEqual(sentences(`${row}\n${SIGN_OUT}`, SIGN_OUT), [row], row);
+});
+
+test("a real constraint written in two parts is reported in both", () => {
+  const rule = "Mỗi bạn đọc chỉ giữ tối đa 5 cuốn sách.";
+  const head = "Hoạt động | Mã quy tắc | Mô tả | Ghi chú thêm";
+  const text = `${head}\n${rule}\n${RETURN}`;
+  assert.deepEqual(
+    omissions(
+      [part(text), part(text, "S002")],
+      [need(RETURN), need(RETURN, "", "S002")],
+    ).map((item) => [item.ref, item.sentence]),
+    [
+      ["S001", rule],
+      ["S002", rule],
+    ],
+  );
 });
