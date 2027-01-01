@@ -29,7 +29,7 @@ export type Segment = {
 type Block = { label: string; lines: SourceLine[]; headingOnly: boolean };
 
 /** Multi-level numbers and requirement codes; "1." alone is usually a step. */
-const PLAIN_HEADING =
+export const PLAIN_HEADING =
   /^\s*(?:\d+(?:\.\d+)+\.?\s+\S|(?:UC|FR|NFR|REQ|BR)[-\u2010-\u2015 ]?\d+\b)/u;
 
 /**

@@ -174,6 +174,25 @@ test("upload, choose, review and generate test cases", async ({
     await page.getByRole("button", { name: "Xóa lượt" }).click();
     await expect(page).toHaveURL(/\/test-cases$/);
 
+    // A PDF is read by the running application, source and rules alike.
+    await page
+      .locator('input[name="source"]')
+      .setInputFiles("docs/reports/SRS-DoAn2.pdf");
+    await page
+      .locator('input[name="rules"]')
+      .setInputFiles("tests/fixtures/testgen/rules-mau.pdf");
+    await page.getByRole("button", { name: "Tải lên" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Rules đã hiểu" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/UC.01 Đăng nhập \(FR.01\)/).first(),
+    ).toBeVisible();
+    await noOverflow();
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Xóa lượt" }).click();
+    await expect(page).toHaveURL(/\/test-cases$/);
+
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Xóa", exact: true }).click();
     await expect(page.getByText("Chưa có lượt nào.")).toBeVisible();

@@ -79,7 +79,7 @@ test("không che câu yêu cầu và mã bình thường", () => {
   }
 });
 
-test("che bí mật không bị treo ở cỡ file lớn nhất", () => {
+test("che bí mật không bị treo ở cỡ file lớn nhất", async () => {
   const units = [
     "token",
     "a.",
@@ -97,7 +97,7 @@ test("che bí mật không bị treo ở cỡ file lớn nhất", () => {
     "<![CDATA[",
   ];
   for (const unit of units)
-    assertGrowsWithLength(unit, (text) => {
+    await assertGrowsWithLength(unit, (text) => {
       for (const source of ["text", "code", "yaml"] as const)
         maskSecrets(text, source);
     });

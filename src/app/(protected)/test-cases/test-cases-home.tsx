@@ -10,7 +10,7 @@ import {
 import { api } from "./api.ts";
 import { STATUS_LABELS } from "./labels.ts";
 
-const SOURCE_TYPES = [".md", ".txt", ".docx"]
+const SOURCE_TYPES = [".md", ".txt", ".docx", ".pdf"]
   .concat(CODE_EXTENSIONS.map((extension) => `.${extension}`))
   .join(",");
 
@@ -70,12 +70,17 @@ export default function TestCasesHome({
         </p>
         <form className="testgen-form" onSubmit={upload}>
           <label>
-            SRS (.docx, .md, .txt) hoặc một file mã nguồn, tối đa 10 MiB
+            SRS (.docx, .pdf, .md, .txt) hoặc một file mã nguồn, tối đa 10 MiB
             <input type="file" name="source" required accept={SOURCE_TYPES} />
           </label>
           <label>
             File rules (tối đa 256 KiB)
-            <input type="file" name="rules" required accept=".md,.txt,.docx" />
+            <input
+              type="file"
+              name="rules"
+              required
+              accept=".md,.txt,.docx,.pdf"
+            />
           </label>
           <a
             className="source-link"

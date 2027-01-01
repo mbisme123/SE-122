@@ -1,6 +1,6 @@
 # Sổ tay vận hành — Sinh test case
 
-Chức năng ở `/test-cases`, dành cho giáo viên và cán bộ. Đầu vào là một SRS (`.docx`, `.md`, `.txt`) hoặc một file mã nguồn, cộng một file rules. Đầu ra là bảng test case hộp đen và file Excel. Mỗi người chỉ thấy lượt của mình.
+Chức năng ở `/test-cases`, dành cho giáo viên và cán bộ. Đầu vào là một SRS (`.docx`, `.pdf`, `.md`, `.txt`) hoặc một file mã nguồn, cộng một file rules (`.md`, `.txt`, `.docx`, `.pdf`). Đầu ra là bảng test case hộp đen và file Excel. Mỗi người chỉ thấy lượt của mình.
 
 Kết quả là **bản nháp do AI soạn, phải có người đọc lại**. Số đo và các lỗi đã thấy: [lần chạy AI thật 01/01/2027](../research/evidence/2027-01-01-testgen-real-ai.md).
 
@@ -21,6 +21,7 @@ Giá trị giới hạn sai thì máy chủ dừng ngay khi khởi động. Cơ 
 | Mục | Giá trị |
 |---|---|
 | File nguồn / rules | 10 MiB / 256 KiB |
+| PDF | tối đa 200 trang |
 | Chữ nguồn; một đoạn | 240.000; 4.000 ký tự |
 | Một lượt tách | tối đa 4.000 ký tự |
 | Một lượt sinh | 1–3 yêu cầu, tùy số test case tối đa mỗi yêu cầu |
@@ -31,6 +32,15 @@ Giá trị giới hạn sai thì máy chủ dừng ngay khi khởi động. Cơ 
 | Một lượt chạy; một ngày | 60; 300 lượt gọi |
 
 Lượt gọi được tính khi giữ chỗ, kể cả khi sau đó lỗi.
+
+### Đọc PDF
+
+PDF không lưu tiêu đề, mục lục hay đầu trang, nên hệ thống đoán theo hình thức: dòng đậm không nhỏ hơn chữ thân bài là tiêu đề (cỡ chữ quyết định cấp); dòng lặp lại ở mép trên và dưới, số trang và dòng mục lục bị bỏ. Kiểm thử trên `SRS-DoAn2.pdf` cho cùng 9 phần được chọn, cùng số chữ như bản Word.
+
+- PDF quét (chỉ có ảnh) và PDF có mật khẩu bị từ chối; trang không có chữ được ghi vào danh sách bỏ qua.
+- Bảng được đọc thành từng dòng chữ, không giữ cột. PDF từ công cụ khác Word hoặc trình duyệt có thể chia đoạn sai: xem lại nội dung từng đoạn trước khi gửi.
+- Chữ trắng hoặc cực nhỏ trong PDF **không** được đánh dấu là chữ ẩn như bản Word: nó được gửi đi cùng phần chữ thường.
+- File rules dạng PDF vẫn giới hạn 256 KiB; PDF nhúng font thường nặng hơn bản `.docx`.
 
 ## 3. Chi phí
 

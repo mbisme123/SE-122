@@ -84,12 +84,12 @@ test("module chỉ đọc: không chạy tiến trình, không ghi file", () => 
   }
 });
 
-test("che bí mật không bị treo trên file viết bất thường", () => {
-  assertGrowsWithLength("token", (text) => maskSecrets(text, "code"));
-  assertGrowsWithLength("a", (text) => maskSecrets(`${text}=`, "yaml"));
-  assertGrowsWithLength("secret" + " ".repeat(5000), (text) =>
+test("che bí mật không bị treo trên file viết bất thường", async () => {
+  await assertGrowsWithLength("token", (text) => maskSecrets(text, "code"));
+  await assertGrowsWithLength("a", (text) => maskSecrets(`${text}=`, "yaml"));
+  await assertGrowsWithLength("secret" + " ".repeat(5000), (text) =>
     maskSecrets(text, "code"),
   );
-  assertGrowsWithLength("a.", (text) => maskSecrets(text));
-  assertGrowsWithLength("eyJ-", (text) => maskSecrets(text));
+  await assertGrowsWithLength("a.", (text) => maskSecrets(text));
+  await assertGrowsWithLength("eyJ-", (text) => maskSecrets(text));
 });
