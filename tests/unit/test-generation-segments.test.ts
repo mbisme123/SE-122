@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { createDocumentReader } from "../../src/modules/test-generation/infrastructure/document-reader.ts";
 import { readMarkdownLines } from "../../src/modules/test-generation/infrastructure/text-reader.ts";
 import {
   estimateCalls,
@@ -178,8 +179,6 @@ test("dòng bỏ module bỏ chọn tệp mã nguồn theo đường dẫn", () 
     "S004",
   ]);
   assert.deepEqual(left("## Module không viết\n- Mượn sách"), ["S002"]);
-  // The folder every file is in names the project, not one module.
-  assert.deepEqual(left("Không viết cho phần dự án"), []);
 });
 
 test("module nêu rõ trong phạm vi không bị tên ngắn hơn loại mất", () => {
@@ -199,7 +198,7 @@ test("module nêu rõ trong phạm vi không bị tên ngắn hơn loại mất"
   assert.deepEqual(
     matchScope(segments, parseRulesFile("Không viết cho phần báo cáo thống kê"))
       .excluded,
-    ["S001", "S003"],
+    ["S003"],
   );
 });
 
@@ -218,4 +217,101 @@ test("cùng một tên vừa cần viết vừa bị loại thì xử lý như c
     ).excluded,
     ["S001"],
   );
+});
+
+const markdown = (text: string) =>
+  segmentSource(readMarkdownLines(text));
+const leftOut = (source: string, rulesText: string) =>
+  matchScope(
+    markdown(source),
+    parseRulesFile(rulesText, () => true),
+  ).excluded;
+const bothForms = (name: string) => [
+  `## Module không viết\n- ${name}`,
+  `Không viết cho ${name.toLowerCase()}`,
+];
+
+test("tên ngắn không kéo theo mục ngang hàng có tên dài hơn", () => {
+  const source = [
+    "# Báo cáo thống kê",
+    "Xem số lượt mượn theo tháng.",
+    "# Báo cáo thống kê lỗi nhập liệu",
+    "Liệt kê dòng nhập sai.",
+    "# Mượn sách",
+    "Mỗi bạn đọc mượn tối đa 5 cuốn.",
+  ].join("\n");
+  for (const rulesText of bothForms("Báo cáo thống kê"))
+    assert.deepEqual(leftOut(source, rulesText), ["S001"], rulesText);
+});
+
+test("tiêu đề đúng tên lấy cả cây con, bỏ qua số mục, mã và phần trong ngoặc", () => {
+  for (const title of [
+    "3.1. Báo cáo thống kê",
+    "UC-07 Báo cáo thống kê (FR-05, FR-06)",
+    "IV. UC‑07: Báo cáo thống kê.",
+    "Module Báo cáo thống kê",
+  ]) {
+    const source = [
+      `# ${title}`,
+      "Xem số lượt mượn theo tháng.",
+      "## Xuất tệp",
+      "Tải bảng về máy.",
+      "# Lịch báo cáo thống kê",
+      "Hẹn giờ gửi thư.",
+    ].join("\n");
+    for (const rulesText of bothForms("Báo cáo thống kê"))
+      assert.deepEqual(leftOut(source, rulesText), ["S001", "S002"], title);
+  }
+});
+
+test("không tiêu đề nào đúng tên thì vẫn khớp tiêu đề chứa tên", () => {
+  const source = [
+    "# Lập và công bố thời khóa biểu",
+    "Sinh lịch cho các lớp.",
+    "# Xem thời khóa biểu cá nhân",
+    "Học sinh xem lịch của mình.",
+    "# Mượn sách",
+    "Mỗi bạn đọc mượn tối đa 5 cuốn.",
+  ].join("\n");
+  for (const rulesText of bothForms("Thời khóa biểu"))
+    assert.deepEqual(leftOut(source, rulesText), ["S001", "S002"], rulesText);
+});
+
+test("thư mục chung trùng đúng tên phần bị bỏ vẫn được tính", () => {
+  const left = (paths: string[], line: string) =>
+    matchScope(
+      paths.map((path, i) => seg(`${path}:1-5`, `S00${i + 1}`)),
+      parseRulesFile(line),
+    ).excluded;
+  const line = "Không viết cho phần báo cáo thống kê";
+  assert.deepEqual(
+    left(["bao-cao-thong-ke/report.ts", "bao-cao-thong-ke/metrics.ts"], line),
+    ["S001", "S002"],
+  );
+  assert.deepEqual(left(["bao-cao/thong-ke/report.ts"], line), ["S001"]);
+  assert.deepEqual(
+    left(["thu-vien-app/report.ts"], "Không viết cho phần thư viện"),
+    [],
+  );
+});
+
+test("SRS-DoAn2 với rules mẫu bỏ đúng các đoạn như trước", async () => {
+  const rules = parseRulesFile(
+    readFileSync("public/templates/testgen-rules-mau.md", "utf8"),
+  );
+  for (const [kind, expected] of [
+    ["pdf", "17,26,27,28,29,30,31,32,33,41,42"],
+    ["docx", "16,25,26,27,28,29,30,31,32,40,41"],
+  ] as const) {
+    const name = `SRS-DoAn2.${kind}`;
+    const source = await createDocumentReader().read({
+      name,
+      bytes: new Uint8Array(readFileSync(`docs/reports/${name}`)),
+    });
+    assert.deepEqual(
+      matchScope(segmentSource(source.lines), rules).excluded,
+      expected.split(",").map((ref) => `S0${ref}`),
+      kind,
+    );
+  }
 });

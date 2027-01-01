@@ -123,11 +123,11 @@ test("dấu phẩy giữa hai tham số min, max không bị đọc thành số 
 test("phép tính min, max sai vẫn bị báo", () => {
   for (const [text, written, correct] of [
     ["min(102000,100000) = 102000", 102000, 100000],
-    ["max(5,10) = 5", 5, 10],
-    ["min(8,4) = 5", 5, 4],
     ["min(102000,100000) = 102000,100000", 102000.1, 100000],
     ["min(8,4; 10) = 4", 4, 8.4],
     ["min(8,4, 10) = 10", 10, 8.4],
+    // Both ways give the same answer.
+    ["min(8,4) * 0 = 5", 5, 0],
     ["51*2000 = 102000; min(102000,100000) = 101000", 101000, 100000],
   ] as const)
     assert.deepEqual(
@@ -143,6 +143,10 @@ test("hai cách đọc cho kết quả khác nhau thì báo là không kiểm đ
     "min(8,4) = 8,4",
     "min(2,5) * 1000 = 2500",
     "max(0,10) = 10",
+    // Wrong both ways, but the right answer depends on the way.
+    "min(8,4) = 9",
+    "min(8,4) = 5",
+    "max(5,10) = 5",
     // Both styles in one text, each side right in one of them.
     "min(8,4) = 4; min(2,5) = 2,5",
     "min(8,4) + min(2,5) = 6,5",

@@ -219,32 +219,21 @@ const covers = (module: ScopeModule, label: string) =>
 /** A code segment is labelled "folder/file.ts:first-last". */
 const CODE_LABEL = /:\d+-\d+$/;
 
-/**
- * The words of each folder and of the file name in a code path. A first folder
- * all files share is left out: it names the project.
- */
-function pathParts(segments: readonly Segment[]) {
-  const paths = segments
-    .map((s) => s.label)
-    .filter((label) => CODE_LABEL.test(label))
-    .map((label) => label.replace(CODE_LABEL, ""));
-  const first = paths[0]?.slice(0, paths[0].indexOf("/") + 1) ?? "";
-  const shared = paths.every((path) => path.startsWith(first)) ? first : "";
-  return (label: string): string[] =>
-    CODE_LABEL.test(label)
-      ? label
-          .replace(CODE_LABEL, "")
-          .slice(shared.length)
-          .replace(/\.[^./]*$/, "")
-          .split("/")
-          .map((part) =>
-            plain(
-              part
-                .replace(/(?<=[\p{Ll}\d])(?=\p{Lu})/gu, " ")
-                .replace(/[_\-.\\]+/g, " "),
-            ),
-          )
-      : [];
+/** The words of each folder and of the file name in a code path. */
+function pathParts(label: string): string[] {
+  return CODE_LABEL.test(label)
+    ? label
+        .replace(CODE_LABEL, "")
+        .replace(/\.[^./]*$/, "")
+        .split("/")
+        .map((part) =>
+          plain(
+            part
+              .replace(/(?<=[\p{Ll}\d])(?=\p{Lu})/gu, " ")
+              .replace(/[_\-.\\]+/g, " "),
+          ),
+        )
+    : [];
 }
 
 /** Whether one folder or file, or several in a row, are exactly the name. */
@@ -259,18 +248,39 @@ function inPath(parts: readonly string[], name: string): boolean {
   );
 }
 
+/** A heading without its number, its codes and what closes it in brackets. */
+const headingName = (title: string) =>
+  plain(
+    normalizeForMatch(title)
+      .replace(
+        /^(?:(?:chương|mục|phần)\s+(?:\d+(?:\.\d+)*|[ivxlc]+)\s*[.):-]?|(?:\d+(?:\.\d+)*|[ivxlc]+)[.):]|\d+(?:\.\d+)*(?=\s))\s*/iu,
+        "",
+      )
+      .replace(/^(?:\p{L}{1,8}-\d+(?:\.\d+)*\s*[.:-]?\s*)+/u, "")
+      .replace(/[\s.;:,]+$/u, "")
+      .replace(/(?:\s*\([^()]*\))+$/u, "")
+      .replace(/^(?:(?:module|chức năng|phân hệ)\s+)+/iu, ""),
+  );
+
+/** Whether a heading above the part, or its folder or file, is the name. */
+const bears = (label: string, name: string) =>
+  CODE_LABEL.test(label)
+    ? inPath(pathParts(label), name)
+    : label
+        .split(" > ")
+        .some((title) => headingName(title) === headingName(name));
+
 /** Whether the document itself speaks of a name, in a heading or a path. */
 export function speaksOf(
   segments: readonly Segment[],
   modules: readonly ScopeModule[],
 ) {
-  const parts = pathParts(segments);
   return (name: string) =>
     modules.some((module) => plain(module.name) === plain(name)) ||
     // One syllable is too little to go by.
     (name.trim().includes(" ") &&
       segments.some(
-        (s) => names(s.label, name) || inPath(parts(s.label), name),
+        (s) => names(s.label, name) || inPath(pathParts(s.label), name),
       ));
 }
 
@@ -279,21 +289,30 @@ export function matchScope(segments: readonly Segment[], rules: ParsedRules) {
     text,
     module: moduleOf(text),
   }));
-  const parts = pathParts(segments);
-  const covered = (module: ScopeModule, label: string) =>
+  // A name that a heading or a folder bears exactly means that one and what is
+  // under it, not every longer name beside it.
+  const borne = new Set(
+    exclusions
+      .map((item) => item.module.name)
+      .filter((name) => segments.some((s) => bears(s.label, name))),
+  );
+  const asked = (module: ScopeModule, label: string) =>
     covers(module, label) ||
-    (!module.refs.length && inPath(parts(label), module.name));
-  // Only what is left out is looked for in code paths. A module asked for by a
-  // fuller name wins, as does the same name where only the path speaks.
+    (!module.refs.length && inPath(pathParts(label), module.name));
+  // A module asked for by a fuller name wins, as does the same name where only
+  // the path speaks.
   const leaves = (module: ScopeModule, label: string) => {
-    if (!covered(module, label)) return false;
-    if (module.refs.length) return true;
+    if (module.refs.length) return covers(module, label);
+    const left = borne.has(module.name)
+      ? bears(label, module.name)
+      : covers(module, label);
+    if (!left) return false;
     const written = covers(module, label);
     return !rules.modules.some(
       (wanted) =>
         names(wanted.name, module.name) &&
         !(written && plain(wanted.name) === plain(module.name)) &&
-        covered(wanted, label),
+        asked(wanted, label),
     );
   };
   const excluded = segments

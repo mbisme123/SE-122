@@ -195,8 +195,13 @@ export function checkCalculation(text: string): Calculation {
     return readCalculation(out.join(""));
   });
   const first = readings[0]!;
-  // "min(8,4)" may be 4 or 8,4: where that decides, the sum is not checked.
-  return readings.every((reading) => reading.status === first.status)
+  // "min(8,4)" may be 4 or 8,4: where that decides the verdict, or the right
+  // answer of a wrong sum, the sum is not checked.
+  const verdict = (reading: Calculation) =>
+    reading.status === "wrong"
+      ? `${reading.written} ${reading.correct}`
+      : reading.status;
+  return readings.every((reading) => verdict(reading) === verdict(first))
     ? first
     : { status: "unknown" };
 }

@@ -63,7 +63,7 @@ Ghi tên phần dưới mục `## Module không viết`, mỗi phần một dòn
 
 Tên quá 6 chữ, có điều kiện ("khi", "của", "ngoài", "trừ"…) hoặc nói về ô của test case ("phần ghi chú") không được hiểu là tên phần. Xem dòng "Không viết: …" ở mục "Rules đã hiểu" trước khi tách.
 
-- Được bỏ chọn sẵn: đoạn có tiêu đề chứa tên đó; tệp mã có thư mục hoặc tên tệp **đúng bằng** tên đó (`src/bao_cao/thong-ke.ts`); yêu cầu AI xếp vào module đó. Tên AI viết hơi khác ("Báo cáo và thống kê", "Module báo cáo thống kê") vẫn nhận; tên dài hơn hoặc ngắn hơn thì không.
+- Được bỏ chọn sẵn: nếu có tiêu đề (bỏ số mục, mã UC/FR, chữ "Module/Chức năng" ở đầu và ngoặc ở cuối) hay thư mục, tên tệp mã **đúng bằng** tên đó thì chỉ bỏ phần ấy và các mục con, không kéo theo mục tên dài hơn; không có cái nào đúng tên thì bỏ mọi đoạn có tiêu đề chứa tên. Thư mục chung của cả dự án mà đúng tên cũng được tính. Yêu cầu AI xếp vào module đó cũng được bỏ chọn. Tên AI viết hơi khác ("Báo cáo và thống kê", "Module báo cáo thống kê") vẫn nhận; tên dài hơn hoặc ngắn hơn thì không.
 - Module nêu rõ ở mục Module cần viết thắng các cách khớp gần đúng ở trên. Cùng đúng một tên vừa cần viết vừa bị loại thì vẫn bỏ đoạn có tiêu đề đó.
 - **Đánh dấu lại đoạn hoặc yêu cầu đã bị loại thì AI vẫn được dặn bỏ phần đó**, nên có thể không tách yêu cầu hoặc không viết ca. Muốn viết thì bỏ dòng loại trừ trong rules rồi tải lại.
 - Lượt đã tải lên trước đây giữ cách hiểu rules cũ; tải lại file để áp dụng.
@@ -88,7 +88,7 @@ Số đo thật: trung bình khoảng 0,003 USD một lượt; lượt đắt nh
 4. Sinh test case. **Giữ trang mở**: trình duyệt gọi từng lô một. Đóng trang thì mở lại và bấm "Chạy tiếp".
 5. "Thử lại phần lỗi" hoặc "Sinh lại cho N yêu cầu chưa có test case" chạy lại lô lỗi và các yêu cầu mà lô đã xong không trả test case.
 6. Xem mục "Ràng buộc nghiệp vụ còn thiếu test case": rule chưa ca nào dẫn, hoặc mốc số chưa ca nào thử. Nút "Sinh bổ sung cho …" ghi trước số lượt AI sẽ dùng. Danh sách so chữ và con số nên vẫn sót và báo dư (có rule nằm ngoài phần đã chọn vẫn được nêu).
-7. Đọc lại các ca có ghi chú "Cần kiểm tra lại số" (phép tính sai hoặc không kiểm được; "min(8,4)" đọc được là số 8,4 hoặc hai số 8 và 4: khi hai cách cho kết quả khác nhau thì ghi là không kiểm được) và "Cần xem lại" (kết quả trùng tên ca, hoặc chép nguyên câu quy tắc). Ô "Chỉ hiện ca có cảnh báo (N)" lọc riêng các ca này, gồm cả ca có câu trích không khớp. **Ca không có ghi chú chưa chắc đúng.**
+7. Đọc lại các ca có ghi chú "Cần kiểm tra lại số" (phép tính sai hoặc không kiểm được; "min(8,4)" đọc được là số 8,4 hoặc hai số 8 và 4: khi hai cách cho kết quả hoặc đáp án đúng khác nhau thì ghi là không kiểm được) và "Cần xem lại" (kết quả trùng tên ca, hoặc chép nguyên câu quy tắc). Ô "Chỉ hiện ca có cảnh báo (N)" lọc riêng các ca này, gồm cả ca có câu trích không khớp. **Ca không có ghi chú chưa chắc đúng.**
 8. Sửa hoặc xóa ca viết sai bằng hai nút dưới mã ca (chỉ khi lượt đã xong):
    - Sửa được tên, điều kiện trước, các bước (mỗi dòng một bước), dữ liệu, kết quả mong đợi, ghi chú và kỹ thuật trong danh sách rules cho phép. Mã, yêu cầu và câu trích giữ nguyên. Khóa và mật khẩu quen thuộc gõ vào được che như phần duyệt yêu cầu.
    - Ca đã sửa mang dấu "Người dùng đã sửa" trên trang và ở cột "Chỉnh sửa" của Excel. Cảnh báo phép tính và độ phủ được tính lại. Muốn cảnh báo phép tính tính theo phép tính của mình, ghi một dòng bắt đầu bằng "Phép tính:" trong ghi chú.
