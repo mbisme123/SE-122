@@ -108,18 +108,13 @@ test("dấu phẩy giữa hai tham số min, max không bị đọc thành số 
     "51*2000 = 102000; min(102000,100000) = 100000",
     "min(102000,100000) = 100000",
     "min(51*2000,100000) = 100.000",
-    "max(0,10) = 10",
     "min(102.000,100.000) = 100.000",
-    "min(max(0,5),100000) = 5",
     "min(8,4,10) = 4",
-    // Readable both ways: accept whichever the writer meant.
-    "min(8,4) = 4",
-    "min(8,4) = 8,4",
-    "min(2,5) * 1000 = 2500",
     // The forms that already read right.
     "min(8,4; 10) = 8,4",
     "min(8,4, 10) = 8,4",
     "min(102000, 100000) = 100000",
+    "max(0, 10) = 10",
     "(8+7+3*8+5*9)/10 = 84/10 = 8,4",
   ])
     assert.equal(checkCalculation(text).status, "ok", text);
@@ -130,6 +125,7 @@ test("phép tính min, max sai vẫn bị báo", () => {
     ["min(102000,100000) = 102000", 102000, 100000],
     ["max(5,10) = 5", 5, 10],
     ["min(8,4) = 5", 5, 4],
+    ["min(102000,100000) = 102000,100000", 102000.1, 100000],
     ["min(8,4; 10) = 4", 4, 8.4],
     ["min(8,4, 10) = 10", 10, 8.4],
     ["51*2000 = 102000; min(102000,100000) = 101000", 101000, 100000],
@@ -139,4 +135,25 @@ test("phép tính min, max sai vẫn bị báo", () => {
       { status: "wrong", written, correct },
       text,
     );
+});
+
+test("hai cách đọc cho kết quả khác nhau thì báo là không kiểm được", () => {
+  for (const text of [
+    "min(8,4) = 4",
+    "min(8,4) = 8,4",
+    "min(2,5) * 1000 = 2500",
+    "max(0,10) = 10",
+    // Both styles in one text, each side right in one of them.
+    "min(8,4) = 4; min(2,5) = 2,5",
+    "min(8,4) + min(2,5) = 6,5",
+  ])
+    assert.equal(checkCalculation(text).status, "unknown", text);
+  assert.match(
+    calculationWarning({
+      expected: "Phí là 8,4",
+      calculation: "min(8,4) = 8,4",
+      inputs: "",
+    }),
+    /không kiểm được/,
+  );
 });

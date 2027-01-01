@@ -29,40 +29,51 @@ const MAX_DEPTH = 20;
 
 class Unreadable extends Error {}
 
+/** "8,4" can be a decimal; "102000,100000" and "8,4,10" cannot. */
+const DECIMAL = /^(?:\d+|\d{1,3}(?:\.\d{3})+),\d{1,2}$/;
+
 /**
- * "min(102000,100000)": a min or max of one value means nothing, so when a
- * call has no other separator, the commas between its digits separate.
+ * A min or max of one value means nothing, so where a call has no other
+ * separator, the commas between its digits may be separators. Lists those
+ * calls; "either" when the decimal reading is a number too.
  */
-function separateArguments(source: string): string {
-  const out = [...source];
+function loneCalls(text: string): { commas: number[]; either: boolean }[] {
+  const numbers = [...text.matchAll(NUMBER)];
   const open: { call: boolean; separated: boolean; commas: number[] }[] = [];
-  for (let i = 0; i < out.length; i++) {
+  const found: { commas: number[]; either: boolean }[] = [];
+  for (let i = 0; i < text.length; i++) {
     const here = open.at(-1);
-    if (out[i] === "(")
+    if (text[i] === "(")
       open.push({
-        call: /(?:min|max)\s*$/.test(source.slice(Math.max(0, i - 8), i)),
+        call: /(?:min|max)\s*$/.test(text.slice(Math.max(0, i - 8), i)),
         separated: false,
         commas: [],
       });
-    else if (out[i] === ")") {
+    else if (text[i] === ")") {
       const done = open.pop();
-      if (done?.call && !done.separated)
-        for (const at of done.commas) out[at] = ";";
-    } else if (here && out[i] === ";") here.separated = true;
-    else if (here && out[i] === ",") {
-      if (/\d/.test(out[i - 1] ?? "") && /\d/.test(out[i + 1] ?? ""))
+      if (done?.call && !done.separated && done.commas.length)
+        found.push({
+          commas: done.commas,
+          either: done.commas.every((at) =>
+            DECIMAL.test(
+              numbers.find(
+                (n) => n.index <= at && at < n.index + n[0].length,
+              )![0],
+            ),
+          ),
+        });
+    } else if (here && text[i] === ";") here.separated = true;
+    else if (here && text[i] === ",") {
+      if (/\d/.test(text[i - 1] ?? "") && /\d/.test(text[i + 1] ?? ""))
         here.commas.push(i);
       else here.separated = true;
     }
   }
-  return out.join("");
+  return found;
 }
 
-function evaluate(source: string, separate: boolean): number {
-  const tokens =
-    (separate ? separateArguments(source) : source).match(
-      /min|max|\d+(?:[.,]\d+)*|\S/g,
-    ) ?? [];
+function evaluate(source: string): number {
+  const tokens = source.match(/min|max|\d+(?:[.,]\d+)*|\S/g) ?? [];
   let at = 0;
   const take = (expected?: string) => {
     const token = tokens[at++];
@@ -116,7 +127,7 @@ type Side = { value: number; written: Literal | null; worked: boolean };
 const UNIT_END = new Set(["", ..."-+*/),;."]);
 
 /** One side of an "=": a sum, a number, or words that only name the result. */
-function side(text: string, separate: boolean): Side | null {
+function side(text: string): Side | null {
   const math = text
     .replace(/[×·]/g, "*")
     .replace(/[−–]/g, "-")
@@ -142,7 +153,7 @@ function side(text: string, separate: boolean): Side | null {
     throw new Unreadable();
   }
   const written = /^\d+(?:[.,]\d+)*$/.test(math) ? literal(math) : null;
-  return { value: evaluate(math, separate), written, worked };
+  return { value: evaluate(math), written, worked };
 }
 
 /** Splits at a sign that is outside brackets. */
@@ -165,16 +176,32 @@ export type Calculation =
 
 const round = (value: number) => Math.round(value * 10_000) / 10_000;
 
+/** Calls that read either way; each one doubles the readings tried. */
+const MAX_EITHER = 4;
+
 export function checkCalculation(text: string): Calculation {
   if (text.length > MAX_TEXT) return { status: "unknown" };
-  // "min(8,4)" can be read two ways: either one that adds up is accepted.
-  const first = readCalculation(text, true);
-  if (first.status === "ok") return first;
-  const second = readCalculation(text, false);
-  return second.status === "ok" ? second : first;
+  const calls = loneCalls(text);
+  const either = calls.filter((call) => call.either);
+  if (either.length > MAX_EITHER) return { status: "unknown" };
+  // Bit n of "decimals" keeps the commas of the nth unclear call as written.
+  const readings = Array.from({ length: 1 << either.length }, (_, decimals) => {
+    const out = text.split("");
+    for (const call of calls) {
+      const n = either.indexOf(call);
+      if (n < 0 || !(decimals & (1 << n)))
+        for (const at of call.commas) out[at] = ";";
+    }
+    return readCalculation(out.join(""));
+  });
+  const first = readings[0]!;
+  // "min(8,4)" may be 4 or 8,4: where that decides, the sum is not checked.
+  return readings.every((reading) => reading.status === first.status)
+    ? first
+    : { status: "unknown" };
 }
 
-function readCalculation(text: string, separate: boolean): Calculation {
+function readCalculation(text: string): Calculation {
   const values: number[] = [];
   let compared = false;
   try {
@@ -185,7 +212,7 @@ function readCalculation(text: string, separate: boolean): Calculation {
       let worked = false;
       let pairs = 0;
       for (const part of split(statement, "=≈")) {
-        const next = side(part, separate);
+        const next = side(part);
         if (!next) continue;
         worked ||= next.worked;
         values.push(next.value);
