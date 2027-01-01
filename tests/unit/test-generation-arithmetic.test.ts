@@ -102,3 +102,41 @@ test("đơn vị sau số chỉ được bỏ khi đứng trước dấu hoặc 
   assert.equal(checkCalculation("2 + 3 min = 5").status, "unknown");
   assert.equal(checkCalculation("2 ngày 3 + 1 = 4").status, "unknown");
 });
+
+test("dấu phẩy giữa hai tham số min, max không bị đọc thành số lẻ", () => {
+  for (const text of [
+    "51*2000 = 102000; min(102000,100000) = 100000",
+    "min(102000,100000) = 100000",
+    "min(51*2000,100000) = 100.000",
+    "max(0,10) = 10",
+    "min(102.000,100.000) = 100.000",
+    "min(max(0,5),100000) = 5",
+    "min(8,4,10) = 4",
+    // Readable both ways: accept whichever the writer meant.
+    "min(8,4) = 4",
+    "min(8,4) = 8,4",
+    "min(2,5) * 1000 = 2500",
+    // The forms that already read right.
+    "min(8,4; 10) = 8,4",
+    "min(8,4, 10) = 8,4",
+    "min(102000, 100000) = 100000",
+    "(8+7+3*8+5*9)/10 = 84/10 = 8,4",
+  ])
+    assert.equal(checkCalculation(text).status, "ok", text);
+});
+
+test("phép tính min, max sai vẫn bị báo", () => {
+  for (const [text, written, correct] of [
+    ["min(102000,100000) = 102000", 102000, 100000],
+    ["max(5,10) = 5", 5, 10],
+    ["min(8,4) = 5", 5, 4],
+    ["min(8,4; 10) = 4", 4, 8.4],
+    ["min(8,4, 10) = 10", 10, 8.4],
+    ["51*2000 = 102000; min(102000,100000) = 101000", 101000, 100000],
+  ] as const)
+    assert.deepEqual(
+      checkCalculation(text),
+      { status: "wrong", written, correct },
+      text,
+    );
+});

@@ -29,8 +29,40 @@ const MAX_DEPTH = 20;
 
 class Unreadable extends Error {}
 
-function evaluate(source: string): number {
-  const tokens = source.match(/min|max|\d+(?:[.,]\d+)*|\S/g) ?? [];
+/**
+ * "min(102000,100000)": a min or max of one value means nothing, so when a
+ * call has no other separator, the commas between its digits separate.
+ */
+function separateArguments(source: string): string {
+  const out = [...source];
+  const open: { call: boolean; separated: boolean; commas: number[] }[] = [];
+  for (let i = 0; i < out.length; i++) {
+    const here = open.at(-1);
+    if (out[i] === "(")
+      open.push({
+        call: /(?:min|max)\s*$/.test(source.slice(Math.max(0, i - 8), i)),
+        separated: false,
+        commas: [],
+      });
+    else if (out[i] === ")") {
+      const done = open.pop();
+      if (done?.call && !done.separated)
+        for (const at of done.commas) out[at] = ";";
+    } else if (here && out[i] === ";") here.separated = true;
+    else if (here && out[i] === ",") {
+      if (/\d/.test(out[i - 1] ?? "") && /\d/.test(out[i + 1] ?? ""))
+        here.commas.push(i);
+      else here.separated = true;
+    }
+  }
+  return out.join("");
+}
+
+function evaluate(source: string, separate: boolean): number {
+  const tokens =
+    (separate ? separateArguments(source) : source).match(
+      /min|max|\d+(?:[.,]\d+)*|\S/g,
+    ) ?? [];
   let at = 0;
   const take = (expected?: string) => {
     const token = tokens[at++];
@@ -84,7 +116,7 @@ type Side = { value: number; written: Literal | null; worked: boolean };
 const UNIT_END = new Set(["", ..."-+*/),;."]);
 
 /** One side of an "=": a sum, a number, or words that only name the result. */
-function side(text: string): Side | null {
+function side(text: string, separate: boolean): Side | null {
   const math = text
     .replace(/[×·]/g, "*")
     .replace(/[−–]/g, "-")
@@ -110,7 +142,7 @@ function side(text: string): Side | null {
     throw new Unreadable();
   }
   const written = /^\d+(?:[.,]\d+)*$/.test(math) ? literal(math) : null;
-  return { value: evaluate(math), written, worked };
+  return { value: evaluate(math, separate), written, worked };
 }
 
 /** Splits at a sign that is outside brackets. */
@@ -135,6 +167,14 @@ const round = (value: number) => Math.round(value * 10_000) / 10_000;
 
 export function checkCalculation(text: string): Calculation {
   if (text.length > MAX_TEXT) return { status: "unknown" };
+  // "min(8,4)" can be read two ways: either one that adds up is accepted.
+  const first = readCalculation(text, true);
+  if (first.status === "ok") return first;
+  const second = readCalculation(text, false);
+  return second.status === "ok" ? second : first;
+}
+
+function readCalculation(text: string, separate: boolean): Calculation {
   const values: number[] = [];
   let compared = false;
   try {
@@ -145,7 +185,7 @@ export function checkCalculation(text: string): Calculation {
       let worked = false;
       let pairs = 0;
       for (const part of split(statement, "=≈")) {
-        const next = side(part);
+        const next = side(part, separate);
         if (!next) continue;
         worked ||= next.worked;
         values.push(next.value);
