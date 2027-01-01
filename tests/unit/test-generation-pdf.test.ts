@@ -7,6 +7,7 @@ import {
   type PdfLine,
   type PdfPage,
 } from "../../src/modules/test-generation/infrastructure/pdf-layout.ts";
+import { readPdfPages } from "../../src/modules/test-generation/infrastructure/pdf-reader.ts";
 import { readDocx } from "../../src/modules/test-generation/infrastructure/docx-reader.ts";
 import {
   matchScope,
@@ -51,6 +52,11 @@ test("SRS bản PDF: chọn đúng những phần như bản Word", async () => 
   assert.ok(!lines.some((l) => /\.{6,}/.test(l.text)));
   assert.ok(!lines.some((l) => l.text.startsWith("SRS – Trợ lý")));
   assert.ok(lines.every((l) => l.page !== null && l.line === null));
+  // Each line of the table of contents that was dropped is listed.
+  const contents = pdf.skipped.filter((s) => s.reason === "dòng mục lục");
+  assert.ok(contents.length >= 40, String(contents.length));
+  assert.ok(contents.every((s) => /^trang \d+: \S/.test(s.path)));
+  assert.equal(pdf.skipped.length, contents.length);
 
   const found = picked(lines);
   assert.deepEqual(found.missing, []);
@@ -82,10 +88,11 @@ test("SRS bản PDF: chọn đúng những phần như bản Word", async () => 
 });
 
 test("rules bản PDF đọc ra giống rules bản Markdown", async () => {
-  const text = await createDocumentReader().readText({
+  const { text, skipped } = await createDocumentReader().readText({
     name: "rules.pdf",
     bytes: bytes("tests/fixtures/testgen/rules-mau.pdf"),
   });
+  assert.deepEqual(skipped, []);
   const parsed = parseRulesFile(text);
   const shape = (value: typeof rules) => ({
     items: value.items.map((item) => [item.kind, item.text]),
@@ -215,5 +222,162 @@ test("đọc PDF tăng theo độ dài, kể cả dòng viết bất thường",
       ),
     (file) => reader.read({ name: "a.pdf", bytes: new Uint8Array(file) }),
     200_000,
+  );
+});
+
+const leader = (title: string, number: number) => `${title} ........ ${number}`;
+const stacked = (texts: readonly string[], bold: readonly string[] = []) =>
+  page(
+    texts.map((text, index) =>
+      line(text, { y: 700 - index * 30, bold: bold.includes(text) }),
+    ),
+  );
+
+test("dòng có dấu chấm dẫn mà không chắc là mục lục thì giữ", () => {
+  for (const rows of [
+    // Fees: nothing later in the document has these titles.
+    [
+      leader("Học phí lớp 10", 500000),
+      leader("Phí gửi xe", 1),
+      leader("Phí ăn trưa", 2),
+      leader("Phí đồng phục", 3),
+    ],
+    // One line that repeats a later title is not a table of contents.
+    [leader("1. Giới thiệu", 1), "1. Giới thiệu", "Nội dung."],
+    // The numbers run backwards.
+    [leader("A", 3), leader("B", 2), leader("C", 1), "A", "B", "C"],
+  ]) {
+    const { lines, dropped } = layoutPdf([
+      stacked(rows),
+      stacked(["x"]),
+      stacked(["y"]),
+    ]);
+    assert.deepEqual(dropped, []);
+    assert.deepEqual(lines.map((l) => l.text).filter(Boolean), [
+      ...rows,
+      "x",
+      "y",
+    ]);
+  }
+});
+
+test("chỉ dòng mục lục chắc chắn mới bị bỏ, và được kể ra", () => {
+  const headings = ["1. Giới thiệu", "1.1. Mục tiêu", "2. Phạm vi"];
+  const { lines, dropped } = layoutPdf([
+    stacked([
+      "Mục lục",
+      leader("1. Giới thiệu", 2),
+      leader("1.1. Mục tiêu", 2),
+      leader("2. Phạm vi", 3),
+      leader("Mục không có trong bài", 3),
+    ]),
+    stacked(
+      ["1. Giới thiệu", "1.1. Mục tiêu", leader("Phí trọn gói", 1)],
+      headings,
+    ),
+    stacked(["2. Phạm vi", "Nội dung."], headings),
+  ]);
+  assert.deepEqual(dropped, [
+    { page: 1, text: "1. Giới thiệu" },
+    { page: 1, text: "1.1. Mục tiêu" },
+    { page: 1, text: "2. Phạm vi" },
+  ]);
+  const kept = lines.map((l) => l.text);
+  assert.ok(kept.includes(leader("Mục không có trong bài", 3)));
+  assert.ok(kept.includes(leader("Phí trọn gói", 1)));
+});
+
+const readBuilt = (pages: Parameters<typeof makePdf>[0]) =>
+  createDocumentReader().read({ name: "a.pdf", bytes: makePdf(pages) });
+
+test("chữ vẽ ở chế độ ẩn vào phần chữ ẩn, kể cả khi cùng dòng", async () => {
+  const source = await readBuilt([
+    [
+      "Student signs in.",
+      ["Fee is 10. ", { invisible: "Hidden note here." }],
+      [{ invisible: "A whole hidden line." }],
+      "Then leaves.",
+    ],
+    [[{ invisible: "Only hidden on this page." }]],
+  ]);
+  assert.deepEqual(
+    source.lines.filter((l) => l.text).map((l) => l.text),
+    ["Student signs in.", "Fee is 10.", "Then leaves."],
+  );
+  assert.deepEqual(
+    source.lines.filter((l) => l.hidden).map((l) => [l.hidden, l.page]),
+    [
+      ["Hidden note here.", 1],
+      ["A whole hidden line.", 1],
+      ["Only hidden on this page.", 2],
+    ],
+  );
+  assert.deepEqual(source.skipped, [
+    { path: "trang 2", reason: "chỉ có chữ ẩn" },
+  ]);
+  const segments = segmentSource(source.lines);
+  assert.ok(segments.every((s) => !/idden/.test(s.text)));
+  assert.ok(segments.some((s) => s.hiddenText.includes("Hidden note here.")));
+});
+
+test("PDF toàn chữ ẩn thì báo rõ; rules PDF bỏ chữ ẩn và trang trống có kể ra", async () => {
+  await assert.rejects(readBuilt([[[{ invisible: "Scanned and read." }]]]), {
+    code: "UNSUPPORTED_FILE",
+    message: /chế độ ẩn/,
+  });
+  const reader = createDocumentReader();
+  const rulesRead = await reader.readText({
+    name: "r.pdf",
+    bytes: makePdf([
+      ["- Use boundary values.", [{ invisible: "Never shown." }]],
+      [],
+    ]),
+  });
+  assert.equal(rulesRead.text.trim(), "- Use boundary values.");
+  assert.deepEqual(rulesRead.skipped, [
+    { path: "trang 2", reason: "không có chữ, có thể là ảnh" },
+    { path: "trang 1", reason: "có chữ ẩn, không đọc vào rules" },
+  ]);
+});
+
+test("đọc PDF quá thời gian cho phép thì dừng giữa các trang", async () => {
+  await assert.rejects(
+    readPdfPages(makePdf([["a"], ["b"]]), { budgetMs: -1 }),
+    { code: "UNSUPPORTED_FILE", message: /quá lâu/ },
+  );
+});
+
+test("tách chữ ẩn tăng theo độ dài", async () => {
+  const reader = createDocumentReader();
+  await assertGrows(
+    "chữ ẩn",
+    (length) =>
+      makePdf(
+        Array.from({ length: Math.ceil(length / 4_000) }, () =>
+          Array.from({ length: 50 }, () => [
+            "shown words ".repeat(3),
+            { invisible: "hidden words ".repeat(3) },
+          ]),
+        ),
+      ),
+    (file) => reader.read({ name: "a.pdf", bytes: new Uint8Array(file) }),
+    200_000,
+  );
+});
+
+test("ảnh trên trang không làm mất việc nhận chữ ẩn phía sau", async () => {
+  const source = await createDocumentReader().read({
+    name: "a.pdf",
+    bytes: makePdf(
+      [["Shown line.", ["Then ", { invisible: "hidden after a picture." }]]],
+      { image: true },
+    ),
+  });
+  assert.deepEqual(
+    source.lines.map((l) => [l.text, l.hidden]),
+    [
+      ["Shown line.", ""],
+      ["Then", "hidden after a picture."],
+    ],
   );
 });

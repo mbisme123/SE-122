@@ -7,7 +7,7 @@ import {
 } from "../../../contracts/test-generation.ts";
 import { packSegments } from "../domain/batches.ts";
 import { TestGenerationError } from "../domain/errors.ts";
-import { MASK, maskSecrets } from "../domain/masking.ts";
+import { MASK, maskPaths, maskSecrets } from "../domain/masking.ts";
 import { effectiveRules, parseRulesFile } from "../domain/rules-file.ts";
 import {
   matchScope,
@@ -87,12 +87,23 @@ export async function createRun(
       "FILE_TOO_LARGE",
       "File nguồn tối đa 10 MiB, file rules tối đa 256 KiB.",
     );
-  const rules = parseRulesFile(
-    maskSecrets(await deps.reader.readText(input.rules)).text,
-  );
+  const rulesFile = await deps.reader.readText(input.rules);
+  const rules = parseRulesFile(maskSecrets(rulesFile.text).text);
+  if ([input.source, input.rules].some((file) => /\.pdf$/i.test(file.name)))
+    rules.pdfInput = true;
   const source = await deps.reader.read(input.source);
-  const name = input.source.name.split(/[\\/]/).pop()!.slice(-255) || "nguon";
-  const files = source.files ?? [{ path: name, lines: source.lines }];
+  const fileName =
+    input.source.name.split(/[\\/]/).pop()!.slice(-255) || "nguon";
+  const files = source.files ?? [{ path: fileName, lines: source.lines }];
+  // File and folder names are sent and shown too, so they are masked alike.
+  const paths = [
+    ...files.map((file) => file.path),
+    ...(source.files ? source.skipped.map((item) => item.path) : []),
+  ];
+  const maskName = maskPaths(paths);
+  const name = maskName(fileName);
+  const namesMasked =
+    name !== fileName || paths.some((path) => maskName(path) !== path);
   const advice = source.files ? "Hãy nén ít thư mục hơn." : "Hãy tách file.";
   // Checked first, so masking never works on more text than this.
   let chars = 0;
@@ -122,7 +133,7 @@ export async function createRun(
       lines: masked.lines,
       segments:
         source.kind === "code"
-          ? segmentCode(masked.lines, path)
+          ? segmentCode(masked.lines, maskName(path))
           : segmentSource(masked.lines),
     };
   });
@@ -178,6 +189,10 @@ export async function createRun(
       `Đã chọn sẵn ${selected.size}/${segments.length} đoạn theo phạm vi trong rules; hãy kiểm danh sách trước khi gửi.`,
     );
   if (maskedCount) warnings.push(maskedWarning(maskedCount, parts));
+  if (namesMasked)
+    warnings.push(
+      "Đã che giá trị trông giống khóa trong tên tệp hoặc thư mục.",
+    );
   const maskedRules = rules.items.filter((item) => item.text.includes(MASK));
   if (maskedRules.length)
     warnings.push(
@@ -209,7 +224,16 @@ export async function createRun(
     rulesSha256: sha256(input.rules.bytes),
     rules,
     warnings: [...rules.warnings, ...warnings],
-    skipped: source.skipped,
+    skipped: [
+      ...source.skipped.map((item) => ({
+        ...item,
+        path: source.files ? maskName(item.path) : maskSecrets(item.path).text,
+      })),
+      ...rulesFile.skipped.map((item) => ({
+        ...item,
+        path: `file rules, ${maskSecrets(item.path).text}`,
+      })),
+    ],
     quarantinedRuleIds,
     profile: deps.profile,
     modelId: deps.modelId,

@@ -29,6 +29,7 @@ import {
 import { createTestGenerationGuard } from "../../src/server/defenses/test-generation.ts";
 import { GenerationPermitPool } from "../../src/server/generation-permits.ts";
 import { createFakeAi } from "../fixtures/testgen/fake-ai.ts";
+import { makePdf } from "../fixtures/testgen/pdf.ts";
 import { makeProjectZip } from "../fixtures/testgen/project-zip.ts";
 import { makeZip } from "../fixtures/testgen/zip.ts";
 import type { GeneratePayload } from "../../src/modules/test-generation/public.ts";
@@ -1169,4 +1170,135 @@ test("chữ quá dài bị từ chối dù che bí mật xong thì ngắn lại"
       refused,
     );
   }
+});
+
+test("khóa trong tên thư mục và tên tệp không tới AI, Excel hay danh sách bỏ qua", async () => {
+  const sent: string[] = [];
+  const deps = services(
+    createFakeAi({
+      onExtract: (p) => void sent.push(JSON.stringify(p)),
+      onGenerate: (p) => void sent.push(JSON.stringify(p)),
+    }),
+  );
+  const key = (letter: string) => `sk-${letter.repeat(24)}`;
+  const code = "export const a = 1;\n";
+  const draft = await createRun(
+    actors.teacher,
+    zipped(
+      makeZip([
+        { name: `du-an/${key("a")}/x.ts`, data: code },
+        { name: `du-an/${key("a")}/y.ts`, data: code },
+        { name: `du-an/${key("b")}/x.ts`, data: code },
+        { name: `du-an/${key("c")}/logo.png`, data: "x" },
+      ]),
+    ),
+    deps,
+  );
+  assert.ok(!JSON.stringify(draft).includes("sk-"), JSON.stringify(draft));
+  const folders = draft.segments.map((s) =>
+    s.label.slice(0, s.label.lastIndexOf("/")),
+  );
+  assert.equal(new Set(folders).size, 2);
+  assert.ok(draft.warnings.some((w) => /tên tệp hoặc thư mục/.test(w)));
+  await startExtraction(
+    actors.teacher,
+    draft.id,
+    { expectedRevision: 1, segmentRefs: draft.segments.map((s) => s.ref) },
+    deps,
+  );
+  await drive(draft.id, deps);
+  const reviewing = await getRun(actors.teacher, draft.id, deps);
+  await startGeneration(
+    actors.teacher,
+    draft.id,
+    { expectedRevision: reviewing.progress.revision },
+    deps,
+  );
+  await drive(draft.id, deps);
+  const done = await getRun(actors.teacher, draft.id, deps);
+  assert.ok(done.cases.length && sent.length);
+  assert.ok(sent.every((body) => !body.includes("sk-")));
+  const { sheets, fileName } = await exportRun(actors.teacher, draft.id, deps);
+  assert.ok(!JSON.stringify([sheets, fileName]).includes("sk-"));
+
+  const single = await createRun(
+    actors.teacher,
+    { source: file(`${key("d")}.ts`, code), rules: file("r.md", "- a") },
+    deps,
+  );
+  assert.ok(!JSON.stringify(single).includes("sk-"), single.sourceName);
+});
+
+test("lượt có PDF chỉ gửi AI khi người dùng xác nhận đã xem bản trích", async () => {
+  const deps = services();
+  const pdf = (pages: Parameters<typeof makePdf>[0]) => ({
+    name: "a.pdf",
+    bytes: makePdf(pages),
+  });
+  for (const input of [
+    {
+      source: pdf([["UC-01 Login", "The user signs in."]]),
+      rules: file("r.md", "- a"),
+    },
+    {
+      source: file("srs-thu-vien.md"),
+      rules: pdf([["- Use boundary values."], []]),
+    },
+  ]) {
+    const draft = await createRun(actors.teacher, input, deps);
+    assert.equal(draft.rules.pdfInput, true);
+    const start = {
+      expectedRevision: 1,
+      segmentRefs: draft.segments.map((s) => s.ref),
+    };
+    for (const confirmation of [{}, { pdfReviewed: false }])
+      await assert.rejects(
+        startExtraction(
+          actors.teacher,
+          draft.id,
+          { ...start, ...confirmation },
+          deps,
+        ),
+        { code: "INVALID_INPUT", message: /xem bản trích/ },
+      );
+    assert.equal(
+      (await getRun(actors.teacher, draft.id, deps)).progress.callsUsed,
+      0,
+    );
+    const started = await startExtraction(
+      actors.teacher,
+      draft.id,
+      { ...start, pdfReviewed: true },
+      deps,
+    );
+    assert.equal(started.status, "extracting");
+    if (input.rules.name === "a.pdf")
+      assert.ok(
+        draft.skipped.some((s) => s.path === "file rules, trang 2"),
+        JSON.stringify(draft.skipped),
+      );
+  }
+  const plain = await createRun(
+    actors.teacher,
+    { source: file("srs-thu-vien.md"), rules: file("r.md", "- a") },
+    deps,
+  );
+  assert.ok(!plain.rules.pdfInput);
+});
+
+test("khóa trong dòng mục lục bị bỏ của PDF được che ở danh sách bỏ qua", async () => {
+  const titles = ["Alpha", `Key sk-${"q".repeat(24)}`, "Gamma"];
+  const draft = await createRun(
+    actors.teacher,
+    {
+      source: {
+        name: "a.pdf",
+        bytes: makePdf([titles.map((title) => `${title} ........ 2`), titles]),
+      },
+      rules: file("r.md", "- a"),
+    },
+    services(),
+  );
+  assert.equal(draft.skipped.length, 3);
+  assert.ok(!JSON.stringify(draft).includes("sk-q"));
 });

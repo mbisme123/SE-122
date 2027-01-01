@@ -1,8 +1,25 @@
-/** A small PDF built by hand: one Helvetica line of text per string. */
+/** A line, or its runs; an `invisible` run is drawn in rendering mode 3. */
+export type PdfText = string | readonly (string | { invisible: string })[];
+
+const literal = (text: string) => `(${text.replace(/[\\()]/g, "\\$&")}) Tj`;
+const show = (line: PdfText) =>
+  (typeof line === "string" ? [line] : line)
+    .map((run) =>
+      typeof run === "string"
+        ? literal(run)
+        : `3 Tr ${literal(run.invisible)} 0 Tr`,
+    )
+    .join(" ");
+
+/** A small PDF built by hand in Helvetica, one baseline per line. */
 export function makePdf(
-  pages: readonly (readonly string[])[],
-  options: { size?: number } = {},
+  pages: readonly (readonly PdfText[])[],
+  options: { size?: number; image?: boolean } = {},
 ): Uint8Array {
+  // A one-pixel picture drawn before the text, as a logo would be.
+  const image = options.image
+    ? "q 20 0 0 20 72 760 cm BI /W 1 /H 1 /CS /G /BPC 8 ID x EI Q\n"
+    : "";
   const size = options.size ?? 10;
   const objects: string[] = [
     "",
@@ -17,12 +34,13 @@ export function makePdf(
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 ${Math.max(792, 80 + lines.length * 12)}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${page + 1} 0 R >>`,
     );
     const height = Math.max(792, 80 + lines.length * 12);
-    const commands = lines
+    const drawn = lines
       .map(
         (line, index) =>
-          `BT /F1 ${size} Tf 72 ${height - 90 - index * 12} Td (${line.replace(/[\\()]/g, "\\$&")}) Tj ET`,
+          `BT /F1 ${size} Tf 72 ${height - 90 - index * 12} Td ${show(line)} ET`,
       )
       .join("\n");
+    const commands = image + drawn;
     objects.push(
       `<< /Length ${Buffer.byteLength(commands)} >>\nstream\n${commands}\nendstream`,
     );

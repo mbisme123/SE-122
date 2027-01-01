@@ -86,7 +86,11 @@ export const planRun = (
 export const startExtraction = (
   ctx: RequestContext,
   runId: string,
-  input: { expectedRevision: number; segmentRefs: string[] },
+  input: {
+    expectedRevision: number;
+    segmentRefs: string[];
+    pdfReviewed: boolean;
+  },
   services?: Services,
 ) =>
   startExtractionUseCase(

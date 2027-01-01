@@ -203,7 +203,11 @@ test("route sinh test case: quyền, CSRF, giới hạn và trọn luồng", asy
   assert.deepEqual(
     await code(
       await adapter.extractionPost(
-        json({ expectedRevision: 9, segmentRefs: ["S001"] }),
+        json({
+          expectedRevision: 9,
+          pdfReviewed: false,
+          segmentRefs: ["S001"],
+        }),
         id,
         services,
       ),
@@ -230,6 +234,7 @@ test("route sinh test case: quyền, CSRF, giới hạn và trọn luồng", asy
     await adapter.extractionPost(
       json({
         expectedRevision: 1,
+        pdfReviewed: false,
         segmentRefs: run.segments.map((s: { ref: string }) => s.ref),
       }),
       id,

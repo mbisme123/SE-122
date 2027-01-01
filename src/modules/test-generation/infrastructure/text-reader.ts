@@ -84,7 +84,7 @@ export function createTextReader(): SourceReader {
       };
     },
     async readText(file) {
-      return open(file);
+      return { text: open(file), skipped: [] };
     },
   };
 }

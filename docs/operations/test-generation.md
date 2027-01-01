@@ -36,11 +36,13 @@ Lượt gọi được tính khi giữ chỗ, kể cả khi sau đó lỗi.
 
 ### Đọc PDF
 
-PDF không lưu tiêu đề, mục lục hay đầu trang, nên hệ thống đoán theo hình thức: dòng đậm không nhỏ hơn chữ thân bài là tiêu đề (cỡ chữ quyết định cấp); dòng lặp lại ở mép trên và dưới, số trang và dòng mục lục bị bỏ. Kiểm thử trên `SRS-DoAn2.pdf` cho cùng 9 phần được chọn, cùng số chữ như bản Word.
+PDF không lưu tiêu đề, mục lục hay đầu trang, nên hệ thống đoán theo hình thức: dòng đậm không nhỏ hơn chữ thân bài là tiêu đề (cỡ chữ quyết định cấp); dòng lặp lại ở mép trên và dưới và số trang bị bỏ. Dòng mục lục chỉ bị bỏ khi chắc chắn (ít nhất ba dòng chấm dẫn gần nhau, tiêu đề xuất hiện lại phía sau, số trang không giảm) và được ghi vào danh sách bỏ qua; không chắc thì giữ. Kiểm thử trên `SRS-DoAn2.pdf` cho cùng 9 phần được chọn, cùng số chữ như bản Word.
 
-- PDF quét (chỉ có ảnh) và PDF có mật khẩu bị từ chối; trang không có chữ được ghi vào danh sách bỏ qua.
+- PDF quét (chỉ có ảnh), PDF chỉ có chữ ẩn và PDF có mật khẩu bị từ chối; trang không có chữ được ghi vào danh sách bỏ qua, của cả file rules.
+- Lượt có PDF (nguồn hoặc rules) chỉ gửi tới AI sau khi người dùng đánh dấu "Tôi đã xem bản trích từ PDF"; máy chủ cũng kiểm.
+- Đọc PDF quá 30 giây thì dừng và báo.
 - Bảng được đọc thành từng dòng chữ, không giữ cột. PDF từ công cụ khác Word hoặc trình duyệt có thể chia đoạn sai: xem lại nội dung từng đoạn trước khi gửi.
-- Chữ trắng hoặc cực nhỏ trong PDF **không** được đánh dấu là chữ ẩn như bản Word: nó được gửi đi cùng phần chữ thường.
+- Chữ vẽ ở chế độ ẩn của PDF được xếp vào phần chữ ẩn (B2, B3 không gửi; rules thì bỏ). Chữ trắng, cực nhỏ, bị che hay nằm ngoài trang **không** nhận ra được: nó được gửi đi cùng phần chữ thường, nên phải xem bản trích.
 - File rules dạng PDF vẫn giới hạn 256 KiB; PDF nhúng font thường nặng hơn bản `.docx`.
 
 ### Đọc dự án ZIP
@@ -50,7 +52,7 @@ Mỗi tệp mã được chia đoạn riêng, nhãn dạng `đường/dẫn.ts:1
 - Bỏ `node_modules`, `.git` và thư mục bản dựng trước khi nén: quá 2.000 mục thì cả file bị từ chối.
 - Không đọc, và ghi trong danh sách bỏ qua: thư mục thư viện, bản dựng và công cụ; `.env`, tệp khóa bí mật; tệp khóa phiên bản thư viện; tệp `.min.*`; file nén lồng bên trong; loại tệp ngoài danh sách mã; tệp trên 512 KiB hoặc không phải UTF-8.
 - Khi cần quá 30 lượt tách thì không chọn sẵn đoạn nào: chọn theo thư mục.
-- Tên thư mục, tên tệp được gửi tới AI cùng nội dung; giá trị bí mật trong nội dung được che theo cùng cách như một tệp, cũng không bắt được hết.
+- Tên thư mục, tên tệp được gửi tới AI cùng nội dung. Giá trị bí mật trong nội dung và trong tên đường dẫn được che (hai tên khác nhau vẫn khác nhau sau khi che), cũng không bắt được hết.
 
 ## 3. Chi phí
 

@@ -8,14 +8,33 @@ import { createTextReader, extensionOf } from "./text-reader.ts";
 
 const MARKER = /^(?:[-*+•]|\d{1,3}[.)])\s/;
 
+/** The lines, and what the reader of the run must know was left out. */
 async function readPdf(bytes: Uint8Array, keepTitles: boolean) {
-  const result = layoutPdf(await readPdfPages(bytes), keepTitles);
-  if (!result.lines.some((line) => line.text))
+  const { lines, emptyPages, dropped } = layoutPdf(
+    await readPdfPages(bytes),
+    keepTitles,
+  );
+  const pagesOf = (kept: typeof lines) => [
+    ...new Set(kept.map((line) => line.page!)),
+  ];
+  const shown = new Set(pagesOf(lines.filter((line) => line.text)));
+  const hidden = pagesOf(lines.filter((line) => line.hidden.trim()));
+  if (!shown.size)
     throw new TestGenerationError(
       "UNSUPPORTED_FILE",
-      "PDF không có chữ đọc được (có thể là bản quét ảnh). Hệ thống không đọc chữ trong ảnh; hãy dùng bản có chữ hoặc file Word.",
+      hidden.length
+        ? "Chữ trong PDF đều ở chế độ ẩn (thường là bản quét đã qua nhận dạng chữ). Hệ thống không dùng chữ ẩn; hãy dùng bản có chữ thật hoặc file Word."
+        : "PDF không có chữ đọc được (có thể là bản quét ảnh). Hệ thống không đọc chữ trong ảnh; hãy dùng bản có chữ hoặc file Word.",
     );
-  return result;
+  const empty = emptyPages.map((page) => ({
+    path: `trang ${page}`,
+    reason: "không có chữ, có thể là ảnh",
+  }));
+  const contents = dropped.map((line) => ({
+    path: `trang ${line.page}: ${line.text}`,
+    reason: "dòng mục lục",
+  }));
+  return { lines, empty, contents, hidden, shown };
 }
 
 /** The rules as Markdown: titles as headings, wrapped bullets indented. */
@@ -46,30 +65,40 @@ export function createDocumentReader(): SourceReader {
         return { kind: "code", lines: readCodeLines(file.bytes), skipped: [] };
       if (extensionOf(file.name) === "zip") return readCodeZip(file.bytes);
       if (isPdf(file)) {
-        const { lines, emptyPages } = await readPdf(file.bytes, false);
+        const pdf = await readPdf(file.bytes, false);
+        const unseen = pdf.hidden
+          .filter((page) => !pdf.shown.has(page))
+          .map((page) => ({ path: `trang ${page}`, reason: "chỉ có chữ ẩn" }));
         return {
           kind: "srs",
-          lines,
-          skipped: emptyPages.map((page) => ({
-            path: `trang ${page}`,
-            reason: "không có chữ, có thể là ảnh",
-          })),
+          lines: pdf.lines,
+          skipped: [...pdf.empty, ...unseen, ...pdf.contents],
         };
       }
       if (!isWord(file)) return text.read(file);
       return { kind: "srs", lines: readDocx(file.bytes), skipped: [] };
     },
     async readText(file) {
-      if (isPdf(file))
-        return asMarkdown((await readPdf(file.bytes, true)).lines);
+      if (isPdf(file)) {
+        const pdf = await readPdf(file.bytes, true);
+        const unseen = pdf.hidden.map((page) => ({
+          path: `trang ${page}`,
+          reason: "có chữ ẩn, không đọc vào rules",
+        }));
+        return {
+          text: asMarkdown(pdf.lines),
+          skipped: [...pdf.empty, ...unseen, ...pdf.contents],
+        };
+      }
       if (!isWord(file)) return text.readText(file);
-      return readDocx(file.bytes)
+      const markdown = readDocx(file.bytes)
         .map((line) =>
           line.headingLevel
             ? `${"#".repeat(Math.min(6, line.headingLevel))} ${line.text}`
             : line.text,
         )
         .join("\n");
+      return { text: markdown, skipped: [] };
     },
   };
 }

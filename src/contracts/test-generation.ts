@@ -73,6 +73,11 @@ export type ParsedRules = {
   codePattern: string;
   groupBy: "module" | "requirement" | "technique";
   warnings: string[];
+  /**
+   * The source or the rules came from a PDF, whose extract the user must look
+   * at before anything is sent. Kept with the rules of the run.
+   */
+  pdfInput?: boolean;
 };
 
 export type TestGenProfile = "B0" | "B1" | "B2" | "B3";

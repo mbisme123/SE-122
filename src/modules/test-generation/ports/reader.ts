@@ -12,6 +12,8 @@ export type ReadSource = {
 /** Both throw TestGenerationError("UNSUPPORTED_FILE") for unreadable files. */
 export type SourceReader = {
   read(file: UploadedFile): Promise<ReadSource>;
-  /** The rules file as Markdown. */
-  readText(file: UploadedFile): Promise<string>;
+  /** The rules file as Markdown, and what of it was not read. */
+  readText(
+    file: UploadedFile,
+  ): Promise<{ text: string; skipped: ReadSource["skipped"] }>;
 };

@@ -144,12 +144,20 @@ export async function planRun(
 export async function startExtraction(
   ctx: RequestContext,
   runId: string,
-  input: { expectedRevision: number; segmentRefs: readonly string[] },
+  input: {
+    expectedRevision: number;
+    segmentRefs: readonly string[];
+    /** The user looked at what was read from a PDF. */
+    pdfReviewed?: boolean;
+  },
   deps: TestGenerationDeps,
 ): Promise<RunDetailDto> {
   const run = await loadRun(ctx, runId, deps);
   checkRevision(run, input.expectedRevision);
   if (run.status !== "draft") throw new TestGenerationError("INVALID_STATE");
+  // The first moment anything leaves for the AI service.
+  if (run.rules.pdfInput && input.pdfReviewed !== true)
+    throw invalid("Hãy xem bản trích từ PDF và đánh dấu đã xem trước khi gửi.");
   const wanted = new Set(input.segmentRefs);
   const chosen = run.segments.filter(
     (s) => wanted.has(s.ref) && !s.quarantined,

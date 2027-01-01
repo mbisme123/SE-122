@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { folderOf } from "../../src/app/(protected)/test-cases/[id]/folders.ts";
+import { maskPaths } from "../../src/modules/test-generation/domain/masking.ts";
 import { createDocumentReader } from "../../src/modules/test-generation/infrastructure/document-reader.ts";
 import { readZip } from "../../src/modules/test-generation/infrastructure/safe-zip.ts";
 import { assertGrows } from "../fixtures/testgen/growth.ts";
@@ -92,6 +93,32 @@ test("ZIP không có mã đọc được, quá nhiều mục, hoặc dùng làm 
     reader.readText({ name: "rules.zip", bytes: makeProjectZip() }),
     { code: "UNSUPPORTED_FILE" },
   );
+});
+
+test("che khóa trong đường dẫn mà không gộp nhầm thư mục", () => {
+  const key = (letter: string) => `sk-${letter.repeat(24)}`;
+  const paths = [
+    `du-an/${key("a")}/x.ts`,
+    `du-an/${key("b")}/x.ts`,
+    `du-an/${key("a")}/y.ts`,
+    // A real folder that already has the name a replacement would get.
+    "du-an/[ĐÃ CHE 1]/x.ts",
+    `du-an/${key("c")}.ts`,
+    `du-an/${key("a")}/node_modules/`,
+    "du-an/src/plain name.ts",
+  ];
+  const masked = paths.map(maskPaths(paths));
+  assert.ok(
+    masked.every((path) => !path.includes("sk-")),
+    String(masked),
+  );
+  assert.equal(new Set(masked).size, paths.length);
+  assert.equal(folderOf(`${masked[0]}:1-2`), folderOf(`${masked[2]}:1-2`));
+  assert.notEqual(folderOf(`${masked[0]}:1-2`), folderOf(`${masked[1]}:1-2`));
+  assert.notEqual(folderOf(`${masked[0]}:1-2`), folderOf(`${masked[3]}:1-2`));
+  assert.ok(masked[4]!.endsWith(".ts") && masked[4]!.includes("ĐÃ CHE"));
+  assert.ok(masked[5]!.endsWith("/node_modules/"));
+  assert.equal(masked[6], "du-an/src/plain name.ts");
 });
 
 test("nhóm theo thư mục lấy từ nhãn của đoạn", () => {

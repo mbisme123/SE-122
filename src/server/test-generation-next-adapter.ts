@@ -292,13 +292,19 @@ export const extractionPost = (
   services?: Services,
 ) =>
   handle(request, true, async (ctx) => {
-    const body = await readJson(request, ["expectedRevision", "segmentRefs"]);
+    const body = await readJson(request, [
+      "expectedRevision",
+      "pdfReviewed",
+      "segmentRefs",
+    ]);
+    if (typeof body.pdfReviewed !== "boolean") throw invalid();
     return startExtraction(
       ctx,
       id,
       {
         expectedRevision: revision(body.expectedRevision),
         segmentRefs: refList(body.segmentRefs),
+        pdfReviewed: body.pdfReviewed,
       },
       services,
     );

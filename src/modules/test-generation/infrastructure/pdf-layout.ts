@@ -4,6 +4,7 @@
  * they look. Nothing here uses a pattern that can back up over a long line.
  */
 import { PLAIN_HEADING, type SourceLine } from "../domain/segments.ts";
+import { normalizeForMatch } from "../domain/text.ts";
 
 export type PdfLine = {
   text: string;
@@ -11,6 +12,8 @@ export type PdfLine = {
   y: number;
   size: number;
   bold: boolean;
+  /** Drawn invisibly, on the same baseline. */
+  hidden?: string;
 };
 export type PdfPage = { height: number; lines: PdfLine[] };
 
@@ -30,10 +33,11 @@ const BULLET = /^(?:[•*+]|[-\u2013\u2014]\s)/u;
 const isDigit = (char: string) => char >= "0" && char <= "9";
 
 /** "2.3. Tác nhân ........ 7": read backwards, so a long line costs no more. */
-function isContentsLine(text: string): boolean {
+function contentsEntry(text: string) {
   let end = text.length;
   while (end > 0 && isDigit(text[end - 1]!)) end--;
-  if (end === text.length) return false;
+  if (end === text.length) return null;
+  const number = Number(text.slice(end));
   let dots = 0;
   for (; end > 0; end--) {
     const char = text[end - 1]!;
@@ -41,7 +45,61 @@ function isContentsLine(text: string): boolean {
     else if (char === "\u2026") dots += 3;
     else if (char !== " ") break;
   }
-  return dots >= 4;
+  return dots >= 4 && end > 0 ? { title: text.slice(0, end), number } : null;
+}
+
+const plainTitle = (text: string) => normalizeForMatch(text).toLowerCase();
+/** A wrapped entry may leave a line or two without dots inside the block. */
+const CONTENTS_GAP = 2;
+
+/**
+ * The lines of a table of contents that can be told apart for sure: at least
+ * three near each other whose titles all come again later and whose page
+ * numbers do not run backwards. Anything less certain is kept.
+ */
+function contentsLines(pages: readonly PdfLine[][]): Set<PdfLine> {
+  const lines = pages.flat();
+  const entries = lines.map((line) => contentsEntry(line.text));
+  // Where each text last stands, also for a title that wraps in the body.
+  const last = new Map<string, number>();
+  for (const [index, line] of lines.entries()) {
+    if (entries[index] || !line.text) continue;
+    last.set(plainTitle(line.text), index);
+    const next = lines[index + 1];
+    if (next && !entries[index + 1])
+      last.set(plainTitle(`${line.text} ${next.text}`), index);
+  }
+  const found = new Set<PdfLine>();
+  for (let start = 0; start < lines.length; start++) {
+    if (!entries[start]) continue;
+    const block = [start];
+    const titles = new Set([plainTitle(entries[start]!.title)]);
+    for (
+      let i = start + 1;
+      i < lines.length && i - block.at(-1)! <= CONTENTS_GAP + 1;
+      i++
+    ) {
+      if (entries[i]) {
+        block.push(i);
+        titles.add(plainTitle(entries[i]!.title));
+      } else if (titles.has(plainTitle(lines[i]!.text))) break; // The body.
+    }
+    const end = block.at(-1)!;
+    const sure = block.filter(
+      (i) =>
+        entries[i]!.number <= pages.length &&
+        (last.get(plainTitle(entries[i]!.title)) ?? -1) > end,
+    );
+    if (
+      sure.length >= 3 &&
+      sure.every(
+        (i, at) => !at || entries[i]!.number >= entries[sure[at - 1]!]!.number,
+      )
+    )
+      for (const i of sure) found.add(lines[i]!);
+    start = end;
+  }
+  return found;
 }
 
 const inMargin = (page: PdfPage, line: PdfLine) =>
@@ -62,16 +120,13 @@ function withoutRunningLines(pages: readonly PdfPage[]): PdfLine[][] {
     for (const key of keys) seen.set(key, (seen.get(key) ?? 0) + 1);
   }
   const running = (page: PdfPage, line: PdfLine) =>
+    line.text !== "" &&
     inMargin(page, line) &&
     // A number on its own in the margin is a page number.
     (/^\d{1,4}$/.test(line.text) ||
       (pages.length >= 3 &&
         seen.get(marginKey(page, line))! >= pages.length * 0.6));
-  return pages.map((page) =>
-    page.lines.filter(
-      (line) => !running(page, line) && !isContentsLine(line.text),
-    ),
-  );
+  return pages.map((page) => page.lines.filter((line) => !running(page, line)));
 }
 
 /** The largest size that a fair share of the ordinary text uses. */
@@ -101,16 +156,33 @@ type Row = PdfLine & { page: number; heading: boolean; lastY: number };
 export function layoutPdf(
   pages: readonly PdfPage[],
   keepTitles = false,
-): { lines: (SourceLine & { x: number })[]; emptyPages: number[] } {
-  const kept = withoutRunningLines(pages);
+): {
+  lines: (SourceLine & { x: number })[];
+  emptyPages: number[];
+  /** Lines of the table of contents that were left out. */
+  dropped: { page: number; text: string }[];
+} {
+  const running = withoutRunningLines(pages);
+  const contents = contentsLines(running);
+  const emptyPages = running.flatMap((lines, index) =>
+    lines.length ? [] : [index + 1],
+  );
+  const dropped = running.flatMap((lines, index) =>
+    lines
+      .filter((line) => contents.has(line))
+      .map((line) => ({
+        page: index + 1,
+        text: contentsEntry(line.text)!.title.trim(),
+      })),
+  );
+  const kept = running.map((lines) => lines.filter((l) => !contents.has(l)));
   const body = bodySize(kept);
   const rows: Row[] = [];
-  const emptyPages: number[] = [];
   for (const [index, lines] of kept.entries()) {
-    if (!lines.length) emptyPages.push(index + 1);
     for (const line of lines) {
       const text = line.text.replace(SYMBOL_BULLET, "• ");
       const heading =
+        text !== "" &&
         line.bold &&
         line.size >= body - 0.2 &&
         text.length <= MAX_HEADING &&
@@ -129,6 +201,7 @@ export function layoutPdf(
         last.text.length + text.length < MAX_HEADING
       ) {
         last.text = `${last.text} ${text}`;
+        last.hidden = [last.hidden, line.hidden].filter(Boolean).join(" ");
         last.lastY = line.y;
         continue;
       }
@@ -187,11 +260,13 @@ export function layoutPdf(
       text: row.text.replace(/\p{Cf}/gu, ""),
       headingLevel: row.heading && !titlesOnly ? levelOf(row) : null,
       // A soft hyphen only marks where a word may break.
-      hidden: invisible.replaceAll("\u00ad", ""),
+      hidden: [row.hidden, invisible.replaceAll("\u00ad", "")]
+        .filter(Boolean)
+        .join(" "),
       line: null,
       page: row.page,
       x: row.x,
     });
   }
-  return { lines: result, emptyPages };
+  return { lines: result, emptyPages, dropped };
 }

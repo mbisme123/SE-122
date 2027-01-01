@@ -41,6 +41,7 @@ export default function RunWorkspace({
   );
   const [review, setReview] = useState(initialRun.requirements);
   const [dirty, setDirty] = useState(false);
+  const [reviewed, setReviewed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [running, setRunning] = useState(false);
   const [message, setMessage] = useState("");
@@ -112,6 +113,7 @@ export default function RunWorkspace({
       adopt(
         await api<RunDetailDto>(csrf, `${base}/extraction`, "POST", {
           expectedRevision: progress.revision,
+          pdfReviewed: reviewed,
           segmentRefs: [...picked],
         }),
       );
@@ -316,12 +318,6 @@ export default function RunWorkspace({
             {error}
           </p>
         )}
-        {run.sourceKind === "code" && (
-          <p className="testgen-notice">
-            Với mã nguồn, kết quả mong đợi mô tả điều mã{" "}
-            <strong>đang làm</strong>, kể cả khi mã sai.
-          </p>
-        )}
         {run.warnings.length > 0 && (
           <ul className="testgen-warnings">
             {run.warnings.map((warning) => (
@@ -333,8 +329,8 @@ export default function RunWorkspace({
           <details className="testgen-skipped">
             <summary>Bỏ qua {run.skipped.length} mục khi đọc file</summary>
             <ul>
-              {run.skipped.map((item) => (
-                <li key={item.path}>
+              {run.skipped.map((item, index) => (
+                <li key={`${index} ${item.path}`}>
                   <code>{item.path}</code>: {item.reason}
                 </li>
               ))}
@@ -457,10 +453,32 @@ export default function RunWorkspace({
             Sẽ gửi {picked.size}/{run.segments.length} đoạn đã đánh dấu. Cần{" "}
             {estimate} lượt AI để tách yêu cầu (còn {left}).{tooLarge}
           </p>
+          {run.rules.pdfInput && (
+            <>
+              <p className="testgen-pdf-notice">
+                PDF có thể chứa chữ không nhìn thấy và bảng có thể mất cột. Hãy
+                mở các đoạn sẽ gửi và mục &quot;Rules đã hiểu&quot; để xem bản
+                trích.
+              </p>
+              <label className="testgen-pick">
+                <input
+                  type="checkbox"
+                  checked={reviewed}
+                  onChange={(event) => setReviewed(event.target.checked)}
+                />
+                Tôi đã xem bản trích từ PDF
+              </label>
+            </>
+          )}
           <button
             type="button"
             className="primary-button"
-            disabled={busy || !picked.size || overBudget}
+            disabled={
+              busy ||
+              !picked.size ||
+              overBudget ||
+              (run.rules.pdfInput && !reviewed)
+            }
             onClick={start}
           >
             Bắt đầu tách yêu cầu

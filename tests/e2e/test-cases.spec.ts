@@ -163,7 +163,7 @@ test("upload, choose, review and generate test cases", async ({
     await expect(
       page.getByText(/khóa bí mật, ở: muon-sach\.ts:/),
     ).toBeVisible();
-    await expect(page.getByText(/kể cả khi mã sai/).first()).toBeVisible();
+    await expect(page.getByText(/kể cả khi mã sai/)).toHaveCount(1);
     // What will be sent can be read first, with the secret already hidden.
     await page.getByText("Xem nội dung sẽ gửi").first().click();
     await expect(page.locator(".testgen-preview").first()).toContainText(
@@ -217,8 +217,25 @@ test("upload, choose, review and generate test cases", async ({
       page.getByRole("heading", { name: "Rules đã hiểu" }),
     ).toBeVisible();
     await expect(
-      page.getByText(/UC.01 Đăng nhập \(FR.01\)/).first(),
+      page
+        .locator(".testgen-segments")
+        .getByText(/UC.01 Đăng nhập \(FR.01\)/)
+        .first(),
     ).toBeVisible();
+    // The table of contents that was dropped is listed.
+    await page.getByText(/Bỏ qua \d+ mục khi đọc file/).click();
+    await expect(
+      page.getByText(/trang \d+: .*UC.01 Đăng nhập/).first(),
+    ).toBeVisible();
+    await noOverflow();
+    // Nothing is sent before the reader says the extract was looked at.
+    await expect(
+      page.getByText(/PDF có thể chứa chữ không nhìn thấy/),
+    ).toBeVisible();
+    const start = page.getByRole("button", { name: "Bắt đầu tách yêu cầu" });
+    await expect(start).toBeDisabled();
+    await page.getByRole("checkbox", { name: /Tôi đã xem bản trích/ }).check();
+    await expect(start).toBeEnabled();
     await noOverflow();
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Xóa lượt" }).click();

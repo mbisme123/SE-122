@@ -83,6 +83,30 @@ function looksSecret(key: string, value: string): boolean {
   return PASSWORD_KEY.test(key) && value.split(/[-_]/).length >= 3;
 }
 
+/**
+ * Hides secrets in file and folder names. Names that differ stay different, so
+ * hiding them merges no folder and no file.
+ */
+export function maskPaths(paths: readonly string[]): (path: string) => string {
+  const names = new Map<string, string>();
+  const taken = new Set(paths.flatMap((path) => path.split("/")));
+  let number = 0;
+  const maskName = (name: string) => {
+    const known = names.get(name);
+    if (known !== undefined) return known;
+    const masked = maskSecrets(name).text;
+    let result = name;
+    if (masked !== name) {
+      do result = masked.replaceAll(MASK, `[ĐÃ CHE ${++number}]`);
+      while (taken.has(result));
+      taken.add(result);
+    }
+    names.set(name, result);
+    return result;
+  };
+  return (path) => path.split("/").map(maskName).join("/");
+}
+
 /** Replaces secret values, never names, and keeps the number of lines. */
 export function maskSecrets(
   text: string,
@@ -100,8 +124,7 @@ export function maskSecrets(
     (source === "text" &&
       !PASSWORD_KEY.test(key) &&
       (ERROR_CODE.test(value) ||
-        (ERROR_WORD.test(value) &&
-          ERROR_CONTEXT.test(line.normalize("NFC")))));
+        (ERROR_WORD.test(value) && ERROR_CONTEXT.test(line.normalize("NFC")))));
   for (const pattern of WHOLE) result = result.replace(pattern, hide);
   for (const pattern of [BEARER, URL_PASSWORD, SQL_PASSWORD])
     result = result.replace(pattern, (_found, prefix: string) => {
