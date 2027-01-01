@@ -187,7 +187,14 @@ export function acceptCases(
     if (segmentRef === undefined) reject("unknown_requirement");
     else if (!technique) reject("unknown_technique");
     else if (item.ruleIds.some((id) => !rules.has(id))) reject("unknown_rule");
-    else if (!title || !steps.length || !expected) reject("missing_field");
+    // An expected result that only repeats the title says nothing to check.
+    else if (
+      !title ||
+      !steps.length ||
+      !expected ||
+      plain(expected) === plain(title)
+    )
+      reject("missing_field");
     else if (seen.has(key)) reject("duplicate");
     else if (count >= context.maxCasesPerRequirement) reject("over_limit");
     else {

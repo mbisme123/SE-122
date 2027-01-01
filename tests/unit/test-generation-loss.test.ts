@@ -139,3 +139,33 @@ test("hai case chỉ khác điều kiện trước đều được giữ", () =>
   assert.equal(result.accepted.length, 2);
   assert.equal(result.rejected.duplicate, 1);
 });
+
+test("ca giữ chỗ, kết quả mong đợi chỉ lặp lại tên, bị loại", () => {
+  // Seen with a real model: title "TEST", expected "TEST".
+  const result = acceptCases(
+    [
+      {
+        requirementId: "YC-001",
+        title: "TEST",
+        technique: "boundary",
+        ruleIds: [],
+        preconditions: "",
+        steps: ["TEST"],
+        testData: "",
+        expected: "test",
+        note: "",
+        quote: "Trường này bắt buộc",
+      },
+    ],
+    {
+      requirements: [{ code: "YC-001", segmentRef: "S001" }],
+      segments,
+      ruleIds: [],
+      techniques: ["boundary"],
+      maxCasesPerRequirement: 5,
+    },
+    "B3",
+  );
+  assert.equal(result.accepted.length, 0);
+  assert.equal(result.rejected.missing_field, 1);
+});
