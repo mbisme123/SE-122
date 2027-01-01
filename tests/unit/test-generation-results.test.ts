@@ -89,3 +89,31 @@ test("test case: loại mã lạ, thiếu trường, trùng, quá số và câu 
   const b0 = acceptCases([raw[7]!], context, "B0");
   assert.equal(b0.accepted[0]!.evidenceOk, false);
 });
+
+test("số tính sai hoặc chép câu quy tắc thì giữ ca và cảnh báo ở ghi chú", () => {
+  const rule =
+    "Tổng kết môn = (miệng + 15 phút + 3 × giữa kỳ + 5 × cuối kỳ) / 10, chỉ tính khi đủ bốn cột.";
+  const run = (extra: Record<string, unknown>) =>
+    acceptCases(
+      [{ ...base, ...extra }],
+      { ...context, ruleTexts: [rule] },
+      "B3",
+    ).accepted[0]!.note;
+  const marks = { testData: "Miệng 8; 15 phút 7; giữa kỳ 8; cuối kỳ 9" };
+  const right = run({
+    ...marks,
+    expected: "Điểm tổng kết là 8,40",
+    calculation: "(8+7+3*8+5*9)/10 = 8,4",
+  });
+  assert.equal(right, "Phép tính: (8+7+3*8+5*9)/10 = 8,4");
+  assert.match(
+    run({
+      ...marks,
+      expected: "Điểm tổng kết là 8,60",
+      calculation: "(8+7+3*8+5*9)/10 = 8,6",
+    }),
+    /Cần kiểm tra lại số: phép tính ghi 8,6, đúng là 8,4/,
+  );
+  assert.match(run({ expected: rule }), /chép nguyên câu quy tắc/);
+  assert.equal(run({ expected: "Bị từ chối" }), "");
+});

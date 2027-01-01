@@ -40,6 +40,9 @@ const GENERATE_INSTRUCTIONS = [
   "Mỗi bước là một thao tác của người dùng. Dữ liệu thử là giá trị cụ thể và giả. Kết quả mong đợi quan sát được.",
   "Tài liệu không nói rõ kết quả hay thông báo thì ghi vào note, không tự đặt ra. Rule khác tài liệu thì viết theo tài liệu và ghi điểm khác vào note.",
   'expected luôn là điều quan sát được mà tài liệu cho phép kết luận, không viết kiểu "không thể xác định"; phần chưa rõ ghi ở note. Không nêu được kết quả nào thì đổi sang tình huống khác.',
+  'expected viết bằng lời của đúng tình huống trong test case (người dùng thấy gì), không chép lại câu của rule.',
+  'calculation: khi expected có số phải tính ra, ghi phép tính từng bước chỉ bằng chữ số và + - * / ( ) =, ví dụ "(8+7+3*8+5*9)/10 = 84/10 = 8,4"; tính lại trước khi trả; không phải tính thì để trống.',
+  "Điều kiện trước, dữ liệu thử và các bước không được mâu thuẫn nhau; mỗi giá trị đầu vào chỉ nêu một lần, ở testData.",
   'quote: chép y nguyên trường "quote" của yêu cầu đó. Câu "statement" đã được viết lại nên không dùng làm quote.',
 ].join("\n");
 

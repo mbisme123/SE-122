@@ -172,6 +172,7 @@ async function execute(
       ruleIds: payload.rules.map((item) => item.id),
       techniques: payload.techniques,
       maxCasesPerRequirement: run.rules.maxCasesPerRequirement,
+      ruleTexts: payload.rules.map((item) => item.text),
     },
     run.profile,
   );

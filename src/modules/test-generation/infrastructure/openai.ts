@@ -47,6 +47,7 @@ const caseSchema = (techniques: readonly string[]) =>
     steps: { type: "array", items: text },
     testData: text,
     expected: text,
+    calculation: text,
     note: text,
     quote: text,
   });
@@ -226,6 +227,7 @@ export function createOpenAiTestGenerationAdapter(options: {
         steps: strings(item.steps),
         testData: str(item.testData),
         expected: str(item.expected),
+        calculation: str(item.calculation),
         note: str(item.note),
         quote: str(item.quote),
       }));

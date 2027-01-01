@@ -2,6 +2,7 @@ import type {
   Technique,
   TestGenProfile,
 } from "../../../contracts/test-generation.ts";
+import { calculationWarning } from "./arithmetic.ts";
 import { cutText, normalizeForMatch, plain } from "./text.ts";
 
 export type RawRequirement = {
@@ -21,6 +22,8 @@ export type RawCase = {
   expected: string;
   note: string;
   quote: string;
+  /** The sum behind a number in the expected result, if there is one. */
+  calculation?: string;
 };
 export type AcceptedRequirement = {
   segmentRef: string;
@@ -143,7 +146,17 @@ export type CaseContext = {
   ruleIds: readonly string[];
   techniques: readonly Technique[];
   maxCasesPerRequirement: number;
+  /** Used to check numbers and copied sentences. */
+  ruleTexts?: readonly string[];
 };
+
+/** An expected result must describe the situation, not recite the rule. */
+function copiesRule(expected: string, rules: readonly string[]): boolean {
+  const said = plain(expected).replace(/[.\s]+$/, "");
+  return (
+    said.length >= 30 && rules.some((rule) => plain(rule).includes(said))
+  );
+}
 
 /** Words a model writes where it had nothing to say. */
 const isPlaceholder = (text: string) =>
@@ -212,8 +225,28 @@ export function acceptCases(
         "điều kiện trước",
         cuts,
       );
-      const note = fit(item.note, 2000, "ghi chú", cuts);
+      const calculation = fit(item.calculation ?? "", 500, "phép tính", cuts);
+      const note = [
+        fit(item.note, 2000, "ghi chú", cuts),
+        calculation ? `Phép tính: ${calculation}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
       const lost = [
+        calculationWarning({
+          expected,
+          calculation,
+          inputs: [
+            testData,
+            preconditions,
+            ...steps,
+            texts.get(segmentRef) ?? "",
+            ...(context.ruleTexts ?? []),
+          ].join("\n"),
+        }),
+        copiesRule(expected, context.ruleTexts ?? [])
+          ? "Cần xem lại: kết quả mong đợi chép nguyên câu quy tắc."
+          : "",
         // It may be a clear result, or one that says nothing to check.
         plain(expected) === plain(title)
           ? "Cần xem lại: kết quả mong đợi trùng tên test case."
