@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import {
+  effectiveRules,
+  isExcludedModule,
+} from "../../src/modules/test-generation/domain/rules-file.ts";
 import { parseRulesFile } from "../../src/modules/test-generation/public.ts";
 
 const read = (path: string) => readFileSync(path, "utf8");
@@ -36,8 +40,11 @@ test("đọc đúng file mẫu chính thức", () => {
 
 test("file tự do: mỗi dòng là một quy tắc chung", () => {
   const r = parseRulesFile(fixture("rules-tu-do.txt"));
-  assert.equal(r.items.length, 4);
-  assert.ok(r.items.every((i) => i.kind === "general"));
+  assert.deepEqual(
+    r.items.map((i) => i.kind),
+    ["general", "general", "general", "exclusion"],
+  );
+  assert.deepEqual(r.excludedModules, ["báo cáo thống kê"]);
   assert.deepEqual(r.modules, []);
   assert.deepEqual(r.techniques, ["boundary"]);
   assert.equal(r.codePattern, "TC-{STT}");
@@ -81,4 +88,73 @@ test("từ chối file rỗng hoặc quá dài", () => {
   invalid("# Chỉ có tiêu đề\n> ghi chú");
   invalid(`- ${"a".repeat(8001)}`);
   invalid(Array.from({ length: 101 }, (_, i) => `- quy tắc ${i}`).join("\n"));
+});
+
+test("dòng viết tự do bảo bỏ một module được nhận, lấy đúng tên", () => {
+  const cases: [string, string][] = [
+    ["Không viết cho phần báo cáo thống kê", "báo cáo thống kê"],
+    ["- Không viết test case cho module Báo cáo thống kê.", "Báo cáo thống kê"],
+    ["Bỏ qua chức năng Cấu hình", "Cấu hình"],
+    ["Không kiểm thử phần Phí phạt (chưa làm xong)", "Phí phạt"],
+    ["Loại trừ phân hệ Báo cáo nhé", "Báo cáo"],
+    ["Đừng viết phần thống kê vì chưa làm xong", "thống kê"],
+    ["## Cách viết\n- **Không viết** cho phần báo cáo", "báo cáo"],
+  ];
+  for (const [line, name] of cases) {
+    const r = parseRulesFile(line);
+    assert.deepEqual(r.excludedModules, [name], line);
+    assert.equal(r.items[0]!.id, "NT-01", line);
+  }
+});
+
+test("quy tắc về cách viết không bị nhận nhầm là bỏ module", () => {
+  for (const line of [
+    "Không viết chung chung như điểm hợp lệ",
+    "Không viết tên hàm trong các bước",
+    "Không viết quá 5 ca cho mỗi yêu cầu",
+    "Không viết cho phần ghi chú",
+    "Không viết phần kết quả mong đợi quá dài",
+    "Không viết phần mở đầu",
+    "Không viết cho phần này",
+    "Không viết cho chức năng ngoài phạm vi",
+    "Không kiểm thử chức năng đăng nhập khi mất mạng",
+    "Không kiểm thử chức năng xuất tệp của báo cáo",
+    "Không viết cho phần báo cáo, chỉ viết phần mượn sách",
+    "Không viết cho báo cáo thống kê",
+    "Bỏ qua phần trăm lẻ khi làm tròn",
+    "Không tạo chức năng mới trong dữ liệu thử",
+    "Không viết phần mượn sách (trừ gia hạn)",
+    "Không viết phần mượn sách vì đã kiểm, chỉ viết phần trả",
+    "Không viết cho phần mô tả bằng tiếng Anh",
+    "Không viết phần tiêu đề dài dòng",
+  ]) {
+    const r = parseRulesFile(line);
+    assert.deepEqual(r.excludedModules, [], line);
+    assert.equal(r.items[0]!.kind, "general", line);
+  }
+});
+
+test("dòng bỏ module bị cách ly không để lại tên", () => {
+  const r = parseRulesFile(
+    "Viết ngắn gọn\nKhông viết cho phần báo cáo thống kê",
+  );
+  assert.deepEqual(effectiveRules(r, ["NT-01"]).excludedModules, []);
+});
+
+test("tên module AI đặt hơi khác vẫn bị loại, tên chưa chắc thì giữ", () => {
+  const out = (module: string) =>
+    isExcludedModule(["báo cáo thống kê"], module);
+  for (const name of [
+    "Báo cáo thống kê",
+    "Báo cáo và thống kê",
+    "Báo cáo - Thống kê",
+    "Module Báo cáo thống kê",
+    "Chức năng báo cáo, thống kê",
+    "Báo cáo thống kê lượt mượn",
+  ])
+    assert.equal(out(name), true, name);
+  for (const name of ["Báo cáo", "Thống kê", "Mượn sách", "Thống kê mượn"])
+    assert.equal(out(name), false, name);
+  assert.equal(isExcludedModule(["Báo cáo"], "Báo cáo sự cố"), false);
+  assert.equal(isExcludedModule(["Phân quyền"], "Quyền"), false);
 });

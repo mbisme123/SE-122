@@ -1358,3 +1358,87 @@ test("a sentence the model left out is reported until a requirement says it", as
   const saved = await getRun(actors.teacher, id, deps);
   assert.deepEqual(saved.coverage.omissions, []);
 });
+
+test("phần rules viết tự do bảo bỏ được bỏ chọn sẵn và vẫn bật lại được", async () => {
+  // What the model was told to leave out in the calls about that part.
+  const told: string[][] = [];
+  const fake = createFakeAi({
+    onExtract: (p) => {
+      if (JSON.stringify(p.segments).includes("countLoans"))
+        told.push([...p.excluded]);
+    },
+    onGenerate: (p) => {
+      if (p.requirements.some((r) => r.statement.includes("bao_cao")))
+        told.push([...p.excluded]);
+    },
+  });
+  const deps = services({
+    ...fake,
+    async extract(payload) {
+      const answer = await fake.extract(payload);
+      return {
+        ...answer,
+        items: answer.items.map((item) =>
+          item.statement.includes("bao_cao")
+            ? { ...item, module: "Báo cáo và thống kê" }
+            : item,
+        ),
+      };
+    },
+  });
+  const report = {
+    name: "thu-vien/src/bao_cao/thong-ke.ts",
+    data: "export function countLoans(months: number[]) {\n  return months.length;\n}\n",
+  };
+  const draft = await createRun(
+    actors.teacher,
+    {
+      source: { name: "du-an.zip", bytes: makeProjectZip([report]) },
+      rules: file("r.md", "- Hộp đen\n- Không viết cho phần báo cáo thống kê"),
+    },
+    deps,
+  );
+  assert.deepEqual(
+    draft.segments.filter((s) => !s.selected).map((s) => [s.label, s.excluded]),
+    [["thu-vien/src/bao_cao/thong-ke.ts:1-4", true]],
+  );
+  // The reader ticks the part again.
+  await startExtraction(
+    actors.teacher,
+    draft.id,
+    { expectedRevision: 1, segmentRefs: draft.segments.map((s) => s.ref) },
+    deps,
+  );
+  await drive(draft.id, deps);
+  const reviewing = await getRun(actors.teacher, draft.id, deps);
+  const left = reviewing.requirements.filter((r) => r.excludedByRules);
+  assert.deepEqual(
+    left.map((r) => r.selected),
+    [false],
+  );
+  // And then its requirement.
+  const saved = await saveReview(
+    actors.teacher,
+    draft.id,
+    {
+      expectedRevision: reviewing.progress.revision,
+      items: left.map((r) => ({
+        code: r.code,
+        module: r.module,
+        statement: r.statement,
+        selected: true,
+      })),
+    },
+    deps,
+  );
+  await startGeneration(
+    actors.teacher,
+    draft.id,
+    { expectedRevision: saved.progress.revision },
+    deps,
+  );
+  await drive(draft.id, deps);
+  assert.deepEqual(told, [[], []]);
+  const done = await getRun(actors.teacher, draft.id, deps);
+  assert.ok(done.cases.some((c) => c.requirementCode === left[0]!.code));
+});

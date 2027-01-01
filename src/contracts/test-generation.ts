@@ -62,6 +62,8 @@ export type RuleItem = {
   kind: RuleKind;
   text: string;
   technique?: Technique;
+  /** The module named by a free-text line that says not to write for it. */
+  excludes?: string;
 };
 export type ScopeModule = { name: string; refs: string[] };
 export type ParsedRules = {

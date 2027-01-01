@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { generatePayload } from "../../src/modules/test-generation/application/payloads.ts";
+import {
+  extractPayload,
+  generatePayload,
+} from "../../src/modules/test-generation/application/payloads.ts";
 import { splitOversized } from "../../src/modules/test-generation/domain/batches.ts";
 import type { StoredRun } from "../../src/modules/test-generation/ports/store.ts";
 
@@ -91,4 +94,31 @@ test("chia lô quá dài thì mã rule đi theo cả hai nửa", () => {
     splitOversized([["YC-001", "rule:R1"]], () => false).oversized,
     [["YC-001", "rule:R1"]],
   );
+});
+
+test("yêu cầu người dùng bật lại thì không dặn AI bỏ module của nó", () => {
+  const left = {
+    ...run,
+    rules: { ...run.rules, items: [], excludedModules: [] },
+  };
+  const items = [
+    { id: "NT-01", kind: "exclusion" as const, text: "Báo cáo" },
+    { id: "NT-02", kind: "exclusion" as const, text: "Thống kê" },
+  ];
+  const chosen = {
+    ...left,
+    rules: { ...left.rules, items },
+    segments: [
+      { ref: "S001", label: "Báo cáo", text: "x", hiddenText: "" },
+      { ref: "S002", label: "Mượn sách", text: "x", hiddenText: "" },
+    ],
+    requirements: [{ ...run.requirements[0]!, module: "Báo cáo" }],
+    cases: [],
+  } as unknown as StoredRun;
+  assert.deepEqual(generatePayload(chosen, ["YC-001"]).excluded, ["Thống kê"]);
+  assert.deepEqual(extractPayload(chosen, ["S002"]).excluded, [
+    "Báo cáo",
+    "Thống kê",
+  ]);
+  assert.deepEqual(extractPayload(chosen, ["S001"]).excluded, ["Thống kê"]);
 });

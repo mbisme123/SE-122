@@ -216,13 +216,43 @@ const covers = (module: ScopeModule, label: string) =>
     ? module.refs.some((ref) => mentions(label, ref))
     : names(label, module.name);
 
+/** A code segment is labelled "folder/file.ts:first-last". */
+const CODE_LABEL = /:\d+-\d+$/;
+
+/**
+ * The words of each code path, so that "bao_cao/thong-ke.ts" can be found by
+ * the name "báo cáo thống kê". A first folder all files share is left out: it
+ * names the project.
+ */
+function pathWords(segments: readonly Segment[]) {
+  const paths = segments
+    .map((s) => s.label)
+    .filter((label) => CODE_LABEL.test(label))
+    .map((label) => label.replace(CODE_LABEL, ""));
+  const first = paths[0]?.slice(0, paths[0].indexOf("/") + 1) ?? "";
+  const shared = paths.every((path) => path.startsWith(first)) ? first : "";
+  return (label: string) =>
+    CODE_LABEL.test(label)
+      ? label
+          .replace(CODE_LABEL, "")
+          .slice(shared.length)
+          .replace(/(?<=[\p{Ll}\d])(?=\p{Lu})/gu, " ")
+          .replace(/[_\-./\\]+/g, " ")
+      : "";
+}
+
 export function matchScope(segments: readonly Segment[], rules: ParsedRules) {
   const exclusions = rules.excludedModules.map((text) => ({
     text,
     module: moduleOf(text),
   }));
+  const inPath = pathWords(segments);
+  // Only for what is left out: a name too wide here costs one tick to undo.
+  const leaves = (module: ScopeModule, label: string) =>
+    covers(module, label) ||
+    (!module.refs.length && names(inPath(label), module.name));
   const excluded = segments
-    .filter((s) => exclusions.some((item) => covers(item.module, s.label)))
+    .filter((s) => exclusions.some((item) => leaves(item.module, s.label)))
     .map((s) => s.ref);
   const out = new Set(excluded);
   const matched = segments.filter((s) =>
@@ -244,7 +274,7 @@ export function matchScope(segments: readonly Segment[], rules: ParsedRules) {
       )
       .map((module) => module.name),
     unmatchedExclusions: exclusions
-      .filter((item) => !segments.some((s) => covers(item.module, s.label)))
+      .filter((item) => !segments.some((s) => leaves(item.module, s.label)))
       .map((item) => item.text),
   };
 }

@@ -33,6 +33,43 @@ const HEADING = /^\s{0,3}#{1,6}\s+(.*)$/;
 const BULLET = /^\s*(?:[-*+•]|\d{1,3}[.)])\s+/;
 const REFERENCE = /^(?:\p{L}{1,8}-\d+|\d+(?:\.\d+)+)$/u;
 
+/**
+ * A line outside the exclusion section that says not to write for a module:
+ * a refusal, then "phần", "module" or "chức năng", then its name.
+ */
+const LEAVE_OUT =
+  /^(?:(?:(?:xin |vui lòng )?(?:không|đừng|chưa|khỏi)(?: cần| phải)? (?:(?:viết|kiểm thử|test)(?: (?:test ?case|ca kiểm thử|ca test|ca))?(?: (?:cho|về))?|tạo (?:test ?case|ca kiểm thử|ca test|ca) (?:cho|về)))|bỏ qua|loại trừ) (?:phần|module|chức năng|phân hệ) (.+)$/iu;
+/** With one of these words the rest of the line is not simply a name. */
+const NOT_A_NAME = new Set(
+  (
+    "khi nếu mà trừ nhưng này đó đấy kia nào còn trên dưới sau trước mỗi " +
+    "các những mọi tất không chỉ có bị quá ít nhiều hơn của trong ngoài " +
+    "gì test ca trăm bằng theo như thành vào"
+  ).split(" "),
+);
+/** Parts of a test case or of a document, which writing rules speak of. */
+const FIELDS =
+  /^(?:(?:ghi chú|kết quả mong đợi|điều kiện trước|dữ liệu thử|dữ liệu test|tên test|mã test|tiêu đề|(?:các )?bước|trích dẫn|mô tả|giải thích|giới thiệu|mở đầu|tóm tắt|kết luận)(?!\p{L}).*|kết quả|điều kiện|dữ liệu|tên|mã|quote)$/iu;
+/** A reason or a note after the name that narrows what is left out. */
+const EXCEPT = /(?<!\p{L})(?:trừ|chỉ|khi|nếu|nhưng|ngoại)(?!\p{L})/iu;
+
+/** The module a free-text line leaves out; null when it is not clearly one. */
+function leftOut(text: string): string | null {
+  const line = text.normalize("NFC").replace(/[*`]/g, "").trim();
+  const said = LEAVE_OUT.exec(line)?.[1];
+  const tail = /(?:,? vì | \()[^]*$/u.exec(said ?? "")?.[0] ?? "";
+  if (EXCEPT.test(tail)) return null;
+  const name = said
+    ?.slice(0, said.length - tail.length)
+    .replace(/[.;!\s]+$/u, "")
+    .replace(/ (?:nhé|nha|nhá|ạ|nữa)$/iu, "");
+  if (!name || /[,;:.!?"“”]/u.test(name) || FIELDS.test(name)) return null;
+  const words = name.toLowerCase().split(/\s+/u);
+  return words.length <= 6 && !words.some((word) => NOT_A_NAME.has(word))
+    ? name
+    : null;
+}
+
 function sectionKind(heading: string): RuleKind {
   const title = plain(heading);
   if (/module|pham vi|scope/.test(title))
@@ -109,13 +146,21 @@ export function parseRulesFile(text: string): ParsedRules {
 
   const counts = new Map<RuleKind, number>();
   const hasTechniqueSection = raw.some((item) => item.kind === "technique");
-  for (const item of raw) {
+  for (const line of raw) {
+    const excludes =
+      line.kind === "exclusion" || line.kind === "technique"
+        ? null
+        : leftOut(line.text);
+    const item = excludes
+      ? { kind: "exclusion" as const, text: line.text }
+      : line;
     const number = (counts.get(item.kind) ?? 0) + 1;
     counts.set(item.kind, number);
     const entry: RuleItem = {
       id: `${PREFIX[item.kind]}-${String(number).padStart(2, "0")}`,
       kind: item.kind,
       text: item.text,
+      ...(excludes ? { excludes } : {}),
     };
     const named = namedTechniques(item, hasTechniqueSection);
     if (item.kind === "technique" && named[0]) entry.technique = named[0];
@@ -161,7 +206,7 @@ function derive(items: readonly RuleItem[]) {
       .map((item) => scopeModule(item.text)),
     excludedModules: items
       .filter((item) => item.kind === "exclusion")
-      .map((item) => item.text),
+      .map((item) => item.excludes ?? item.text),
   };
 }
 
@@ -174,9 +219,33 @@ export function effectiveRules(
   return { ...rules, items, ...derive(items) };
 }
 
-/** Whether a requirement's module is one the rules say not to write for. */
+/** A module name without "Module" or "Chức năng" in front, "và" or signs. */
+const moduleKey = (name: string) =>
+  plain(
+    name
+      .normalize("NFC")
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim()
+      .replace(/^(?:(?:module|phần|chức năng|phân hệ) )+/u, "")
+      .replace(/ và(?= )/gu, ""),
+  );
+
+/**
+ * Whether a requirement's module is one the rules say not to write for. The
+ * model may name it a little differently: a longer name counts when it begins
+ * with an excluded name of three words or more.
+ */
 export const isExcludedModule = (excluded: readonly string[], module: string) =>
-  excluded.some((name) => plain(name) === plain(module));
+  excluded.some((name) => {
+    if (plain(name) === plain(module)) return true;
+    const [wanted, said] = [moduleKey(name), moduleKey(module)];
+    return (
+      !!wanted &&
+      (said === wanted ||
+        (wanted.split(" ").length >= 3 && said.startsWith(`${wanted} `)))
+    );
+  });
 
 /** An exclusion line may name section codes like a scope line does. */
 export const moduleOf = (text: string) => scopeModule(text);

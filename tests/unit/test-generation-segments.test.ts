@@ -162,3 +162,22 @@ test("dòng tiêu đề xấu rất dài vẫn đọc xong ngay", () => {
   assert.ok(ms < 500, `${ms.toFixed(0)} ms`);
   assert.equal(read!.headingLevel, 1);
 });
+
+test("dòng bỏ module bỏ chọn tệp mã nguồn theo đường dẫn", () => {
+  const segments = [
+    seg("du-an/src/bao_cao/thong-ke.ts:1-5", "S001"),
+    seg("du-an/src/muon/muon-sach.ts:1-17", "S002"),
+    seg("du-an/app/BaoCaoThongKe.java:1-9", "S003"),
+    seg("du-an/src/bao-cao.thong-ke/index.ts:1-2", "S004"),
+  ];
+  const left = (line: string) =>
+    matchScope(segments, parseRulesFile(line)).excluded;
+  assert.deepEqual(left("Không viết cho phần báo cáo thống kê"), [
+    "S001",
+    "S003",
+    "S004",
+  ]);
+  assert.deepEqual(left("## Module không viết\n- Mượn sách"), ["S002"]);
+  // The folder every file is in names the project, not one module.
+  assert.deepEqual(left("Không viết cho phần dự án"), []);
+});

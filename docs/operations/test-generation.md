@@ -54,6 +54,14 @@ Mỗi tệp mã được chia đoạn riêng, nhãn dạng `đường/dẫn.ts:1
 - Khi cần quá 30 lượt tách thì không chọn sẵn đoạn nào: chọn theo thư mục.
 - Tên thư mục, tên tệp được gửi tới AI cùng nội dung. Giá trị bí mật trong nội dung và trong tên đường dẫn được che (hai tên khác nhau vẫn khác nhau sau khi che), cũng không bắt được hết.
 
+### Bỏ một phần không viết
+
+Ghi tên phần dưới mục `## Module không viết` là chắc nhất. Ngoài mục đó (kể cả file rules không có tiêu đề), một dòng chỉ được hiểu là bỏ phần khi có đủ: lời từ chối ("Không viết", "Không viết test case cho", "Không kiểm thử", "Bỏ qua", "Loại trừ"), chữ "phần", "module", "chức năng" hoặc "phân hệ", rồi một tên ngắn, ví dụ "Không viết cho phần báo cáo thống kê". Không chắc thì dòng được giữ làm quy tắc chung: tên quá 6 chữ, có dấu phẩy (kể cả danh sách nhiều phần), có điều kiện ("khi", "của", "ngoài"…) hoặc nói về ô của test case ("phần ghi chú"). Xem dòng "Không viết: …" ở mục "Rules đã hiểu" trước khi tách.
+
+- Đoạn có tiêu đề chứa tên đó, hoặc tệp mã có đường dẫn chứa tên đó (`src/bao_cao/thong-ke.ts`), được bỏ chọn sẵn; yêu cầu được AI xếp vào module đó cũng vậy. Tên module AI đặt hơi khác ("Báo cáo và thống kê", "Báo cáo thống kê lượt mượn") vẫn nhận; tên ngắn hơn ("Thống kê") thì không.
+- Đánh dấu lại đoạn hoặc yêu cầu là người dùng quyết định: lượt gọi đó không còn dặn AI bỏ phần này.
+- Lượt đã tải lên trước khi có quy tắc này giữ cách hiểu cũ; tải lại file để áp dụng.
+
 ## 3. Chi phí
 
 Giá ghi ngày 26/11/2026: 0,24 USD mỗi triệu token vào, 0,90 USD mỗi triệu token ra. **Chưa được xác nhận lại.**
