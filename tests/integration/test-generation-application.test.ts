@@ -784,3 +784,86 @@ test("lượt sinh được gửi kèm câu trích đã kiểm của từng yêu
   for (const { quote, source } of sent)
     assert.ok(quote && source.includes(quote), quote);
 });
+
+/** A requirement left without a case, then one retry batch held while it runs. */
+async function passedOver() {
+  const skip = { on: true };
+  const gate: { wait?: Promise<void>; entered?: () => void } = {};
+  const fake = createFakeAi();
+  const deps = services({
+    ...fake,
+    async generate(payload) {
+      gate.entered?.();
+      await gate.wait;
+      const answer = await fake.generate(payload);
+      return skip.on
+        ? {
+            ...answer,
+            items: answer.items.filter(
+              (item) => item.requirementId !== "YC-001",
+            ),
+          }
+        : answer;
+    },
+  });
+  const reviewing = await extract(deps, srs, rulesOf("rules-thu-vien.md"));
+  await startGeneration(
+    actors.teacher,
+    reviewing.id,
+    { expectedRevision: reviewing.progress.revision },
+    deps,
+  );
+  await drive(reviewing.id, deps);
+  skip.on = false;
+  return { deps, gate, id: reviewing.id };
+}
+
+const retry = async (id: string, deps: TestGenerationDeps) =>
+  retryFailed(
+    actors.teacher,
+    id,
+    {
+      expectedRevision: (await getRun(actors.teacher, id, deps)).progress
+        .revision,
+    },
+    deps,
+  );
+
+test("đang có lô sinh lại chạy thì không xếp lại cùng yêu cầu", async () => {
+  const { deps, gate, id } = await passedOver();
+  const before = (await getRun(actors.teacher, id, deps)).progress;
+  await retry(id, deps);
+  let release!: () => void;
+  gate.wait = new Promise<void>((resolve) => (release = resolve));
+  const entered = new Promise<void>((resolve) => (gate.entered = resolve));
+  const running = runStep(actors.teacher, id, deps);
+  await entered;
+  await assert.rejects(retry(id, deps), { code: "INVALID_STATE" });
+  release();
+  await running;
+  await drive(id, deps);
+  const run = await getRun(actors.teacher, id, deps);
+  assert.equal(run.status, "completed");
+  assert.equal(run.progress.totalBatches, before.totalBatches + 1);
+  assert.equal(run.progress.callsUsed, before.callsUsed + 1);
+});
+
+test("lô trùng yêu cầu còn sót lại không làm lượt chạy kẹt", async () => {
+  const { deps, id } = await passedOver();
+  await retry(id, deps);
+  // Queued twice, as an earlier version could leave it.
+  await admin.query(
+    `INSERT INTO public.testgen_batches (run_id, stage, position, items, status)
+     SELECT run_id, stage, position + 1, items, status FROM public.testgen_batches
+     WHERE run_id = $1 AND stage = 'generate' AND status = 'pending'`,
+    [id],
+  );
+  await drive(id, deps);
+  const run = await getRun(actors.teacher, id, deps);
+  assert.equal(run.status, "completed");
+  assert.deepEqual(run.coverage.uncovered, []);
+  assert.equal(
+    new Set(run.cases.map((c) => c.requirementCode)).size,
+    run.cases.length,
+  );
+});

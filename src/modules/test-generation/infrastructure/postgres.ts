@@ -487,8 +487,22 @@ export function createPostgresTestGenerationStore(
           );
         }
 
+        // A requirement asked for twice keeps the first answer; inserting the
+        // second would leave the batch unsaved and the run stuck.
+        const written = new Set(
+          (
+            await client.query<{ requirement_code: string }>(
+              "SELECT DISTINCT requirement_code FROM public.testgen_cases WHERE run_id = $1",
+              [batch.runId],
+            )
+          ).rows.map((row) => row.requirement_code),
+        );
         const positions = new Map<string, number>();
         for (const item of outcome.cases) {
+          if (written.has(item.requirementCode)) {
+            rejected.duplicate = (rejected.duplicate ?? 0) + 1;
+            continue;
+          }
           const index = positions.get(item.requirementCode) ?? 0;
           positions.set(item.requirementCode, index + 1);
           await client.query(
@@ -581,7 +595,7 @@ export function createPostgresTestGenerationStore(
                    AND EXISTS (SELECT 1 FROM public.testgen_batches b
                      WHERE b.run_id = $1 AND b.stage = 'generate' AND b.status = 'done' AND b.items ? r.code)
                    AND NOT EXISTS (SELECT 1 FROM public.testgen_batches b
-                     WHERE b.run_id = $1 AND b.stage = 'generate' AND b.status IN ('pending','failed') AND b.items ? r.code)
+                     WHERE b.run_id = $1 AND b.stage = 'generate' AND b.status IN ('pending','running','failed') AND b.items ? r.code)
                    AND NOT EXISTS (SELECT 1 FROM public.testgen_cases c
                      WHERE c.run_id = $1 AND c.requirement_code = r.code)
                  ORDER BY r.position`,
