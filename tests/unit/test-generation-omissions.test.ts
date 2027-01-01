@@ -85,3 +85,91 @@ test("an empty first cell of a table row is not shown", () => {
 test("a part without any requirement is left to the other report", () => {
   assert.deepEqual(omissions([part(FINE)], []), []);
 });
+
+const page = (text: string) => ({ ...part(text), page: 1 });
+const sentences = (text: string, said: string, pdf = true) =>
+  omissions([pdf ? page(text) : part(text)], [need(said)]).map(
+    (item) => item.sentence,
+  );
+const SIGN_OUT = "Đăng xuất thì xóa phiên, mã cũ không dùng lại được.";
+
+test("who acts, what starts it and a plain precondition are not behaviour", () => {
+  assert.deepEqual(
+    sentences(
+      [
+        "Tác nhân Học sinh, giáo viên, cán bộ.",
+        "Kích hoạt Chọn “Đăng xuất” ở trang Tài khoản.",
+        "Tiền điều kiện Có phiên cần kết thúc.",
+        "Tiền điều kiện Bạn đọc đã đăng nhập.",
+        "Hình 6. Biểu đồ hoạt động UC‑02 Đăng xuất",
+        "Actor | Reader, librarian and system admin.",
+        SIGN_OUT,
+      ].join("\n"),
+      SIGN_OUT,
+    ),
+    [],
+  );
+});
+
+test("a limit behind a label is still reported", () => {
+  for (const row of [
+    "Tiền điều kiện Mượn dưới 5 cuốn",
+    "Tiền điều kiện: thẻ thư viện còn hạn và không nợ sách.",
+    "Tác nhân Chỉ thủ thư được phân công quầy mượn.",
+    "Tiền điều kiện Có quyền sửa hồ sơ bạn đọc.",
+    "Tiền điều kiện Phiếu mượn ở trạng thái đã duyệt.",
+    "Tiền điều kiện Thẻ thư viện đang hoạt động bình thường.",
+    "Kích hoạt Mỗi ngày lúc 23 giờ, máy chủ gửi thư nhắc.",
+    "Hình 2. Mức phạt 2000 đồng mỗi ngày trễ hạn.",
+  ])
+    assert.deepEqual(sentences(`${row}\n${SIGN_OUT}`, SIGN_OUT), [row], row);
+  // A verb that opens a sentence is not a label.
+  const verb = "Kích hoạt thẻ mới gửi thư xác nhận cho bạn đọc.";
+  assert.deepEqual(sentences(`${verb}\n${SIGN_OUT}`, SIGN_OUT), [verb]);
+});
+
+test("a sentence cut by the printed lines of a PDF is read whole", () => {
+  const text = `${SIGN_OUT} Phiên đăng nhập tại\nKeycloak và ở máy chủ của nhà trường vẫn còn hiệu lực trong\nsuốt một ngày.`;
+  assert.deepEqual(sentences(text, SIGN_OUT), [
+    "Phiên đăng nhập tại Keycloak và ở máy chủ của nhà trường vẫn còn hiệu lực trong suốt một ngày.",
+  ]);
+  assert.deepEqual(
+    sentences(
+      "Không xác nhận được thì báo lỗi, không báo\nthành công.",
+      "Không xác nhận được thì báo lỗi, không báo thành công.",
+    ),
+    [],
+  );
+});
+
+test("short table rows of a PDF are not run together", () => {
+  const rows = [
+    "chat lưu hội thoại và trích dẫn nguồn",
+    "tickets giữ phiếu tư vấn và phản hồi",
+  ];
+  const wide =
+    "Đăng xuất thì xóa phiên, mã cũ không dùng lại được ở mọi màn hình của ứng dụng.";
+  assert.deepEqual(sentences([wide, ...rows].join("\n"), wide), rows);
+  // A line that names its own rule is a new one, wherever the last one ended.
+  const rules = [
+    "POL-08 Gửi phiếu cần đúng người xác nhận trên đúng nội dung đang hiện tại",
+    "POL-09 Bạn đọc chỉ xem phiếu của mình, thủ thư xem phiếu được giao xử lý",
+  ];
+  assert.deepEqual(sentences(rules.join("\n"), wide), rules);
+  // A narrow cell that ends on "của" goes on.
+  assert.deepEqual(
+    sentences(`${wide}\nLịch sử mượn và phiếu phạt của\nriêng bạn đọc.`, wide),
+    ["Lịch sử mượn và phiếu phạt của riêng bạn đọc."],
+  );
+});
+
+test("separate items are not run together", () => {
+  const items = [
+    "mật khẩu mới ghi vào nhật ký kiểm toán",
+    "thư nhắc gửi cho phụ huynh học sinh",
+  ];
+  // Only a PDF breaks lines where the page ends them.
+  assert.deepEqual(sentences(items.join("\n"), SIGN_OUT, false), items);
+  const listed = items.map((item) => `– ${item}`);
+  assert.deepEqual(sentences(listed.join("\n"), SIGN_OUT), listed);
+});
