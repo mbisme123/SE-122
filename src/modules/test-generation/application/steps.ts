@@ -151,8 +151,10 @@ async function execute(
       rejected: result.rejected,
       requirements: result.accepted.map((item) => ({
         ...item,
+        // "Khác" is outside the scope only when the rules list modules; with
+        // no list it is just a name the model chose.
         selected:
-          item.module !== OTHER_MODULE &&
+          !(payload.modules.length && item.module === OTHER_MODULE) &&
           !isExcludedModule(payload.excluded, item.module, payload.modules),
       })),
       cases: [],

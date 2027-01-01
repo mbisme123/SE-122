@@ -1460,3 +1460,57 @@ test("dòng thiếu chữ phần chỉ áp dụng khi tài liệu có tên, khô
   assert.deepEqual(warned(held), []);
   assert.ok(!held.warnings.some((w) => w.includes("Cách ly thử")));
 });
+
+const THREE_RULES = [
+  "Mỗi bạn đọc mượn tối đa 5 cuốn sách.",
+  "Mỗi lần gia hạn thêm đúng 7 ngày.",
+  "Báo cáo thống kê đếm số lượt mượn theo tháng.",
+];
+/** Puts the three sentences of one part under the module names given. */
+const naming = (modules: readonly string[]) =>
+  services({
+    ...createFakeAi(),
+    extract: async (payload) => ({
+      inputTokens: 1,
+      outputTokens: 1,
+      modelId: "fake",
+      items: THREE_RULES.map((sentence, i) => ({
+        segmentId: payload.segments[0]!.segmentId,
+        module: modules[i]!,
+        statement: sentence,
+        quote: sentence,
+      })),
+    }),
+  });
+const ticked = (run: {
+  requirements: { module: string; selected: boolean }[];
+}) => run.requirements.map((r) => [r.module, r.selected]);
+const oneSource = `# Mượn sách\n\n${THREE_RULES.join("\n")}\n`;
+
+test("rules không liệt kê module thì Khác chỉ là một cái tên, được chọn sẵn", async () => {
+  const deps = naming(["Khác", "Gia hạn", "Báo cáo thống kê"]);
+  const reviewing = await extract(
+    deps,
+    oneSource,
+    "- Hộp đen\n- Không viết cho phần báo cáo thống kê\n",
+  );
+  assert.deepEqual(ticked(reviewing), [
+    ["Khác", true],
+    ["Gia hạn", true],
+    ["Báo cáo thống kê", false],
+  ]);
+});
+
+test("rules có liệt kê module thì yêu cầu ngoài các module đó không được chọn sẵn", async () => {
+  const deps = naming(["Mượn sách", "Gia hạn", "Báo cáo thống kê"]);
+  const reviewing = await extract(
+    deps,
+    oneSource,
+    "## Module cần viết\n- Mượn sách\n- Báo cáo thống kê\n\n## Module không viết\n- Báo cáo thống kê\n\n## Kỹ thuật\n- Hộp đen\n",
+  );
+  assert.deepEqual(ticked(reviewing), [
+    ["Mượn sách", true],
+    ["Khác", false],
+    ["Báo cáo thống kê", false],
+  ]);
+});
