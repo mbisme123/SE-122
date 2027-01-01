@@ -127,13 +127,13 @@ test("quy tắc dùng chung nói về module bị loại thì không được ch
     excludedModule: "hỏi đáp quy định",
   };
   const excluded = ["Hỏi đáp quy định"];
-  const module = (item: typeof one) =>
+  const shownAs = (item: typeof one) =>
     acceptRequirements([item], segments, ["Mượn sách"], "B3", excluded)
       .accepted[0]!.module;
   // Shown under the excluded name, which the run leaves unselected.
-  assert.equal(module(one), "Hỏi đáp quy định");
-  assert.equal(module({ ...one, excludedModule: "" }), "Mượn sách");
-  assert.equal(module({ ...one, excludedModule: "Bịa ra" }), "Mượn sách");
+  assert.equal(shownAs(one), "Hỏi đáp quy định");
+  assert.equal(shownAs({ ...one, excludedModule: "" }), "Mượn sách");
+  assert.equal(shownAs({ ...one, excludedModule: "Bịa ra" }), "Mượn sách");
 });
 
 test("AI nói thuộc module bị loại mà câu không nhắc tới thì vẫn giữ", () => {
