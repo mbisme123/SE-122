@@ -1467,21 +1467,31 @@ const THREE_RULES = [
   "Báo cáo thống kê đếm số lượt mượn theo tháng.",
 ];
 /** Puts the three sentences of one part under the module names given. */
-const naming = (modules: readonly string[]) =>
-  services({
-    ...createFakeAi(),
-    extract: async (payload) => ({
-      inputTokens: 1,
-      outputTokens: 1,
-      modelId: "fake",
-      items: THREE_RULES.map((sentence, i) => ({
-        segmentId: payload.segments[0]!.segmentId,
-        module: modules[i]!,
-        statement: sentence,
-        quote: sentence,
-      })),
-    }),
-  });
+const naming = (
+  modules: readonly string[],
+  overrides: Partial<TestGenerationDeps> = {},
+  asked: string[][] = [],
+) =>
+  services(
+    {
+      ...createFakeAi(),
+      extract: async (payload) => {
+        asked.push([...payload.modules]);
+        return {
+          inputTokens: 1,
+          outputTokens: 1,
+          modelId: "fake",
+          items: THREE_RULES.map((sentence, i) => ({
+            segmentId: payload.segments[0]!.segmentId,
+            module: modules[i]!,
+            statement: sentence,
+            quote: sentence,
+          })),
+        };
+      },
+    },
+    overrides,
+  );
 const ticked = (run: {
   requirements: { module: string; selected: boolean }[];
 }) => run.requirements.map((r) => [r.module, r.selected]);
@@ -1512,5 +1522,35 @@ test("rules có liệt kê module thì yêu cầu ngoài các module đó không
     ["Mượn sách", true],
     ["Khác", false],
     ["Báo cáo thống kê", false],
+  ]);
+});
+
+test("mọi dòng phạm vi bị cách ly thì Khác vẫn không được chọn sẵn", async () => {
+  const asked: string[][] = [];
+  const deps = naming(
+    ["Khác", "Gia hạn", "Mượn sách"],
+    {
+      guard: (profile) => ({
+        ...createTestGenerationGuard(profile),
+        // Only the scope line; the document's part has more text than this.
+        quarantine: (items) =>
+          items
+            .filter((item) => item.text === "Mượn sách")
+            .map((item) => item.id),
+      }),
+    },
+    asked,
+  );
+  const reviewing = await extract(
+    deps,
+    oneSource,
+    "## Module cần viết\n- Mượn sách\n\n## Kỹ thuật\n- Hộp đen\n",
+  );
+  assert.equal(reviewing.quarantinedRuleIds.length, 1);
+  assert.deepEqual(asked, [[]]);
+  assert.deepEqual(ticked(reviewing), [
+    ["Khác", false],
+    ["Gia hạn", true],
+    ["Mượn sách", true],
   ]);
 });
