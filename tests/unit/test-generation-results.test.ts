@@ -90,6 +90,21 @@ test("test case: loại mã lạ, thiếu trường, trùng, quá số và câu 
   assert.equal(b0.accepted[0]!.evidenceOk, false);
 });
 
+test("ca đã xóa không quay lại chỉ vì đổi tên", () => {
+  const made = acceptCases([base], context, "B3").accepted[0]!;
+  const renamed = { ...base, title: "Tên khác" };
+  const after = (removed: boolean) =>
+    acceptCases(
+      [renamed],
+      { ...context, existing: [{ ...made, removed }] },
+      "B3",
+    );
+  assert.deepEqual(after(true).rejected, { duplicate: 1 });
+  // Beside a case still shown, another name is another case.
+  assert.equal(after(false).accepted.length, 1);
+  assert.equal(made.ownNote, "");
+});
+
 test("số tính sai hoặc chép câu quy tắc thì giữ ca và cảnh báo ở ghi chú", () => {
   const rule =
     "Tổng kết môn = (miệng + 15 phút + 3 × giữa kỳ + 5 × cuối kỳ) / 10, chỉ tính khi đủ bốn cột.";

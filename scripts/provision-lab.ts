@@ -141,7 +141,7 @@ export async function provisionLab(
       );
       await client.query(
         `GRANT UPDATE
-         (title, technique, preconditions, steps, test_data, expected, note, first_technique, edited_at, deleted_at)
+         (title, technique, preconditions, steps, test_data, expected, note, own_note, first_technique, edited_at, deleted_at)
          ON public.testgen_cases TO doan2_app`,
       );
       await client.query(

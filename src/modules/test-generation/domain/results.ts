@@ -43,7 +43,10 @@ export type AcceptedCase = {
   steps: string[];
   testData: string;
   expected: string;
+  /** What is shown: the person's or model's note, then the warnings. */
   note: string;
+  /** The note without the warnings. */
+  ownNote: string;
   quote: string;
   evidenceOk: boolean;
 };
@@ -163,7 +166,15 @@ export type CaseContext = {
   /** When set, a case must name one of these rules. */
   focus?: readonly string[];
   /** Cases already written, which must not be written twice. */
-  existing?: readonly AcceptedCase[];
+  existing?: readonly (Pick<
+    AcceptedCase,
+    | "requirementCode"
+    | "title"
+    | "preconditions"
+    | "testData"
+    | "expected"
+    | "steps"
+  > & { removed?: boolean })[];
 };
 
 /** Pairs of words in a name that are common in any requirement. */
@@ -233,9 +244,8 @@ export function caseWarnings(item: {
 }
 
 /** Two cases are the same when a tester would do and see the same. */
-const caseKey = (item: {
+const caseContent = (item: {
   requirement: string;
-  title: string;
   preconditions: string;
   testData: string;
   expected: string;
@@ -243,7 +253,6 @@ const caseKey = (item: {
 }) =>
   [
     item.requirement,
-    item.title,
     tidy(item.preconditions),
     item.testData,
     item.expected,
@@ -251,6 +260,9 @@ const caseKey = (item: {
   ]
     .map(plain)
     .join("\n");
+
+const caseKey = (item: Parameters<typeof caseContent>[0] & { title: string }) =>
+  `${plain(item.title)}\n${caseContent(item)}`;
 
 export function acceptCases(
   raw: readonly RawCase[],
@@ -263,10 +275,14 @@ export function acceptCases(
   const texts = new Map(context.segments.map((item) => [item.ref, item.text]));
   const rules = new Set(context.ruleIds);
   const counts = new Map<string, number>();
-  const seen = new Set<string>(
-    (context.existing ?? []).map((item) =>
-      caseKey({ ...item, requirement: item.requirementCode }),
-    ),
+  const existing = (context.existing ?? []).map((item) => ({
+    ...item,
+    requirement: item.requirementCode,
+  }));
+  const seen = new Set<string>(existing.map(caseKey));
+  // A deleted case does not come back just because it is named differently.
+  const deleted = new Set<string>(
+    existing.filter((item) => item.removed).map(caseContent),
   );
   const accepted: AcceptedCase[] = [];
   const rejected: Rejected = {};
@@ -284,14 +300,15 @@ export function acceptCases(
       .map((step) => fit(step, 1000, "các bước", cuts));
     const expected = fit(item.expected, 2000, "kết quả mong đợi", cuts);
     const testData = fit(item.testData, 2000, "dữ liệu thử", cuts);
-    const key = caseKey({
+    const written = {
       requirement: item.requirementId,
       title,
       preconditions: item.preconditions,
       testData,
       expected,
       steps,
-    });
+    };
+    const key = caseKey(written);
     const count = counts.get(item.requirementId) ?? 0;
     if (segmentRef === undefined) reject("unknown_requirement");
     else if (!technique) reject("unknown_technique");
@@ -303,7 +320,8 @@ export function acceptCases(
       reject("off_focus");
     else if (!title || !steps.length || !expected || isPlaceholder(expected))
       reject("missing_field");
-    else if (seen.has(key)) reject("duplicate");
+    else if (seen.has(key) || deleted.has(caseContent(written)))
+      reject("duplicate");
     else if (count >= context.maxCasesPerRequirement) reject("over_limit");
     else {
       const quote = cutText(tidy(item.quote), 1000);
@@ -353,6 +371,7 @@ export function acceptCases(
         testData,
         expected,
         note: [note, ...lost].filter(Boolean).join("\n"),
+        ownNote: note,
         quote,
         evidenceOk,
       });

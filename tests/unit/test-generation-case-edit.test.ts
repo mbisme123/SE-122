@@ -28,13 +28,6 @@ test("cảnh báo được tính lại theo đúng nội dung người dùng s�
     edit({ note: "Phép tính: (8+7+3*8+5*9)/10 = 8,6" }).note,
     /\nCần kiểm tra lại số: phép tính ghi 8,6, đúng là 8,4\.$/,
   );
-  // The warning written before goes away once the sum is right.
-  assert.equal(
-    edit({
-      note: `${fields.note}\nCần kiểm tra lại số: phép tính ghi 8,6, đúng là 8,4.\nĐã cắt bớt vì quá dài: tên.`,
-    }).note,
-    fields.note,
-  );
   assert.match(
     edit({ expected: context.ruleTexts[0]!, note: "" }).note,
     /chép nguyên câu quy tắc/,
@@ -51,6 +44,21 @@ test("ghi chú riêng của người dùng không bị coi là cảnh báo", () 
   assert.equal(
     ownNote(`${mine}\nCần xem lại: kết quả mong đợi trùng tên test case.`),
     mine,
+  );
+});
+
+test("người dùng gõ câu giống cảnh báo thì vẫn được giữ", () => {
+  const mine =
+    "Cần xem lại: kết quả mong đợi trùng tên test case.\nĐã bỏ 2 bước sau bước 30.";
+  const kept = edit({ note: mine, expected: "Hiện tổng kết" });
+  assert.equal(kept.note, mine);
+  assert.equal(kept.ownNote, mine);
+  // The program's own warnings are worked out again and come after.
+  const warned = edit({ note: "Hỏi lại.", expected: fields.title });
+  assert.equal(warned.ownNote, "Hỏi lại.");
+  assert.equal(
+    warned.note,
+    "Hỏi lại.\nCần xem lại: kết quả mong đợi trùng tên test case.",
   );
 });
 
@@ -78,6 +86,11 @@ test("trống, quá dài hoặc kỹ thuật ngoài rules thì từ chối", () 
     { steps: Array<string>(31).fill("x") },
     { steps: ["a".repeat(1001)] },
     { technique: "use_case" },
+    // Too long as typed, though hiding the key would make it short.
+    { title: `sk-${"a".repeat(400)}` },
+    { testData: `sk-${"a".repeat(3000)}` },
+    { note: `sk-${"a".repeat(4000)}` },
+    { steps: [`sk-${"a".repeat(1500)}`] },
   ])
     assert.throws(() => edit(change), { code: "INVALID_INPUT" });
 });

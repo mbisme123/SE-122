@@ -14,7 +14,7 @@ Kết quả là **bản nháp do AI soạn, phải có người đọc lại**. 
 | `DOAN2_TESTGEN_DAILY_CALLS` | Trần lượt gọi mỗi ngày, tối đa 300 |
 | `DOAN2_TESTGEN_TOTAL_CALLS` | Trần tổng số lượt trong một cơ sở dữ liệu, qua mọi ngày; bỏ trống là không giới hạn; `0` là không gọi AI |
 
-Giá trị giới hạn sai thì máy chủ dừng ngay khi khởi động. Cơ sở dữ liệu cần migration `025-test-generation` và `026-test-case-edits` (`npm run db:provision` cho lab).
+Giá trị giới hạn sai thì máy chủ dừng ngay khi khởi động. Cơ sở dữ liệu cần migration `025-test-generation`, `026-test-case-edits` và `027-test-case-own-note` (`npm run db:provision` cho lab).
 
 ## 2. Giới hạn
 
@@ -56,7 +56,7 @@ Số đo thật: trung bình khoảng 0,003 USD một lượt; lượt đắt nh
    - Sửa được tên, điều kiện trước, các bước (mỗi dòng một bước), dữ liệu, kết quả mong đợi, ghi chú và kỹ thuật trong danh sách rules cho phép. Mã, yêu cầu và câu trích giữ nguyên. Khóa và mật khẩu quen thuộc gõ vào được che như phần duyệt yêu cầu.
    - Ca đã sửa mang dấu "Người dùng đã sửa" trên trang và ở cột "Chỉnh sửa" của Excel. Cảnh báo phép tính và độ phủ được tính lại. Muốn cảnh báo phép tính tính theo phép tính của mình, ghi một dòng bắt đầu bằng "Phép tính:" trong ghi chú.
    - Xóa có hỏi lại và không khôi phục được. Mã các ca khác không đổi. Yêu cầu không còn ca nào hiện là "người dùng đã xóa"; "Sinh lại" không viết lại cho yêu cầu đó.
-   - "Sinh bổ sung" không ghi đè ca đã sửa và không nhận ca giống hệt ca đang lưu hoặc đã xóa. Nhưng nó vẫn có thể thêm một ca **gần giống** ca bạn đã xóa, hoặc giống bản AI viết trước khi bạn sửa: đọc lại các ca mới.
+   - "Sinh bổ sung" không ghi đè ca đã sửa và không nhận ca giống hệt ca đang lưu, hoặc trùng điều kiện trước, các bước, dữ liệu và kết quả với ca đã xóa dù đổi tên. Nhưng nó vẫn có thể thêm một ca **gần giống** ca bạn đã xóa, hoặc giống bản AI viết trước khi bạn sửa: đọc lại các ca mới.
 9. Tải Excel.
 
 Một lượt chạy đã dùng hết 60 lượt gọi thì không thử lại được; tạo lượt mới và chỉ chọn phần còn thiếu.
@@ -81,4 +81,4 @@ node mo-testgen.cjs --tong=120  # trần tổng số lượt trong database này
 node mo-testgen.cjs --tran=0.90 # trần tiền USD của bộ chặn chi phí
 ```
 
-Script dùng bản build của worktree (`npm run build` sau khi sửa mã), database riêng `doan2-testgen-real-pg` (cổng 55484, bản sao dữ liệu demo đã chạy migration 025 và 026) và Keycloak của lab. Đăng nhập bằng tài khoản `staff1` để thấy các lượt đã chạy sẵn.
+Script dùng bản build của worktree (`npm run build` sau khi sửa mã), database riêng `doan2-testgen-real-pg` (cổng 55484, bản sao dữ liệu demo đã chạy migration 025 đến 027) và Keycloak của lab. Đăng nhập bằng tài khoản `staff1` để thấy các lượt đã chạy sẵn.

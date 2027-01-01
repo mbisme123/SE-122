@@ -26,8 +26,10 @@ export type StoredRequirement = AcceptedRequirement & {
   selected: boolean;
   quarantined: boolean;
 };
-export type StoredCase = AcceptedCase & {
+export type StoredCase = Omit<AcceptedCase, "ownNote"> & {
   id: string;
+  /** null: written before the warnings were kept apart from the note. */
+  ownNote: string | null;
   /** 0 for the first generation; cases asked for later count up. */
   addedRound: number;
   /** The technique the code was numbered by, once a person changed it. */
@@ -171,6 +173,7 @@ export type TestGenerationStore = {
         | "testData"
         | "expected"
         | "note"
+        | "ownNote"
       >;
       now: Date;
     },

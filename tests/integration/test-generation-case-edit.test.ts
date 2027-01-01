@@ -238,6 +238,32 @@ test("sửa một ca: giữ mã và nguồn, đánh dấu, tính lại cảnh b�
   );
 });
 
+test("ghi chú giống cảnh báo được giữ, ca lưu trước đây vẫn đọc đúng", async () => {
+  const deps = services();
+  let run = await finished(deps);
+  const item = run.cases[0]!;
+  const mine = "Cần xem lại: kết quả mong đợi trùng tên test case.";
+  run = await save(run, item, { note: mine }, deps);
+  const read = async () =>
+    (await getRun(actors.teacher, run.id, deps)).cases.find(
+      (c) => c.id === item.id,
+    )!;
+  let saved = await read();
+  assert.equal(saved.note, mine);
+  assert.equal(saved.ownNote, mine);
+  assert.equal(saved.flagged, false);
+
+  // A row from before the note was kept apart holds its warnings in note.
+  await admin.query(
+    "UPDATE public.testgen_cases SET own_note = NULL, note = $2 WHERE id = $1",
+    [item.id, `Hỏi lại.\n${mine}`],
+  );
+  saved = await read();
+  assert.equal(saved.note, `Hỏi lại.\n${mine}`);
+  assert.equal(saved.ownNote, "Hỏi lại.");
+  assert.equal(saved.flagged, true);
+});
+
 test("xóa ca: mã ca khác giữ nguyên, độ phủ giảm, ghi người dùng đã xóa", async () => {
   const deps = services();
   let run = await finished(deps);

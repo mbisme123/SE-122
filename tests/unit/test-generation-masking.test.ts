@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { maskSecrets } from "../../src/modules/test-generation/public.ts";
+import { assertGrowsWithLength } from "../fixtures/testgen/growth.ts";
 
 // Every value here is made up for the test.
 const SECRET = "Zq7vT2mK9xLp";
@@ -95,13 +96,11 @@ test("che bí mật không bị treo ở cỡ file lớn nhất", () => {
     "x://y:",
     "<![CDATA[",
   ];
-  for (const unit of units) {
-    const text = unit.repeat(Math.ceil(250_000 / unit.length));
-    const started = Date.now();
-    for (const source of ["text", "code", "yaml"] as const)
-      maskSecrets(text, source);
-    assert.ok(Date.now() - started < 4000, unit);
-  }
+  for (const unit of units)
+    assertGrowsWithLength(unit, (text) => {
+      for (const source of ["text", "code", "yaml"] as const)
+        maskSecrets(text, source);
+    });
 });
 
 test("mã lỗi viết sau nhãn token là yêu cầu, không phải bí mật", () => {

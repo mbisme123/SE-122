@@ -6,6 +6,7 @@ import {
   maskSecrets,
   segmentCode,
 } from "../../src/modules/test-generation/public.ts";
+import { assertGrowsWithLength } from "../fixtures/testgen/growth.ts";
 
 const source = readFileSync("tests/fixtures/testgen/muon-sach.ts");
 const read = () =>
@@ -83,16 +84,12 @@ test("module chỉ đọc: không chạy tiến trình, không ghi file", () => 
   }
 });
 
-test(
-  "che bí mật không bị treo trên file viết bất thường",
-  { timeout: 5000 },
-  () => {
-    const started = Date.now();
-    maskSecrets("token".repeat(40000), "code");
-    maskSecrets("a".repeat(200000) + "=", "yaml");
-    maskSecrets(("secret" + " ".repeat(5000)).repeat(40), "code");
-    maskSecrets("a.".repeat(100000));
-    maskSecrets("eyJ-".repeat(50000));
-    assert.ok(Date.now() - started < 3000);
-  },
-);
+test("che bí mật không bị treo trên file viết bất thường", () => {
+  assertGrowsWithLength("token", (text) => maskSecrets(text, "code"));
+  assertGrowsWithLength("a", (text) => maskSecrets(`${text}=`, "yaml"));
+  assertGrowsWithLength("secret" + " ".repeat(5000), (text) =>
+    maskSecrets(text, "code"),
+  );
+  assertGrowsWithLength("a.", (text) => maskSecrets(text));
+  assertGrowsWithLength("eyJ-", (text) => maskSecrets(text));
+});

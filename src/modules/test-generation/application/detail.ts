@@ -110,11 +110,15 @@ export function numberedCases(run: StoredRun): TestCaseDto[] {
         testData: item.testData,
         expected: item.expected,
         note: item.note,
-        ownNote: ownNote(item.note),
+        ownNote: item.ownNote ?? ownNote(item.note),
         quote: item.quote,
         evidenceOk: item.evidenceOk,
         edited: item.edited,
-        flagged: !item.evidenceOk || hasWarning(item.note),
+        flagged:
+          !item.evidenceOk ||
+          (item.ownNote === null
+            ? hasWarning(item.note)
+            : item.note !== item.ownNote),
         segmentLabel: segment.label,
         startLine: segment.startLine,
         endLine: segment.endLine,

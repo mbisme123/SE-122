@@ -291,6 +291,7 @@ export function createPostgresTestGenerationStore(
             testData: row.test_data,
             expected: row.expected,
             note: row.note,
+            ownNote: row.own_note,
             quote: row.quote,
             evidenceOk: row.evidence_ok,
           })),
@@ -525,8 +526,8 @@ export function createPostgresTestGenerationStore(
           positions.set(item.requirementCode, index + 1);
           await client.query(
             `INSERT INTO public.testgen_cases
-             (run_id, requirement_code, position, title, technique, rule_ids, preconditions, steps, test_data, expected, note, quote, evidence_ok, added_round)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,
+             (run_id, requirement_code, position, title, technique, rule_ids, preconditions, steps, test_data, expected, note, quote, evidence_ok, own_note, added_round)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,
                (SELECT case_round FROM public.testgen_runs WHERE id = $1))`,
             [
               batch.runId,
@@ -542,6 +543,7 @@ export function createPostgresTestGenerationStore(
               item.note,
               item.quote,
               item.evidenceOk,
+              item.ownNote,
             ],
           );
         }
@@ -598,7 +600,7 @@ export function createPostgresTestGenerationStore(
           `UPDATE public.testgen_cases
            SET title = $3, first_technique = coalesce(first_technique, technique),
              technique = $4, preconditions = $5, steps = $6, test_data = $7,
-             expected = $8, note = $9, edited_at = $10
+             expected = $8, note = $9, edited_at = $10, own_note = $11
            WHERE id = $1 AND run_id = $2 AND deleted_at IS NULL`,
           [
             input.caseId,
@@ -611,6 +613,7 @@ export function createPostgresTestGenerationStore(
             input.fields.expected,
             input.fields.note,
             input.now,
+            input.fields.ownNote,
           ],
         );
         if (saved.rowCount !== 1) throw new TestGenerationError("NOT_FOUND");

@@ -30,6 +30,7 @@ import * as blindGrading from "../migrations/023-blind-grading.ts";
 import * as blindGradingCorrections from "../migrations/024-blind-grading-corrections.ts";
 import * as testGeneration from "../migrations/025-test-generation.ts";
 import * as testCaseEdits from "../migrations/026-test-case-edits.ts";
+import * as testCaseOwnNote from "../migrations/027-test-case-own-note.ts";
 
 export async function migrate(pool: Pool): Promise<void> {
   const client = await pool.connect();
@@ -71,6 +72,7 @@ export async function migrate(pool: Pool): Promise<void> {
       blindGradingCorrections,
       testGeneration,
       testCaseEdits,
+      testCaseOwnNote,
     ]) {
       const applied = await client.query(
         "SELECT 1 FROM public.schema_migrations WHERE version = $1",

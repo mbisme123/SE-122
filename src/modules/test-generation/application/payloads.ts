@@ -69,8 +69,11 @@ export function generatePayload(
           ruleId: id,
           missingNumbers: missing.get(id) ?? [],
         })),
+        // A deleted case stays on the server; only duplicates are checked there.
         existingTitles: run.cases
-          .filter((item) => codes.includes(item.requirementCode))
+          .filter(
+            (item) => !item.removed && codes.includes(item.requirementCode),
+          )
           .map((item) => item.title),
       }
     : {};

@@ -18,7 +18,10 @@ export type CaseFields = {
 const WARNING =
   /^(?:Cần kiểm tra lại số: (?:kết quả mong đợi có số không thấy trong dữ liệu và không kèm phép tính|phép tính ghi [\d,.-]+, đúng là [\d,.-]+|hệ thống không kiểm được phép tính|kết quả mong đợi không khớp phép tính)\.|Cần xem lại: kết quả mong đợi (?:chép nguyên câu quy tắc|trùng tên test case)\.|Đã cắt bớt vì quá dài: [^.]*\.|Đã bỏ \d+ bước sau bước 30\.)$/;
 
-/** A note without the warnings, which are worked out again on every change. */
+/**
+ * A note without the warnings, for rows written before the two were kept
+ * apart. A newer row says which part a person wrote.
+ */
 export const ownNote = (note: string) =>
   note
     .split("\n")
@@ -32,14 +35,18 @@ export const hasWarning = (note: string) =>
 const CALCULATION = "Phép tính:";
 
 function clean(value: string, max: number, name: string, required = false) {
-  const text = maskSecrets(tidy(value.replace(/\r\n?/g, "\n"))).text;
-  if ((required && !text) || text.length > max)
-    throw new TestGenerationError(
+  const typed = tidy(value.replace(/\r\n?/g, "\n"));
+  const refused = () =>
+    new TestGenerationError(
       "INVALID_INPUT",
       required
         ? `${name} không được trống và dài tối đa ${max} ký tự.`
         : `${name} dài tối đa ${max} ký tự.`,
     );
+  // Before hiding secrets, so the patterns never read an oversized field.
+  if (typed.length > max) throw refused();
+  const text = maskSecrets(typed).text;
+  if ((required && !text) || text.length > max) throw refused();
   return text;
 }
 
@@ -68,7 +75,8 @@ export function editedCase(
     expected: clean(fields.expected, 2000, "Kết quả mong đợi", true),
     technique,
   };
-  const note = clean(ownNote(fields.note), 3000, "Ghi chú");
+  // Kept as typed: the warnings are worked out here and added after it.
+  const note = clean(fields.note, 3000, "Ghi chú");
   const warnings = caseWarnings({
     ...saved,
     calculation: note
@@ -80,5 +88,9 @@ export function editedCase(
     segmentText: context.segmentText,
     ruleTexts: context.ruleTexts,
   });
-  return { ...saved, note: [note, ...warnings].filter(Boolean).join("\n") };
+  return {
+    ...saved,
+    note: [note, ...warnings].filter(Boolean).join("\n"),
+    ownNote: note,
+  };
 }

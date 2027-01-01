@@ -45,6 +45,17 @@ const run = {
       expected: "",
       note: "",
     },
+    {
+      requirementCode: "YC-001",
+      title: "Ca người dùng đã xóa",
+      ruleIds: ["R1"],
+      preconditions: "",
+      steps: [],
+      testData: "6 cuốn",
+      expected: "",
+      note: "",
+      removed: true,
+    },
   ],
 } as unknown as StoredRun;
 
