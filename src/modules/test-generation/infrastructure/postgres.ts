@@ -4,6 +4,7 @@ import {
   type RunStatus,
 } from "../../../contracts/test-generation.ts";
 import { TestGenerationError } from "../domain/errors.ts";
+import { RULE_PREFIX } from "../domain/matching.ts";
 import { requirementKey, type Rejected } from "../domain/results.ts";
 import type {
   BatchStage,
@@ -130,8 +131,12 @@ export function createPostgresTestGenerationStore(
       "SELECT 1 FROM public.testgen_runs WHERE id = $1 FOR UPDATE",
       [runId],
     );
-    const batch = await client.query<{ stage: BatchStage; started_at: Date }>(
-      "SELECT stage, started_at FROM public.testgen_batches WHERE id = $1 AND attempt = $2 AND status = 'running' FOR UPDATE",
+    const batch = await client.query<{
+      stage: BatchStage;
+      started_at: Date;
+      items: string[];
+    }>(
+      "SELECT stage, started_at, items FROM public.testgen_batches WHERE id = $1 AND attempt = $2 AND status = 'running' FOR UPDATE",
       [batchId, attempt],
     );
     return batch.rows[0] ? { runId, ...batch.rows[0] } : null;
@@ -489,17 +494,19 @@ export function createPostgresTestGenerationStore(
 
         // A requirement asked for twice keeps the first answer; inserting the
         // second would leave the batch unsaved and the run stuck.
-        const written = new Set(
+        const written = new Map(
           (
-            await client.query<{ requirement_code: string }>(
-              "SELECT DISTINCT requirement_code FROM public.testgen_cases WHERE run_id = $1",
+            await client.query<{ requirement_code: string; next: number }>(
+              "SELECT requirement_code, max(position) + 1 AS next FROM public.testgen_cases WHERE run_id = $1 GROUP BY requirement_code",
               [batch.runId],
             )
-          ).rows.map((row) => row.requirement_code),
+          ).rows.map((row) => [row.requirement_code, row.next]),
         );
-        const positions = new Map<string, number>();
+        // A batch that names rules adds to requirements that have cases.
+        const adding = batch.items.some((i) => i.startsWith(RULE_PREFIX));
+        const positions = new Map<string, number>(adding ? written : []);
         for (const item of outcome.cases) {
-          if (written.has(item.requirementCode)) {
+          if (!adding && written.has(item.requirementCode)) {
             rejected.duplicate = (rejected.duplicate ?? 0) + 1;
             continue;
           }
@@ -570,6 +577,13 @@ export function createPostgresTestGenerationStore(
           await addBatches(client, batch.runId, batch.stage, input.split);
         await finishStage(client, batch.runId, input.now);
         return true;
+      }),
+
+    startSupplement: (input) =>
+      transaction(async (client) => {
+        await lockForChange(client, input, ["completed"]);
+        await addBatches(client, input.runId, "generate", input.batches);
+        await move(client, input.runId, "generating", input.now);
       }),
 
     retryFailed: (input) =>

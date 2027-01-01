@@ -8,11 +8,17 @@ import { SegmentGaps } from "./segment-gaps.tsx";
 export function Results({
   run,
   techniqueLabels,
+  busy,
+  onSupplement,
 }: {
   run: RunDetailDto;
   techniqueLabels: Record<Technique, string>;
+  busy: boolean;
+  onSupplement: () => void;
 }) {
   const { coverage } = run;
+  const { supplement } = coverage;
+  const left = run.progress.callLimit - run.progress.callsUsed;
   const labels = new Map(run.segments.map((s) => [s.ref, s.label]));
   const rules = new Map(run.rules.items.map((item) => [item.id, item.text]));
   const statements = new Map(
@@ -158,16 +164,39 @@ export function Results({
               .
             </p>
           )}
-          {coverage.unusedBusinessRuleIds.length > 0 && (
+          {coverage.ruleGaps.length > 0 && (
             <>
-              <h3>Ràng buộc nghiệp vụ chưa được dùng</h3>
+              <h3>Ràng buộc nghiệp vụ còn thiếu test case</h3>
               <ul>
-                {coverage.unusedBusinessRuleIds.map((id) => (
-                  <li key={id}>
-                    <strong>{id}</strong> {rules.get(id)}
+                {coverage.ruleGaps.map((gap) => (
+                  <li key={gap.ruleId}>
+                    <strong>{gap.ruleId}</strong> {rules.get(gap.ruleId)} —{" "}
+                    {gap.used
+                      ? `chưa thấy ca nào thử mốc ${gap.missingNumbers.join("; ")}`
+                      : "chưa có test case nào"}
                   </li>
                 ))}
               </ul>
+              {supplement.calls > 0 && (
+                <>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={busy || supplement.calls > left}
+                    onClick={onSupplement}
+                  >
+                    Sinh bổ sung cho {supplement.rules} quy tắc (
+                    {supplement.calls} lượt AI)
+                  </button>
+                  {supplement.calls > left && (
+                    <p>Lượt này không còn đủ lượt.</p>
+                  )}
+                </>
+              )}
+              <p className="testgen-notice">
+                Danh sách này so chữ và con số nên có thể sót hoặc báo dư; hãy
+                đọc lại trước khi sinh thêm.
+              </p>
             </>
           )}
           {Object.keys(coverage.rejected).length > 0 && (

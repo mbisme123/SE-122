@@ -1,4 +1,5 @@
 import type { TestGenProfile } from "../../../contracts/test-generation.ts";
+import { relatedRules, RULE_PREFIX, ruleGaps } from "../domain/matching.ts";
 import { effectiveRules } from "../domain/rules-file.ts";
 import type {
   AiSegment,
@@ -46,6 +47,30 @@ export function generatePayload(
   const rules = effectiveRules(run.rules, run.quarantinedRuleIds);
   const byRef = new Map(run.segments.map((s) => [s.ref, s]));
   const requirements = run.requirements.filter((r) => codes.includes(r.code));
+  const business = rules.items.filter((item) => item.kind === "business");
+  const hints = relatedRules(business, run.requirements);
+  // A batch that also names rules asks again for what they still lack.
+  const marked = new Set(
+    codes
+      .filter((code) => code.startsWith(RULE_PREFIX))
+      .map((code) => code.slice(RULE_PREFIX.length)),
+  );
+  const asked = business.filter((item) => marked.has(item.id));
+  const missing = new Map(
+    ruleGaps(asked, run.cases).map((g) => [g.ruleId, g.missingNumbers]),
+  );
+  const focused = marked.size
+    ? {
+        // Listed even when already tried: a case must still name it.
+        focus: asked.map(({ id }) => ({
+          ruleId: id,
+          missingNumbers: missing.get(id) ?? [],
+        })),
+        existingTitles: run.cases
+          .filter((item) => codes.includes(item.requirementCode))
+          .map((item) => item.title),
+      }
+    : {};
   return {
     kind: run.sourceKind,
     rules: rules.items
@@ -60,6 +85,7 @@ export function generatePayload(
       statement: r.statement,
       segmentId: r.segmentRef,
       quote: r.quote,
+      ...(hints.get(r.code)?.length ? { ruleHints: hints.get(r.code) } : {}),
     })),
     segments: toAiSegments(
       run.profile,
@@ -67,5 +93,6 @@ export function generatePayload(
         byRef.get(ref)!,
       ),
     ),
+    ...focused,
   };
 }

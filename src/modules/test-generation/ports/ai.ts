@@ -32,8 +32,13 @@ export type GeneratePayload = {
     segmentId: string;
     /** The sentence of the source this requirement was checked against. */
     quote: string;
+    /** Rules that look to be about this requirement. */
+    ruleHints?: string[];
   }[];
   segments: AiSegment[];
+  /** Set when asking again for rules that are still short of cases. */
+  focus?: { ruleId: string; missingNumbers: string[] }[];
+  existingTitles?: string[];
 };
 export type { RawCase, RawRequirement };
 export type AiResult<T> = {

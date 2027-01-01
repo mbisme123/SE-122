@@ -3,6 +3,7 @@ import { GenerationError } from "../../../contracts/ai.ts";
 import type { RequestContext } from "../../../contracts/identity.ts";
 import type { StepResultDto } from "../../../contracts/test-generation.ts";
 import { TestGenerationError } from "../domain/errors.ts";
+import { RULE_PREFIX } from "../domain/matching.ts";
 import {
   acceptCases,
   acceptRequirements,
@@ -81,10 +82,8 @@ export async function runStep(
             ? "source_changed"
             : "internal_error";
       if (errorCode === "finish_reason_length") {
-        if (batch.items.length > 1) {
-          const half = Math.ceil(batch.items.length / 2);
-          split = [batch.items.slice(0, half), batch.items.slice(half)];
-        } else errorCode = "OUTPUT_TOO_LONG";
+        split = halve(batch.items);
+        if (!split) errorCode = "OUTPUT_TOO_LONG";
       }
     }
     if (outcome)
@@ -113,6 +112,19 @@ export async function runStep(
   } finally {
     release();
   }
+}
+
+/** Halves the work of a batch; rules asked about go with both halves. */
+function halve(items: string[]): [string[], string[]] | undefined {
+  const rules = items.filter((item) => item.startsWith(RULE_PREFIX));
+  const rest = items.filter((item) => !item.startsWith(RULE_PREFIX));
+  const [many, kept] = rest.length > 1 ? [rest, rules] : [rules, rest];
+  if (many.length < 2) return undefined;
+  const half = Math.ceil(many.length / 2);
+  return [
+    [...many.slice(0, half), ...kept],
+    [...many.slice(half), ...kept],
+  ];
 }
 
 class SourceChanged extends Error {}
@@ -173,6 +185,14 @@ async function execute(
       techniques: payload.techniques,
       maxCasesPerRequirement: run.rules.maxCasesPerRequirement,
       ruleTexts: payload.rules.map((item) => item.text),
+      ...(payload.focus
+        ? {
+            focus: payload.focus.map((item) => item.ruleId),
+            existing: run.cases.filter((item) =>
+              batch.items.includes(item.requirementCode),
+            ),
+          }
+        : {}),
     },
     run.profile,
   );
@@ -185,6 +205,7 @@ async function execute(
     cases: result.accepted,
     rejectedCodes: batch.items.filter(
       (code) =>
+        !code.startsWith(RULE_PREFIX) &&
         !covered.has(code) &&
         answer.items.some((item) => item.requirementId === code),
     ),

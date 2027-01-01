@@ -121,11 +121,15 @@ export async function exportRun(
         "0",
         "Đoạn không tách được yêu cầu",
       ]),
-      ...detail.coverage.unusedBusinessRuleIds.map((id) => [
-        id,
-        rules.get(id) ?? "",
-        "0",
-        "Ràng buộc nghiệp vụ chưa dùng",
+      ...detail.coverage.ruleGaps.map((gap) => [
+        gap.ruleId,
+        rules.get(gap.ruleId) ?? "",
+        String(
+          detail.cases.filter((c) => c.ruleIds.includes(gap.ruleId)).length,
+        ),
+        gap.used
+          ? `Chưa có ca thử mốc: ${gap.missingNumbers.join("; ")}`
+          : "Ràng buộc nghiệp vụ chưa dùng",
       ]),
       ...detail.coverage.unusedTechniques.map((id) => [
         "",

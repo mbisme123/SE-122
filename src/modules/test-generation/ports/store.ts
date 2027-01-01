@@ -119,6 +119,10 @@ export type TestGenerationStore = {
       now: Date;
     },
   ): Promise<void>;
+  /** Queues extra batches for a finished run; see planSupplement. */
+  startSupplement(
+    input: Target & { batches: string[][]; now: Date },
+  ): Promise<void>;
   claimBatch(input: {
     ownerId: string;
     runId: string;

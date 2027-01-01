@@ -172,6 +172,16 @@ export default function RunWorkspace({
       await loop();
     });
 
+  const supplement = () =>
+    act(async () => {
+      adopt(
+        await api<RunDetailDto>(csrf, `${base}/supplement`, "POST", {
+          expectedRevision: progress.revision,
+        }),
+      );
+      await loop();
+    });
+
   const remove = () =>
     act(async () => {
       if (!window.confirm("Xóa lượt này và toàn bộ kết quả?")) return;
@@ -479,6 +489,11 @@ export default function RunWorkspace({
                 <blockquote>
                   “{item.quote}” <small>{item.segmentLabel}</small>
                 </blockquote>
+                {item.similarTo && (
+                  <p className="testgen-notice">
+                    Gần trùng với {item.similarTo}. Bỏ chọn nếu chỉ cần một.
+                  </p>
+                )}
                 {!item.evidenceOk && (
                   <p className="form-error">
                     Câu trích không khớp tài liệu, hãy kiểm lại.
@@ -513,7 +528,12 @@ export default function RunWorkspace({
       )}
 
       {(status === "generating" || status === "completed") && (
-        <Results run={run} techniqueLabels={TECHNIQUE_LABELS} />
+        <Results
+          run={run}
+          techniqueLabels={TECHNIQUE_LABELS}
+          busy={busy}
+          onSupplement={supplement}
+        />
       )}
     </>
   );

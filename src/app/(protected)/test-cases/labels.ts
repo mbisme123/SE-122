@@ -37,6 +37,7 @@ export const REJECTED_LABELS: Record<string, string> = {
   duplicate: "trùng nhau",
   over_limit: "vượt số test case tối đa",
   quote_mismatch: "câu trích không có trong tài liệu",
+  off_focus: "không nói tới quy tắc được hỏi bổ sung",
 };
 
 export const ERROR_LABELS: Record<string, string> = {

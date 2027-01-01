@@ -148,14 +148,16 @@ export type CaseContext = {
   maxCasesPerRequirement: number;
   /** Used to check numbers and copied sentences. */
   ruleTexts?: readonly string[];
+  /** When set, a case must name one of these rules. */
+  focus?: readonly string[];
+  /** Cases already written, which must not be written twice. */
+  existing?: readonly AcceptedCase[];
 };
 
 /** An expected result must describe the situation, not recite the rule. */
 function copiesRule(expected: string, rules: readonly string[]): boolean {
   const said = plain(expected).replace(/[.\s]+$/, "");
-  return (
-    said.length >= 30 && rules.some((rule) => plain(rule).includes(said))
-  );
+  return said.length >= 30 && rules.some((rule) => plain(rule).includes(said));
 }
 
 /** Words a model writes where it had nothing to say. */
@@ -163,6 +165,26 @@ const isPlaceholder = (text: string) =>
   /^(?:(?:test|todo|tbd|n\/a|none|null|undefined|string|placeholder|x{2,})\.?|[-._…]+)$/.test(
     plain(text),
   );
+
+/** Two cases are the same when a tester would do and see the same. */
+const caseKey = (item: {
+  requirement: string;
+  title: string;
+  preconditions: string;
+  testData: string;
+  expected: string;
+  steps: readonly string[];
+}) =>
+  [
+    item.requirement,
+    item.title,
+    tidy(item.preconditions),
+    item.testData,
+    item.expected,
+    ...item.steps,
+  ]
+    .map(plain)
+    .join("\n");
 
 export function acceptCases(
   raw: readonly RawCase[],
@@ -175,7 +197,11 @@ export function acceptCases(
   const texts = new Map(context.segments.map((item) => [item.ref, item.text]));
   const rules = new Set(context.ruleIds);
   const counts = new Map<string, number>();
-  const seen = new Set<string>();
+  const seen = new Set<string>(
+    (context.existing ?? []).map((item) =>
+      caseKey({ ...item, requirement: item.requirementCode }),
+    ),
+  );
   const accepted: AcceptedCase[] = [];
   const rejected: Rejected = {};
   const reject = (reason: string) => {
@@ -192,20 +218,23 @@ export function acceptCases(
       .map((step) => fit(step, 1000, "các bước", cuts));
     const expected = fit(item.expected, 2000, "kết quả mong đợi", cuts);
     const testData = fit(item.testData, 2000, "dữ liệu thử", cuts);
-    const key = [
-      item.requirementId,
+    const key = caseKey({
+      requirement: item.requirementId,
       title,
-      tidy(item.preconditions),
+      preconditions: item.preconditions,
       testData,
       expected,
-      ...steps,
-    ]
-      .map(plain)
-      .join("\n");
+      steps,
+    });
     const count = counts.get(item.requirementId) ?? 0;
     if (segmentRef === undefined) reject("unknown_requirement");
     else if (!technique) reject("unknown_technique");
     else if (item.ruleIds.some((id) => !rules.has(id))) reject("unknown_rule");
+    else if (
+      context.focus &&
+      !item.ruleIds.some((id) => context.focus!.includes(id))
+    )
+      reject("off_focus");
     else if (!title || !steps.length || !expected || isPlaceholder(expected))
       reject("missing_field");
     else if (seen.has(key)) reject("duplicate");

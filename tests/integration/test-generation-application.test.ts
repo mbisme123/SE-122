@@ -17,6 +17,7 @@ import {
   listRuns,
   planRun,
   retryFailed,
+  supplementRules,
   runStep,
   saveReview,
   startExtraction,
@@ -27,6 +28,7 @@ import {
 import { createTestGenerationGuard } from "../../src/server/defenses/test-generation.ts";
 import { GenerationPermitPool } from "../../src/server/generation-permits.ts";
 import { createFakeAi } from "../fixtures/testgen/fake-ai.ts";
+import type { GeneratePayload } from "../../src/modules/test-generation/public.ts";
 
 const migrationUrl = process.env.TEST_MIGRATION_DATABASE_URL!;
 const databaseUrl = process.env.TEST_DATABASE_URL!;
@@ -865,5 +867,90 @@ test("lô trùng yêu cầu còn sót lại không làm lượt chạy kẹt", a
   assert.equal(
     new Set(run.cases.map((c) => c.requirementCode)).size,
     run.cases.length,
+  );
+});
+
+test("sinh bổ sung chỉ thêm ca cho rule còn thiếu, giữ ca cũ", async () => {
+  const fake = createFakeAi();
+  const sent: GeneratePayload[] = [];
+  const deps = services({
+    ...fake,
+    async generate(payload) {
+      sent.push(payload);
+      const answer = await fake.generate(payload);
+      if (!payload.focus) return answer;
+      const about = payload.focus.map((item) => item.ruleId);
+      return {
+        ...answer,
+        items: answer.items.flatMap((item) => [
+          {
+            ...item,
+            title: `Biên ${about.join(" ")} ${item.requirementId}`,
+            ruleIds: about,
+            testData: "Mượn 5 cuốn trong 14 ngày",
+          },
+          // Not about a rule that was asked for.
+          { ...item, title: "Lạc đề", ruleIds: [] },
+        ]),
+      };
+    },
+  });
+  const reviewing = await extract(deps, srs, rulesOf("rules-thu-vien.md"));
+  await startGeneration(
+    actors.teacher,
+    reviewing.id,
+    { expectedRevision: reviewing.progress.revision },
+    deps,
+  );
+  await drive(reviewing.id, deps);
+  const before = await getRun(actors.teacher, reviewing.id, deps);
+  const business = before.rules.items.filter((i) => i.kind === "business");
+  assert.deepEqual(
+    before.coverage.ruleGaps.map((g) => [g.ruleId, g.used]),
+    business.map((i) => [i.id, false]),
+  );
+  assert.ok(before.coverage.supplement.calls > 0);
+  assert.equal(before.coverage.supplement.rules, business.length);
+
+  await supplementRules(
+    actors.teacher,
+    before.id,
+    { expectedRevision: before.progress.revision },
+    deps,
+  );
+  await drive(before.id, deps);
+  const run = await getRun(actors.teacher, before.id, deps);
+  assert.equal(run.status, "completed");
+  assert.deepEqual(run.failures, []);
+  assert.deepEqual(run.coverage.ruleGaps, []);
+  assert.equal(
+    run.progress.callsUsed,
+    before.progress.callsUsed + before.coverage.supplement.calls,
+  );
+  assert.ok(run.cases.length > before.cases.length);
+  for (const old of before.cases)
+    assert.ok(
+      run.cases.some(
+        (c) =>
+          c.requirementCode === old.requirementCode && c.title === old.title,
+      ),
+      old.title,
+    );
+  assert.equal(new Set(run.cases.map((c) => c.code)).size, run.cases.length);
+  assert.ok(!run.cases.some((c) => c.title === "Lạc đề"));
+  assert.ok((run.coverage.rejected.off_focus ?? 0) > 0);
+  const asked = sent.find((payload) => payload.focus)!;
+  assert.ok(asked.existingTitles!.length > 0);
+  // The first pass already says which rules each requirement touches.
+  assert.ok(sent[0]!.requirements.some((r) => r.ruleHints?.length));
+
+  await assert.rejects(
+    supplementRules(
+      actors.teacher,
+      run.id,
+      { expectedRevision: run.progress.revision },
+      deps,
+    ),
+    { code: "INVALID_INPUT" },
   );
 });

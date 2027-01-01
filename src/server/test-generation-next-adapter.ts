@@ -26,6 +26,7 @@ import {
   saveReview,
   startExtraction,
   startGeneration,
+  supplementRules,
 } from "./composition/test-generation.ts";
 import { inspectJsonStructure } from "./json-request.ts";
 import { SESSION_COOKIE } from "./next-adapter.ts";
@@ -347,6 +348,21 @@ export const retriesPost = (
   handle(request, true, async (ctx) => {
     const body = await readJson(request, ["expectedRevision"]);
     return retryFailed(
+      ctx,
+      id,
+      { expectedRevision: revision(body.expectedRevision) },
+      services,
+    );
+  });
+
+export const supplementPost = (
+  request: NextRequest,
+  id: string,
+  services?: Services,
+) =>
+  handle(request, true, async (ctx) => {
+    const body = await readJson(request, ["expectedRevision"]);
+    return supplementRules(
       ctx,
       id,
       { expectedRevision: revision(body.expectedRevision) },

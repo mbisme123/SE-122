@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { generatePayload } from "../../src/modules/test-generation/application/payloads.ts";
+import type { StoredRun } from "../../src/modules/test-generation/ports/store.ts";
+
+const rule = {
+  id: "R1",
+  kind: "business" as const,
+  text: "Mượn tối đa 5 cuốn.",
+};
+const run = {
+  sourceKind: "srs",
+  profile: "B3",
+  quarantinedRuleIds: [],
+  rules: {
+    items: [rule],
+    techniques: ["boundary"],
+    modules: [],
+    excludedModules: [],
+    maxCasesPerRequirement: 3,
+    codePattern: "TC-{STT}",
+    groupBy: "module",
+    warnings: [],
+  },
+  segments: [{ ref: "S001", label: "UC-02", text: "x", hiddenText: "" }],
+  requirements: [
+    {
+      code: "YC-001",
+      module: "Mượn sách",
+      statement: "Bạn đọc mượn tối đa 5 cuốn.",
+      segmentRef: "S001",
+      quote: "mượn tối đa 5 cuốn",
+    },
+  ],
+  // The first half of a split batch has already tried this rule.
+  cases: [
+    {
+      requirementCode: "YC-001",
+      title: "Mượn 5 cuốn",
+      ruleIds: ["R1"],
+      preconditions: "",
+      steps: [],
+      testData: "5 cuốn",
+      expected: "",
+      note: "",
+    },
+  ],
+} as unknown as StoredRun;
+
+test("lô bổ sung vẫn nêu rule của nó dù nửa trước đã thử đủ mốc", () => {
+  const payload = generatePayload(run, ["YC-001", "rule:R1"]);
+  assert.deepEqual(payload.focus, [{ ruleId: "R1", missingNumbers: [] }]);
+  assert.deepEqual(payload.existingTitles, ["Mượn 5 cuốn"]);
+  assert.deepEqual(
+    payload.requirements.map((r) => r.requirementId),
+    ["YC-001"],
+  );
+  assert.equal(generatePayload(run, ["YC-001"]).focus, undefined);
+});

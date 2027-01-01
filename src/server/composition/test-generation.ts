@@ -15,6 +15,7 @@ import {
   listRuns as listRunsUseCase,
   planRun as planRunUseCase,
   retryFailed as retryFailedUseCase,
+  supplementRules as supplementRulesUseCase,
   runStep as runStepUseCase,
   saveReview as saveReviewUseCase,
   startExtraction as startExtractionUseCase,
@@ -117,6 +118,18 @@ export const retryFailed = (
   services?: Services,
 ) =>
   retryFailedUseCase(ctx, runId, input, createTestGenerationServices(services));
+export const supplementRules = (
+  ctx: RequestContext,
+  runId: string,
+  input: { expectedRevision: number },
+  services?: Services,
+) =>
+  supplementRulesUseCase(
+    ctx,
+    runId,
+    input,
+    createTestGenerationServices(services),
+  );
 export const runStep = (
   ctx: RequestContext,
   runId: string,

@@ -11,7 +11,7 @@ import {
 } from "../domain/batches.ts";
 import { TestGenerationError } from "../domain/errors.ts";
 import { maskSecrets } from "../domain/masking.ts";
-import { toDetail } from "./detail.ts";
+import { supplementOf, toDetail } from "./detail.ts";
 import { extractPayload, generatePayload } from "./payloads.ts";
 import type { StoredRun, StoredSegment } from "../ports/store.ts";
 import {
@@ -214,6 +214,33 @@ export async function startGeneration(
     batches,
     oversized,
     quarantinedCodes: quarantined,
+    now: deps.now(),
+  });
+  return toDetail(await loadRun(ctx, runId, deps));
+}
+
+/** Asks again, for a finished run, about the rules still short of cases. */
+export async function supplementRules(
+  ctx: RequestContext,
+  runId: string,
+  input: { expectedRevision: number },
+  deps: TestGenerationDeps,
+): Promise<RunDetailDto> {
+  const run = await loadRun(ctx, runId, deps);
+  checkRevision(run, input.expectedRevision);
+  if (run.status !== "completed")
+    throw new TestGenerationError("INVALID_STATE");
+  const { batches } = supplementOf(run);
+  if (!batches.length)
+    throw invalid(
+      "Không còn quy tắc thiếu test case nào gắn được với yêu cầu đã chọn.",
+    );
+  checkBudget(run, batches.length);
+  await deps.store.startSupplement({
+    ownerId: run.ownerId,
+    runId,
+    expectedRevision: input.expectedRevision,
+    batches,
     now: deps.now(),
   });
   return toDetail(await loadRun(ctx, runId, deps));

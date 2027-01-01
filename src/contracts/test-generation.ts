@@ -116,6 +116,8 @@ export type RequirementDto = {
   evidenceOk: boolean;
   selected: boolean;
   quarantined: boolean;
+  /** An earlier requirement that says nearly the same. */
+  similarTo: string | null;
 };
 export type TestCaseDto = {
   code: string;
@@ -169,7 +171,10 @@ export type RunDetailDto = RunSummaryDto & {
     segmentGaps: { ref: string; reason: SegmentGapReason }[];
     emptySegmentRefs: string[];
     unusedTechniques: Technique[];
-    unusedBusinessRuleIds: string[];
+    /** Business rules without a case, or with a limit no case tries. */
+    ruleGaps: { ruleId: string; used: boolean; missingNumbers: string[] }[];
+    /** What asking again for those rules would take. */
+    supplement: { rules: number; calls: number };
     rejected: Record<string, number>;
   };
 };

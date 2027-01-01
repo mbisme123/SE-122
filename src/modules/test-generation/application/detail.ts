@@ -7,6 +7,11 @@ import {
   type UncoveredReason,
 } from "../../../contracts/test-generation.ts";
 import { MASK } from "../domain/masking.ts";
+import {
+  planSupplement,
+  ruleGaps,
+  similarRequirements,
+} from "../domain/matching.ts";
 import { effectiveRules } from "../domain/rules-file.ts";
 import { matchScope } from "../domain/segments.ts";
 import { plain } from "../domain/text.ts";
@@ -124,6 +129,25 @@ function segmentGaps(run: StoredRun) {
   );
 }
 
+/** The business rules still short of cases, and the batches that would ask. */
+export function supplementOf(run: StoredRun) {
+  const business = effectiveRules(
+    run.rules,
+    run.quarantinedRuleIds,
+  ).items.filter((item) => item.kind === "business");
+  const gaps = ruleGaps(business, run.cases);
+  const short = new Set(gaps.map((gap) => gap.ruleId));
+  const plan = planSupplement(
+    business.filter((item) => short.has(item.id)),
+    run.requirements.filter((r) => r.selected && !r.quarantined),
+  );
+  return {
+    gaps,
+    batches: plan.batches,
+    rules: short.size - plan.skipped.length,
+  };
+}
+
 export function toDetail(run: StoredRun): RunDetailDto {
   const cases = numberedCases(run);
   const rules = effectiveRules(run.rules, run.quarantinedRuleIds);
@@ -144,7 +168,11 @@ export function toDetail(run: StoredRun): RunDetailDto {
         batch.errorCode ?? "unknown",
         (failures.get(batch.errorCode ?? "unknown") ?? 0) + 1,
       );
-  const used = new Set(cases.flatMap((item) => item.ruleIds));
+  const similar = similarRequirements(run.requirements);
+  const supplement =
+    run.status === "completed"
+      ? supplementOf(run)
+      : { gaps: [], batches: [], rules: 0 };
   return {
     id: run.id,
     sourceName: run.sourceName,
@@ -187,6 +215,7 @@ export function toDetail(run: StoredRun): RunDetailDto {
       evidenceOk: r.evidenceOk,
       selected: r.selected,
       quarantined: r.quarantined,
+      similarTo: similar.get(r.code) ?? null,
     })),
     cases,
     coverage: {
@@ -205,9 +234,11 @@ export function toDetail(run: StoredRun): RunDetailDto {
       unusedTechniques: rules.techniques.filter(
         (technique) => !cases.some((item) => item.technique === technique),
       ),
-      unusedBusinessRuleIds: run.rules.items
-        .filter((item) => item.kind === "business" && !used.has(item.id))
-        .map((item) => item.id),
+      ruleGaps: supplement.gaps,
+      supplement: {
+        rules: supplement.rules,
+        calls: supplement.batches.length,
+      },
       rejected: run.rejected,
     },
   };

@@ -43,6 +43,7 @@ export {
   saveReview,
   startGeneration,
   retryFailed,
+  supplementRules,
   type ReviewItem,
 } from "./application/review.ts";
 export { runStep } from "./application/steps.ts";
