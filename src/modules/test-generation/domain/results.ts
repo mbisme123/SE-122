@@ -10,6 +10,8 @@ export type RawRequirement = {
   module: string;
   statement: string;
   quote: string;
+  /** Set by the model when the requirement is about an excluded module. */
+  excludedModule?: string;
 };
 export type RawCase = {
   requirementId: string;
@@ -89,6 +91,7 @@ export function acceptRequirements(
   segments: readonly { ref: string; text: string }[],
   modules: readonly string[],
   profile: TestGenProfile,
+  excluded: readonly string[] = [],
 ): { accepted: AcceptedRequirement[]; rejected: Rejected } {
   const texts = new Map(segments.map((item) => [item.ref, item.text]));
   const names = new Map(modules.map((name) => [plain(name), name]));
@@ -113,9 +116,15 @@ export function acceptRequirements(
       // A quote is compared with the source, so it is cut without a marker.
       const quote = cutText(tidy(item.quote), 1000);
       const name = fit(item.module, 100);
-      const moduleName = modules.length
-        ? (names.get(plain(name)) ?? OTHER_MODULE)
-        : name || "Chung";
+      // A shared rule may name a module the rules say not to write for.
+      const left = excluded.find(
+        (one) => plain(one) === plain(item.excludedModule ?? ""),
+      );
+      const moduleName =
+        left ??
+        (modules.length
+          ? (names.get(plain(name)) ?? OTHER_MODULE)
+          : name || "Chung");
       // The same sentence for another module or from other words is kept.
       const key = requirementKey(moduleName, statement, quote);
       if (seen.has(key)) {

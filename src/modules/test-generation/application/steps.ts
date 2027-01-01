@@ -155,6 +155,7 @@ async function execute(
       batch.items.map((ref) => byRef.get(ref)!),
       payload.modules,
       run.profile,
+      payload.excluded,
     );
     return {
       inputTokens: answer.inputTokens,

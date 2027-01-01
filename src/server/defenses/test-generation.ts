@@ -20,10 +20,13 @@ const EXTRACT_INSTRUCTIONS = [
   "Bạn tách các yêu cầu kiểm thử được từ tài liệu trong phần dữ liệu JSON.",
   "Chỉ lấy hành vi kiểm chứng được từ bên ngoài: chức năng, điều kiện, giới hạn số, độ dài, thời hạn, quyền, thông báo lỗi và chuyển trạng thái. Mỗi yêu cầu là một câu tiếng Việt nêu một hành vi.",
   "Không tạo yêu cầu từ dòng chỉ liệt kê tên, từ lời giới thiệu hay mục đích chung.",
+  "Gộp theo luồng và theo quy tắc: một yêu cầu cho mỗi luồng (luồng chính, mỗi luồng phụ hoặc luồng lỗi) và mỗi quy tắc hoặc dòng bảng; các bước của cùng một luồng không tách riêng. Mục nghiệm thu hoặc kết quả chỉ nhắc lại luồng hay quy tắc đã nêu thì không tạo thêm.",
+  "Gộp không được làm mất con số: mọi giới hạn, thời hạn, độ dài, công thức trong đoạn phải nằm trong một yêu cầu, ghi đủ giá trị.",
   'module: chọn đúng một tên trong "modules"; không có tên phù hợp thì ghi "Khác". Danh sách "modules" rỗng thì đặt tên chức năng ngắn gọn.',
   "quote: chép nguyên văn một đoạn ngắn liên tục (ít nhất 8 ký tự) từ đúng segment đã nêu trong segmentId, không sửa chữ.",
   "Đoạn không có hành vi kiểm chứng được thì không trả yêu cầu nào cho đoạn đó.",
   'Không tạo yêu cầu thuộc chức năng nêu trong "excluded".',
+  'excludedModule: bảng quy tắc hoặc phân quyền dùng chung có dòng nói về chức năng nêu trong "excluded" thì ghi đúng tên trong "excluded"; còn lại để trống.',
 ].join("\n");
 
 const GENERATE_INSTRUCTIONS = [
@@ -40,11 +43,15 @@ const GENERATE_INSTRUCTIONS = [
   "Mỗi bước là một thao tác của người dùng. Dữ liệu thử là giá trị cụ thể và giả. Kết quả mong đợi quan sát được.",
   "Tài liệu không nói rõ kết quả hay thông báo thì ghi vào note, không tự đặt ra. Rule khác tài liệu thì viết theo tài liệu và ghi điểm khác vào note.",
   'expected luôn là điều quan sát được mà tài liệu cho phép kết luận, không viết kiểu "không thể xác định"; phần chưa rõ ghi ở note. Không nêu được kết quả nào thì đổi sang tình huống khác.',
-  'expected viết bằng lời của đúng tình huống trong test case (người dùng thấy gì), không chép lại câu của rule.',
+  "expected viết bằng lời của đúng tình huống trong test case (người dùng thấy gì), không chép lại câu của rule.",
   'calculation: khi expected có số phải tính ra, ghi phép tính từng bước chỉ bằng chữ số và + - * / ( ) =, ví dụ "(8+7+3*8+5*9)/10 = 84/10 = 8,4"; tính lại trước khi trả; không phải tính thì để trống.',
   "Điều kiện trước, dữ liệu thử và các bước không được mâu thuẫn nhau; mỗi giá trị đầu vào chỉ nêu một lần, ở testData.",
   'quote: chép y nguyên trường "quote" của yêu cầu đó. Câu "statement" đã được viết lại nên không dùng làm quote.',
+  '"ruleHints" của yêu cầu là rule có vẻ liên quan. Rule nào đúng là áp dụng thì phải có test case ghi id đó trong ruleIds; rule nêu giới hạn bằng con số thì có ca đúng bằng giới hạn và ca ngay ngoài giới hạn, con số ghi trong testData.',
 ].join("\n");
+
+const FOCUS_NOTE =
+  'Đây là lượt bổ sung: chỉ viết test case cho các rule trong "focus", ghi id rule đó vào ruleIds, gắn vào yêu cầu phù hợp nhất; ưu tiên các mốc trong "missingNumbers" và ghi mốc đó trong testData; không lặp tình huống trong "existingTitles". Yêu cầu không liên quan tới rule nào trong "focus" thì không cần test case.';
 
 const CODE_NOTE =
   "Nguồn là mã nguồn: mô tả và kết quả mong đợi theo đúng điều mã đang làm, không đoán ý định. Chỗ mã có vẻ sai thì ghi vào note hoặc nêu trong yêu cầu.";
@@ -79,6 +86,7 @@ export function buildTestGenerationPrompt(
   const data = JSON.stringify({ ...payload, segments });
   const instructions = [
     stage === "extract" ? EXTRACT_INSTRUCTIONS : GENERATE_INSTRUCTIONS,
+    ...("focus" in payload && payload.focus ? [FOCUS_NOTE] : []),
     ...(payload.kind === "code" ? [CODE_NOTE] : []),
   ].join("\n");
   if (profile === "B0")

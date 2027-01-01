@@ -36,6 +36,7 @@ const requirementSchema = list("requirements", {
   module: text,
   statement: text,
   quote: text,
+  excludedModule: text,
 });
 const caseSchema = (techniques: readonly string[]) =>
   list("cases", {
@@ -213,6 +214,7 @@ export function createOpenAiTestGenerationAdapter(options: {
         module: str(item.module),
         statement: str(item.statement),
         quote: str(item.quote),
+        excludedModule: str(item.excludedModule),
       }));
       return { ...result, items };
     },

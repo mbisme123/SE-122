@@ -117,3 +117,21 @@ test("số tính sai hoặc chép câu quy tắc thì giữ ca và cảnh báo �
   assert.match(run({ expected: rule }), /chép nguyên câu quy tắc/);
   assert.equal(run({ expected: "Bị từ chối" }), "");
 });
+
+test("quy tắc dùng chung nói về module bị loại thì không được chọn sẵn", () => {
+  const one = {
+    segmentId: "S001",
+    module: "Mượn sách",
+    statement: "Trang hỏi đáp yêu cầu đăng nhập.",
+    quote: "mượn tối đa 5 cuốn",
+    excludedModule: "hỏi đáp quy định",
+  };
+  const excluded = ["Hỏi đáp quy định"];
+  const module = (item: typeof one) =>
+    acceptRequirements([item], segments, ["Mượn sách"], "B3", excluded)
+      .accepted[0]!.module;
+  // Shown under the excluded name, which the run leaves unselected.
+  assert.equal(module(one), "Hỏi đáp quy định");
+  assert.equal(module({ ...one, excludedModule: "" }), "Mượn sách");
+  assert.equal(module({ ...one, excludedModule: "Bịa ra" }), "Mượn sách");
+});

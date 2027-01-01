@@ -43,6 +43,7 @@ test("đúng thân yêu cầu và đọc kết quả", async () => {
     module: "",
     statement: "",
     quote: "",
+    excludedModule: "",
   });
   assert.equal(result.inputTokens, 10);
   const body = bodies[0] as {
