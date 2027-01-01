@@ -1,6 +1,6 @@
 # Sinh test case với AI thật — 01/01/2027
 
-Đo thử của tác vụ 2.4. Model `gpt-6-luna` qua cổng tương thích OpenAI, defense profile `B3`. Người chạy và người đọc kết quả là cùng một tác nhân đã viết mã: **đây là tự đọc, không phải đánh giá độc lập**, và không đo tỉ lệ đúng/sai trên toàn bộ.
+Đo thử của tác vụ 2.4 (mục 1–7) và đợt đo lại sau khi sửa theo review (mục 8). Model `gpt-6-luna` qua cổng tương thích OpenAI, defense profile `B3`. Người chạy và người đọc kết quả là cùng một tác nhân đã viết mã: **đây là tự đọc, không phải đánh giá độc lập**, và không đo tỉ lệ đúng/sai trên toàn bộ.
 
 ## 1. Tổng
 
@@ -89,6 +89,68 @@ Số 30 trong kế hoạch là giả định, không đo. Chín mục được c
 ## 7. Chưa kiểm
 
 - Chưa có người chấm độc lập; chưa đo tỉ lệ đúng.
-- SRS DoAn2 chưa chạy lại với chỉ dẫn cuối.
+- SRS DoAn2 đủ chưa chạy lại với chỉ dẫn cuối (mục 8 chỉ chạy các module chính).
 - Chưa thử câu lệnh ẩn với AI thật, chưa so B0–B3.
 - Chưa xác nhận giá và hóa đơn thật của nhà cung cấp.
+
+## 8. Đo lại sau khi sửa
+
+Đề xuất ở mục 6 đã làm, cùng với: danh sách rule còn thiếu và sinh bổ sung, kiểm lại phép tính bằng mã, cảnh báo chép câu rule, bỏ chọn sẵn module đã loại. Cùng người viết mã tự đọc, **không phải đánh giá độc lập**.
+
+### 8.1. Lượt gọi và chi phí
+
+| Số đo | Đợt này | Cộng dồn hai đợt |
+|---|---:|---:|
+| Lượt gọi đã giữ chỗ | 35 (cả 35 trả lời được) | 108 / 120, còn 12 |
+| Token vào / ra | 115.352 / 82.740 | 273.351 / 221.712 |
+| Chi phí tính dè dặt | ~0,11 USD | 0,34 USD (mức dừng 0,50) |
+| Thời gian AI trả lời | 7,4 phút | 31,6 phút |
+
+Token vào lớn nhất 4.556; ra lớn nhất 4.096, tức vẫn có câu trả lời bị cắt ở trần.
+
+### 8.2. Trước và sau, cùng đoạn tài liệu
+
+"Trước" lấy từ lượt chạy SRS DoAn2 ở mục 2, chỉ tính các yêu cầu thuộc đúng phạm vi đó.
+
+| Phạm vi | | Yêu cầu | Được chọn | Đã có test case | Test case | Ca có phép tính |
+|---|---|---:|---:|---:|---:|---:|
+| UC-20 | trước | 19 | 19 | 12 | 21 | 0 |
+| UC-20 | sau, gồm sinh bổ sung | 13 | 13 | 13 | 31 | 1 |
+| 3.2, 4.1, UC-01, 02, 06, 07, 08 | trước | 83 | 83 | 62 | 138 | 0 |
+| 3.2, 4.1, UC-01, 02, 06, 07, 08 | sau, đã duyệt tay | 73 | 59 | 56 | 157 | 7 |
+
+- Ca bị loại đợt này: UC-20 không có; phạm vi lớn 5 quá số lượng, 1 sai câu trích. Đợt trước cả lượt chạy mất 71 ca, trong đó 57 sai câu trích; lỗi đó đã sửa **trước** đợt này nên không tính vào mức cải thiện. Số ca bị loại riêng cho từng module của đợt trước không được ghi.
+- Duyệt tay phạm vi lớn: chọn lại 5 yêu cầu bị bỏ chọn nhầm (2 do AI xếp vào "Khác", 3 do bị coi là module đã loại), bỏ chọn 9 yêu cầu trùng hoặc ngoài phạm vi. Cờ "gần trùng" báo nhầm 4 dòng ma trận quyền; hai loại báo nhầm sau đó đã sửa, **chưa đo lại**.
+- Chưa có test case: 3 yêu cầu (2 do model bỏ sót, 1 do chạm trần tổng lượt của đợt đo). UC-22 (nhập hồ sơ bằng ZIP) không chạy vì hết phần lượt.
+
+### 8.3. Tự tính lại mọi ca có con số tính toán
+
+| Ca | Kết quả |
+|---|---|
+| UC-20 `…-010`: (8+7+3×6+5×9)/10 = 7,8 | đúng |
+| Phạm vi lớn: tổng kết 8,40; điểm học kỳ 7,58 và 9,00; tổng kết 7,80 | đúng |
+| Ba ca "chưa đủ sáu môn" (`NHAP-SUA-VA-HUY-DIEM-009` đến `-011`) | kết quả đúng, nhưng dòng "Phép tính" kể thêm môn thứ sáu 5,00 không có trong dữ liệu; **không bị gắn cờ** |
+| `QUY-TAC-VA-PHAN-QUYEN-DUNG-CHU-015` | 7,80 đúng nhưng bị gắn "Cần kiểm tra lại số" vì model không ghi phép tính (báo dư) |
+
+Không còn thấy ca tính ra số sai như hai ca 8,60 và 6,83 ở mục 5. Cỡ mẫu nhỏ (8 ca), chưa kết luận được model đã tính đúng.
+
+### 8.4. Đọc kết quả
+
+**Tốt hơn.** Có đủ các mốc rules nêu đích danh mà đợt trước thiếu một phần: phiên 30 phút và 29 phút, 8 giờ và 7 giờ 59 phút (`DANG-NHAP-VA-DANG-XUAT-019` đến `-022`); CSV 100/101 dòng, đúng 64 KiB và 64 KiB + 1 byte, xem trước quá 30 phút (UC-20); điểm 0 và 10,01. UC-20 đủ sáu kỹ thuật, mọi yêu cầu được chọn đều có ca.
+
+**Vẫn sai** (mã bỏ tiền tố `TC-`; đây là những ca thấy khi đọc, không phải danh sách đủ):
+
+| Ca | Sai |
+|---|---|
+| `KIEM-TRA-DIEU-KIEN-HOC-VU-006` | Tên: ngày 30/11 không cần cán bộ rà soát; kết quả: có |
+| `KIEM-TRA-DIEU-KIEN-HOC-VU-014` | Ô số buổi nghỉ trống mà điều kiện nghỉ "đạt" |
+| `KIEM-TRA-DIEU-KIEN-HOC-VU-026` | Trước 01/12 không áp chế độ rà soát, kết quả lại ghi có |
+| `QUY-TAC-VA-PHAN-QUYEN-DUNG-CHU-018` | Phiên bản hiện tại là 4, kết quả ghi "vẫn là 3" và điểm vẫn 7,00 |
+| UC-20 `NHAP-SUA-VA-HUY-DIEM-015` | Giáo viên B đã lưu 8,0, kết quả ghi "không ghi đè điểm 7,5" |
+| UC-20 `NHAP-SUA-VA-HUY-DIEM-006` | Câu chữ hỏng ("ô cursaor con nhấp nháy") |
+| UC-20 `NHAP-SUA-VA-HUY-DIEM-022`, `-023` | Ca ZIP nằm dưới yêu cầu CSV của UC-20 (ngoài phạm vi; nguyên nhân đã sửa cho lượt mới) |
+| UC-20 `NHAP-SUA-VA-HUY-DIEM-030`, `-031` | Bịa màn hình và vai trò liên quan AI, thuộc module đã loại |
+
+**Còn thiếu mốc.** Không có ca nhập đúng điểm 10. Lúc đo, ứng dụng cũng không báo thiếu vì đọc tên lớp "10A1" thành số 10; đã sửa sau đợt đo. Các mốc còn được nêu là thiếu ở phạm vi lớn: NV-03 (0; 2), NV-06 (100; 64), NV-09 (10), NV-12 (25; 50; 250; 100; 30, thuộc UC-22 không chạy).
+
+**Nhận định.** Số yêu cầu vụn giảm và độ phủ tăng rõ trên cùng phạm vi, nên giữ cách mới. Độ đúng của kết quả mong đợi chưa tốt lên tới mức dùng thẳng được: vẫn phải đọc lại từng ca.

@@ -47,10 +47,12 @@ Số đo thật: trung bình khoảng 0,003 USD một lượt; lượt đắt nh
 
 1. Tải hai file, xem rules đã hiểu và cảnh báo.
 2. Chọn đoạn cần viết. Mở từng đoạn để xem đúng nội dung sẽ gửi (khóa và mật khẩu quen thuộc đã được che, không bắt được hết).
-3. Tách yêu cầu, duyệt và bỏ chọn yêu cầu trùng hoặc không cần. Đây là cách giảm số lượt hiệu quả nhất.
+3. Tách yêu cầu, duyệt và bỏ chọn yêu cầu trùng hoặc không cần. Đây là cách giảm số lượt hiệu quả nhất. Dòng "Gần trùng với YC-…" chỉ là gợi ý. Yêu cầu thuộc module rules dặn không viết, hoặc AI không xếp được module ("Khác"), được bỏ chọn sẵn: **đọc lại các dòng đó**, đã thấy AI xếp nhầm.
 4. Sinh test case. **Giữ trang mở**: trình duyệt gọi từng lô một. Đóng trang thì mở lại và bấm "Chạy tiếp".
 5. "Thử lại phần lỗi" hoặc "Sinh lại cho N yêu cầu chưa có test case" chạy lại lô lỗi và các yêu cầu mà lô đã xong không trả test case.
-6. Tải Excel.
+6. Xem mục "Ràng buộc nghiệp vụ còn thiếu test case": rule chưa ca nào dẫn, hoặc mốc số chưa ca nào thử. Nút "Sinh bổ sung cho …" ghi trước số lượt AI sẽ dùng. Danh sách so chữ và con số nên vẫn sót và báo dư (có rule nằm ngoài phần đã chọn vẫn được nêu).
+7. Đọc lại các ca có ghi chú "Cần kiểm tra lại số" (phép tính sai hoặc không kiểm được) và "Cần xem lại" (kết quả trùng tên ca, hoặc chép nguyên câu quy tắc). **Ca không có ghi chú chưa chắc đúng.**
+8. Tải Excel.
 
 Một lượt chạy đã dùng hết 60 lượt gọi thì không thử lại được; tạo lượt mới và chỉ chọn phần còn thiếu.
 
@@ -59,7 +61,7 @@ Một lượt chạy đã dùng hết 60 lượt gọi thì không thử lại �
 | Hiện tượng | Nguyên nhân | Xử lý |
 |---|---|---|
 | Lô lỗi "quá thời gian" | Cổng AI chậm theo từng lúc; cùng cỡ lô lúc khác chạy 3–21 giây | Thử lại sau |
-| Yêu cầu "AI không trả test case" | Model bỏ sót trong lô | Bấm sinh lại |
+| Yêu cầu "AI không trả test case" | Model bỏ sót trong lô, thường vì câu trả lời chạm 4.096 token | Bấm sinh lại |
 | "Đã hết lượt" | Trần của lượt chạy, ngày hoặc tổng | Xem bảng ở mục 2 và biến ở mục 1 |
 | Máy chủ báo bận | Lô trước bị ngắt còn đang giữ | Đợi tối đa 150 giây |
 
@@ -70,6 +72,8 @@ Script mở thử `mo-testgen.cjs` được giữ ngoài repo, không commit, v�
 ```
 node mo-testgen.cjs --tat-ai    # xem và tải Excel, không gọi AI
 node mo-testgen.cjs             # gọi AI thật, tốn tiền
+node mo-testgen.cjs --tong=120  # trần tổng số lượt trong database này (mặc định 120)
+node mo-testgen.cjs --tran=0.90 # trần tiền USD của bộ chặn chi phí
 ```
 
 Script dùng bản build của worktree (`npm run build` sau khi sửa mã), database riêng `doan2-testgen-real-pg` (cổng 55484, bản sao dữ liệu demo đã chạy migration 025) và Keycloak của lab. Đăng nhập bằng tài khoản `staff1` để thấy các lượt đã chạy sẵn.
