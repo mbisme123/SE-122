@@ -68,7 +68,10 @@ test("cảnh báo khi số phải tính mà sai, thiếu phép tính hoặc lệ
     warn("Điểm tổng kết là 8,60", "(8+7+3*8+5*9)/10 = 8,6", inputs),
     /ghi 8,6, đúng là 8,4/,
   );
-  assert.match(warn("Điểm tổng kết là 6,83", "", inputs), /không kèm phép tính/);
+  assert.match(
+    warn("Điểm tổng kết là 6,83", "", inputs),
+    /không kèm phép tính/,
+  );
   assert.match(
     warn("Điểm tổng kết là 6,83", "cộng lại chia mười", inputs),
     /không kiểm được/,
@@ -76,4 +79,26 @@ test("cảnh báo khi số phải tính mà sai, thiếu phép tính hoặc lệ
   // Numbers the user typed, small counts and plain results need no sum.
   assert.equal(warn("Lưu điểm 10, tạo 1 dòng lịch sử", "", "điểm 10"), "");
   assert.equal(warn("Hệ thống từ chối và không lưu", "", inputs), "");
+});
+
+// A model writes the calculation, so a bad one must not hold the server.
+test("chuỗi phép tính xấu dài tối đa vẫn đọc xong ngay", () => {
+  // The short length fails fast; 2.000 is the most that is ever read.
+  for (const length of [32, 2000]) {
+    const fill = (unit: string) =>
+      `1${unit.repeat(length).slice(0, length - 6)}! = 1`;
+    for (const unit of ["a", " a", "a ", " ", "1 a", "1:", ") a", "đ"]) {
+      const start = performance.now();
+      checkCalculation(fill(unit));
+      const ms = performance.now() - start;
+      assert.ok(ms < 200, `"${unit}" dài ${length}: ${ms.toFixed(0)} ms`);
+    }
+  }
+});
+
+test("đơn vị sau số chỉ được bỏ khi đứng trước dấu hoặc ở cuối", () => {
+  assert.equal(checkCalculation("8 ngày + 2 ngày = 10 ngày.").status, "ok");
+  assert.equal(checkCalculation("(3 + 4) tín chỉ = 7 tín chỉ").status, "ok");
+  assert.equal(checkCalculation("2 + 3 min = 5").status, "unknown");
+  assert.equal(checkCalculation("2 ngày 3 + 1 = 4").status, "unknown");
 });

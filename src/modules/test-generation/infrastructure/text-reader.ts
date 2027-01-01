@@ -50,7 +50,10 @@ export function readMarkdownLines(text: string): SourceLine[] {
       visible = visible.replace(/\p{Cf}/gu, "");
     }
     if (/^\s*(```|~~~)/.test(visible)) inFence = !inFence;
-    const heading = inFence ? null : /^\s{0,3}(#{1,6})\s+(.*)$/.exec(visible);
+    // One space then anything: two repeats over the same spaces are too slow.
+    const heading = inFence
+      ? null
+      : /^\s{0,3}(#{1,6})\s([\s\S]*)$/.exec(visible);
     return {
       text: heading ? heading[2]!.trim() : visible.trimEnd(),
       headingLevel: heading ? heading[1]!.length : null,

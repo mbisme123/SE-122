@@ -64,15 +64,13 @@ function evaluate(source: string): number {
   const product = (depth: number): number => {
     let value = factor(depth);
     while (tokens[at] === "*" || tokens[at] === "/")
-      value =
-        take() === "*" ? value * factor(depth) : value / factor(depth);
+      value = take() === "*" ? value * factor(depth) : value / factor(depth);
     return value;
   };
   const sum = (depth: number): number => {
     let value = product(depth);
     while (tokens[at] === "+" || tokens[at] === "-")
-      value =
-        take() === "+" ? value + product(depth) : value - product(depth);
+      value = take() === "+" ? value + product(depth) : value - product(depth);
     return value;
   };
   const value = sum(0);
@@ -81,6 +79,9 @@ function evaluate(source: string): number {
 }
 
 type Side = { value: number; written: Literal | null; worked: boolean };
+
+/** What may follow a unit: a sign, punctuation or the end. */
+const UNIT_END = new Set(["", ..."-+*/),;."]);
 
 /** One side of an "=": a sum, a number, or words that only name the result. */
 function side(text: string): Side | null {
@@ -91,8 +92,14 @@ function side(text: string): Side | null {
     .replace(/(?<=[\d)]\s*):(?=\s*[\d(])/g, "/")
     .replace(/^[^:]*:/, "")
     .replace(/(?<=[\d)\p{L}]\s)x(?=\s*[\d(])|(?<=[\d)])x(?=\s*[\d(])/giu, "*")
-    // A unit after a number, such as "ngày" or "đ".
-    .replace(/(?<=[\d)])(?:\s*(?!min\b|max\b)\p{L}+)+(?=\s*(?:$|[-+*/),;.]))/gu, "")
+    // A unit after a number, such as "ngày" or "đ". The whole run of words is
+    // taken in one pass: repeating word by word can take exponential time.
+    .replace(/(?<=[\d)])[\p{L}\s]+/gu, (run, at: number, whole: string) =>
+      UNIT_END.has(whole.charAt(at + run.length)) &&
+      !run.split(/\s+/).some((word) => word === "min" || word === "max")
+        ? ""
+        : run,
+    )
     .replace(/\.\s*$/, "")
     .trim();
   if (!/\d/.test(math)) return null;

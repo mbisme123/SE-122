@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { readMarkdownLines } from "../../src/modules/test-generation/infrastructure/text-reader.ts";
 import {
   estimateCalls,
   maskSecrets,
@@ -151,4 +152,13 @@ test("gom lô không quá 4.000 ký tự, giữ thứ tự", () => {
   assert.equal(packRequirements(codes, 5)[0]!.length, 3);
   assert.equal(packRequirements(codes, 8)[0]!.length, 1);
   assert.equal(packRequirements(codes, 3)[0]!.length, 3);
+});
+
+test("dòng tiêu đề xấu rất dài vẫn đọc xong ngay", () => {
+  const line = `# ${" ".repeat(50_000)}x\u2028y`;
+  const start = performance.now();
+  const [read] = readMarkdownLines(line);
+  const ms = performance.now() - start;
+  assert.ok(ms < 500, `${ms.toFixed(0)} ms`);
+  assert.equal(read!.headingLevel, 1);
 });
