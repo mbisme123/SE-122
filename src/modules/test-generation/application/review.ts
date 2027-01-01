@@ -37,6 +37,22 @@ function planExtraction(
   );
 }
 
+/** Batches of requirements, halved until each one fits in one request. */
+const groupRequirements = (
+  run: StoredRun,
+  codes: readonly string[],
+  deps: TestGenerationDeps,
+) =>
+  splitOversized(
+    packRequirements(codes, run.rules.maxCasesPerRequirement),
+    (items) =>
+      deps.requestTokens(
+        run.profile,
+        "generate",
+        generatePayload(run, items),
+      ) <= TESTGEN_LIMITS.inputTokens,
+  );
+
 function planGeneration(run: StoredRun, deps: TestGenerationDeps) {
   const chosen = run.requirements.filter((r) => r.selected);
   // The user may have edited these sentences, so they are checked again.
@@ -51,17 +67,10 @@ function planGeneration(run: StoredRun, deps: TestGenerationDeps) {
   const eligible = chosen.filter((r) => !quarantined.has(r.code));
   return {
     quarantined: [...quarantined],
-    ...splitOversized(
-      packRequirements(
-        eligible.map((r) => r.code),
-        run.rules.maxCasesPerRequirement,
-      ),
-      (codes) =>
-        deps.requestTokens(
-          run.profile,
-          "generate",
-          generatePayload(run, codes),
-        ) <= TESTGEN_LIMITS.inputTokens,
+    ...groupRequirements(
+      run,
+      eligible.map((r) => r.code),
+      deps,
     ),
   };
 }
@@ -223,6 +232,7 @@ export async function retryFailed(
     ownerId: run.ownerId,
     runId,
     expectedRevision: input.expectedRevision,
+    group: (codes) => groupRequirements(run, codes, deps).batches,
     now: deps.now(),
   });
   return toDetail(await loadRun(ctx, runId, deps));

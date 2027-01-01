@@ -694,3 +694,64 @@ test("số lượt ước tính bằng đúng số lô sẽ tạo", async () => 
   assert.equal(second.calls, generating.progress.totalBatches);
   assert.ok(second.calls > 1, "three per batch would have said one");
 });
+
+test("yêu cầu đã chạy xong mà không có test case thì thử lại được", async () => {
+  let skip = true;
+  const fake = createFakeAi();
+  const deps = services({
+    ...fake,
+    async generate(payload) {
+      const answer = await fake.generate(payload);
+      // A model that answers for the other requirements and passes one over.
+      return skip
+        ? {
+            ...answer,
+            items: answer.items.filter(
+              (item) => item.requirementId !== "YC-001",
+            ),
+          }
+        : answer;
+    },
+  });
+  const reviewing = await extract(deps, srs, rulesOf("rules-thu-vien.md"));
+  await startGeneration(
+    actors.teacher,
+    reviewing.id,
+    { expectedRevision: reviewing.progress.revision },
+    deps,
+  );
+  await drive(reviewing.id, deps);
+  let run = await getRun(actors.teacher, reviewing.id, deps);
+  assert.deepEqual(run.failures, []);
+  assert.deepEqual(run.coverage.uncovered, [
+    { requirementCode: "YC-001", reason: "none_returned" },
+  ]);
+  const before = run.progress;
+  const cases = run.cases.length;
+
+  skip = false;
+  await retryFailed(
+    actors.teacher,
+    run.id,
+    { expectedRevision: before.revision },
+    deps,
+  );
+  await drive(run.id, deps);
+  run = await getRun(actors.teacher, run.id, deps);
+  assert.equal(run.status, "completed");
+  assert.deepEqual(run.coverage.uncovered, []);
+  // One more call, for that requirement only.
+  assert.equal(run.progress.totalBatches, before.totalBatches + 1);
+  assert.equal(run.progress.callsUsed, before.callsUsed + 1);
+  assert.ok(run.cases.length > cases);
+
+  await assert.rejects(
+    retryFailed(
+      actors.teacher,
+      run.id,
+      { expectedRevision: run.progress.revision },
+      deps,
+    ),
+    { code: "INVALID_STATE" },
+  );
+});

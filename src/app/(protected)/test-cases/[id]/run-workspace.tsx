@@ -231,6 +231,16 @@ export default function RunWorkspace({
     ? ` ${plan.oversized} phần quá dài nên sẽ không gửi được.`
     : "";
   const active = status === "extracting" || status === "generating";
+  // Requirements a finished batch left without a test case can be asked again.
+  const missing =
+    status === "completed"
+      ? run.coverage.uncovered.filter(
+          (u) => u.reason === "none_returned" || u.reason === "rejected",
+        ).length
+      : 0;
+  const failed =
+    run.failures.length > 0 &&
+    (status === "reviewing" || status === "completed");
 
   return (
     <>
@@ -299,17 +309,18 @@ export default function RunWorkspace({
               Dừng
             </button>
           )}
-          {run.failures.length > 0 &&
-            (status === "reviewing" || status === "completed") && (
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={busy}
-                onClick={retry}
-              >
-                Thử lại phần lỗi
-              </button>
-            )}
+          {(failed || missing > 0) && (
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={busy}
+              onClick={retry}
+            >
+              {failed
+                ? "Thử lại phần lỗi"
+                : `Sinh lại cho ${missing} yêu cầu chưa có test case`}
+            </button>
+          )}
           <button
             type="button"
             className="secondary-button"

@@ -140,5 +140,14 @@ export type TestGenerationStore = {
     split?: [string[], string[]];
     now: Date;
   }): Promise<boolean>;
-  retryFailed(input: Target & { now: Date }): Promise<void>;
+  /**
+   * Queues failed batches again and, when generating, new batches for the
+   * requirements a finished batch left without a test case.
+   */
+  retryFailed(
+    input: Target & {
+      group(codes: readonly string[]): string[][];
+      now: Date;
+    },
+  ): Promise<void>;
 };

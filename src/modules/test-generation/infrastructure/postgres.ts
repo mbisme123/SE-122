@@ -572,7 +572,26 @@ export function createPostgresTestGenerationStore(
           "UPDATE public.testgen_batches SET status = 'pending' WHERE run_id = $1 AND stage = $2 AND status = 'failed' AND error_code IS DISTINCT FROM 'input_too_large'",
           [input.runId, extracting ? "extract" : "generate"],
         );
-        if (!reset.rowCount) throw new TestGenerationError("INVALID_STATE");
+        const left = extracting
+          ? []
+          : (
+              await client.query<{ code: string }>(
+                `SELECT r.code FROM public.testgen_requirements r
+                 WHERE r.run_id = $1
+                   AND EXISTS (SELECT 1 FROM public.testgen_batches b
+                     WHERE b.run_id = $1 AND b.stage = 'generate' AND b.status = 'done' AND b.items ? r.code)
+                   AND NOT EXISTS (SELECT 1 FROM public.testgen_batches b
+                     WHERE b.run_id = $1 AND b.stage = 'generate' AND b.status IN ('pending','failed') AND b.items ? r.code)
+                   AND NOT EXISTS (SELECT 1 FROM public.testgen_cases c
+                     WHERE c.run_id = $1 AND c.requirement_code = r.code)
+                 ORDER BY r.position`,
+                [input.runId],
+              )
+            ).rows.map((row) => row.code);
+        if (left.length)
+          await addBatches(client, input.runId, "generate", input.group(left));
+        if (!reset.rowCount && !left.length)
+          throw new TestGenerationError("INVALID_STATE");
         await move(
           client,
           input.runId,
