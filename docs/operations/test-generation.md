@@ -55,7 +55,8 @@ Số đo thật: trung bình khoảng 0,003 USD một lượt; lượt đắt nh
 8. Sửa hoặc xóa ca viết sai bằng hai nút dưới mã ca (chỉ khi lượt đã xong):
    - Sửa được tên, điều kiện trước, các bước (mỗi dòng một bước), dữ liệu, kết quả mong đợi, ghi chú và kỹ thuật trong danh sách rules cho phép. Mã, yêu cầu và câu trích giữ nguyên. Khóa và mật khẩu quen thuộc gõ vào được che như phần duyệt yêu cầu.
    - Ca đã sửa mang dấu "Người dùng đã sửa" trên trang và ở cột "Chỉnh sửa" của Excel. Cảnh báo phép tính và độ phủ được tính lại. Muốn cảnh báo phép tính tính theo phép tính của mình, ghi một dòng bắt đầu bằng "Phép tính:" trong ghi chú.
-   - Xóa có hỏi lại và không khôi phục được. Mã các ca khác không đổi. Yêu cầu không còn ca nào hiện là "người dùng đã xóa"; sinh lại hay sinh bổ sung không dựng lại ca đã xóa trùng tên và không ghi đè ca đã sửa.
+   - Xóa có hỏi lại và không khôi phục được. Mã các ca khác không đổi. Yêu cầu không còn ca nào hiện là "người dùng đã xóa"; "Sinh lại" không viết lại cho yêu cầu đó.
+   - "Sinh bổ sung" không ghi đè ca đã sửa và không nhận ca giống hệt ca đang lưu hoặc đã xóa. Nhưng nó vẫn có thể thêm một ca **gần giống** ca bạn đã xóa, hoặc giống bản AI viết trước khi bạn sửa: đọc lại các ca mới.
 9. Tải Excel.
 
 Một lượt chạy đã dùng hết 60 lượt gọi thì không thử lại được; tạo lượt mới và chỉ chọn phần còn thiếu.
