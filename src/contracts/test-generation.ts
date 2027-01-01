@@ -85,7 +85,8 @@ export type UncoveredReason =
   | "rejected"
   | "quarantined"
   | "none_returned"
-  | "pending";
+  | "pending"
+  | "user_deleted";
 
 export type SegmentGapReason =
   "extract_failed" | "no_budget" | "quarantined" | "pending";
@@ -122,6 +123,7 @@ export type RequirementDto = {
   excludedByRules: boolean;
 };
 export type TestCaseDto = {
+  id: string;
   code: string;
   requirementCode: string;
   module: string;
@@ -139,6 +141,12 @@ export type TestCaseDto = {
   endLine: number | null;
   page: number | null;
   evidenceOk: boolean;
+  /** The note without the warnings; what a person edits. */
+  ownNote: string;
+  /** Changed by a person after the model wrote it. */
+  edited: boolean;
+  /** Carries a warning to read first. */
+  flagged: boolean;
 };
 export type RunProgressDto = {
   status: RunStatus;

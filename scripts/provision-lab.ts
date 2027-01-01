@@ -136,8 +136,13 @@ export async function provisionLab(
       );
       await client.query(
         `GRANT UPDATE
-         (status, revision, calls_used, input_tokens, output_tokens, rejected, updated_at)
+         (status, revision, calls_used, input_tokens, output_tokens, rejected, updated_at, case_round)
          ON public.testgen_runs TO doan2_app`,
+      );
+      await client.query(
+        `GRANT UPDATE
+         (title, technique, preconditions, steps, test_data, expected, note, first_technique, edited_at, deleted_at)
+         ON public.testgen_cases TO doan2_app`,
       );
       await client.query(
         "GRANT SELECT, INSERT ON public.testgen_segments, public.testgen_batches, public.testgen_requirements, public.testgen_cases, public.testgen_daily_usage TO doan2_app",

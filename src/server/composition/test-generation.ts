@@ -9,6 +9,8 @@ import { createPostgresTestGenerationStore } from "../../modules/test-generation
 import { createDocumentReader } from "../../modules/test-generation/infrastructure/document-reader.ts";
 import {
   createRun as createRunUseCase,
+  deleteCase as deleteCaseUseCase,
+  editCase as editCaseUseCase,
   deleteRun as deleteRunUseCase,
   exportRun,
   getRun as getRunUseCase,
@@ -20,6 +22,7 @@ import {
   saveReview as saveReviewUseCase,
   startExtraction as startExtractionUseCase,
   startGeneration as startGenerationUseCase,
+  type CaseFields,
   type ReviewItem,
   type TestGenerationDeps,
   type UploadedFile,
@@ -127,6 +130,34 @@ export const supplementRules = (
   supplementRulesUseCase(
     ctx,
     runId,
+    input,
+    createTestGenerationServices(services),
+  );
+export const editCase = (
+  ctx: RequestContext,
+  runId: string,
+  caseId: string,
+  input: { expectedRevision: number; fields: CaseFields },
+  services?: Services,
+) =>
+  editCaseUseCase(
+    ctx,
+    runId,
+    caseId,
+    input,
+    createTestGenerationServices(services),
+  );
+export const deleteCase = (
+  ctx: RequestContext,
+  runId: string,
+  caseId: string,
+  input: { expectedRevision: number },
+  services?: Services,
+) =>
+  deleteCaseUseCase(
+    ctx,
+    runId,
+    caseId,
     input,
     createTestGenerationServices(services),
   );

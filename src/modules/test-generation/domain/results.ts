@@ -66,7 +66,7 @@ export function quoteMatches(segmentText: string, quote: string): boolean {
   );
 }
 
-const tidy = (value: string) =>
+export const tidy = (value: string) =>
   value
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
     .replace(/\p{Cs}/gu, "\ufffd")
@@ -199,6 +199,39 @@ const isPlaceholder = (text: string) =>
     plain(text),
   );
 
+/** What a reader should look at again in one case. */
+export function caseWarnings(item: {
+  title: string;
+  preconditions: string;
+  steps: readonly string[];
+  testData: string;
+  expected: string;
+  calculation: string;
+  segmentText: string;
+  ruleTexts: readonly string[];
+}): string[] {
+  return [
+    calculationWarning({
+      expected: item.expected,
+      calculation: item.calculation,
+      inputs: [
+        item.testData,
+        item.preconditions,
+        ...item.steps,
+        item.segmentText,
+        ...item.ruleTexts,
+      ].join("\n"),
+    }),
+    copiesRule(item.expected, item.ruleTexts)
+      ? "Cần xem lại: kết quả mong đợi chép nguyên câu quy tắc."
+      : "",
+    // It may be a clear result, or one that says nothing to check.
+    plain(item.expected) === plain(item.title)
+      ? "Cần xem lại: kết quả mong đợi trùng tên test case."
+      : "",
+  ].filter(Boolean);
+}
+
 /** Two cases are the same when a tester would do and see the same. */
 const caseKey = (item: {
   requirement: string;
@@ -295,24 +328,16 @@ export function acceptCases(
         .filter(Boolean)
         .join("\n");
       const lost = [
-        calculationWarning({
+        ...caseWarnings({
+          title,
+          preconditions,
+          steps,
+          testData,
           expected,
           calculation,
-          inputs: [
-            testData,
-            preconditions,
-            ...steps,
-            texts.get(segmentRef) ?? "",
-            ...(context.ruleTexts ?? []),
-          ].join("\n"),
+          segmentText: texts.get(segmentRef) ?? "",
+          ruleTexts: context.ruleTexts ?? [],
         }),
-        copiesRule(expected, context.ruleTexts ?? [])
-          ? "Cần xem lại: kết quả mong đợi chép nguyên câu quy tắc."
-          : "",
-        // It may be a clear result, or one that says nothing to check.
-        plain(expected) === plain(title)
-          ? "Cần xem lại: kết quả mong đợi trùng tên test case."
-          : "",
         cuts.size ? `Đã cắt bớt vì quá dài: ${[...cuts].join(", ")}.` : "",
         all.length > steps.length
           ? `Đã bỏ ${all.length - steps.length} bước sau bước 30.`

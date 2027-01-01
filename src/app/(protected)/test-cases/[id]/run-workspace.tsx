@@ -8,10 +8,12 @@ import {
   type RequirementDto,
   type RunDetailDto,
   type StepResultDto,
+  type TestCaseDto,
 } from "../../../../contracts/test-generation.ts";
 import { api, ApiError } from "../api.ts";
 import { errorLabel, STATUS_LABELS } from "../labels.ts";
 import { runLoop } from "../run-loop.ts";
+import type { CaseChange } from "./case-editor.tsx";
 import { Results } from "./results.tsx";
 import { RulesSummary } from "./rules-summary.tsx";
 import { SegmentGaps } from "./segment-gaps.tsx";
@@ -180,6 +182,36 @@ export default function RunWorkspace({
         }),
       );
       await loop();
+    });
+
+  const editCase = async (id: string, change: CaseChange) => {
+    let failure = "";
+    await act(async () => {
+      try {
+        adopt(
+          await api<RunDetailDto>(csrf, `${base}/cases/${id}`, "PATCH", {
+            expectedRevision: progress.revision,
+            ...change,
+          }),
+        );
+      } catch (cause) {
+        // Also shown inside the open editor, which covers the page.
+        failure = (cause as Error).message;
+        throw cause;
+      }
+    });
+    return failure;
+  };
+
+  const deleteCase = (item: TestCaseDto) =>
+    act(async () => {
+      if (!window.confirm(`Xóa test case ${item.code}? Không khôi phục được.`))
+        return;
+      adopt(
+        await api<RunDetailDto>(csrf, `${base}/cases/${item.id}`, "DELETE", {
+          expectedRevision: progress.revision,
+        }),
+      );
     });
 
   const remove = () =>
@@ -538,6 +570,8 @@ export default function RunWorkspace({
           techniqueLabels={TECHNIQUE_LABELS}
           busy={busy}
           onSupplement={supplement}
+          onEdit={editCase}
+          onDelete={deleteCase}
         />
       )}
     </>

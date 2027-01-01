@@ -66,6 +66,12 @@ export function createPostgresTestGenerationStore(
     return run;
   }
 
+  const nextCaseRound = (client: PoolClient, runId: string) =>
+    client.query(
+      "UPDATE public.testgen_runs SET case_round = case_round + 1 WHERE id = $1",
+      [runId],
+    );
+
   const move = (
     client: PoolClient,
     runId: string,
@@ -271,6 +277,11 @@ export function createPostgresTestGenerationStore(
             quarantined: row.quarantined,
           })),
           cases: cases.rows.map((row) => ({
+            id: row.id,
+            addedRound: row.added_round,
+            firstTechnique: row.first_technique,
+            edited: row.edited_at !== null,
+            removed: row.deleted_at !== null,
             requirementCode: row.requirement_code,
             title: row.title,
             technique: row.technique,
@@ -514,8 +525,9 @@ export function createPostgresTestGenerationStore(
           positions.set(item.requirementCode, index + 1);
           await client.query(
             `INSERT INTO public.testgen_cases
-             (run_id, requirement_code, position, title, technique, rule_ids, preconditions, steps, test_data, expected, note, quote, evidence_ok)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+             (run_id, requirement_code, position, title, technique, rule_ids, preconditions, steps, test_data, expected, note, quote, evidence_ok, added_round)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,
+               (SELECT case_round FROM public.testgen_runs WHERE id = $1))`,
             [
               batch.runId,
               item.requirementCode,
@@ -579,9 +591,47 @@ export function createPostgresTestGenerationStore(
         return true;
       }),
 
+    editCase: (input) =>
+      transaction(async (client) => {
+        await lockForChange(client, input, ["completed"]);
+        const saved = await client.query(
+          `UPDATE public.testgen_cases
+           SET title = $3, first_technique = coalesce(first_technique, technique),
+             technique = $4, preconditions = $5, steps = $6, test_data = $7,
+             expected = $8, note = $9, edited_at = $10
+           WHERE id = $1 AND run_id = $2 AND deleted_at IS NULL`,
+          [
+            input.caseId,
+            input.runId,
+            input.fields.title,
+            input.fields.technique,
+            input.fields.preconditions,
+            JSON.stringify(input.fields.steps),
+            input.fields.testData,
+            input.fields.expected,
+            input.fields.note,
+            input.now,
+          ],
+        );
+        if (saved.rowCount !== 1) throw new TestGenerationError("NOT_FOUND");
+        await move(client, input.runId, "completed", input.now);
+      }),
+
+    removeCase: (input) =>
+      transaction(async (client) => {
+        await lockForChange(client, input, ["completed"]);
+        const removed = await client.query(
+          "UPDATE public.testgen_cases SET deleted_at = $3 WHERE id = $1 AND run_id = $2 AND deleted_at IS NULL",
+          [input.caseId, input.runId, input.now],
+        );
+        if (removed.rowCount !== 1) throw new TestGenerationError("NOT_FOUND");
+        await move(client, input.runId, "completed", input.now);
+      }),
+
     startSupplement: (input) =>
       transaction(async (client) => {
         await lockForChange(client, input, ["completed"]);
+        await nextCaseRound(client, input.runId);
         await addBatches(client, input.runId, "generate", input.batches);
         await addBatches(
           client,
@@ -623,6 +673,9 @@ export function createPostgresTestGenerationStore(
                 [input.runId],
               )
             ).rows.map((row) => row.code);
+        // Cases that arrive after the run was finished take new codes.
+        if (run.status === "completed")
+          await nextCaseRound(client, input.runId);
         if (left.length)
           await addBatches(client, input.runId, "generate", input.group(left));
         if (!reset.rowCount && !left.length)

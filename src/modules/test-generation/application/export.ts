@@ -17,6 +17,7 @@ const REASONS = {
   quarantined: "Bị cách ly",
   none_returned: "AI không trả test case",
   pending: "Chưa chạy tới",
+  user_deleted: "Người dùng đã xóa",
 } as const;
 
 const GAPS = {
@@ -46,7 +47,7 @@ export async function exportRun(
 
   const cases: ExportSheet = {
     name: "Test case",
-    widths: [18, 20, 40, 30, 40, 30, 40, 12, 40, 18, 16, 40, 30, 14, 30],
+    widths: [18, 20, 40, 30, 40, 30, 40, 12, 40, 18, 16, 40, 30, 14, 30, 20],
     rows: [
       [
         "Mã test case",
@@ -66,6 +67,7 @@ export async function exportRun(
         "Vị trí",
         "Căn cứ",
         "Ghi chú",
+        "Chỉnh sửa",
       ],
       ...detail.cases.map((item) => [
         item.code,
@@ -83,6 +85,7 @@ export async function exportRun(
         location(item),
         item.evidenceOk ? "Khớp chữ" : "Không khớp",
         item.note,
+        item.edited ? "Người dùng đã sửa" : "",
       ]),
     ],
   };

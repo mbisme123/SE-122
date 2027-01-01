@@ -19,6 +19,7 @@ export const UNCOVERED_LABELS: Record<UncoveredReason, string> = {
   quarantined: "bị cách ly vì giống lệnh gửi cho AI",
   none_returned: "AI không trả test case",
   pending: "chưa chạy tới",
+  user_deleted: "người dùng đã xóa",
 };
 
 export const GAP_LABELS: Record<SegmentGapReason, string> = {

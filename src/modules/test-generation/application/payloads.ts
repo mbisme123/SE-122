@@ -57,7 +57,10 @@ export function generatePayload(
   );
   const asked = business.filter((item) => marked.has(item.id));
   const missing = new Map(
-    ruleGaps(asked, run.cases).map((g) => [g.ruleId, g.missingNumbers]),
+    ruleGaps(
+      asked,
+      run.cases.filter((item) => !item.removed),
+    ).map((g) => [g.ruleId, g.missingNumbers]),
   );
   const focused = marked.size
     ? {

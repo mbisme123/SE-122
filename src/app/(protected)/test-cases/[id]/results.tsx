@@ -1,8 +1,11 @@
+import { useState } from "react";
 import type {
   RunDetailDto,
   Technique,
+  TestCaseDto,
 } from "../../../../contracts/test-generation.ts";
 import { REJECTED_LABELS, UNCOVERED_LABELS } from "../labels.ts";
+import { CaseEditor, type CaseChange } from "./case-editor.tsx";
 import { SegmentGaps } from "./segment-gaps.tsx";
 
 export function Results({
@@ -10,12 +13,23 @@ export function Results({
   techniqueLabels,
   busy,
   onSupplement,
+  onEdit,
+  onDelete,
 }: {
   run: RunDetailDto;
   techniqueLabels: Record<Technique, string>;
   busy: boolean;
   onSupplement: () => void;
+  onEdit: (id: string, change: CaseChange) => Promise<string>;
+  onDelete: (item: TestCaseDto) => void;
 }) {
+  const [onlyFlagged, setOnlyFlagged] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  // Cases change only once the run has finished.
+  const editable = run.status === "completed";
+  const flagged = run.cases.filter((item) => item.flagged);
+  const shown = onlyFlagged ? flagged : run.cases;
+  const editing = run.cases.find((item) => item.id === editingId);
   const { coverage } = run;
   const { supplement } = coverage;
   const left = run.progress.callLimit - run.progress.callsUsed;
@@ -41,8 +55,20 @@ export function Results({
           Đây là bản nháp do AI soạn. Câu trích khớp tài liệu không chứng minh
           test case đúng nghĩa; cần người đọc lại.
         </p>
+        {run.cases.length > 0 && (
+          <label className="testgen-filter">
+            <input
+              type="checkbox"
+              checked={onlyFlagged}
+              onChange={(event) => setOnlyFlagged(event.target.checked)}
+            />
+            Chỉ hiện ca có cảnh báo ({flagged.length})
+          </label>
+        )}
         {!run.cases.length ? (
           <p>Chưa có test case nào.</p>
+        ) : !shown.length ? (
+          <p>Không có ca nào đang có cảnh báo.</p>
         ) : (
           <div
             className="testgen-scroll"
@@ -72,9 +98,34 @@ export function Results({
                 </tr>
               </thead>
               <tbody>
-                {run.cases.map((item) => (
-                  <tr key={item.code}>
-                    <th scope="row">{item.code}</th>
+                {shown.map((item) => (
+                  <tr key={item.id}>
+                    <th scope="row">
+                      {item.code}
+                      {item.edited && <small>Người dùng đã sửa</small>}
+                      {editable && (
+                        <span className="testgen-case-actions">
+                          <button
+                            type="button"
+                            className="source-link"
+                            disabled={busy}
+                            aria-label={`Sửa ${item.code}`}
+                            onClick={() => setEditingId(item.id)}
+                          >
+                            Sửa
+                          </button>
+                          <button
+                            type="button"
+                            className="source-link"
+                            disabled={busy}
+                            aria-label={`Xóa ${item.code}`}
+                            onClick={() => onDelete(item)}
+                          >
+                            Xóa
+                          </button>
+                        </span>
+                      )}
+                    </th>
                     <td>{item.module}</td>
                     <td>{item.title}</td>
                     <td>{item.preconditions}</td>
@@ -118,6 +169,17 @@ export function Results({
               </tbody>
             </table>
           </div>
+        )}
+        {editable && editing && (
+          <CaseEditor
+            key={editing.id}
+            item={editing}
+            techniques={run.rules.techniques}
+            techniqueLabels={techniqueLabels}
+            busy={busy}
+            onSave={(change) => onEdit(editing.id, change)}
+            onClose={() => setEditingId(null)}
+          />
         )}
       </section>
       {(run.status === "completed" || run.status === "generating") && (

@@ -3,6 +3,7 @@ import type {
   RunStatus,
   RunSummaryDto,
   SourceKind,
+  Technique,
   TestGenProfile,
 } from "../../../contracts/test-generation.ts";
 import type {
@@ -24,6 +25,16 @@ export type StoredRequirement = AcceptedRequirement & {
   code: string;
   selected: boolean;
   quarantined: boolean;
+};
+export type StoredCase = AcceptedCase & {
+  id: string;
+  /** 0 for the first generation; cases asked for later count up. */
+  addedRound: number;
+  /** The technique the code was numbered by, once a person changed it. */
+  firstTechnique: Technique | null;
+  edited: boolean;
+  /** Deleted by a person; kept so that no other code moves. */
+  removed: boolean;
 };
 export type StoredBatch = {
   stage: BatchStage;
@@ -63,7 +74,7 @@ export type StoredRun = Omit<NewRun, "now"> & {
   createdAt: Date;
   batches: StoredBatch[];
   requirements: StoredRequirement[];
-  cases: AcceptedCase[];
+  cases: StoredCase[];
 };
 export type ClaimedBatch = {
   id: string;
@@ -148,6 +159,23 @@ export type TestGenerationStore = {
     split?: [string[], string[]];
     now: Date;
   }): Promise<boolean>;
+  editCase(
+    input: Target & {
+      caseId: string;
+      fields: Pick<
+        AcceptedCase,
+        | "title"
+        | "technique"
+        | "preconditions"
+        | "steps"
+        | "testData"
+        | "expected"
+        | "note"
+      >;
+      now: Date;
+    },
+  ): Promise<void>;
+  removeCase(input: Target & { caseId: string; now: Date }): Promise<void>;
   /**
    * Queues failed batches again and, when generating, new batches for the
    * requirements a finished batch left without a test case.

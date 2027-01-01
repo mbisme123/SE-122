@@ -14,7 +14,7 @@ Kết quả là **bản nháp do AI soạn, phải có người đọc lại**. 
 | `DOAN2_TESTGEN_DAILY_CALLS` | Trần lượt gọi mỗi ngày, tối đa 300 |
 | `DOAN2_TESTGEN_TOTAL_CALLS` | Trần tổng số lượt trong một cơ sở dữ liệu, qua mọi ngày; bỏ trống là không giới hạn; `0` là không gọi AI |
 
-Giá trị giới hạn sai thì máy chủ dừng ngay khi khởi động. Cơ sở dữ liệu cần migration `025-test-generation` (`npm run db:provision` cho lab).
+Giá trị giới hạn sai thì máy chủ dừng ngay khi khởi động. Cơ sở dữ liệu cần migration `025-test-generation` và `026-test-case-edits` (`npm run db:provision` cho lab).
 
 ## 2. Giới hạn
 
@@ -51,8 +51,12 @@ Số đo thật: trung bình khoảng 0,003 USD một lượt; lượt đắt nh
 4. Sinh test case. **Giữ trang mở**: trình duyệt gọi từng lô một. Đóng trang thì mở lại và bấm "Chạy tiếp".
 5. "Thử lại phần lỗi" hoặc "Sinh lại cho N yêu cầu chưa có test case" chạy lại lô lỗi và các yêu cầu mà lô đã xong không trả test case.
 6. Xem mục "Ràng buộc nghiệp vụ còn thiếu test case": rule chưa ca nào dẫn, hoặc mốc số chưa ca nào thử. Nút "Sinh bổ sung cho …" ghi trước số lượt AI sẽ dùng. Danh sách so chữ và con số nên vẫn sót và báo dư (có rule nằm ngoài phần đã chọn vẫn được nêu).
-7. Đọc lại các ca có ghi chú "Cần kiểm tra lại số" (phép tính sai hoặc không kiểm được) và "Cần xem lại" (kết quả trùng tên ca, hoặc chép nguyên câu quy tắc). **Ca không có ghi chú chưa chắc đúng.**
-8. Tải Excel.
+7. Đọc lại các ca có ghi chú "Cần kiểm tra lại số" (phép tính sai hoặc không kiểm được) và "Cần xem lại" (kết quả trùng tên ca, hoặc chép nguyên câu quy tắc). Ô "Chỉ hiện ca có cảnh báo (N)" lọc riêng các ca này, gồm cả ca có câu trích không khớp. **Ca không có ghi chú chưa chắc đúng.**
+8. Sửa hoặc xóa ca viết sai bằng hai nút dưới mã ca (chỉ khi lượt đã xong):
+   - Sửa được tên, điều kiện trước, các bước (mỗi dòng một bước), dữ liệu, kết quả mong đợi, ghi chú và kỹ thuật trong danh sách rules cho phép. Mã, yêu cầu và câu trích giữ nguyên. Khóa và mật khẩu quen thuộc gõ vào được che như phần duyệt yêu cầu.
+   - Ca đã sửa mang dấu "Người dùng đã sửa" trên trang và ở cột "Chỉnh sửa" của Excel. Cảnh báo phép tính và độ phủ được tính lại. Muốn cảnh báo phép tính tính theo phép tính của mình, ghi một dòng bắt đầu bằng "Phép tính:" trong ghi chú.
+   - Xóa có hỏi lại và không khôi phục được. Mã các ca khác không đổi. Yêu cầu không còn ca nào hiện là "người dùng đã xóa"; sinh lại hay sinh bổ sung không dựng lại ca đã xóa trùng tên và không ghi đè ca đã sửa.
+9. Tải Excel.
 
 Một lượt chạy đã dùng hết 60 lượt gọi thì không thử lại được; tạo lượt mới và chỉ chọn phần còn thiếu.
 
@@ -76,4 +80,4 @@ node mo-testgen.cjs --tong=120  # trần tổng số lượt trong database này
 node mo-testgen.cjs --tran=0.90 # trần tiền USD của bộ chặn chi phí
 ```
 
-Script dùng bản build của worktree (`npm run build` sau khi sửa mã), database riêng `doan2-testgen-real-pg` (cổng 55484, bản sao dữ liệu demo đã chạy migration 025) và Keycloak của lab. Đăng nhập bằng tài khoản `staff1` để thấy các lượt đã chạy sẵn.
+Script dùng bản build của worktree (`npm run build` sau khi sửa mã), database riêng `doan2-testgen-real-pg` (cổng 55484, bản sao dữ liệu demo đã chạy migration 025 và 026) và Keycloak của lab. Đăng nhập bằng tài khoản `staff1` để thấy các lượt đã chạy sẵn.

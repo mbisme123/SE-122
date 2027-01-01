@@ -3,9 +3,11 @@ import {
   type RunDetailDto,
   type RunProgressDto,
   type SegmentGapReason,
+  type Technique,
   type TestCaseDto,
   type UncoveredReason,
 } from "../../../contracts/test-generation.ts";
+import { hasWarning, ownNote } from "../domain/case-edit.ts";
 import { MASK } from "../domain/masking.ts";
 import {
   planSupplement,
@@ -15,7 +17,11 @@ import {
 import { effectiveRules, isExcludedModule } from "../domain/rules-file.ts";
 import { matchScope } from "../domain/segments.ts";
 import { plain } from "../domain/text.ts";
-import type { StoredRequirement, StoredRun } from "../ports/store.ts";
+import type {
+  StoredCase,
+  StoredRequirement,
+  StoredRun,
+} from "../ports/store.ts";
 
 export function progressOf(run: StoredRun): RunProgressDto {
   const stage =
@@ -50,28 +56,65 @@ export function numberedCases(run: StoredRun): TestCaseDto[] {
   const modules = run.rules.modules.map((module) => module.name);
   for (const requirement of run.requirements)
     if (!modules.includes(requirement.module)) modules.push(requirement.module);
-  const rank = (item: StoredRun["cases"][number]) =>
+  const rank = (item: StoredCase, technique: Technique) =>
     run.rules.groupBy === "module"
       ? modules.indexOf(requirements.get(item.requirementCode)!.module)
       : run.rules.groupBy === "technique"
-        ? TECHNIQUES.indexOf(item.technique)
+        ? TECHNIQUES.indexOf(technique)
         : 0;
+  const cases = run.cases.map((item, index) => ({ item, index }));
+
+  // Numbered over every case ever written, by what it was when it arrived, so
+  // editing, deleting or adding cases moves no existing code.
+  const first = (item: StoredCase) => item.firstTechnique ?? item.technique;
   const counters = new Map<string, number>();
-  return run.cases
-    .map((item, index) => ({ item, index }))
-    .sort((a, b) => rank(a.item) - rank(b.item) || a.index - b.index)
+  const codes = new Map<StoredCase, string>();
+  for (const { item } of [...cases].sort(
+    (a, b) =>
+      a.item.addedRound - b.item.addedRound ||
+      rank(a.item, first(a.item)) - rank(b.item, first(b.item)) ||
+      a.index - b.index,
+  )) {
+    const requirement = requirements.get(item.requirementCode)!;
+    const prefix = run.rules.codePattern
+      .replaceAll("{MODULE}", slug(requirement.module))
+      .replaceAll("{YC}", requirement.code);
+    const number = (counters.get(prefix) ?? 0) + 1;
+    counters.set(prefix, number);
+    codes.set(
+      item,
+      prefix.replaceAll("{STT}", String(number).padStart(3, "0")),
+    );
+  }
+
+  return cases
+    .filter(({ item }) => !item.removed)
+    .sort(
+      (a, b) =>
+        rank(a.item, a.item.technique) - rank(b.item, b.item.technique) ||
+        a.index - b.index,
+    )
     .map(({ item }) => {
       const requirement = requirements.get(item.requirementCode)!;
       const segment = segments.get(requirement.segmentRef)!;
-      const prefix = run.rules.codePattern
-        .replaceAll("{MODULE}", slug(requirement.module))
-        .replaceAll("{YC}", requirement.code);
-      const number = (counters.get(prefix) ?? 0) + 1;
-      counters.set(prefix, number);
       return {
-        ...item,
-        code: prefix.replaceAll("{STT}", String(number).padStart(3, "0")),
+        id: item.id,
+        code: codes.get(item)!,
+        requirementCode: item.requirementCode,
         module: requirement.module,
+        title: item.title,
+        technique: item.technique,
+        ruleIds: item.ruleIds,
+        preconditions: item.preconditions,
+        steps: item.steps,
+        testData: item.testData,
+        expected: item.expected,
+        note: item.note,
+        ownNote: ownNote(item.note),
+        quote: item.quote,
+        evidenceOk: item.evidenceOk,
+        edited: item.edited,
+        flagged: !item.evidenceOk || hasWarning(item.note),
         segmentLabel: segment.label,
         startLine: segment.startLine,
         endLine: segment.endLine,
@@ -87,6 +130,10 @@ function uncoveredReason(
   requirement: StoredRequirement,
 ): UncoveredReason {
   if (requirement.quarantined) return "quarantined";
+  if (
+    run.cases.some((c) => c.removed && c.requirementCode === requirement.code)
+  )
+    return "user_deleted";
   const batches = run.batches.filter(
     (batch) =>
       batch.stage === "generate" &&
@@ -135,7 +182,8 @@ export function supplementOf(run: StoredRun) {
     run.rules,
     run.quarantinedRuleIds,
   ).items.filter((item) => item.kind === "business");
-  const gaps = ruleGaps(business, run.cases);
+  const live = run.cases.filter((item) => !item.removed);
+  const gaps = ruleGaps(business, live);
   const short = new Set(gaps.map((gap) => gap.ruleId));
   const plan = planSupplement(
     business.filter((item) => short.has(item.id)),
@@ -143,7 +191,7 @@ export function supplementOf(run: StoredRun) {
     new Map(
       gaps.map(({ ruleId }) => [
         ruleId,
-        run.cases
+        live
           .filter((item) => item.ruleIds.includes(ruleId))
           .map((item) => item.requirementCode),
       ]),

@@ -282,6 +282,73 @@ test("route sinh test case: quyền, CSRF, giới hạn và trọn luồng", asy
   assert.equal(run.status, "completed");
   assert.ok(run.cases.length > 0);
 
+  const target = run.cases[0];
+  const change = {
+    expectedRevision: run.progress.revision,
+    title: "Đã sửa tay",
+    preconditions: target.preconditions,
+    steps: target.steps,
+    testData: target.testData,
+    expected: target.expected,
+    note: target.ownNote,
+    technique: target.technique,
+  };
+  const patch = (body: unknown, options = {}, who = id) =>
+    adapter.casePatch(
+      request("PATCH", JSON.stringify(body), {
+        type: "application/json",
+        ...options,
+      }),
+      who,
+      target.id,
+      services,
+    );
+  const drop = (body: unknown, options = {}) =>
+    adapter.caseDelete(
+      request("DELETE", JSON.stringify(body), {
+        type: "application/json",
+        ...options,
+      }),
+      id,
+      target.id,
+      services,
+    );
+  for (const options of [
+    { who: 2 },
+    { origin: "https://evil.test" },
+    { csrf: "bad" },
+  ]) {
+    assert.deepEqual(await code(await patch(change, options)), [
+      403,
+      "FORBIDDEN",
+    ]);
+    assert.deepEqual(
+      await code(
+        await drop({ expectedRevision: run.progress.revision }, options),
+      ),
+      [403, "FORBIDDEN"],
+    );
+  }
+  assert.deepEqual(await code(await patch(change, { who: 1 })), [
+    404,
+    "NOT_FOUND",
+  ]);
+  for (const body of [
+    { ...change, code: "TC-999" },
+    { ...change, steps: "Bấm" },
+    { ...change, title: 1 },
+    { ...change, title: "" },
+  ])
+    assert.deepEqual(await code(await patch(body)), [422, "INVALID_INPUT"]);
+  run = await data(await patch(change));
+  assert.equal(run.cases[0].title, "Đã sửa tay");
+  assert.equal(run.cases[0].edited, true);
+  assert.deepEqual(await code(await patch(change)), [409, "REVISION_CONFLICT"]);
+  const before = run.cases.length;
+  run = await data(await drop({ expectedRevision: run.progress.revision }));
+  assert.equal(run.cases.length, before - 1);
+  assert.ok(run.cases.length > 0);
+
   const limited = await adapter.stepPost(request("POST"), id, services);
   assert.equal((await data(limited)).state, "finished");
   const sheet = await adapter.exportGet(request("GET"), id);

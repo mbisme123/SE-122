@@ -96,6 +96,49 @@ test("upload, choose, review and generate test cases", async ({
       page.getByRole("cell", { name: /<b>Câu đã sửa <img src=x><\/b>/ }),
     ).toBeVisible();
     await noOverflow();
+
+    // A person corrects one case; the page marks it and works out its warnings.
+    const rows = page.locator(".testgen-table tbody tr");
+    const total = await rows.count();
+    const code = (await rows.first().locator("th").innerText()).split("\n")[0]!;
+    await page.getByRole("button", { name: `Sửa ${code}` }).click();
+    const editor = page.getByRole("dialog", { name: `Sửa ${code}` });
+    const save = editor.getByRole("button", { name: "Lưu" });
+    await expect(save).toBeDisabled();
+    await noOverflow();
+    // Centred, not stuck to a corner.
+    expect((await editor.boundingBox())!.x).toBeGreaterThan(0);
+    // A refused value is explained inside the editor, which keeps the text.
+    await editor.getByLabel("Các bước").fill("");
+    await save.click();
+    await expect(editor.getByRole("alert")).toHaveText("Cần từ 1 đến 30 bước.");
+    await editor.getByLabel("Các bước").fill("Bước một\nBước hai");
+    await editor.getByLabel("Kết quả mong đợi").fill("Tổng 12,5 được ghi");
+    await save.click();
+    await expect(editor).toBeHidden();
+    await expect(rows.first()).toContainText("Người dùng đã sửa");
+    await expect(rows.first()).toContainText("Cần kiểm tra lại số:");
+    await expect(rows.first()).toContainText("Bước hai");
+
+    const filter = page.getByRole("checkbox", {
+      name: /Chỉ hiện ca có cảnh báo \(\d+\)/,
+    });
+    await filter.check();
+    await expect(rows.filter({ hasText: code })).toHaveCount(1);
+    const warned = await rows.count();
+    expect(warned).toBeLessThan(total);
+    await filter.uncheck();
+    await expect(rows).toHaveCount(total);
+
+    // Deleting asks first; the requirement it leaves empty says why.
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await page.getByRole("button", { name: `Xóa ${code}` }).click();
+    await expect(rows).toHaveCount(total);
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: `Xóa ${code}` }).click();
+    await expect(rows).toHaveCount(total - 1);
+    await expect(page.getByText("— người dùng đã xóa")).toBeVisible();
+
     const download = page.waitForEvent("download");
     await page.getByRole("link", { name: "Tải Excel" }).click();
     expect((await download).suggestedFilename()).toBe(

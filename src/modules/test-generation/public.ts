@@ -47,6 +47,8 @@ export {
   type ReviewItem,
 } from "./application/review.ts";
 export { runStep } from "./application/steps.ts";
+export { editCase, deleteCase } from "./application/cases.ts";
+export type { CaseFields } from "./domain/case-edit.ts";
 export type { SourceReader, ReadSource, UploadedFile } from "./ports/reader.ts";
 export type { TestGenerationStore, StoredRun } from "./ports/store.ts";
 export { exportRun, type ExportSheet } from "./application/export.ts";

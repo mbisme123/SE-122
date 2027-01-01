@@ -16,7 +16,9 @@ import {
 } from "./composition/identity.ts";
 import {
   createRun,
+  deleteCase,
   deleteRun,
+  editCase,
   exportWorkbook,
   getRun,
   listRuns,
@@ -365,6 +367,68 @@ export const supplementPost = (
     return supplementRules(
       ctx,
       id,
+      { expectedRevision: revision(body.expectedRevision) },
+      services,
+    );
+  });
+
+type CaseText =
+  "expected" | "note" | "preconditions" | "technique" | "testData" | "title";
+
+export const casePatch = (
+  request: NextRequest,
+  id: string,
+  caseId: string,
+  services?: Services,
+) =>
+  handle(request, true, async (ctx) => {
+    const body = await readJson(request, [
+      "expected",
+      "expectedRevision",
+      "note",
+      "preconditions",
+      "steps",
+      "technique",
+      "testData",
+      "title",
+    ]);
+    const text = (key: CaseText) => {
+      const value = body[key];
+      if (typeof value !== "string") throw invalid();
+      return value;
+    };
+    return editCase(
+      ctx,
+      id,
+      caseId,
+      {
+        expectedRevision: revision(body.expectedRevision),
+        fields: {
+          title: text("title"),
+          preconditions: text("preconditions"),
+          steps: refList(body.steps),
+          testData: text("testData"),
+          expected: text("expected"),
+          note: text("note"),
+          technique: text("technique"),
+        },
+      },
+      services,
+    );
+  });
+
+export const caseDelete = (
+  request: NextRequest,
+  id: string,
+  caseId: string,
+  services?: Services,
+) =>
+  handle(request, true, async (ctx) => {
+    const body = await readJson(request, ["expectedRevision"]);
+    return deleteCase(
+      ctx,
+      id,
+      caseId,
       { expectedRevision: revision(body.expectedRevision) },
       services,
     );
