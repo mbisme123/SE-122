@@ -1,6 +1,6 @@
 # Sổ tay vận hành — Sinh test case
 
-Chức năng ở `/test-cases`, dành cho giáo viên và cán bộ. Đầu vào là một SRS (`.docx`, `.pdf`, `.md`, `.txt`) hoặc một file mã nguồn, cộng một file rules (`.md`, `.txt`, `.docx`, `.pdf`). Đầu ra là bảng test case hộp đen và file Excel. Mỗi người chỉ thấy lượt của mình.
+Chức năng ở `/test-cases`, dành cho giáo viên và cán bộ. Đầu vào là một SRS (`.docx`, `.pdf`, `.md`, `.txt`) hoặc mã nguồn (một file, hoặc dự án nén `.zip`), cộng một file rules (`.md`, `.txt`, `.docx`, `.pdf`). Đầu ra là bảng test case hộp đen và file Excel. Mỗi người chỉ thấy lượt của mình.
 
 Kết quả là **bản nháp do AI soạn, phải có người đọc lại**. Số đo và các lỗi đã thấy: [lần chạy AI thật 01/01/2027](../research/evidence/2027-01-01-testgen-real-ai.md).
 
@@ -22,6 +22,7 @@ Giá trị giới hạn sai thì máy chủ dừng ngay khi khởi động. Cơ 
 |---|---|
 | File nguồn / rules | 10 MiB / 256 KiB |
 | PDF | tối đa 200 trang |
+| ZIP | tối đa 2.000 mục, 50 MiB sau giải nén; mỗi tệp mã 512 KiB |
 | Chữ nguồn; một đoạn | 240.000; 4.000 ký tự |
 | Một lượt tách | tối đa 4.000 ký tự |
 | Một lượt sinh | 1–3 yêu cầu, tùy số test case tối đa mỗi yêu cầu |
@@ -41,6 +42,15 @@ PDF không lưu tiêu đề, mục lục hay đầu trang, nên hệ thống đo
 - Bảng được đọc thành từng dòng chữ, không giữ cột. PDF từ công cụ khác Word hoặc trình duyệt có thể chia đoạn sai: xem lại nội dung từng đoạn trước khi gửi.
 - Chữ trắng hoặc cực nhỏ trong PDF **không** được đánh dấu là chữ ẩn như bản Word: nó được gửi đi cùng phần chữ thường.
 - File rules dạng PDF vẫn giới hạn 256 KiB; PDF nhúng font thường nặng hơn bản `.docx`.
+
+### Đọc dự án ZIP
+
+Mỗi tệp mã được chia đoạn riêng, nhãn dạng `đường/dẫn.ts:12-80`, và được nhóm theo thư mục ở bước chọn. Giới hạn chữ (240.000) và dòng (50.000) tính trên cả dự án.
+
+- Bỏ `node_modules`, `.git` và thư mục bản dựng trước khi nén: quá 2.000 mục thì cả file bị từ chối.
+- Không đọc, và ghi trong danh sách bỏ qua: thư mục thư viện, bản dựng và công cụ; `.env`, tệp khóa bí mật; tệp khóa phiên bản thư viện; tệp `.min.*`; file nén lồng bên trong; loại tệp ngoài danh sách mã; tệp trên 512 KiB hoặc không phải UTF-8.
+- Khi cần quá 30 lượt tách thì không chọn sẵn đoạn nào: chọn theo thư mục.
+- Tên thư mục, tên tệp được gửi tới AI cùng nội dung; giá trị bí mật trong nội dung được che theo cùng cách như một tệp, cũng không bắt được hết.
 
 ## 3. Chi phí
 

@@ -5,6 +5,7 @@ import {
   type RunDetailDto,
   type RunSummaryDto,
 } from "../../../contracts/test-generation.ts";
+import { packSegments } from "../domain/batches.ts";
 import { TestGenerationError } from "../domain/errors.ts";
 import { MASK, maskSecrets } from "../domain/masking.ts";
 import { effectiveRules, parseRulesFile } from "../domain/rules-file.ts";
@@ -18,6 +19,9 @@ import {
 import type { UploadedFile } from "../ports/reader.ts";
 import { toDetail } from "./detail.ts";
 import { authorize, loadRun, type TestGenerationDeps } from "./shared.ts";
+
+/** Above this a whole project is not ticked for the user. */
+const PRESELECT_CALLS = 30;
 
 const sha256 = (value: string | Uint8Array) =>
   createHash("sha256").update(value).digest("hex");
@@ -44,26 +48,27 @@ function maskLines(
 /** Says where, so a value that was part of a requirement is noticed. */
 function maskedWarning(
   count: number,
-  segments: readonly Segment[],
-  lines: readonly SourceLine[],
+  parts: readonly { segments: Segment[]; lines: readonly SourceLine[] }[],
 ): string {
-  const places = segments
-    .filter((s) => `${s.text}\n${s.hiddenText}`.includes(MASK))
-    .map((s) => {
-      const numbers = lines
-        .filter(
-          (line) =>
-            line.line !== null &&
-            s.startLine !== null &&
-            line.line >= s.startLine &&
-            line.line <= s.endLine! &&
-            line.text.includes(MASK),
-        )
-        .map((line) => line.line);
-      return numbers.length
-        ? `${s.label} (dòng ${numbers.slice(0, 10).join(", ")})`
-        : s.label;
-    });
+  const places = parts.flatMap(({ segments, lines }) =>
+    segments
+      .filter((s) => `${s.text}\n${s.hiddenText}`.includes(MASK))
+      .map((s) => {
+        const numbers = lines
+          .filter(
+            (line) =>
+              line.line !== null &&
+              s.startLine !== null &&
+              line.line >= s.startLine &&
+              line.line <= s.endLine! &&
+              line.text.includes(MASK),
+          )
+          .map((line) => line.line);
+        return numbers.length
+          ? `${s.label} (dòng ${numbers.slice(0, 10).join(", ")})`
+          : s.label;
+      }),
+  );
   const more = places.length > 5 ? ` và ${places.length - 5} đoạn khác` : "";
   return `Đã che ${count} giá trị trông giống khóa bí mật, ở: ${places.slice(0, 5).join("; ")}${more}. Hãy mở các đoạn đó trước khi gửi; nếu chữ bị che là một phần của yêu cầu thì sửa tài liệu rồi tải lại.`;
 }
@@ -87,29 +92,48 @@ export async function createRun(
   );
   const source = await deps.reader.read(input.source);
   const name = input.source.name.split(/[\\/]/).pop()!.slice(-255) || "nguon";
+  const files = source.files ?? [{ path: name, lines: source.lines }];
+  const advice = source.files ? "Hãy nén ít thư mục hơn." : "Hãy tách file.";
   // Checked first, so masking never works on more text than this.
-  const chars = source.lines.reduce(
-    (sum, line) => sum + line.text.length + line.hidden.length,
-    0,
-  );
-  if (source.lines.length > TESTGEN_LIMITS.sourceLines)
+  let chars = 0;
+  let lineCount = 0;
+  for (const { lines } of files) {
+    lineCount += lines.length;
+    for (const line of lines) chars += line.text.length + line.hidden.length;
+  }
+  if (lineCount > TESTGEN_LIMITS.sourceLines)
     throw new TestGenerationError(
       "SOURCE_TOO_LONG",
-      "Tài liệu có hơn 50.000 dòng. Hãy tách file.",
+      `Tài liệu có hơn 50.000 dòng. ${advice}`,
     );
   if (chars > TESTGEN_LIMITS.sourceChars)
     throw new TestGenerationError(
       "SOURCE_TOO_LONG",
-      "Nội dung dài hơn 240.000 ký tự. Hãy tách file.",
+      `Nội dung dài hơn 240.000 ký tự. ${advice}`,
     );
-  const masked = maskLines(
-    source.lines,
-    source.kind === "srs" ? "text" : /\.ya?ml$/i.test(name) ? "yaml" : "code",
-  );
-  const segments =
-    source.kind === "code"
-      ? segmentCode(masked.lines, name)
-      : segmentSource(masked.lines);
+  let maskedCount = 0;
+  const parts = files.map(({ path, lines }) => {
+    const masked = maskLines(
+      lines,
+      source.kind === "srs" ? "text" : /\.ya?ml$/i.test(path) ? "yaml" : "code",
+    );
+    maskedCount += masked.count;
+    return {
+      lines: masked.lines,
+      segments:
+        source.kind === "code"
+          ? segmentCode(masked.lines, path)
+          : segmentSource(masked.lines),
+    };
+  });
+  // Numbered across the files.
+  let numbered = 0;
+  for (const part of parts)
+    part.segments = part.segments.map((segment) => ({
+      ...segment,
+      ref: `S${String(++numbered).padStart(3, "0")}`,
+    }));
+  const segments = parts.flatMap((part) => part.segments);
   if (!segments.some((segment) => segment.text))
     throw new TestGenerationError(
       "INVALID_INPUT",
@@ -124,7 +148,13 @@ export async function createRun(
   );
   const quarantinedRuleIds = guard.quarantine(rules.items);
   const scope = matchScope(segments, effectiveRules(rules, quarantinedRuleIds));
-  const selected = new Set(scope.selected);
+  const calls =
+    source.kind === "code"
+      ? packSegments(segments.filter((s) => scope.selected.includes(s.ref)))
+          .length
+      : 0;
+  const large = calls > PRESELECT_CALLS;
+  const selected = new Set(large ? [] : scope.selected);
 
   const warnings: string[] = [];
   if (scope.missingRefs.length)
@@ -139,12 +169,15 @@ export async function createRun(
     warnings.push(
       `Không tự bỏ chọn được phần loại trừ "${scope.unmatchedExclusions.join('", "')}"; hãy tự bỏ chọn đoạn liên quan.`,
     );
-  if (selected.size < segments.length)
+  if (large)
+    warnings.push(
+      `Mã nguồn lớn, cần khoảng ${calls} lượt AI để tách nên chưa chọn sẵn đoạn nào. Hãy chọn thư mục hoặc tệp cần viết.`,
+    );
+  else if (selected.size < segments.length)
     warnings.push(
       `Đã chọn sẵn ${selected.size}/${segments.length} đoạn theo phạm vi trong rules; hãy kiểm danh sách trước khi gửi.`,
     );
-  if (masked.count)
-    warnings.push(maskedWarning(masked.count, segments, masked.lines));
+  if (maskedCount) warnings.push(maskedWarning(maskedCount, parts));
   const maskedRules = rules.items.filter((item) => item.text.includes(MASK));
   if (maskedRules.length)
     warnings.push(

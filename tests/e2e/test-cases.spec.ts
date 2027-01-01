@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext } from "@playwright/test";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Client } from "pg";
+import { makeProjectZip } from "../fixtures/testgen/project-zip.ts";
 
 test("upload, choose, review and generate test cases", async ({
   page,
@@ -169,6 +170,36 @@ test("upload, choose, review and generate test cases", async ({
       'API_TOKEN = "[ĐÃ CHE]"',
     );
     await expect(page.getByText("tok_fixture")).toHaveCount(0);
+    await noOverflow();
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Xóa lượt" }).click();
+    await expect(page).toHaveURL(/\/test-cases$/);
+
+    // A zipped project is chosen by folder and says what it left out.
+    await page.locator('input[name="source"]').setInputFiles({
+      name: "du-an.zip",
+      mimeType: "application/zip",
+      buffer: Buffer.from(makeProjectZip()),
+    });
+    await page
+      .locator('input[name="rules"]')
+      .setInputFiles("tests/fixtures/testgen/rules-tu-do.txt");
+    await page.getByRole("button", { name: "Tải lên" }).click();
+    const whole = page.getByRole("checkbox", {
+      name: "Chọn thư mục thu-vien",
+      exact: true,
+    });
+    await expect(whole).toBeChecked();
+    await whole.uncheck();
+    await expect(page.getByText(/Sẽ gửi 2\/3 đoạn/)).toBeVisible();
+    await page
+      .getByText("Xem các đoạn của thu-vien/src", { exact: true })
+      .click();
+    await expect(
+      page.getByText("thu-vien/src/fees.py:1-5").first(),
+    ).toBeVisible();
+    await page.getByText(/Bỏ qua \d+ mục khi đọc file/).click();
+    await expect(page.getByText("thu-vien/node_modules/")).toBeVisible();
     await noOverflow();
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Xóa lượt" }).click();

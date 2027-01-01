@@ -17,6 +17,7 @@ import type { CaseChange } from "./case-editor.tsx";
 import { Results } from "./results.tsx";
 import { RulesSummary } from "./rules-summary.tsx";
 import { SegmentGaps } from "./segment-gaps.tsx";
+import { SegmentList } from "./segment-list.tsx";
 
 const STEPS = [
   ["Tải lên", []],
@@ -328,6 +329,18 @@ export default function RunWorkspace({
             ))}
           </ul>
         )}
+        {run.skipped.length > 0 && (
+          <details className="testgen-skipped">
+            <summary>Bỏ qua {run.skipped.length} mục khi đọc file</summary>
+            <ul>
+              {run.skipped.map((item) => (
+                <li key={item.path}>
+                  <code>{item.path}</code>: {item.reason}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         <div className="action-group">
           {active && !running && (
             <button
@@ -424,44 +437,22 @@ export default function RunWorkspace({
               Bỏ chọn tất cả
             </button>
           </div>
-          <ul className="testgen-segments">
-            {run.segments.map((segment) => (
-              <li key={segment.ref}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={picked.has(segment.ref)}
-                    disabled={segment.quarantined}
-                    onChange={(event) =>
-                      setPicked((current) => {
-                        const next = new Set(current);
-                        if (event.target.checked) next.add(segment.ref);
-                        else next.delete(segment.ref);
-                        return next;
-                      })
-                    }
-                  />
-                  <span>
-                    {segment.label}
-                    <small>
-                      {segment.chars} ký tự
-                      {segment.startLine !== null &&
-                        ` · dòng ${segment.startLine}–${segment.endLine}`}
-                      {segment.masked > 0 && ` · ${segment.masked} chỗ đã che`}
-                      {segment.quarantined && " · bị cách ly, không gửi đi"}
-                      {segment.excluded && " · rules yêu cầu không viết"}
-                    </small>
-                  </span>
-                </label>
-                {segment.preview !== null && (
-                  <details>
-                    <summary>Xem nội dung sẽ gửi</summary>
-                    <pre className="testgen-preview">{segment.preview}</pre>
-                  </details>
-                )}
-              </li>
-            ))}
-          </ul>
+          <SegmentList
+            byFolder={
+              run.sourceKind === "code" && /\.zip$/i.test(run.sourceName)
+            }
+            segments={run.segments}
+            picked={picked}
+            onPick={(refs, on) =>
+              setPicked((current) => {
+                const next = new Set(current);
+                for (const ref of refs)
+                  if (on) next.add(ref);
+                  else next.delete(ref);
+                return next;
+              })
+            }
+          />
           <p>
             Sẽ gửi {picked.size}/{run.segments.length} đoạn đã đánh dấu. Cần{" "}
             {estimate} lượt AI để tách yêu cầu (còn {left}).{tooLarge}

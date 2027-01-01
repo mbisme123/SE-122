@@ -5,6 +5,8 @@ export type UploadedFile = { name: string; bytes: Uint8Array };
 export type ReadSource = {
   kind: SourceKind;
   lines: SourceLine[];
+  /** A project: its files instead of `lines`. */
+  files?: { path: string; lines: SourceLine[] }[];
   skipped: { path: string; reason: string }[];
 };
 /** Both throw TestGenerationError("UNSUPPORTED_FILE") for unreadable files. */

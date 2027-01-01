@@ -1,6 +1,6 @@
 import { TestGenerationError } from "../domain/errors.ts";
 import type { SourceReader, UploadedFile } from "../ports/reader.ts";
-import { isCode, readCodeLines } from "./code-reader.ts";
+import { isCode, readCodeLines, readCodeZip } from "./code-reader.ts";
 import { readDocx } from "./docx-reader.ts";
 import { layoutPdf } from "./pdf-layout.ts";
 import { readPdfPages } from "./pdf-reader.ts";
@@ -44,6 +44,7 @@ export function createDocumentReader(): SourceReader {
     async read(file) {
       if (isCode(file.name))
         return { kind: "code", lines: readCodeLines(file.bytes), skipped: [] };
+      if (extensionOf(file.name) === "zip") return readCodeZip(file.bytes);
       if (isPdf(file)) {
         const { lines, emptyPages } = await readPdf(file.bytes, false);
         return {

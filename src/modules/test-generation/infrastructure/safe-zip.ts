@@ -12,6 +12,8 @@ export type ZipContents = {
   skipped: { path: string; reason: string }[];
 };
 
+const TRIM = "Hãy bỏ node_modules, .git và thư mục bản dựng trước khi nén";
+
 const refuse = (why: string): never => {
   throw new TestGenerationError("UNSUPPORTED_FILE", `File nén ${why}.`);
 };
@@ -48,7 +50,11 @@ function safePath(name: string): boolean {
  */
 export function readZip(
   bytes: Uint8Array,
-  options: { skip(path: string, size: number): string | null },
+  options: {
+    skip(path: string, size: number): string | null;
+    /** Takes "\" as "/", as some Windows tools write it. */
+    windowsPaths?: boolean;
+  },
 ): ZipContents {
   if (bytes.length > TESTGEN_LIMITS.sourceBytes) refuse("lớn hơn 10 MiB");
   if (bytes.length < 22) refuse("không đọc được");
@@ -67,7 +73,7 @@ export function readZip(
     refuse("bị chia nhiều phần");
   if (entries === 0xffff || directory === 0xffffffff) refuse("dùng ZIP64");
   if (!entries) refuse("rỗng");
-  if (entries > ZIP_LIMITS.entries) refuse("có hơn 2.000 mục");
+  if (entries > ZIP_LIMITS.entries) refuse(`có hơn 2.000 mục. ${TRIM}`);
   if (directory + directorySize > end) refuse("không đọc được");
 
   const result: ZipContents = { files: new Map(), skipped: [] };
@@ -108,12 +114,14 @@ export function readZip(
       refuse("có tên file không phải UTF-8");
     }
     cursor = next;
+    if (options.windowsPaths) name = name.replaceAll("\\", "/");
     if (!safePath(name)) refuse("có đường dẫn không an toàn");
     const key = name.toLowerCase();
     if (seen.has(key)) refuse("có tên file bị trùng");
     seen.add(key);
     total += size;
-    if (total > ZIP_LIMITS.uncompressedBytes) refuse("giải nén ra hơn 50 MiB");
+    if (total > ZIP_LIMITS.uncompressedBytes)
+      refuse(`giải nén ra hơn 50 MiB. ${TRIM}`);
     if (name.endsWith("/")) continue;
 
     // Skipped entries are checked this far too, but not decompressed.

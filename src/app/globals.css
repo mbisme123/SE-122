@@ -1680,6 +1680,19 @@ footer {
   padding-block: 6px;
 }
 
+.testgen-folder {
+  padding-block: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.testgen-folder details .testgen-segments {
+  padding-left: 30px;
+}
+
+.testgen-skipped {
+  margin-block: 8px;
+}
+
 .testgen-segments input,
 .testgen-pick input {
   width: 20px;

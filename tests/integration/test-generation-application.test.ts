@@ -29,6 +29,8 @@ import {
 import { createTestGenerationGuard } from "../../src/server/defenses/test-generation.ts";
 import { GenerationPermitPool } from "../../src/server/generation-permits.ts";
 import { createFakeAi } from "../fixtures/testgen/fake-ai.ts";
+import { makeProjectZip } from "../fixtures/testgen/project-zip.ts";
+import { makeZip } from "../fixtures/testgen/zip.ts";
 import type { GeneratePayload } from "../../src/modules/test-generation/public.ts";
 
 const migrationUrl = process.env.TEST_MIGRATION_DATABASE_URL!;
@@ -1045,4 +1047,88 @@ test("yêu cầu thuộc module rules loại trừ được đánh dấu ở bư
     [["Báo cáo", false]],
   );
   assert.ok(reviewing.requirements.some((r) => !r.excludedByRules));
+});
+
+const zipped = (bytes: Uint8Array) => ({
+  source: { name: "du-an.zip", bytes },
+  rules: file("r.md", "- Hộp đen"),
+});
+
+test("ZIP của một dự án nhỏ ra bảng test case, theo từng tệp", async () => {
+  const sent: string[] = [];
+  const deps = services(
+    createFakeAi({
+      onExtract: (p) => void sent.push(JSON.stringify(p)),
+      onGenerate: (p) => void sent.push(JSON.stringify(p)),
+    }),
+  );
+  const draft = await createRun(actors.teacher, zipped(makeProjectZip()), deps);
+  assert.equal(draft.sourceKind, "code");
+  assert.deepEqual(
+    draft.segments.map((s) => [s.ref, s.label, s.selected]),
+    [
+      ["S001", "thu-vien/config.ts:1-3", true],
+      ["S002", "thu-vien/src/fees.py:1-5", true],
+      ["S003", "thu-vien/src/muon/borrow.ts:1-4", true],
+    ],
+  );
+  assert.ok(
+    draft.skipped.some((item) => item.path === "thu-vien/node_modules/"),
+  );
+  // The warning names the file and the line in that file.
+  const masked = draft.warnings.find((w) => w.startsWith("Đã che"))!;
+  assert.match(masked, /thu-vien\/config\.ts:1-3 \(dòng 2\)/);
+  assert.ok(!masked.includes("fees"));
+  await startExtraction(
+    actors.teacher,
+    draft.id,
+    { expectedRevision: 1, segmentRefs: ["S001", "S002", "S003"] },
+    deps,
+  );
+  await drive(draft.id, deps);
+  const reviewing = await getRun(actors.teacher, draft.id, deps);
+  await startGeneration(
+    actors.teacher,
+    draft.id,
+    { expectedRevision: reviewing.progress.revision },
+    deps,
+  );
+  await drive(draft.id, deps);
+  const done = await getRun(actors.teacher, draft.id, deps);
+  assert.ok(done.cases.length >= 1);
+  assert.equal(done.status, "completed");
+  assert.ok(sent.every((body) => !body.includes("tok_fixture_zip")));
+  assert.ok(sent.every((body) => !body.includes("khong-duoc-doc")));
+  const sheet = (await exportRun(actors.teacher, draft.id, deps)).sheets[0]!;
+  assert.match(JSON.stringify(sheet.rows), /thu-vien\//);
+});
+
+test("mã nguồn lớn thì không chọn sẵn đoạn nào; dài quá trần thì từ chối", async () => {
+  const project = (files: number, size: number) =>
+    makeZip(
+      Array.from({ length: files }, (_, i) => ({
+        name: `src/m${String(i).padStart(2, "0")}.ts`,
+        data: `export const a${i} = "${"x ".repeat(size / 2)}";\n`,
+      })),
+    );
+  const deps = services();
+  const small = await createRun(
+    actors.teacher,
+    zipped(project(30, 3_800)),
+    deps,
+  );
+  assert.ok(small.segments.every((s) => s.selected));
+  const large = await createRun(
+    actors.teacher,
+    zipped(project(31, 3_800)),
+    deps,
+  );
+  assert.equal(large.segments.length, 31);
+  assert.ok(large.segments.every((s) => !s.selected));
+  assert.ok(large.warnings.some((w) => /31 lượt.*chưa chọn sẵn/.test(w)));
+  assert.ok(!large.warnings.some((w) => w.startsWith("Đã chọn sẵn")));
+  await assert.rejects(
+    createRun(actors.teacher, zipped(project(70, 3_800)), deps),
+    { code: "SOURCE_TOO_LONG", message: /nén ít thư mục/ },
+  );
 });
