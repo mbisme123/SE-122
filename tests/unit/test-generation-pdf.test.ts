@@ -29,7 +29,7 @@ const plainDash = (text: string) => text.replace(/[\u2010-\u2015]/g, "-");
 /** The headings of the parts the sample rules pick, without their parents. */
 function picked(lines: readonly SourceLine[]) {
   const segments = segmentSource(lines);
-  const scope = matchScope(segments, rules);
+  const scope = matchScope(segments, rules, "srs");
   return {
     missing: scope.missingRefs,
     segments,

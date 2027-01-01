@@ -212,7 +212,9 @@ export function supplementOf(run: StoredRun) {
 export function toDetail(run: StoredRun): RunDetailDto {
   const cases = numberedCases(run);
   const rules = effectiveRules(run.rules, run.quarantinedRuleIds);
-  const excluded = new Set(matchScope(run.segments, rules).excluded);
+  const excluded = new Set(
+    matchScope(run.segments, rules, run.sourceKind).excluded,
+  );
   const covered = new Set(cases.map((item) => item.requirementCode));
   const started = run.status === "generating" || run.status === "completed";
   const labels = new Map(run.segments.map((s) => [s.ref, s.label]));

@@ -2,6 +2,7 @@ import {
   TESTGEN_LIMITS,
   type ParsedRules,
   type ScopeModule,
+  type SourceKind,
 } from "../../../contracts/test-generation.ts";
 import { moduleOf } from "./rules-file.ts";
 import { cutText, normalizeForMatch, plain } from "./text.ts";
@@ -216,12 +217,15 @@ const covers = (module: ScopeModule, label: string) =>
     ? module.refs.some((ref) => mentions(label, ref))
     : names(label, module.name);
 
-/** A code segment is labelled "folder/file.ts:first-last". */
+/**
+ * A code segment is labelled "folder/file.ts:first-last". A document heading
+ * may look the same, so only what is known to be code is read as a path.
+ */
 const CODE_LABEL = /:\d+-\d+$/;
 
 /** The words of each folder and of the file name in a code path. */
-function pathParts(label: string): string[] {
-  return CODE_LABEL.test(label)
+function pathParts(label: string, kind: SourceKind): string[] {
+  return kind === "code" && CODE_LABEL.test(label)
     ? label
         .replace(CODE_LABEL, "")
         .replace(/\.[^./]*$/, "")
@@ -279,8 +283,9 @@ const bare = (title: string) =>
  * Whether a heading above the part, or its folder or file, is the name. A title
  * is read with and without its number, for names that open with one.
  */
-function bears(label: string, name: string): boolean {
-  if (CODE_LABEL.test(label)) return inPath(pathParts(label), name);
+function bears(label: string, name: string, kind: SourceKind): boolean {
+  const path = pathParts(label, kind);
+  if (path.length) return inPath(path, name);
   const wanted = bare(name);
   return (
     !!wanted &&
@@ -298,17 +303,22 @@ function bears(label: string, name: string): boolean {
 export function speaksOf(
   segments: readonly Segment[],
   modules: readonly ScopeModule[],
+  kind: SourceKind,
 ) {
   return (name: string) =>
     modules.some((module) => plain(module.name) === plain(name)) ||
     // One syllable is too little to go by.
     (name.trim().includes(" ") &&
       segments.some(
-        (s) => names(s.label, name) || inPath(pathParts(s.label), name),
+        (s) => names(s.label, name) || inPath(pathParts(s.label, kind), name),
       ));
 }
 
-export function matchScope(segments: readonly Segment[], rules: ParsedRules) {
+export function matchScope(
+  segments: readonly Segment[],
+  rules: ParsedRules,
+  kind: SourceKind,
+) {
   const exclusions = rules.excludedModules.map((text) => ({
     text,
     module: moduleOf(text),
@@ -316,8 +326,8 @@ export function matchScope(segments: readonly Segment[], rules: ParsedRules) {
   // Bearing the name exactly only narrows what holds it: a heading is never
   // left out unless the name is written in it. A code path needs no such thing.
   const bearing = (module: ScopeModule, label: string) =>
-    (CODE_LABEL.test(label) || covers(module, label)) &&
-    bears(label, module.name);
+    (pathParts(label, kind).length > 0 || covers(module, label)) &&
+    bears(label, module.name, kind);
   // A name that a heading or a folder bears exactly means that one and what is
   // under it, not every longer name beside it.
   const borne = new Set(
@@ -332,7 +342,7 @@ export function matchScope(segments: readonly Segment[], rules: ParsedRules) {
   );
   const asked = (module: ScopeModule, label: string) =>
     covers(module, label) ||
-    (!module.refs.length && inPath(pathParts(label), module.name));
+    (!module.refs.length && inPath(pathParts(label, kind), module.name));
   // A module asked for by a fuller name wins, as does the same name where only
   // the path speaks.
   const leaves = (module: ScopeModule, label: string) => {

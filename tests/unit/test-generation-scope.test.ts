@@ -27,6 +27,7 @@ test("loại trừ module bỏ chọn đúng đoạn", () => {
   const scope = matchScope(
     segments,
     parseRulesFile("## Module không viết\n- Reports"),
+    "srs",
   );
   assert.deepEqual(scope.selected, ["S001", "S003", "S004"]);
   assert.deepEqual(scope.excluded, ["S002"]);
@@ -39,6 +40,7 @@ test("tên module không kèm mã mục cũng chọn đoạn; không hiểu thì
     parseRulesFile(
       "## Module cần viết\n- Card renewal\n- Payments\n## Module không viết\n- Đừng viết phần thanh toán nhé",
     ),
+    "srs",
   );
   assert.deepEqual(scope.selected, ["S003"]);
   assert.deepEqual(scope.unmatched, ["Payments"]);
@@ -48,6 +50,7 @@ test("tên module không kèm mã mục cũng chọn đoạn; không hiểu thì
   const none = matchScope(
     segments,
     parseRulesFile("## Module cần viết\n- Payments"),
+    "srs",
   );
   assert.equal(none.selected.length, 4);
   assert.deepEqual(none.unmatched, ["Payments"]);

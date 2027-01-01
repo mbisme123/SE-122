@@ -28,6 +28,7 @@ test("SRS của đồ án: tiêu đề theo tên kiểu, bỏ mục lục, giữ
     parseRulesFile(
       readFileSync("public/templates/testgen-rules-mau.md", "utf8"),
     ),
+    "srs",
   );
   assert.deepEqual(scope.missingRefs, []);
   const chosen = segments.filter((s) => scope.selected.includes(s.ref));

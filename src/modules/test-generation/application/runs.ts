@@ -156,7 +156,10 @@ export async function createRun(
   // A line naming parts less plainly counts if the document has those parts.
   if (rules.items.some((item) => item.unapplied))
     rules = {
-      ...parseRulesFile(rulesText, speaksOf(segments, rules.modules)),
+      ...parseRulesFile(
+        rulesText,
+        speaksOf(segments, rules.modules, source.kind),
+      ),
       ...(rules.pdfInput ? { pdfInput: true } : {}),
     };
 
@@ -167,7 +170,11 @@ export async function createRun(
     ),
   );
   const quarantinedRuleIds = guard.quarantine(rules.items);
-  const scope = matchScope(segments, effectiveRules(rules, quarantinedRuleIds));
+  const scope = matchScope(
+    segments,
+    effectiveRules(rules, quarantinedRuleIds),
+    source.kind,
+  );
   const calls =
     source.kind === "code"
       ? packSegments(segments.filter((s) => scope.selected.includes(s.ref)))

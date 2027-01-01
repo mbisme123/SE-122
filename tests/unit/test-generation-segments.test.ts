@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createDocumentReader } from "../../src/modules/test-generation/infrastructure/document-reader.ts";
 import { readMarkdownLines } from "../../src/modules/test-generation/infrastructure/text-reader.ts";
+import { speaksOf } from "../../src/modules/test-generation/domain/segments.ts";
 import {
   estimateCalls,
   maskSecrets,
@@ -88,23 +89,29 @@ test("chọn sẵn đoạn theo phạm vi", () => {
     seg("13.2 Mục khác", "S004"),
     seg("3.2.1 Của mục khác", "S005"),
   ];
-  assert.deepEqual(matchScope(segments, rules("- A: UC-01, 3.2, UC-99")), {
-    selected: ["S001", "S003"],
-    excluded: [],
-    missingRefs: ["UC-99"],
-    unmatched: [],
-    unmatchedExclusions: [],
-  });
-  assert.deepEqual(matchScope(segments, rules("- A: UC-1")).selected, [
+  assert.deepEqual(
+    matchScope(segments, rules("- A: UC-01, 3.2, UC-99"), "srs"),
+    {
+      selected: ["S001", "S003"],
+      excluded: [],
+      missingRefs: ["UC-99"],
+      unmatched: [],
+      unmatchedExclusions: [],
+    },
+  );
+  assert.deepEqual(matchScope(segments, rules("- A: UC-1"), "srs").selected, [
     "S001",
     "S002",
     "S003",
     "S004",
     "S005",
   ]);
-  assert.equal(matchScope(segments, rules("- Mượn sách")).selected.length, 5);
+  assert.equal(
+    matchScope(segments, rules("- Mượn sách"), "srs").selected.length,
+    5,
+  );
   assert.deepEqual(
-    matchScope(segments, rules("- Đăng nhập\n- B: UC-10")).selected,
+    matchScope(segments, rules("- Đăng nhập\n- B: UC-10"), "srs").selected,
     ["S001", "S002"],
   );
 });
@@ -172,7 +179,7 @@ test("dòng bỏ module bỏ chọn tệp mã nguồn theo đường dẫn", () 
     seg("du-an/src/bao-cao.thong-ke/index.ts:1-2", "S004"),
   ];
   const left = (line: string) =>
-    matchScope(segments, parseRulesFile(line)).excluded;
+    matchScope(segments, parseRulesFile(line), "code").excluded;
   assert.deepEqual(left("Không viết cho phần báo cáo thống kê"), [
     "S001",
     "S003",
@@ -192,12 +199,16 @@ test("module nêu rõ trong phạm vi không bị tên ngắn hơn loại mất"
     parseRulesFile(
       "## Module cần viết\n- Báo cáo thống kê lỗi nhập liệu\n## Module không viết\n- Báo cáo thống kê",
     ),
+    "code",
   );
   assert.deepEqual(scope.excluded, ["S003"]);
   // A path folder or file must be the name, not merely begin with it.
   assert.deepEqual(
-    matchScope(segments, parseRulesFile("Không viết cho phần báo cáo thống kê"))
-      .excluded,
+    matchScope(
+      segments,
+      parseRulesFile("Không viết cho phần báo cáo thống kê"),
+      "code",
+    ).excluded,
     ["S003"],
   );
 });
@@ -214,6 +225,7 @@ test("cùng một tên vừa cần viết vừa bị loại thì xử lý như c
       parseRulesFile(
         "## Module cần viết\n- Báo cáo\n## Module không viết\n- Báo cáo",
       ),
+      "code",
     ).excluded,
     ["S001"],
   );
@@ -224,6 +236,7 @@ const leftOut = (source: string, rulesText: string) =>
   matchScope(
     markdown(source),
     parseRulesFile(rulesText, () => true),
+    "code",
   ).excluded;
 const bothForms = (name: string) => [
   `## Module không viết\n- ${name}`,
@@ -281,6 +294,7 @@ test("thư mục chung trùng đúng tên phần bị bỏ vẫn được tính"
     matchScope(
       paths.map((path, i) => seg(`${path}:1-5`, `S00${i + 1}`)),
       parseRulesFile(line),
+      "code",
     ).excluded;
   const line = "Không viết cho phần báo cáo thống kê";
   assert.deepEqual(
@@ -308,7 +322,7 @@ test("SRS-DoAn2 với rules mẫu bỏ đúng các đoạn như trước", async
       bytes: new Uint8Array(readFileSync(`docs/reports/${name}`)),
     });
     assert.deepEqual(
-      matchScope(segmentSource(source.lines), rules).excluded,
+      matchScope(segmentSource(source.lines), rules, "srs").excluded,
       expected.split(",").map((ref) => `S0${ref}`),
       kind,
     );
@@ -472,7 +486,7 @@ test("đúng tên chỉ thu hẹp số đoạn chứa tên, không bao giờ th�
         `## Module không viết\n- ${name}`,
         () => true,
       );
-      const more = matchScope(segments, rules)
+      const more = matchScope(segments, rules, "srs")
         .excluded.map((ref) => segments.find((s) => s.ref === ref)!.label)
         .filter((label) => !holds(label, name));
       assert.deepEqual(more, [], `${style} / ${name}`);
@@ -511,4 +525,31 @@ test("dòng viết tự do: ngoặc chứa mã là một phần của tên, ngo�
     ],
   ] as const)
     assert.deepEqual(excludes(line), names, line);
+});
+
+test("chữ Vì viết hoa là một phần của tên, không mở đầu lý do", () => {
+  const excludes = (line: string) =>
+    parseRulesFile(line, () => true).excludedModules;
+  for (const [line, names] of [
+    [
+      "Không viết cho phần Quản lý quỹ Vì người nghèo",
+      ["Quản lý quỹ Vì người nghèo"],
+    ],
+    ["Không viết cho phần Quản lý quỹ vì người nghèo", ["Quản lý quỹ"]],
+    ["Không viết cho phần Quản lý quỹ, Vì chỉ luồng thử nghiệm còn thiếu.", []],
+    ["Không viết cho phần Quản lý quỹ, vì chỉ luồng thử nghiệm còn thiếu.", []],
+    ["Không viết cho phần Thanh toán (chưa làm) Nhé", ["Thanh toán"]],
+  ] as const)
+    assert.deepEqual(excludes(line), names, line);
+});
+
+test("tiêu đề SRS trông như đường dẫn không bị khớp như tệp mã", () => {
+  const segments = markdown(
+    "# services/bao-cao-thong-ke.ts:12-18\nMô tả.\n# Mượn sách\nMô tả.",
+  );
+  const rules = parseRulesFile("## Module không viết\n- Báo cáo thống kê");
+  assert.deepEqual(matchScope(segments, rules, "srs").excluded, []);
+  assert.deepEqual(matchScope(segments, rules, "code").excluded, ["S001"]);
+  assert.equal(speaksOf(segments, [], "srs")("Báo cáo thống kê"), false);
+  assert.equal(speaksOf(segments, [], "code")("Báo cáo thống kê"), true);
 });
