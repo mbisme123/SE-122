@@ -124,6 +124,14 @@ export async function exportRun(
         "0",
         "Đoạn không tách được yêu cầu",
       ]),
+      ...detail.coverage.omissions.map((item) => [
+        item.ref,
+        item.sentence,
+        "0",
+        item.numbers.length
+          ? `Câu trong tài liệu chưa có yêu cầu nào nhắc, thiếu số: ${item.numbers.join("; ")}`
+          : "Câu trong tài liệu chưa có yêu cầu nào nhắc",
+      ]),
       ...detail.coverage.ruleGaps.map((gap) => [
         gap.ruleId,
         rules.get(gap.ruleId) ?? "",

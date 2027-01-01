@@ -14,6 +14,7 @@ import {
   ruleGaps,
   similarRequirements,
 } from "../domain/matching.ts";
+import { omissions } from "../domain/omissions.ts";
 import { effectiveRules, isExcludedModule } from "../domain/rules-file.ts";
 import { matchScope } from "../domain/segments.ts";
 import { plain } from "../domain/text.ts";
@@ -292,6 +293,14 @@ export function toDetail(run: StoredRun): RunDetailDto {
       emptySegmentRefs: run.segments
         .filter((s) => extracted.has(s.ref) && !withRequirement.has(s.ref))
         .map((s) => s.ref),
+      // Code has no sentences to compare.
+      omissions:
+        run.sourceKind === "srs" && run.status !== "extracting"
+          ? omissions(
+              run.segments.filter((s) => extracted.has(s.ref)),
+              run.requirements,
+            )
+          : [],
       unusedTechniques: rules.techniques.filter(
         (technique) => !cases.some((item) => item.technique === technique),
       ),

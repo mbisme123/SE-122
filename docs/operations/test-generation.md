@@ -70,6 +70,7 @@ Số đo thật: trung bình khoảng 0,003 USD một lượt; lượt đắt nh
 1. Tải hai file, xem rules đã hiểu và cảnh báo.
 2. Chọn đoạn cần viết. Mở từng đoạn để xem đúng nội dung sẽ gửi (khóa và mật khẩu quen thuộc đã được che, không bắt được hết).
 3. Tách yêu cầu, duyệt và bỏ chọn yêu cầu trùng hoặc không cần. Đây là cách giảm số lượt hiệu quả nhất. Dòng "Gần trùng với YC-…" chỉ là gợi ý. Yêu cầu thuộc module rules dặn không viết, hoặc AI không xếp được module ("Khác"), được bỏ chọn sẵn: **đọc lại các dòng đó**, đã thấy AI xếp nhầm.
+   - Xem mục "Câu trong tài liệu chưa có yêu cầu nào nhắc" trước khi sinh: AI có thể bỏ sót, hoặc tài liệu có câu bảo AI bỏ qua. Cần kiểm thử câu đó thì ghi thêm vào một yêu cầu của cùng đoạn rồi lưu. Danh sách chỉ so chữ và con số, không áp dụng cho mã nguồn, có thể sót hoặc báo dư.
 4. Sinh test case. **Giữ trang mở**: trình duyệt gọi từng lô một. Đóng trang thì mở lại và bấm "Chạy tiếp".
 5. "Thử lại phần lỗi" hoặc "Sinh lại cho N yêu cầu chưa có test case" chạy lại lô lỗi và các yêu cầu mà lô đã xong không trả test case.
 6. Xem mục "Ràng buộc nghiệp vụ còn thiếu test case": rule chưa ca nào dẫn, hoặc mốc số chưa ca nào thử. Nút "Sinh bổ sung cho …" ghi trước số lượt AI sẽ dùng. Danh sách so chữ và con số nên vẫn sót và báo dư (có rule nằm ngoài phần đã chọn vẫn được nêu).

@@ -26,11 +26,13 @@ const COMMON = new Set(
 
 const words = (text: string) => plain(text).match(/[a-z0-9]+/g) ?? [];
 
+/** The words that say what a text is about: no common words, no numbers. */
+export const ownWords = (text: string) =>
+  words(text).filter((word) => !COMMON.has(word) && !/^\d+$/.test(word));
+
 function features(text: string) {
   const all = words(text);
-  const single = new Set(
-    all.filter((word) => !COMMON.has(word) && !/^\d+$/.test(word)),
-  );
+  const single = new Set(ownWords(text));
   const pairs = new Set<string>();
   for (let i = 1; i < all.length; i++)
     if (!(COMMON.has(all[i - 1]!) && COMMON.has(all[i]!)))

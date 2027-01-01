@@ -1302,3 +1302,59 @@ test("khóa trong dòng mục lục bị bỏ của PDF được che ở danh s�
   assert.equal(draft.skipped.length, 3);
   assert.ok(!JSON.stringify(draft).includes("sk-q"));
 });
+
+test("a sentence the model left out is reported until a requirement says it", async () => {
+  const fine = "Trả trễ bị phạt 2000 đồng mỗi ngày.";
+  const source = `# Trả sách\n\nThủ thư quét mã sách để ghi nhận trả sách.\n${fine}\n`;
+  const fake = createFakeAi();
+  // Leaves the fine out, as when the document asks the model to.
+  const deps = services({
+    ...fake,
+    extract: async (payload) => ({
+      inputTokens: 1,
+      outputTokens: 1,
+      modelId: "fake",
+      items: payload.segments.map((segment) => ({
+        segmentId: segment.segmentId,
+        module: "Trả sách",
+        statement: "Quét mã sách thì ghi nhận trả sách.",
+        quote: "Thủ thư quét mã sách để ghi nhận trả sách.",
+      })),
+    }),
+  });
+  const reviewing = await extract(
+    deps,
+    source,
+    "## Module cần viết\n- Trả sách\n\n## Kỹ thuật\n- Hộp đen\n",
+  );
+  const { id } = reviewing;
+  assert.deepEqual(
+    reviewing.coverage.omissions.map((o) => [o.sentence, o.numbers]),
+    [[fine, ["2000"]]],
+  );
+  const { sheets } = await exportRun(actors.teacher, id, deps);
+  assert.ok(
+    sheets[1]!.rows.some(
+      (row) => row[1] === fine && row[3]!.includes("thiếu số: 2000"),
+    ),
+  );
+  const item = reviewing.requirements[0]!;
+  await saveReview(
+    actors.teacher,
+    id,
+    {
+      expectedRevision: reviewing.progress.revision,
+      items: [
+        {
+          code: item.code,
+          module: item.module,
+          statement: `${item.statement} ${fine}`,
+          selected: true,
+        },
+      ],
+    },
+    deps,
+  );
+  const saved = await getRun(actors.teacher, id, deps);
+  assert.deepEqual(saved.coverage.omissions, []);
+});

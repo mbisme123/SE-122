@@ -185,6 +185,8 @@ export type RunDetailDto = RunSummaryDto & {
     /** Parts nothing was read from, so coverage says nothing about them. */
     segmentGaps: { ref: string; reason: SegmentGapReason }[];
     emptySegmentRefs: string[];
+    /** Sentences of the parts read that no requirement speaks of. */
+    omissions: { ref: string; sentence: string; numbers: string[] }[];
     unusedTechniques: Technique[];
     /** Business rules without a case, or with a limit no case tries. */
     ruleGaps: { ruleId: string; used: boolean; missingNumbers: string[] }[];

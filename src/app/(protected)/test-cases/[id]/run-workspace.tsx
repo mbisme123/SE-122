@@ -16,6 +16,7 @@ import { runLoop } from "../run-loop.ts";
 import type { CaseChange } from "./case-editor.tsx";
 import { Results } from "./results.tsx";
 import { RulesSummary } from "./rules-summary.tsx";
+import { Omissions } from "./omissions.tsx";
 import { SegmentGaps } from "./segment-gaps.tsx";
 import { SegmentList } from "./segment-list.tsx";
 
@@ -490,6 +491,7 @@ export default function RunWorkspace({
         <section className="panel">
           <h2>Duyệt yêu cầu</h2>
           <SegmentGaps run={run} />
+          <Omissions run={run} />
           {!review.length && (
             <p>Chưa tách được yêu cầu nào từ các đoạn đã chọn.</p>
           )}

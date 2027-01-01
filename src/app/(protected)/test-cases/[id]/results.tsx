@@ -6,6 +6,7 @@ import type {
 } from "../../../../contracts/test-generation.ts";
 import { REJECTED_LABELS, UNCOVERED_LABELS } from "../labels.ts";
 import { CaseEditor, type CaseChange } from "./case-editor.tsx";
+import { Omissions } from "./omissions.tsx";
 import { SegmentGaps } from "./segment-gaps.tsx";
 
 export function Results({
@@ -217,6 +218,7 @@ export function Results({
               </ul>
             </>
           )}
+          <Omissions run={run} />
           {coverage.unusedTechniques.length > 0 && (
             <p>
               Kỹ thuật chưa dùng:{" "}
