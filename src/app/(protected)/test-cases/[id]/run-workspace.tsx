@@ -332,9 +332,9 @@ export default function RunWorkspace({
         </div>
         {(failed || missing > 0) && left <= 0 && (
           <p>
-            Lượt này đã dùng hết {progress.callLimit} lượt gọi AI nên không thử lại
-            được. Có thể tải Excel phần đã có, hoặc tạo lượt mới cho phần còn
-            thiếu.
+            Lượt này đã dùng hết {progress.callLimit} lượt gọi AI nên không thử
+            lại được. Có thể tải Excel phần đã có, hoặc tạo lượt mới cho phần
+            còn thiếu.
           </p>
         )}
         {run.failures.length > 0 && (
