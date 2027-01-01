@@ -219,8 +219,7 @@ test("cùng một tên vừa cần viết vừa bị loại thì xử lý như c
   );
 });
 
-const markdown = (text: string) =>
-  segmentSource(readMarkdownLines(text));
+const markdown = (text: string) => segmentSource(readMarkdownLines(text));
 const leftOut = (source: string, rulesText: string) =>
   matchScope(
     markdown(source),
@@ -315,3 +314,89 @@ test("SRS-DoAn2 với rules mẫu bỏ đúng các đoạn như trước", async
     );
   }
 });
+
+const HEADING_STYLES = [
+  "3 X",
+  "3. X",
+  "3) X",
+  "3.1 X",
+  "3.1. X",
+  "3.1.2 X",
+  "3.1.2. X",
+  "3.1: X",
+  "3.1 - X",
+  "III. X",
+  "Chương 3. X",
+  "Chương 3: X",
+  "Mục 3.1 X",
+  "Phần II. X",
+  "UC-26 X",
+  "UC\u201126. X",
+  "UC-26: X",
+  "3.1 UC\u201126 X (FR\u201118)",
+  "X (FR\u201102, FR\u201110)",
+  "X:",
+  "Module X",
+  "Chức năng X",
+  "3.1 Chức năng X",
+  "**X**",
+];
+
+for (const style of HEADING_STYLES)
+  test(`tiêu đề đúng tên kiểu "${style}" chỉ lấy nó và cây con`, () => {
+    const source = [
+      `# ${style.replace("X", "Báo cáo thống kê")}`,
+      "Xem số lượt mượn theo tháng.",
+      "## Xuất tệp",
+      "Tải bảng về máy.",
+      "# Báo cáo thống kê lỗi nhập liệu",
+      "Liệt kê dòng nhập sai.",
+    ].join("\n");
+    for (const rulesText of bothForms("Báo cáo thống kê"))
+      assert.deepEqual(leftOut(source, rulesText), ["S001", "S002"], rulesText);
+  });
+
+test("tên mở đầu bằng số hay giống số La Mã không bị cắt nhầm", () => {
+  const doc = (...titles: string[]) =>
+    titles.map((title) => `# ${title}\nNội dung của mục này.`).join("\n");
+  for (const [name, titles] of [
+    ["2FA", ["3.1 2FA", "2FA dự phòng", "FA"]],
+    ["Xem điểm", ["Xem điểm", "Xem điểm cả lớp", "Em điểm"]],
+    ["Điểm 15 phút", ["IV. Điểm 15 phút", "Điểm 15 phút bù", "Điểm phút"]],
+    ["15 phút", ["15 phút", "30 phút", "15 phút bù"]],
+  ] as const)
+    assert.deepEqual(
+      leftOut(doc(...titles), `## Module không viết\n- ${name}`),
+      ["S001"],
+      name,
+    );
+});
+
+for (const [first, second] of [
+  ["", ""],
+  ["3.1. ", "3.2. "],
+  ["3.1 ", "3.2 "],
+])
+  test(`ngoặc có chữ phân biệt hai mục, rules không ghi ngoặc thì lấy cả hai (số "${first}")`, () => {
+    const source = [
+      `# ${first}Báo cáo thống kê (Nội bộ) (FR\u201118)`,
+      "Xem số lượt mượn theo tháng.",
+      "## Xuất tệp",
+      "Tải bảng về máy.",
+      `# ${second}Báo cáo thống kê (Đối tác)`,
+      "Gửi số liệu cho nhà sách.",
+      "# Mượn sách",
+      "Mỗi bạn đọc mượn tối đa 5 cuốn.",
+    ].join("\n");
+    const section = (name: string) => `## Module không viết\n- ${name}`;
+    assert.deepEqual(leftOut(source, section("Báo cáo thống kê (Nội bộ)")), [
+      "S001",
+      "S002",
+    ]);
+    for (const rulesText of bothForms("Báo cáo thống kê"))
+      assert.deepEqual(
+        leftOut(source, rulesText),
+        ["S001", "S002", "S003"],
+        rulesText,
+      );
+  });

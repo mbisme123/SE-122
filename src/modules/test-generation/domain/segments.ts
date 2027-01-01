@@ -248,27 +248,51 @@ function inPath(parts: readonly string[], name: string): boolean {
   );
 }
 
-/** A heading without its number, its codes and what closes it in brackets. */
-const headingName = (title: string) =>
+/**
+ * What numbers a heading. The number is taken whole ("3.1" is never cut to
+ * "3." and "1"), and only then what follows it is looked at.
+ */
+const NUMBERING =
+  /^(?:(?:chương|mục|phần)\s+(?:\d+(?:\.\d+)*(?!\.?\d)|[ivxlc]+(?![\p{L}\p{N}]))(?:\s*[.):-])?|\d+(?:\.\d+)*(?!\.?\d)(?:\s*[.):-]|(?=\s))|[ivxlc]+\s*[.):-](?=\s))\s*/iu;
+
+/** Brackets that hold nothing but codes, which say where a part comes from. */
+const CODE = String.raw`\p{L}{1,8}-\d+(?:\.\d+)*`;
+const BRACKETED_CODES = new RegExp(
+  String.raw`\s*\(\s*${CODE}(?:\s*(?:[,;/&-]|và)\s*${CODE})*\s*\)`,
+  "giu",
+);
+
+const unmarked = (title: string) =>
+  normalizeForMatch(title).replace(/\*\*|__|[*`]/g, "");
+
+/** A title or a name without its codes; other words in brackets tell apart. */
+const bare = (title: string) =>
   plain(
-    normalizeForMatch(title)
-      .replace(
-        /^(?:(?:chương|mục|phần)\s+(?:\d+(?:\.\d+)*|[ivxlc]+)\s*[.):-]?|(?:\d+(?:\.\d+)*|[ivxlc]+)[.):]|\d+(?:\.\d+)*(?=\s))\s*/iu,
-        "",
-      )
+    unmarked(title)
+      .replace(BRACKETED_CODES, "")
       .replace(/^(?:\p{L}{1,8}-\d+(?:\.\d+)*\s*[.:-]?\s*)+/u, "")
       .replace(/[\s.;:,]+$/u, "")
-      .replace(/(?:\s*\([^()]*\))+$/u, "")
       .replace(/^(?:(?:module|chức năng|phân hệ)\s+)+/iu, ""),
   );
 
-/** Whether a heading above the part, or its folder or file, is the name. */
-const bears = (label: string, name: string) =>
-  CODE_LABEL.test(label)
-    ? inPath(pathParts(label), name)
-    : label
-        .split(" > ")
-        .some((title) => headingName(title) === headingName(name));
+/**
+ * Whether a heading above the part, or its folder or file, is the name. A title
+ * is read with and without its number, for names that open with one.
+ */
+function bears(label: string, name: string): boolean {
+  if (CODE_LABEL.test(label)) return inPath(pathParts(label), name);
+  const wanted = bare(name);
+  return (
+    !!wanted &&
+    label
+      .split(" > ")
+      .some((title) =>
+        [title, unmarked(title).replace(NUMBERING, "")].some(
+          (read) => bare(read) === wanted,
+        ),
+      )
+  );
+}
 
 /** Whether the document itself speaks of a name, in a heading or a path. */
 export function speaksOf(
