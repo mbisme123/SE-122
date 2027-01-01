@@ -4,13 +4,13 @@ import type { RequestContext } from "../../../contracts/identity.ts";
 import type { StepResultDto } from "../../../contracts/test-generation.ts";
 import { halve } from "../domain/batches.ts";
 import { TestGenerationError } from "../domain/errors.ts";
+import { isExcludedModule } from "../domain/rules-file.ts";
 import { RULE_PREFIX } from "../domain/matching.ts";
 import {
   acceptCases,
   acceptRequirements,
   OTHER_MODULE,
 } from "../domain/results.ts";
-import { plain } from "../domain/text.ts";
 import type { TestGenerationAi } from "../ports/ai.ts";
 import type { BatchOutcome, ClaimedBatch, StoredRun } from "../ports/store.ts";
 import { progressOf } from "./detail.ts";
@@ -153,7 +153,7 @@ async function execute(
         ...item,
         selected:
           item.module !== OTHER_MODULE &&
-          !payload.excluded.some((name) => plain(name) === plain(item.module)),
+          !isExcludedModule(payload.excluded, item.module),
       })),
       cases: [],
       rejectedCodes: [],

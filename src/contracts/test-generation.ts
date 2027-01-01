@@ -118,6 +118,8 @@ export type RequirementDto = {
   quarantined: boolean;
   /** An earlier requirement that says nearly the same. */
   similarTo: string | null;
+  /** Its module is one the rules say not to write for. */
+  excludedByRules: boolean;
 };
 export type TestCaseDto = {
   code: string;

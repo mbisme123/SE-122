@@ -489,6 +489,11 @@ export default function RunWorkspace({
                 <blockquote>
                   “{item.quote}” <small>{item.segmentLabel}</small>
                 </blockquote>
+                {item.excludedByRules && (
+                  <p className="testgen-notice">
+                    Thuộc module rules loại trừ nên được bỏ chọn sẵn.
+                  </p>
+                )}
                 {item.similarTo && (
                   <p className="testgen-notice">
                     Gần trùng với {item.similarTo}. Bỏ chọn nếu chỉ cần một.

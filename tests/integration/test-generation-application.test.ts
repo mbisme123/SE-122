@@ -1019,3 +1019,30 @@ test("sinh bổ sung chia lô theo dung lượng token, lô con vẫn giữ rule
     new Set(before.coverage.supplement.ruleIds),
   );
 });
+
+test("yêu cầu thuộc module rules loại trừ được đánh dấu ở bước duyệt", async () => {
+  const fake = createFakeAi();
+  const deps = services({
+    ...fake,
+    async extract(payload) {
+      const answer = await fake.extract(payload);
+      const [first, ...rest] = answer.items;
+      return {
+        ...answer,
+        items: [{ ...first!, module: "Báo cáo" }, ...rest],
+      };
+    },
+  });
+  // The excluded module is in the list, so the model may answer with it.
+  const rules = rulesOf("rules-thu-vien.md").replace(
+    "- Mượn sách\n",
+    "- Mượn sách\n- Báo cáo\n",
+  );
+  const reviewing = await extract(deps, srs, rules);
+  const marked = reviewing.requirements.filter((r) => r.excludedByRules);
+  assert.deepEqual(
+    marked.map((r) => [r.module, r.selected]),
+    [["Báo cáo", false]],
+  );
+  assert.ok(reviewing.requirements.some((r) => !r.excludedByRules));
+});

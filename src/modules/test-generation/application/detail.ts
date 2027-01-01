@@ -12,7 +12,7 @@ import {
   ruleGaps,
   similarRequirements,
 } from "../domain/matching.ts";
-import { effectiveRules } from "../domain/rules-file.ts";
+import { effectiveRules, isExcludedModule } from "../domain/rules-file.ts";
 import { matchScope } from "../domain/segments.ts";
 import { plain } from "../domain/text.ts";
 import type { StoredRequirement, StoredRun } from "../ports/store.ts";
@@ -224,6 +224,7 @@ export function toDetail(run: StoredRun): RunDetailDto {
       selected: r.selected,
       quarantined: r.quarantined,
       similarTo: similar.get(r.code) ?? null,
+      excludedByRules: isExcludedModule(rules.excludedModules, r.module),
     })),
     cases,
     coverage: {

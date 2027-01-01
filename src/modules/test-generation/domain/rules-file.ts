@@ -174,6 +174,10 @@ export function effectiveRules(
   return { ...rules, items, ...derive(items) };
 }
 
+/** Whether a requirement's module is one the rules say not to write for. */
+export const isExcludedModule = (excluded: readonly string[], module: string) =>
+  excluded.some((name) => plain(name) === plain(module));
+
 /** An exclusion line may name section codes like a scope line does. */
 export const moduleOf = (text: string) => scopeModule(text);
 
